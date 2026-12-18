@@ -116,6 +116,12 @@ adds 143 checks of normal spell fields, gates, helper bonuses and selected live
 Coil, Shell and ultimate outcomes. Native poison timing, full event/damage rules
 and extraction provenance remain outside this audit's scope.
 
+The [Veilbinder object/script/live-armor audit](gota-reborn-veilbinder.md#repeatable-object-script-and-live-armor-audit)
+adds 331 checks of normal spell fields, gates, selected script values, both
+forty-level signed armor tables and live normal ultimate progression/expiry.
+Native callback timing, full script behavior and extraction provenance remain
+outside scope.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

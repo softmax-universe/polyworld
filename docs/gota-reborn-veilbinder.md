@@ -364,3 +364,46 @@ Grove Sentinel and Frost Regent (15 modules), plus the native GotA build.
 The opposing-helper regression failed on the previous scalar implementation.
 Archive SHA-256, signed AIde rows, NG4/NF4 and RUI/RQI paths and embedded guide
 synchronization were verified. No reference map or extracted content is tracked.
+
+
+## Repeatable object, script and live armor audit
+
+Run `python3 games/gods_of_the_arena/tools/audit_veilbinder_spells.py`.
+The authoring tool verifies the reference archive SHA-256, compiles current
+GotA content and isolated ultimate casts, and performs **331 checks across
+15 normal ranks**. It compares A0NQ/A10L/A0OR/A10Q costs, cooldowns, ranges,
+cast points, active flags and unlock gates. Normal-rank binary carrier
+overrides are rejected for investigation; A10Q's unrelated fourth-rank
+modifications are excluded.
+
+Selected script expressions supply ND4's poison damage multiplier, NP4's
+five-second damage-handler lifetime, N44's healing amount and additional
+patient budget, and NV4's normal ultimate lifetime. Physical poison pulses
+and healing bursts retain their current damage classifications. The poison's
+0.01-second carrier interrupt and the Channel carriers' 0.98 art durations
+are not substituted for the scripted effects.
+
+All forty levels of both A0NW and A0NU are checked, resolving exact-level
+Idef binary overrides over explicit SLK cells. Missing or ambiguous values
+and unknown override fields/types/columns fail rather than guessing. Real
+Twilight Loom casts at all three ranks record allied and enemy armor at every
+whole-second boundary, including initial application and final removal.
+The samples compare against the corresponding resolved signed helper values,
+using the existing 30ms/counting adapter. This proves the current adapter's
+progression, not original Warcraft callback phase or native event priority.
+
+The tool does not execute the complete reference script, prove targeting,
+poison stages/live-rank lookup, dispel rules or overlapping helper cleanup,
+or authenticate every extracted record against the archive. Dedicated
+functional tests and the limitations documented above remain necessary.
+Its live samples cover normal ultimate lifetimes, while levels beyond those
+lifetimes receive table checks only.
+
+Validation passed: 331 audit checks, the Veilbinder functional module and the
+shared 482-check hero/stat/name/unlock audit. In-memory mutations exercised
+32 mismatch rejections, including compiled fields, live armor, script values,
+SLK/helper overrides, gates, missing spells and unsupported normal overrides.
+Existing unused fourth-rank ultimate modifications were correctly excluded.
+The reference files were not modified. No gameplay rules, icons or replay
+versions changed. The downloaded map, extracted source and generated audit
+artifacts remain ignored and untracked.

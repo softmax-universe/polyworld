@@ -319,13 +319,13 @@ proc amethystLabelInk*(sk: Silky, text: string, area: Rect,
   if area.w <= 0 or area.h <= 0 or textScale <= 0:
     return
   let
-    ink = sk.atlas.fonts[font].labelInk(sk.fittedLabel(text, area.w / textScale, font))
-    size = ink.wh * textScale
+    run = amethystFont(font, textScale)
+    ink = sk.atlas.fonts[run].labelInk(sk.fittedLabel(text, area.w, run))
     x = case align
       of LeftAlign: area.x
-      of RightAlign: area.x + area.w - size.x
-      of CenterAlign: area.x + (area.w - size.x) * 0.5'f32
-  rect(x, area.y + (area.h - size.y) * 0.5'f32, size.x, size.y)
+      of RightAlign: area.x + area.w - ink.w
+      of CenterAlign: area.x + (area.w - ink.w) * 0.5'f32
+  rect(x, area.y + (area.h - ink.h) * 0.5'f32, ink.w, ink.h)
 
 proc drawAmethystLabel*(sk: Silky, text: string, area: Rect,
     font = "AmethystAction", opacity = 1'f32, disabled = false,

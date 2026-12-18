@@ -102,3 +102,39 @@ block deathBeforeRelease:
   w.tickWorld(nil)
   doAssert archer.state == UnitDying and archer.attackReleaseTick == 0
   doAssert w.projectiles.len == 0
+
+block archerChasingMovingCatapultDoesNotStutter:
+  let
+    w = trafficFixture(0, "open").world
+    archer = w.fighter(0, ArcherUnit, 20)
+    catapult = w.fighter(1, CatapultUnit, 26)
+  w.rng = initRng(7)
+  w.rebuildVision()
+  let startHp = catapult.hp
+  doAssert w.applyMove(1, catapult.id, 55, 40)
+  doAssert w.applyAttack(0, archer.id, catapult.id)
+  var
+    windupsStarted = 0
+    windupsCancelled = 0
+    arrowsReleased = 0
+    wasWindingUp = false
+    prevReleaseTick = 0'i32
+  for step in 1 .. 180:
+    let prevProj = w.projectiles.len
+    w.tickWorld(nil)
+    if w.projectiles.len > prevProj:
+      for shot in w.projectiles[prevProj .. ^1]:
+        if shot.sourceId == archer.id and shot.kind == UnitArrow:
+          inc arrowsReleased
+    let nowWindingUp = archer.attackReleaseTick != 0
+    if nowWindingUp and not wasWindingUp:
+      inc windupsStarted
+      prevReleaseTick = archer.attackReleaseTick
+    elif wasWindingUp and not nowWindingUp:
+      if w.tick < prevReleaseTick:
+        inc windupsCancelled
+    wasWindingUp = nowWindingUp
+  doAssert windupsStarted >= 3, "Expected repeated shots while chasing, got " & $windupsStarted
+  doAssert windupsCancelled == 0, "Archer stuttered with " & $windupsCancelled & " cancelled windups"
+  doAssert arrowsReleased >= 3, "Expected at least 3 arrows released, got " & $arrowsReleased
+  doAssert catapult.hp < startHp, "Moving catapult should take damage from pursuing archer"

@@ -5413,6 +5413,49 @@ proc advanceAttackWindup(w: World, index: int32): bool =
     w.strikeTarget(index, target, opportunistic = unit.state == UnitMoving)
   true
 
+proc targetInWindupRange(w: World, unit: Unit, id, rangeTiles: int32): bool =
+  ## Ensures a pursuing ranged unit closes far enough for its windup to finish
+  ## before stopping against a moving target.
+  if not w.targetInAttackRange(unit, id, rangeTiles):
+    return false
+  if not unit.kind.isRanged or unit.kind == CatapultUnit or
+      unit.standGround or (unit.kind == ClericUnit and unit.autoAttacking) or
+      not id.isUnitId:
+    return true
+  let targetIndex = w.unitIndex(id)
+  if targetIndex < 0:
+    return false
+  let target = w.units[targetIndex]
+  let targetMoving = target.hasGoal and
+    (target.state notin {UnitAttacking, UnitChopping, UnitBuilding,
+      UnitRepairing, UnitDepositGold, UnitDepositWood, UnitInMine,
+      UnitInHall, UnitDying} or
+      (target.kind == KnightUnit and target.fireOnMove and
+        target.state == UnitAttacking))
+  if not targetMoving:
+    return true
+  let hasWaypoints = target.path.len > 0 and target.pathIndex < target.path.len
+  let nextPoint =
+    if hasWaypoints:
+      target.waypointPosition(target.path[target.pathIndex])
+    else:
+      tileCenter(target.goal) + target.goalOffset
+  let delta = nextPoint - target.body.pos
+  if delta == FixedVec2Zero:
+    return true
+  let
+    targetSpeed = w.unitMoveSpeed(target.owner, target.kind,
+      carrying = target.carryGold > 0 or target.carryWood > 0)
+    windupDist = targetSpeed * fixed(attackWindupTicks(unit.kind) + 1)
+    travel =
+      if hasWaypoints and target.pathIndex < target.path.high:
+        windupDist
+      else:
+        min(windupDist, length(delta))
+    predicted = target.body.pos + normalize(delta) * travel
+  targetDistanceSquared(unit.body.pos, predicted) <=
+    squaredRadius(rangedUnitRadius(rangeTiles))
+
 proc tryFireOnMove(w: World, index: int32, support = false): bool =
   ## Attacks during Move without replacing its route or queue. Only shots pause.
   let unit = w.units[index]
@@ -5423,6 +5466,9 @@ proc tryFireOnMove(w: World, index: int32, support = false): bool =
     return false
   let target = w.acquireTarget(unit, inRangeOnly = true)
   if target == NoEntity:
+    return false
+  if unit.kind.isRanged and unit.kind != CatapultUnit and
+      not w.targetInWindupRange(unit, target, unitOf(unit.owner, unit.kind).rangeTiles):
     return false
   if unit.kind == KnightUnit:
     w.beginTargetAttack(index, target, unitOf(unit.owner, unit.kind).cooldownTicks,
@@ -5660,7 +5706,7 @@ proc handleCombat(w: World, index: int32, rescan = true) =
         w.friendlyInStoneSplash(unit.owner, aim):
       w.finishCombat(index, false)
       return
-  if w.targetInAttackRange(unit, target, stats.rangeTiles):
+  if w.targetInWindupRange(unit, target, stats.rangeTiles):
     if unit.needsAttackMoveFallback(stats) and w.hasCombatSupport(unit) and
         w.startAttackMoveFallback(index, target):
       return
@@ -6098,7 +6144,8 @@ proc advanceUnitPursuit(w: World, index: int32): bool =
       not w.entityVisible(unit.owner, unit.targetId):
     return false
   let target = w.units[w.unitIndex(unit.targetId)]
-  if not riding and unit.targetInAttackRange(target, unitOf(unit.owner, unit.kind).rangeTiles):
+  if not riding and w.targetInWindupRange(unit, target.id,
+      unitOf(unit.owner, unit.kind).rangeTiles):
     return false
 
   let point = target.body.pos

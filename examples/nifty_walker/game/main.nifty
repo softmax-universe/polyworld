@@ -83,7 +83,7 @@ proc drawPillar(x: -18000 .. 18000, z: -18000 .. 18000, h: 1000 .. 10000, r: 0 .
 proc drawLevel() =
   ## Clean white/grey studio testbed with grid floor, white platforms, red/blue pillars, and gold cubes.
   discard clearScene(210, 213, 218)
-  discard drawGround(20000, 1250, 236, 238, 242, 168, 172, 180)
+  discard drawGround(20000, 1250, 204, 204, 206, 156, 156, 160)
 
   # Raised studio-white platforms matching groundHeightAt().
   discard drawBox(0, 350, 5500, 6400, 700, 4600, 244, 244, 242)

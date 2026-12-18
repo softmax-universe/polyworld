@@ -121,16 +121,16 @@ proc makeSkyDome(): Node =
   )
 
 proc makeStudioGridImage(): Image =
-  ## Builds a crisp 256x256 tileable prototype studio grid texture.
+  ## Builds a crisp 256x256 tileable neutral grey studio grid texture.
   const Size = 256
   result = newImage(Size, Size)
   let
-    fill = rgbx(232, 234, 238, 255)
-    majorLine = rgbx(156, 160, 168, 255)
-    minorLine = rgbx(216, 219, 224, 255)
+    fill = rgbx(216, 216, 218, 255)
+    majorLine = rgbx(166, 166, 170, 255)
+    minorLine = rgbx(206, 206, 208, 255)
   for y in 0 ..< Size:
     for x in 0 ..< Size:
-      let onMajor = x < 3 or x >= Size - 3 or y < 3 or y >= Size - 3
+      let onMajor = x < 2 or x >= Size - 2 or y < 2 or y >= Size - 2
       let onMinor = (x >= Size div 2 - 1 and x <= Size div 2) or
                     (y >= Size div 2 - 1 and y <= Size div 2)
       let px =

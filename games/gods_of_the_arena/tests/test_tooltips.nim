@@ -31,16 +31,17 @@ for ability in Ability:
       if spec.damage > 0:
         doAssert ("Enemy damage", $spec.damage) in card.rows
         if heroLevel > 1:
-          doAssert spec.damage > firstLevel.damage
+          doAssert spec.damage == firstLevel.damage
       if spec.heal > 0:
         doAssert ("Healing", $spec.heal & " HP") in card.rows
         if heroLevel > 1:
-          doAssert spec.heal > firstLevel.heal
+          doAssert spec.heal == firstLevel.heal
       if spec.restore > 0:
         doAssert ("Mana restored", $spec.restore) in card.rows
         if heroLevel > 1:
-          doAssert spec.restore > firstLevel.restore
-      doAssert ("Mana cost", $firstLevel.manaCost) in card.rows
+          doAssert spec.restore == firstLevel.restore
+      if not spec.passive:
+        doAssert ("Mana cost", $firstLevel.manaCost) in card.rows
   let
     current = abilityDetails(ability, 1, 10)
     upgrade = abilityDetails(ability, 2, 10)
@@ -52,6 +53,12 @@ for ability in Ability:
   if spec.heal > 0:
     doAssert ("Healing", $spec.heal & " HP") in upgrade.rows
     doAssert ("Healing", $spec.heal & " HP") notin current.rows
+
+echo "Reference melee spell cards distinguish passive and timed effects."
+doAssert "Passive" in abilityDetails(LionGuard, 4).subtitle
+doAssert ("Attack damage splashed", "65%") in abilityDetails(LionGuard, 4).rows
+doAssert ("Bonus armor", "16") in abilityDetails(InfernoAegis, 4).rows
+doAssert ("Bonus base damage", "200%") in abilityDetails(BlazingBlade, 3).rows
 
 echo "All inventory items explain their real effects."
 for item in HealthPotion .. Item.high:
@@ -71,7 +78,7 @@ for item in HealthPotion .. Item.high:
 doAssert "takes damage" in itemDetails(HealthPotion).description
 doAssert "current attack target" in itemDetails(PoisonPotion).description
 doAssert "Stuns and roots" in itemDetails(PortalScroll).description
-doAssert ("Stun", "0.5s") in abilityDetails(FirebrandSword, 4).rows
+doAssert ("Stun", "2.01s") in abilityDetails(FirebrandSword, 4).rows
 doAssert ("Healing", "375 HP") in abilityDetails(HealingBloom, 4).rows
 
 for item in [BattleAxe, RuneCrossbow, SunsteelLongsword, RangerBow]:

@@ -10,7 +10,7 @@ and pushing. Preserve existing hero enum ordinals where possible.
 
 | Existing GotA identity | Reference | Port status | Important mechanics |
 | --- | --- | --- | --- |
-| Vanguard Knight | Sven | Pending | Stun, cleave, team armor/movement buff, damage ultimate |
+| Stormbound Knight (formerly Vanguard Knight) | Sven | Core kit ported | Stun, cleave, team armor/movement buff, damage ultimate |
 | Death Knight | Abaddon | Pending | Ally healing, shield absorption and explosion, dispels, damage converted to healing |
 | Ranger | Drow Ranger | Pending | Slowing arrows, silence, ranged-team synergy, proximity-dependent ultimate |
 | Crossbowman | Sniper | Pending | Long attacks, persistent ground damage, cast-time finishing shot |
@@ -40,3 +40,6 @@ Popularity is a secondary roster consideration; these choices primarily match
 GotA identities and keep implementation manageable. This table does not claim
 historical pick-rate rankings. The five additions remain planned expansion,
 not existing implemented heroes.
+
+Stormbound Knight source traces, validation and remaining engine limits are in
+[its port notes](gota-reborn-stormbound-knight.md).

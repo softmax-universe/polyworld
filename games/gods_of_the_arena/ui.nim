@@ -1669,9 +1669,12 @@ proc drawUi*(
           )
         else:
           sk.drawRect(badge + vec2(0, 22), vec2(28, 20), rgbx(0, 0, 0, 190))
-          writeInt(hudScratch, selection.charges[slot].int)
-          hudScratch.add '/'
-          hudScratch.addHudInt(spec.charges.int)
+          if spec.passive:
+            hudScratch = "Auto"
+          else:
+            writeInt(hudScratch, selection.charges[slot].int)
+            hudScratch.add '/'
+            hudScratch.addHudInt(spec.charges.int)
           sk.drawLabel(
             hudScratch,
             badge + vec2(0, 22),

@@ -54,8 +54,8 @@ ultimates unlock at 6/11/16. Costs and effects remain ability-specific.
 ## Scope and unresolved reference data
 
 The shared XP, cap, skill gates, movement rule and lack of generic spell
-amplification now apply across the roster. Frost Regent already has traced
-reference attributes and rolled normal attacks. The other nine heroes still
+amplification now apply across the roster. Frost Regent and Stormbound Knight have traced
+reference attributes and rolled normal attacks. The other eight heroes still
 have GotA's own stat/rank tables until their individual counterpart adaptations;
 this commit does not invent their missing Strength/Agility/Intelligence values.
 Their existing level-20 stat anchors are preserved, with their existing linear
@@ -73,7 +73,9 @@ under ignored `tmp/`.
 
 Kill/creep XP bounties, deny sharing, item stats and damage-type interactions are
 separate migrations and are not made equivalent by replacing the XP thresholds.
-Gameplay replay version is 93; the container format remains 9.
+The shared leveling change used gameplay version 93. The subsequent
+[Stormbound Knight port](gota-reborn-stormbound-knight.md) advances it to 94;
+the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every
 level, maximum-level overflow, skill-point gains, stat refreshes, all ability

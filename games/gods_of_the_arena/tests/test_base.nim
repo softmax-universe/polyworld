@@ -121,6 +121,7 @@ for team in Team:
       let
         ability = class.heroAbility(slot)
         spec = ability.abilitySpec(hero.abilityLevels[slot], hero.level)
+      if spec.passive: continue # Automatic effects are covered by the hero tests.
       hero.hp = hero.maxHp
       hero.mana = hero.maxMana
       if spec.kind == Heal:
@@ -155,6 +156,7 @@ for team in Team:
       else:
         let target =
           if spec.targetKind == AlliedCreepSpellTarget: 9000'i32
+          elif spec.casting == SelfCast: hero.id
           elif spec.kind == Strike: enemy.id
           else: hero.id
         doAssert spell.targetId == target, $team & " " & $ability
@@ -209,7 +211,7 @@ block:
   doAssert not game.decide().hasAction(ActionAttackTarget)
 
 echo "Testing explicit allied healing and led area casts"
-for class in [VanguardKnight, DruidWarden, Warlock]:
+for class in [DruidWarden, Warlock]:
   for distance in [1'i32, 4'i32, 5'i32, 6'i32, 7'i32]:
     let
       game = policyGame()

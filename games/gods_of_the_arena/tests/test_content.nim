@@ -9,7 +9,7 @@ doAssert PassiveAbility.ord == 2
 doAssert UltimateAbility.ord == 3
 for class in HeroClass:
   let first = class.ord * 4
-  let offsets = if class == FrostRegent: [1, 0, 2, 3] else: [1, 2, 0, 3]
+  let offsets = if class in {VanguardKnight, FrostRegent}: [1, 0, 2, 3] else: [1, 2, 0, 3]
   for slot, offset in offsets:
     doAssert class.heroAbility(HeroAbilitySlot(slot)).ord == first + offset
 
@@ -59,10 +59,10 @@ block:
 
 echo "Testing spell ranks clamp to the declared slot limit"
 block:
-  doAssert FirebrandSword.abilitySpec(4).damage == 92
+  doAssert FirebrandSword.abilitySpec(4).damage == 325
   doAssert FirebrandSword.abilitySpec(int32.high) ==
     FirebrandSword.abilitySpec(4)
-  doAssert BlazingBlade.abilitySpec(3).damage == 408
+  doAssert BlazingBlade.abilitySpec(3).bonusPercent == 200
   doAssert BlazingBlade.abilitySpec(4) == BlazingBlade.abilitySpec(3)
   doAssert BlazingBlade.abilitySpec(int32.high) == BlazingBlade.abilitySpec(3)
 
@@ -75,15 +75,15 @@ block:
     let spec = ability.abilitySpec
     doAssert spec.name.len > 0
     doAssert spec.icon.len > 0
-    doAssert spec.cooldownTicks > 0
+    doAssert spec.cooldownTicks > 0 or spec.passive
     doAssert spec.name notin names, "ability name is assigned twice"
     doAssert spec.icon notin icons, "ability icon is assigned twice"
     names.add spec.name
     icons.add spec.icon
     case spec.kind
     of Strike:
-      doAssert spec.damage > 0, $ability & " strike has no damage"
-      doAssert spec.range > 0, $ability & " strike has no range"
+      doAssert spec.damage > 0 or spec.bonusPercent > 0 or spec.armorBonus > 0, $ability & " strike has no damage"
+      doAssert spec.range > 0 or spec.casting == SelfCast, $ability & " strike has no range"
     of Heal:
       doAssert spec.heal > 0, $ability & " heal has no heal"
     of Restore:
@@ -121,7 +121,7 @@ block:
       let gain = class.heroMaxHp(level) - class.heroMaxHp(level - 1)
       doAssert gain > previousGain
       previousGain = gain
-  for class in [VanguardKnight, DeathKnight]:
+  for class in [DeathKnight]:
     doAssert class.heroMaxHp(1) >= 425
     doAssert class.heroMaxHp(20) >= 4400
     for level in 1 .. HeroMaxLevel:

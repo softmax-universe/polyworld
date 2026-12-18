@@ -187,6 +187,7 @@ proc activatePlayerAbility*(
   let spec = heroAbility(hero.class, HeroAbilitySlot(slotId)).abilitySpec
   armedAbility = -1
   armedItem = -1
+  if spec.passive: return false
   if hero.cooldowns[HeroAbilitySlot(slotId)] > 0:
     return false
   if hero.abilityLevels[HeroAbilitySlot(slotId)] == 0:

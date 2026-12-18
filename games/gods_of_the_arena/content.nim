@@ -79,7 +79,7 @@ type
       ## Hundredths, including growth: never round each level separately.
     strengthGrowth*, agilityGrowth*, intelligenceGrowth*: int32
     baseDamage*, damageSides*: int32
-    baseAttackMilliseconds*, attackPointMilliseconds*: int32
+    baseAttackMilliseconds*, attackPointMilliseconds*, turnRateHundredths*: int32
   HeroSpec* = object
     name*: string
     reference*: ReferenceAttributes
@@ -101,7 +101,7 @@ type
   DamageKind* = enum LegacyDamage, PhysicalDamage, MagicDamage, PureDamage
   SpellTargetKind* = enum
     LegacySpellTarget, EnemyUnitSpellTarget, AlliedUnitSpellTarget,
-    AlliedCreepSpellTarget
+    AlliedCreepSpellTarget, SelfSpellTarget
   AbilitySpec* = object
     slot*: HeroAbilitySlot
     targetKind*: SpellTargetKind
@@ -121,6 +121,8 @@ type
     manaCost*: int32
     range*: int32
     damage*: int32
+    passive*: bool
+    bonusPercent*, armorBonus*, movePercent*, durationTicks*: int32
     damageRanks*: array[4, int32]
     heal*: int32
     restore*: int32
@@ -199,22 +201,23 @@ const
   ]
   HeroSpecs*: array[HeroClass, HeroSpec] = [
     HeroSpec(
-      name: "Vanguard Knight",
-      role: "Frontline protector",
+      name: "Stormbound Knight",
+      reference: ReferenceAttributes(
+        enabled: true, primary: StrengthAttribute, daySight: 1800, nightSight: 800,
+        strength: 2300, agility: 2100, intelligence: 1400,
+        strengthGrowth: 270, agilityGrowth: 200, intelligenceGrowth: 130,
+        baseDamage: 30, damageSides: 3,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 400,
+        turnRateHundredths: 60
+      ),
+      role: "Cleave frontline",
       attackStyle: MeleeAttack,
-      baseHitPoints: 451,
-      hitPointsPerLevel: 226,
-      baseMana: 107,
-      maxLevelMana: 401,
-      baseDamage: 33,
-      damagePerLevel: 12,
-      baseMovePerTick: legacyStep(7_138),
-      movePerLevel: legacyStep(40),
-      attackRange: 70_000,
-      attackTicks: legacyTicks(27),
-      abilities: [
-        FirebrandSword, InfernoAegis, LionGuard, BlazingBlade
-      ]
+      baseHitPoints: 587, hitPointsPerLevel: 51,
+      baseMana: 182, maxLevelMana: 585,
+      baseDamage: 55, damagePerLevel: 3,
+      baseMovePerTick: referenceStep(295),
+      attackRange: referenceDistance(128), attackTicks: millisecondsToTicks(1700),
+      abilities: [FirebrandSword, LionGuard, InfernoAegis, BlazingBlade]
     ),
     HeroSpec(
       name: "Ranger",
@@ -333,7 +336,8 @@ const
         projectileSpeed: 900, strength: 1800, agility: 1500, intelligence: 1800,
         strengthGrowth: 155, agilityGrowth: 200, intelligenceGrowth: 325,
         baseDamage: 23, damageSides: 10,
-        baseAttackMilliseconds: 1700, attackPointMilliseconds: 460
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 460,
+        turnRateHundredths: 50
       ),
       role: "Frost support",
       attackStyle: MagicAttack,
@@ -383,28 +387,34 @@ const
   ]
   BaseAbilitySpecs*: array[Ability, AbilitySpec] = [
     LionGuard: AbilitySpec(
-      slot: PassiveAbility,
-      name: "Lion Guard", icon: "lion_guard",
-      kind: Heal, cooldownTicks: legacyTicks(192), heal: 28
+      slot: SecondaryAbility, passive: true,
+      name: "Sweeping Edge", icon: "sweeping_edge",
+      kind: Strike, damageKind: PureDamage, bonusPercent: 20,
+      range: referenceDistance(300)
     ),
     FirebrandSword: AbilitySpec(
-      slot: PrimaryAbility,
-      name: "Firebrand Sword", icon: "firebrand_sword",
-      kind: Strike, cooldownTicks: legacyTicks(96), manaCost: 20,
-      range: 120_000, damage: 37,
-      control: StunControl, controlTicks: millisecondsToTicks(500)
+      slot: PrimaryAbility, targetKind: EnemyUnitSpellTarget,
+      name: "Thunderbrand", icon: "thunderbrand",
+      kind: Strike, damageKind: MagicDamage, casting: ProjectileCast,
+      castTicks: millisecondsToTicks(300), projectileSpeed: referenceStep(1000),
+      cooldownTicks: ticks(15), manaCost: 140,
+      range: referenceDistance(600), damage: 100,
+      control: StunControl, controlTicks: ticks(2)
     ),
     InfernoAegis: AbilitySpec(
-      slot: SecondaryAbility,
-      name: "Inferno Aegis", icon: "inferno_aegis",
-      kind: Heal, cooldownTicks: legacyTicks(240), manaCost: 35, heal: 50
+      slot: PassiveAbility, targetKind: SelfSpellTarget,
+      name: "Rallying Cry", icon: "rallying_cry",
+      kind: Strike, casting: SelfCast, castTicks: millisecondsToTicks(300),
+      cooldownTicks: ticks(36), manaCost: 25,
+      range: referenceDistance(925), armorBonus: 4, movePercent: 12,
+      durationTicks: ticks(7)
     ),
     BlazingBlade: AbilitySpec(
-      slot: UltimateAbility,
-      name: "Blazing Blade", icon: "blazing_blade",
-      kind: Strike, cooldownTicks: legacyTicks(480), manaCost: 70,
-      range: 180_000, damage: 204,
-      control: StunControl, controlTicks: ticks(1)
+      slot: UltimateAbility, targetKind: SelfSpellTarget,
+      name: "Titan's Might", icon: "titans_might",
+      kind: Strike, casting: SelfCast, castTicks: millisecondsToTicks(300),
+      cooldownTicks: ticks(80), manaCost: 100,
+      bonusPercent: 100, durationTicks: ticks(25)
     ),
     DragonSight: AbilitySpec(
       slot: PassiveAbility,
@@ -773,6 +783,13 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {LionGuard, FirebrandSword, InfernoAegis, BlazingBlade}:
+    result.charges = if result.passive: 0 else: 1
+    result.rechargeTicks = result.cooldownTicks
+    result.area = FxArea(shape: CircleFootprint,
+      radius: referenceDistance(if ability == FirebrandSword: 280 else: 925), height: 120000)
+    result.effect = AoeCircleShape
+    return
   if ability in {IceSpear, FrostSigil, BoneMarionette, BoundVoid}:
     result.charges = 1
     result.rechargeTicks = result.cooldownTicks
@@ -904,7 +921,7 @@ proc heroAbility*(class: HeroClass, slot: HeroAbilitySlot): Ability =
 proc canTarget*(spec: AbilitySpec, allied: bool): bool {.raises: [].} =
   ## Returns whether a spell can affect an ally or an enemy.
   if spec.targetKind != LegacySpellTarget:
-    return allied == (spec.targetKind in {AlliedUnitSpellTarget, AlliedCreepSpellTarget})
+    return allied == (spec.targetKind in {AlliedUnitSpellTarget, AlliedCreepSpellTarget, SelfSpellTarget})
   if allied:
     spec.heal > 0 or spec.restore > 0
   else:
@@ -926,6 +943,25 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {LionGuard, FirebrandSword, InfernoAegis, BlazingBlade}:
+    let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
+    case ability
+    of LionGuard: result.bonusPercent = [20'i32, 35, 50, 65][r]
+    of FirebrandSword: result.damage = [100'i32, 175, 250, 325][r]
+    of InfernoAegis:
+      result.armorBonus = [4'i32, 8, 12, 16][r]
+      result.cooldownTicks = ticks([36'i32, 30, 24, 18][r])
+    of BlazingBlade:
+      result.bonusPercent = [100'i32, 150, 200][r]
+      result.manaCost = [100'i32, 150, 200][r]
+    else: discard
+    result.rechargeTicks = result.cooldownTicks
+    if rank <= 0:
+      result.damage = 0
+      result.bonusPercent = 0
+      result.charges = 0
+      result.controlTicks = 0
+    return
   if ability in {IceSpear, FrostSigil, BoneMarionette, BoundVoid}:
     let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
     case ability

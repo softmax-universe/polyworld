@@ -7,7 +7,7 @@ proc fixture(): World =
     Hero(id: 100, class: FrostRegent, team: RedTeam, level: 25,
       hp: 5000, maxHp: 5000, mana: 5000, maxMana: 5000,
       abilityLevels: [4'i32, 4, 4, 3]),
-    Hero(id: 105, class: VanguardKnight, team: BlueTeam, level: 1,
+    Hero(id: 105, class: Berserker, team: BlueTeam, level: 1,
       hp: 10000, maxHp: 10000, position: WorldPoint(x: 120000)),
     Hero(id: 101, class: Ranger, team: RedTeam, level: 1,
       hp: 5000, maxHp: 5000, position: WorldPoint(x: 60000))

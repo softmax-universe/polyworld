@@ -60,6 +60,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
   result.subtitle =
     if rank == 0: "Not learned"
     else: "Rank " & $rank & " / " & $spec.slot.abilityMaxLevel
+  let rankLabel = result.subtitle
   case spec.casting
   of SelfCast:
     result.subtitle.add " / Self cast"
@@ -81,19 +82,39 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of FirebrandSword:
+    result.subtitle = rankLabel & " / Selected enemy"
+    result.description = "Throws a homing hammer. On impact it damages and stuns enemies around its target. Does not hit structures."
+    result.rows.add ("Blast radius", tiles(referenceDistance(280)))
+  of LionGuard:
+    result.subtitle = rankLabel & " / Passive / On basic melee hits"
+    result.description = "Basic attacks splash other enemies in a circle ahead of you. Cleave ignores armor and excludes the primary victim and structures."
+    result.rows.add ("Attack damage splashed", $spec.bonusPercent & "%")
+    result.rows.add ("Cleave radius", tiles(spec.range))
+  of InfernoAegis:
+    result.subtitle = rankLabel & " / Self cast / Nearby allied units"
+    result.description = "Grants nearby allies armor and movement speed for seven seconds. Includes you and allied creeps."
+    result.rows.add ("Bonus armor", $spec.armorBonus)
+    result.rows.add ("Movement speed", "+" & $spec.movePercent & "%")
+    result.rows.add ("Ally radius", tiles(spec.range))
+  of BlazingBlade:
+    result.subtitle = rankLabel & " / Self cast / Damage enhancement"
+    result.description = "Greatly increases base and primary-attribute attack damage for twenty-five seconds, after a brief activation delay. Flat item damage is added afterward."
+    result.rows.add ("Bonus base damage", $spec.bonusPercent & "%")
+    result.rows.add ("Activation delay", seconds(millisecondsToTicks(310)))
   of IceSpear:
-    result.subtitle = "Selected enemy"
+    result.subtitle = rankLabel & " / Selected enemy"
     result.description = "Damages the selected enemy and nearby enemies, slowing their movement and attacks for four seconds."
   of FrostSigil:
-    result.subtitle = "Selected ally"
+    result.subtitle = rankLabel & " / Selected ally"
     result.description = "Adds armor for forty seconds. Melee attackers are chilled when they strike the protected unit."
     result.rows.add ("Bonus armor", $([3, 5, 7, 9][clamp(rank - 1, 0'i32, 3'i32)]))
   of BoneMarionette:
-    result.subtitle = "Allied lane creep"
+    result.subtitle = rankLabel & " / Allied lane creep"
     result.description = "Consumes an allied lane creep to recover mana from its remaining health. Grants no kill gold or experience."
     result.rows.add ("Health converted", $(15 * max(1'i32, rank)) & "%")
   of BoundVoid:
-    result.subtitle = "Selected enemy"
+    result.subtitle = rankLabel & " / Selected enemy"
     result.description = "Launches a slowing orb that damages an enemy, then bounces to another nearby visible enemy. It can revisit earlier targets."
     result.rows.add ("Additional bounces", "10")
   else: discard
@@ -106,9 +127,10 @@ proc abilityDetails*(ability: Ability, rank: int32,
   if spec.restore > 0:
     result.rows.add ("Mana restored", $spec.restore)
   if rank == 0:
-    result.description.add " Learn this ability before casting it."
+    result.description.add (if spec.passive: " Learn this ability to activate its passive effect." else: " Learn this ability before casting it.")
     result.rows.add ("First rank unlocks", "Hero level " &
       $ability.abilityRequiredLevel(1))
+  if spec.passive: return
   var
     cooldown = spec.cooldownTicks
     recharge = spec.rechargeTicks

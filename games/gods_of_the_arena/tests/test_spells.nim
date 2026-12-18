@@ -69,7 +69,7 @@ proc ground(game: Game, slot: HeroAbilitySlot, tiles = 0'i32): bool =
 echo "Testing self casts and explicit aimed confirmation"
 block:
   let
-    game = spellGame(VanguardKnight)
+    game = spellGame(DeathKnight)
     hero = game.world.heroes[0]
     x = mapCoordinate(hero.position.x)
     y = mapCoordinate(hero.position.z) + 1
@@ -91,7 +91,7 @@ block:
   queueCastPoint(hero.id, PrimaryAbility.ord.int32, x, y)
   flushPlayerCommands(game)
   doAssert game.world.casts.len == 2
-  doAssert game.world.casts[^1].ability == FirebrandSword
+  doAssert game.world.casts[^1].ability == AfterlightSickle
   doAssert hero.charges[PrimaryAbility] == 2
 
 echo "Testing existing combat targets never consume aimed hotkeys"
@@ -103,7 +103,8 @@ for class in [VanguardKnight, Ranger, DruidWarden]:
   game.step()
   hero.attackObjectId = enemy.id
   for slot in HeroAbilitySlot:
-    if heroAbility(class, slot).abilitySpec.casting == SelfCast:
+    if heroAbility(class, slot).abilitySpec.casting == SelfCast or
+        heroAbility(class, slot).abilitySpec.passive:
       continue
     doAssert activatePlayerAbility(
       game.world, hero.id, int32(slot)
@@ -251,24 +252,14 @@ block:
   doAssert area.contains(50, 50, 0)
   doAssert not area.contains(51, 49, 0)
 
-echo "Testing arc and cone effects share a sector footprint"
-block:
-  let
-    arc = BlazingBlade.abilitySpec
-    cone = GaleSlash.abilitySpec
-  doAssert arc.effect == ArcShape
-  doAssert cone.effect == AoeConeShape
-  doAssert arc.area.shape == SectorFootprint
-  doAssert cone.area.shape == SectorFootprint
-  var footprint = arc.area
-  footprint.radius = cone.area.radius
-  footprint.length = cone.area.length
-  doAssert footprint == cone.area
+echo "Testing the legacy cone uses a sector footprint"
+doAssert GaleSlash.abilitySpec.effect == AoeConeShape
+doAssert GaleSlash.abilitySpec.area.shape == SectorFootprint
 
 echo "Testing three charges, two-second cooldown, serial twelve-second recharge"
 block:
   let
-    game = spellGame(VanguardKnight)
+    game = spellGame(DeathKnight)
     hero = game.world.heroes[0]
     slot = PrimaryAbility
   doAssert game.ground(slot)
@@ -347,7 +338,7 @@ block:
   doAssert second.hp == 10_000
 
 echo "Testing empty-ground melee and projectile casts produce effects"
-for class in [VanguardKnight, Ranger]:
+for class in [DeathKnight, Ranger]:
   let game = spellGame(class)
   doAssert game.ground(PrimaryAbility)
   doAssert game.world.casts.len == 1
@@ -434,25 +425,6 @@ block:
   game.step(int(MeteorStrike.abilitySpec.castTicks))
   doAssert game.world.buildings[inner].hp == hp
 
-echo "Testing area healing affects living allies and includes the caster"
-block:
-  let
-    game = spellGame(VanguardKnight)
-    hero = game.world.heroes[0]
-    ally = game.target(1, 80_000, true)
-    enemy = game.target(5, 110_000)
-    corpse = game.world.heroes[2]
-  hero.hp -= 100
-  corpse.place(hero.position)
-  let before = hero.hp
-  game.step()
-  doAssert game.ground(SecondaryAbility)
-  game.step(int(InfernoAegis.abilitySpec.castTicks))
-  doAssert hero.hp == before + InfernoAegis.abilitySpec.heal
-  doAssert ally.hp == 10_000 + InfernoAegis.abilitySpec.heal
-  doAssert enemy.hp == 10_000
-  doAssert corpse.hp == 0 and corpse.state == Dying
-
 echo "Testing Druid spells heal allies and damage enemies in one area"
 for slot in [PrimaryAbility, SecondaryAbility]:
   for rank in [1'i32, 4'i32]:
@@ -519,8 +491,7 @@ block:
 echo "Testing explicit healing stops walking without needing a combat target"
 for (class, slot) in [
   (DruidWarden, PrimaryAbility),
-  (DruidWarden, SecondaryAbility),
-  (VanguardKnight, SecondaryAbility)
+  (DruidWarden, SecondaryAbility)
 ]:
   for healAlly in [false, true]:
     let
@@ -609,6 +580,7 @@ for class in HeroClass:
       hero = game.world.heroes[0]
       spec = heroAbility(class, slot).abilitySpec
       other = game.target(5, 60_000, spec.kind != Strike)
+    if spec.passive: continue
     hero.hp = max(1'i32, hero.hp - 50)
     hero.mana = 1000
     game.step()

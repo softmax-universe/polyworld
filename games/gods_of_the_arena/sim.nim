@@ -87,6 +87,8 @@ type
     startLayer, startX, startZ, finishLayer, finishX, finishZ: int
     tieOrder: PathTieOrder
 
+  KnightStatus* = object
+    rallyRank*, rallyTicks*, mightRank*, mightTicks*, mightDelayTicks*: int32
   FrostStatus* = object
     armorRank*, armorTicks*, slowTicks*: int32
   Footman* = object
@@ -127,6 +129,7 @@ type
     navLayer*: int32
     damageRemainder*: int32
     frost*: FrostStatus
+    knight*: KnightStatus
     controls*: array[ControlEffect, ControlTimer]
 
   HeroOrder* = object
@@ -206,6 +209,7 @@ type
     portalDestination*: WorldPoint
     damageRemainder*: int32
     frost*: FrostStatus
+    knight*: KnightStatus
     controls*: array[ControlEffect, ControlTimer]
     lastActionError*: ActionError
 
@@ -1154,6 +1158,8 @@ proc applyDamage[T: Hero | Footman](
         world.heroes[attacker].frost.slowTicks = ticks(2)
       elif creep >= 0 and world.footmen[creep].kind == MeleeCreep:
         world.footmen[creep].frost.slowTicks = ticks(3)
+    if target.knight.rallyTicks > 0:
+      armor += target.knight.rallyRank * 400
     if armor > 0:
       # Preserve fractional damage across hits instead of rounding every hit.
       scaledDamage = max(10000'i64, scaledDamage * 10000 div (10000 + 6 * armor))
@@ -1388,9 +1394,16 @@ proc refreshHeroStats*(
       world.valueEvent(HealthAdjusted, hero.id, hero.id, cause, detail,
         beforeHp, hero.hp, 0)
 
+proc knightAttackDamage(hero: Hero, base: int32): int32 =
+  ## Percent damage affects base/attribute damage, not flat equipment damage.
+  var damage = base
+  if hero.knight.mightTicks > 0 and hero.knight.mightDelayTicks == 0:
+    damage += base * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
+  damage + hero.heroItemBonus().damage
+
 proc heroAttackDamage*(hero: Hero): int32 =
-  ## Returns basic-attack damage including held equipment.
-  heroDamage(hero.class, hero.level) + hero.heroItemBonus().damage
+  ## Returns basic-attack damage including current buffs and held equipment.
+  hero.knightAttackDamage(heroDamage(hero.class, hero.level))
 
 proc abilityPoints*(hero: Hero): int32 =
   ## Returns banked points, including the first point granted at hero level one.
@@ -1476,8 +1489,9 @@ proc heroAttackCooldown*(world: World, hero: Hero): int32 =
 proc heroMoveSpeed*(hero: Hero): int32 =
   ## Returns movement distance including held equipment.
   result = heroMovePerTick(hero.class, hero.level) + hero.heroItemBonus().movePerTick
-  if hero.frost.slowTicks > 0:
-    result = result * 70 div 100
+  let speedPercent = 100'i32 + (if hero.knight.rallyTicks > 0: 12 else: 0) -
+    (if hero.frost.slowTicks > 0: 30 else: 0)
+  result = result * speedPercent div 100
 
 proc addRewardEffect(
     world: World, heroId, victimId: int32,
@@ -1976,8 +1990,9 @@ proc tryMove(
   motions.steer(
     footman.body,
     toPlanar(direction),
-    worldToTiles(if footman.frost.slowTicks > 0:
-      FootmanMovePerTick * 70 div 100 else: FootmanMovePerTick, WorldScale),
+    worldToTiles(FootmanMovePerTick *
+      (100'i32 + (if footman.knight.rallyTicks > 0: 12 else: 0) -
+       (if footman.frost.slowTicks > 0: 30 else: 0)) div 100, WorldScale),
     BodyTurnRate,
     tilesWalkable
   )
@@ -1998,7 +2013,8 @@ proc tryMove(hero: Hero, direction: WorldPoint,
     hero.body,
     toPlanar(direction),
     worldToTiles(hero.heroMoveSpeed, WorldScale),
-    (if hero.class.heroSpec.reference.enabled: 0.5'fx else: HeroTurnRate),
+    (if hero.class.heroSpec.reference.enabled:
+      worldToTiles(hero.class.heroSpec.reference.turnRateHundredths, 100) else: HeroTurnRate),
     tilesWalkable
   )
   applyBody(hero)
@@ -4028,6 +4044,7 @@ proc updateNeutral(world: World, unit: var Footman,
 proc updateFootman(world: World, footman: var Footman,
     targets: TargetSpace) =
   ## Advances one footman's movement, target selection, combat, and animation.
+  footman.knight.rallyTicks = max(0'i32, footman.knight.rallyTicks - 1)
   footman.frost.armorTicks = max(0'i32, footman.frost.armorTicks - 1)
   footman.frost.slowTicks = max(0'i32, footman.frost.slowTicks - 1)
   footman.velocity = Heading()
@@ -4272,6 +4289,7 @@ proc respawn(world: World, hero: Hero) =
   hero.portalTowerId = 0
   hero.damageRemainder = 0
   hero.frost = FrostStatus()
+  hero.knight = KnightStatus()
   hero.controls = default(typeof(hero.controls))
   hero.recoveryItems = default(typeof(hero.recoveryItems))
   hero.recoverySources = default(typeof(hero.recoverySources))
@@ -4463,6 +4481,9 @@ proc applyDraft*(
 
 proc tickHeroCooldowns(world: World, hero: Hero) =
   ## Advances spell cooldowns and restores spent charges one at a time.
+  hero.knight.rallyTicks = max(0'i32, hero.knight.rallyTicks - 1)
+  hero.knight.mightTicks = max(0'i32, hero.knight.mightTicks - 1)
+  hero.knight.mightDelayTicks = max(0'i32, hero.knight.mightDelayTicks - 1)
   hero.frost.armorTicks = max(0'i32, hero.frost.armorTicks - 1)
   hero.frost.slowTicks = max(0'i32, hero.frost.slowTicks - 1)
   if not hero.spellsReady:
@@ -4673,6 +4694,26 @@ proc hitTarget(
         world.damageFort(i, damage, source, cause, detail)
         break
 
+proc applyKnightCleave*(world: World, hero: Hero, damage, targetId: int32,
+    targetPosition: WorldPoint) =
+  ## Native ANca circle: radius ahead of the attacker, toward the primary victim.
+  if hero.class != VanguardKnight or hero.abilityLevels[SecondaryAbility] <= 0:
+    return
+  let spec = LionGuard.abilitySpec(hero.abilityLevels[SecondaryAbility])
+  let center = hero.position + scaledPlanar(targetPosition - hero.position, spec.range)
+  let splash = damage * spec.bonusPercent div 100
+  template cleave(victimId: int32, position: WorldPoint, radius: int32,
+      enemy, alive: bool) =
+    if victimId != targetId and enemy and alive and within(center, position, spec.range + radius):
+      world.hitTarget(UnitHit, victimId, splash, hero.id, AbilityEffect, LionGuard.ord.int32)
+  for other in world.heroes:
+    cleave(other.id, other.position, referenceDistance(24), other.team != hero.team,
+      other.hp > 0 and other.state != Dying)
+  for other in world.footmen:
+    cleave(other.id, other.position, tilesToWorld(other.body.radius, WorldScale),
+      other.faction != hero.team.ord.int32,
+      other.hp > 0 and other.state != Dying and not world.returning(other))
+
 proc applyHeroHit(
     world: World,
     hero: Hero,
@@ -4709,6 +4750,20 @@ proc applyHeroHit(
         team: hero.team, damage: damage, previous: hero.position,
         position: hero.position, started: world.tick)
     return
+  if cause == BasicAttack and hero.class == VanguardKnight:
+    let targetId =
+      if targetFootman >= 0: world.footmen[targetFootman].id
+      elif targetHero >= 0: world.heroes[targetHero].id
+      elif targetBuilding >= 0: world.buildings[targetBuilding].id
+      elif fortIndex >= 0: world.forts[fortIndex].id
+      else: 0'i32
+    if targetId != 0:
+      let point =
+        if targetFootman >= 0: world.footmen[targetFootman].position
+        elif targetHero >= 0: world.heroes[targetHero].position
+        elif targetBuilding >= 0: world.buildings[targetBuilding].position
+        else: world.forts[fortIndex].center
+      world.applyKnightCleave(hero, damage, targetId, point)
   if targetFootman >= 0:
     world.hitTarget(UnitHit, world.footmen[targetFootman].id,
       damage, hero.id, cause, detail)
@@ -4730,6 +4785,7 @@ proc die(world: World, hero: Hero) =
   hero.castPoseUntil = 0
   hero.damageRemainder = 0
   hero.frost = FrostStatus()
+  hero.knight = KnightStatus()
   hero.controls = default(typeof(hero.controls))
   inc hero.deaths
   hero.deathTicks = 0
@@ -5241,7 +5297,7 @@ proc resolveFrostSpell(world: World, spell: var SpellCast): bool =
     world.footmen[creep].state = Dying
     world.footmen[creep].deathTicks = 0
     when defined(replayEvents):
-      world.lifecycleEvent(EntityDied, hero.id, spell.targetId, AbilityEffect)
+      world.lifecycleEvent(Death, hero.id, spell.targetId, AbilityEffect)
     world.restoreMana(hero, mana, hero.id, AbilityEffect, spell.ability.ord.int32)
   else: discard
 
@@ -5288,10 +5344,63 @@ proc advanceWinterChain(world: World, spell: var SpellCast) =
   dec spell.bouncesLeft
   spell.nextBounceTick = world.tick + millisecondsToTicks(200)
 
+proc resolveKnightSpell(world: World, spell: var SpellCast): bool =
+  if spell.ability notin {FirebrandSword, InfernoAegis, BlazingBlade}: return false
+  result = true
+  let index = world.heroIndex(spell.heroId)
+  if index < 0: return
+  let hero = world.heroes[index]
+  case spell.ability
+  of FirebrandSword:
+    var target: WorldObject
+    if not world.spellTarget(spell.targetId, target): return
+    let spec = spell.ability.abilitySpec(spell.level)
+    template blast(victimId: int32, point: WorldPoint, enemy, alive: bool) =
+      if enemy and alive and within(target.position, point, referenceDistance(280)):
+        world.hitTarget(UnitHit, victimId, spec.damage, hero.id, AbilityEffect, FirebrandSword.ord.int32)
+    for other in world.heroes:
+      blast(other.id, other.position, other.team != hero.team, other.hp > 0 and other.state != Dying)
+    for other in world.footmen:
+      blast(other.id, other.position, other.faction != hero.team.ord.int32,
+        other.hp > 0 and other.state != Dying and not world.returning(other))
+  of InfernoAegis:
+    template rally(unit: untyped) =
+      if unit.hp > 0 and unit.state != Dying and
+          within(hero.position, unit.position, referenceDistance(925)):
+        unit.knight.rallyRank = spell.level
+        unit.knight.rallyTicks = ticks(7)
+    for other in world.heroes:
+      if other.team == hero.team: rally(other)
+    for other in world.footmen.mitems:
+      if other.faction == hero.team.ord.int32: rally(other)
+  of BlazingBlade:
+    hero.knight.mightRank = spell.level
+    hero.knight.mightTicks = ticks(25)
+    hero.knight.mightDelayTicks = millisecondsToTicks(310)
+  else: discard
+
+proc advanceThunderbrand(world: World, spell: var SpellCast) =
+  ## Homing projectile; the blast follows its victim instead of a frozen aim point.
+  var target: WorldObject
+  if not world.spellTarget(spell.targetId, target):
+    spell.resolved = true
+    return
+  spell.ends = world.tick + ticks(1)
+  let step = referenceStep(1000)
+  if within(spell.position, target.position, step):
+    spell.position = target.position
+    discard world.resolveKnightSpell(spell)
+    spell.resolved = true
+    spell.impact = world.tick
+    spell.ends = world.tick + 12
+  else:
+    spell.position = spell.position + scaledPlanar(target.position - spell.position, step)
+
 proc resolveSpell(world: World, spell: var SpellCast) =
   ## Resolves one area or single-target impact exactly once.
   spell.resolved = true
   if world.resolveFrostSpell(spell): return
+  if world.resolveKnightSpell(spell): return
   let spec = spell.ability.abilitySpec(spell.level, spell.heroLevel)
   if spec.casting == SelfCast:
     world.hitSpellTarget(spell, spell.heroId)
@@ -5472,7 +5581,9 @@ proc advanceSpells*(world: World) =
             world.casts[write] = spell
             inc write
           continue
-      if spell.ability == BoundVoid:
+      if spell.ability == FirebrandSword:
+        world.advanceThunderbrand(spell)
+      elif spell.ability == BoundVoid:
         world.advanceWinterChain(spell)
       elif spell.ability.abilitySpec.casting == ProjectileCast and
         spell.targetId == 0:
@@ -5496,10 +5607,13 @@ proc aimAbility*(
   let
     ability = heroAbility(hero.class, slot)
     spec = ability.abilitySpec(hero.abilityLevels[slot], hero.level)
+  if spec.passive: return ActionNoCharges
   var
     point = aim
     selected = targetId
     outOfRange = false
+  if spec.targetKind == SelfSpellTarget:
+    selected = hero.id
   if spec.targetKind != LegacySpellTarget:
     var target: WorldObject
     if selected == 0 or not world.spellTarget(selected, target) or not target.alive:
@@ -5559,6 +5673,7 @@ proc aimAbility*(
       max(spec.projectileSpeed, 1)))
   if ability == BoundVoid:
     spell.bouncesLeft = 10
+  if ability in {BoundVoid, FirebrandSword}:
     spell.position = hero.position
   spell.ends = spell.impact + 12
   if outOfRange: ActionOutOfRange else: NoActionError
@@ -5585,6 +5700,7 @@ proc castAbility(
   let
     ability = heroAbility(hero.class, slot)
     spec = ability.abilitySpec(hero.abilityLevels[slot], hero.level)
+  if spec.passive: return ActionNoCharges
   if hero.cooldowns[slot] > 0:
     return ActionCooldown
   if hero.charges[slot] <= 0:
@@ -6257,8 +6373,8 @@ proc updateHero(world: World, hero: Hero) =
         var damage = hero.heroAttackDamage
         if hero.class.heroSpec.reference.enabled:
           let r = hero.class.heroSpec.reference
-          damage = r.baseDamage + world.rng.below(r.damageSides) + 1 +
-            hero.class.heroPrimaryAttribute(hero.level) + hero.heroItemBonus().damage
+          damage = hero.knightAttackDamage(r.baseDamage + world.rng.below(r.damageSides) + 1 +
+            hero.class.heroPrimaryAttribute(hero.level))
         if damage > 0:
           inc hero.attacksLanded
         applyHeroHit(
@@ -6457,6 +6573,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.maxHp)
     hash.addHashy(hero.damageRemainder)
     hash.addHashy(hero.frost)
+    hash.addHashy(hero.knight)
     hash.addHashy(hero.mana)
     hash.addHashy(hero.maxMana)
     hash.addHashy(hero.level)
@@ -6566,6 +6683,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.body)
     hash.addHashy(footman.damageRemainder)
     hash.addHashy(footman.frost)
+    hash.addHashy(footman.knight)
     hash.addHashy(footman.hp)
     hash.addHashy(footman.state.ord)
     hash.addHashy(footman.waypointIndex)

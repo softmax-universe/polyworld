@@ -4,7 +4,7 @@ import
   polyworld/[cli, tapes],
   ../[bots, content, maps, replays, sim]
 
-proc controlGame(class = VanguardKnight, team = RedTeam): Game =
+proc controlGame(class = DeathKnight, team = RedTeam): Game =
   ## Creates a quiet arena for explicit casts and movement restrictions.
   result = newGame(generateMap(54), 100_000, 10, false, ReplayData(),
     drafting = false)
@@ -42,8 +42,6 @@ proc step(game: Game, ticks = 1'i32) =
 echo "Testing crowd control damage, fixed durations, and hostile impacts"
 for team in Team:
   for (class, slot, effect, duration, damage) in [
-    (VanguardKnight, PrimaryAbility, StunControl, millisecondsToTicks(500), 37'i32),
-    (VanguardKnight, UltimateAbility, StunControl, ticks(1), 204'i32),
     (DeathKnight, PrimaryAbility, RootControl, millisecondsToTicks(500), 37'i32),
     (DemonHunter, SecondaryAbility, RootControl, millisecondsToTicks(500), 60'i32),
     (Berserker, SecondaryAbility, RootControl, millisecondsToTicks(750), 35'i32),
@@ -92,8 +90,7 @@ for team in Team:
       doAssert found
 
 echo "Testing spell impacts also control creeps"
-for (class, slot) in [(VanguardKnight, PrimaryAbility),
-    (VanguardKnight, UltimateAbility), (DeathKnight, PrimaryAbility),
+for (class, slot) in [(DeathKnight, PrimaryAbility),
     (DemonHunter, SecondaryAbility), (Berserker, SecondaryAbility),
     (Warlock, SecondaryAbility), (DruidWarden, UltimateAbility)]:
   let

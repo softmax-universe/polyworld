@@ -578,12 +578,13 @@ sub castAbilities()
           if bestId <> 0 and match.tick >= mantleUntil then
             castId = self.id
           end if
+        elseif self.class = VanguardKnight and (spellSlot = 2 or spellSlot = 3) then
+          if bestId <> 0 then
+            castId = self.id
+          end if
         elseif healing > 0 and healMissing >= healing \ 2 then
           if (self.class = DruidWarden or self.class = Warlock) and spellSlot < 2 then
             castId = healId
-          elseif self.class = VanguardKnight and spellSlot = 1 then
-            ' Aegis heals around us, even when only an ally is wounded.
-            castId = self.id
           elseif self.maxHp - self.hp >= healing \ 2 then
             castId = self.id
           end if
@@ -714,8 +715,11 @@ if initialized = 0 then
     end if
   next spellSlot
   if self.class = VanguardKnight then
-    castDelay(1) = 17
-    castDelay(3) = 8
+    castGround(0) = 0
+    castGround(1) = 0
+    castGround(2) = 0
+    castGround(3) = 0
+    castDelay(0) = 10
   elseif self.class = Arcanist then
     castDelay(1) = 33
     castDelay(3) = 50

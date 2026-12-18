@@ -4,7 +4,7 @@ import
   polyworld/[cli, tapes],
   ../[bots, content, controls, maps, replays, sim]
 
-proc quietGame(class = VanguardKnight): Game =
+proc quietGame(class = DeathKnight): Game =
   ## Creates a quiet arena with one living hero and no automatic casts.
   result = newGame(
     generateMap(54),
@@ -17,6 +17,7 @@ proc quietGame(class = VanguardKnight): Game =
   result.world.spawnTimerTicks = 100_000
   result.world.heroTurnTicks = 100_000
   for hero in result.world.heroes:
+    hero.class = Berserker # Generic targets have no reference natural regeneration.
     hero.state = Dying
     hero.hp = 0
     hero.deathTicks = -100_000
@@ -82,7 +83,7 @@ block:
   when defined(replayEvents):
     let event = world.events[^1]
     doAssert event.kind == AbilityLeveled
-    doAssert event.actor.id == hero.id and event.detail == FirebrandSword.ord
+    doAssert event.actor.id == hero.id and event.detail == AfterlightSickle.ord
     doAssert event.before == 0 and event.after == 1 and event.amount == 1
   world.reject(2, ActionNoAbilityPoints)
   hero.level = 2
@@ -151,10 +152,8 @@ for class in HeroClass:
   doAssert hero.abilityPoints == hero.level
   doAssert hero.abilityLevels == [0'i32, 0, 0, 0]
   if class.heroSpec.reference.enabled:
-    let stats = class.heroSpec.reference
     doAssert hero.heroAttackDamage == damage +
-      (stats.intelligence + stats.intelligenceGrowth * int32(hero.level - 1)) div 100 -
-      stats.intelligence div 100
+      class.heroPrimaryAttribute(hero.level) - class.heroPrimaryAttribute(1)
   else:
     doAssert hero.heroAttackDamage == damage +
       int32(hero.level - 1) * class.heroSpec.damagePerLevel

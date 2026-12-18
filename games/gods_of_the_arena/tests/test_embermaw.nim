@@ -367,4 +367,62 @@ for failure in 0 .. 5:
   doAssert h.ember.furnaceDamage==70 and h.ember.furnaceMilliseconds==100
   doAssert h.ember.furnaceTicks==ticks(15)
 
+echo "Checking protected Embermaw can release self-casts without piercing enemy immunity"
+for slot in [PrimaryAbility,SecondaryAbility,UltimateAbility]:
+  for rank in 1'i32 .. slot.abilityMaxLevel:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.abilityLevels[slot]=rank
+    h.grove.repelTicks=ticks(5)
+    w.heroes[2].grove.repelTicks=ticks(5)
+    let ability=heroAbility(h.class,slot)
+    let spec=ability.abilitySpec(rank)
+    let before=w.clone()
+    doAssert w.applyCastTarget(h.id,slot.ord.int32,h.id)
+    if spec.castTicks>0:
+      w.advance(spec.castTicks-1)
+      doAssert h.mana==10000
+      w.advance(1)
+    doAssert h.mana==10000-spec.manaCost and h.grove.repelTicks>0
+    doAssert h.cooldowns[slot]==spec.cooldownTicks
+    case slot
+    of PrimaryAbility:
+      doAssert w.footmen[0].hp==10000-spec.damage
+      doAssert w.heroes[2].hp==10000 and w.heroes[2].ember.shockTicks==0
+      doAssert w.footmen[1].hp==10000
+    of SecondaryAbility:
+      doAssert h.ember.tempoTicks==spec.durationTicks and h.ember.tempoLimit==spec.extraTargets
+    else:
+      doAssert h.ember.furnaceTicks==spec.durationTicks
+      w.advance(9)
+      doAssert h.ember.furnaceDamage==10*(4+rank)
+    let hash=Game(world:w).stateHash()
+    w.restore(before)
+    doAssert w.applyCastTarget(100,slot.ord.int32,100)
+    w.advance(spec.castTicks+(if slot==UltimateAbility:9'i32 else:0'i32))
+    doAssert Game(world:w).stateHash()==hash
+
+for slot in [PrimaryAbility,SecondaryAbility]:
+  for rank in 1'i32 .. 4:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.abilityLevels[slot]=rank
+    let spec=heroAbility(h.class,slot).abilitySpec(rank)
+    doAssert w.applyCastTarget(h.id,slot.ord.int32,h.id)
+    w.advance(spec.castTicks div 2)
+    h.grove.repelTicks=ticks(5)
+    w.advance(spec.castTicks-spec.castTicks div 2)
+    doAssert h.mana==10000-spec.manaCost and h.grove.repelTicks>0
+    if slot==PrimaryAbility:
+      doAssert w.footmen[0].hp==10000-spec.damage
+    else:doAssert h.ember.tempoLimit==spec.extraTargets
+
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.grove.repelTicks=ticks(5)
+  h.guardian.tauntTicks=ticks(2)
+  doAssert not w.applyCastTarget(h.id,PrimaryAbility.ord.int32,h.id)
+  doAssert h.mana==10000 # Immunity does not bypass ordinary action restrictions.
+
 echo "Embermaw tests passed"

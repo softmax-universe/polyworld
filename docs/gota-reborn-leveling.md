@@ -133,7 +133,8 @@ follow-up used version 108;
 [Ironbolt’s ultimate release position](gota-reborn-ironbolt.md) used version 146;
 [Venom Archer’s ultimate release position](gota-reborn-venom-archer.md) used version 147;
 [Cinderweaver’s wave release aim](gota-reborn-cinderweaver.md) used version 148;
-[Embermaw’s potion spell-effect bridge](gota-reborn-embermaw.md) advances gameplay version to 149;
+[Embermaw’s potion spell-effect bridge](gota-reborn-embermaw.md) used version 149;
+[Embermaw’s self-cast immunity eligibility](gota-reborn-embermaw.md) advances gameplay version to 150;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

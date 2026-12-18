@@ -1451,6 +1451,10 @@ proc immunityAllows*(ability: Ability): bool =
   ability in {VirulentSting,IronChallenge,ReprisalWhirl,SeveringVerdict,NatureTalisman,GolemSeed,LionGuard,LodestoneSurge,
     DarkEclipse,BlazingBlade,InfernoAegis,DreadTotem,VoidPortal}
 
+proc selfCastThroughImmunity(ability:Ability):bool =
+  ## Carrier eligibility is separate from enemy damage/control immunity.
+  ability in {TempestReckoning,Shatterstorm,MoltenFist,WingedBoot,VolcanicEruption}
+
 proc spellBlocked*(world: World, id: int32, ability: Ability): bool =
   world.spellImmune(id) and not ability.immunityAllows
 
@@ -7596,7 +7600,7 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     var target: WorldObject
     if not world.spellTarget(spell.targetId,target) or not target.alive or
         not world.visible(hero.team,target.position) or hero.mana < spec.manaCost or
-        (spell.ability notin {TempestReckoning,Shatterstorm} and world.spellBlocked(spell.targetId,spell.ability)):
+        (not spell.ability.selfCastThroughImmunity and world.spellBlocked(spell.targetId,spell.ability)):
       spell.resolved = true
       hero.castPoseUntil = 0
       return false
@@ -7951,7 +7955,7 @@ proc aimAbility*(
     if selected == 0 or not world.spellTarget(selected, target) or not target.alive:
       return ActionTargetUnavailable
     let ally = target.faction == hero.team.ord.int32
-    if ability notin {TempestReckoning,Shatterstorm} and world.spellBlocked(selected,ability): return ActionTargetUnavailable
+    if not ability.selfCastThroughImmunity and world.spellBlocked(selected,ability): return ActionTargetUnavailable
     if not spec.canTarget(ally): return ActionTargetUnavailable
     let creep = world.footmanIndex(selected)
     let unit = world.heroIndex(selected)

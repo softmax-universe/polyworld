@@ -252,3 +252,45 @@ windup completes instead of repeatedly cancelling it. These are test-only
 expectation/fixture corrections, not regeneration or cast-rule changes.
 The archive SHA-256, JG3/JE3 registration/formula/purge branch and embedded guide
 synchronization were verified. No reference map or extracted content is tracked.
+
+
+## Self-cast immunity eligibility follow-up — gameplay 150
+
+The map's A03Y is native AHtc, a caster-centered ground shock. A1P9 is an
+instant/no-unit-target ANcl carrier whose JC3 path adds the attack-speed helper
+to the caster. A0LC is native Absk, the instant self-buff carrier for JG3.
+These casting carriers are distinct from Q's enemy damage/slow recipients.
+Their normal values, helpers and learning gates remain as traced above.
+
+GotA's self-target input adapter previously passed the caster through the same
+immunity test used for a hostile unit target. This rejected all three active
+spells while Embermaw had Grove Sentinel's immunity ward, both at command time
+and if the ward arrived during a windup. The eligibility check now permits
+Faultbreaker, Ravager's Tempo and Vital Furnace through caster immunity.
+Ordinary action restrictions, windup cancellation and resource payment remain.
+
+This does not add Faultbreaker to the list of damage effects that pierce
+immunity. Enemy immunity still blocks its magical damage and movement slow;
+ordinary enemies in range still receive both. Self buffs keep their existing
+normal durations, ranks and helpers, and casting does not remove the ward.
+The shared helper also retains the pre-existing Stormcaller/Frost Warden
+self-cast exceptions, without changing either kit's effect rules.
+
+This is a correction to GotA's native-carrier eligibility adapter, not a new
+measurement of historical Warcraft event priority, purge ordering, hidden buff
+exceptions or activation while other disables apply. Existing timing and native
+helper limitations above remain. Stats, spell names, 1/3/5/7 versus 6/11/16
+unlock gates and colorful original icons are unchanged. Gameplay version 150
+rejects older-rule replays; tape container remains 9.
+
+The new regression fails on the old immunity gate. It covers every rank of all
+three self-casts while protected, a ward arriving during Q/W windup, no premature
+mana payment, correct cooldowns and buff budgets, enemy immunity/range retention,
+ultimate quarter-second damage sampling, taunt rejection and snapshot/hash replay.
+
+Immunity-eligibility validation passed: Embermaw, Grove Sentinel, content,
+base, spells, abilities, replays, host, controls, tooltips, observations,
+attacks, Stormcaller and Frost Warden (14 modules), plus the native GotA build.
+Archive SHA-256, carrier rows, JC3/TQI helper assignment and embedded guide
+synchronization were verified. The reference archive and raw extracts remain
+ignored and untracked.

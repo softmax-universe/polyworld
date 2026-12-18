@@ -469,14 +469,11 @@ const
   PathPointRadius = WorldScale div 3
   ChasePathTicks = legacyTicks(6)
   FailedPathTicks = ticks(1)
-  TowerHitPoints*: array[TowerTier, int32] = [1_900'i32, 2_600, 3_900]
-  TowerDamages*: array[TowerTier, int32] = [36'i32, 48, 60]
+  TowerHitPoints*: array[TowerTier, int32] = [1300'i32, 1600, 1600]
+  TowerDamages*: array[TowerTier, int32] = [100'i32, 120, 122]
   BarracksHitPoints* = 950'i32
   TowerAttackRanges*: array[TowerTier, int32] = [
-    540_000'i32,
-    570_000,
-    600_000
-  ]
+    referenceDistance(700), referenceDistance(700), referenceDistance(700)]
   TowerAttackTicks* = ticks(1)
   TowerShotStep* = 18 * WorldScale * TickMilliseconds div 1000
   TowerImpactTicks* = millisecondsToTicks(500)
@@ -654,7 +651,7 @@ const
   CorpseLingerTicks = legacyTicks(60)
   FootmanDeathTicks* = legacyTicks(24)
   HeroDeathTicks* = legacyTicks(24)
-  FortHp* = 400'i32
+  FortHp* = 4250'i32
 
 proc faction*(unit: Footman): int32 =
   ## Returns a playable team or the independent neutral faction, two.
@@ -4049,7 +4046,8 @@ proc updateTower*(world: World, tower: var Building,
     tower.targetId = 0
     tower.attackTicks = 0
     return
-  tower.attackTicks = min(TowerAttackTicks, tower.attackTicks + 1)
+  let interval = if tower.tier == OuterTower: TowerAttackTicks else: millisecondsToTicks(950)
+  tower.attackTicks = min(interval, tower.attackTicks + 1)
   let attackRange = TowerAttackRanges[tower.tier]
   var
     targetFootman = footmanIndex(world, tower.targetId)
@@ -4114,14 +4112,15 @@ proc updateTower*(world: World, tower: var Building,
     elif targetHero >= 0: world.heroes[targetHero].id
     else: 0'i32
   tower.targetId = targetId
-  if targetId == 0 or tower.attackTicks < TowerAttackTicks:
+  if targetId == 0 or tower.attackTicks < interval:
     return
   tower.attackTicks = 0
   var origin = tower.position
   origin.y += 2 * WorldScale
   world.towerShots.add TowerShot(
     sourceId: tower.id, targetId: targetId, team: tower.team,
-    damage: TowerDamages[tower.tier], previous: origin, position: origin,
+    damage: TowerDamages[tower.tier] + world.rng.below(if tower.tier == GateTower: 61 else: 21),
+    previous: origin, position: origin,
     started: world.tick
   )
 
@@ -7875,6 +7874,9 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
 
   world.tick = world.tick +% 1
   let elapsedMs = world.battleTick.int64 * TickMilliseconds
+  if elapsedMs > 0 and elapsedMs mod 1000 < TickMilliseconds:
+    for fort in world.forts.mitems:
+      if fort.hp > 0: fort.hp = min(FortHp, fort.hp + 3)
   if elapsedMs > 0 and elapsedMs mod 800 < TickMilliseconds:
     for i, hero in world.heroes:
       inc hero.gold

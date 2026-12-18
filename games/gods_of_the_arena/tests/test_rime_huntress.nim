@@ -377,4 +377,90 @@ for rank in 1'i32 .. 3:
   w.advance(2)
   doAssert w.heroes[0].ranger.auraOutput>0 and w.heroes[1].ranger.auraDamage>0
 
+echo "Checking own item spell effects refresh Chorus without moving its timer phase"
+for rank in 2'i32 .. 4:
+  for actor in [0,1,2]:
+    for item in [HealthPotion,VitalityElixir,ManaPotion,ManaElixir,PoisonPotion]:
+      let w=fixture()
+      let h=w.heroes[0]
+      h.abilityLevels[PassiveAbility]=1
+      w.footmen.add Footman(id:1000,kind:RangedCreep,team:RedTeam,hp:100)
+      w.advance(4)
+      doAssert h.ranger.auraOutput==24
+      h.abilityLevels[PassiveAbility]=rank
+      let caster=w.heroes[actor]
+      caster.hp=100;caster.maxHp=5000;caster.mana=100;caster.maxMana=5000
+      caster.position=WorldPoint();w.heroes[1].position=WorldPoint()
+      caster.inventory[0]=item;caster.itemCounts[0]=1
+      caster.attackObjectId=if actor==1:h.id else:w.heroes[1].id
+      let phase=h.ranger.auraMilliseconds
+      let snapshot=w.clone()
+      doAssert w.applyUseItem(caster.id,0)
+      let expected=if actor==0:[30'i32,36,42][rank-2] else:24'i32
+      doAssert h.ranger.auraOutput==expected
+      doAssert w.heroes[2].ranger.auraDamage==expected
+      doAssert w.footmen[0].ranger.auraDamage==expected
+      doAssert h.ranger.auraMilliseconds==phase
+      doAssert caster.itemCounts[0]==0
+      let hash=Game(world:w).stateHash()
+      w.restore(snapshot)
+      doAssert w.applyUseItem(w.heroes[actor].id,0)
+      doAssert Game(world:w).stateHash()==hash
+
+for failure in 0 .. 5:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.abilityLevels[PassiveAbility]=1;w.advance(4)
+  h.abilityLevels[PassiveAbility]=4
+  h.inventory[0]=HealthPotion;h.itemCounts[0]=1
+  var slot=0'i32
+  case failure
+  of 0:slot = -1
+  of 1:h.inventory[0]=NoItem
+  of 2:h.hp=h.maxHp
+  of 3:h.inventory[0]=ManaPotion # Fixture mana is already full.
+  of 4:h.inventory[0]=PoisonPotion;h.attackObjectId=0
+  else:h.potionCooldownEnds[HealthRecovery]=w.tick+ticks(10)
+  let phase=h.ranger.auraMilliseconds
+  doAssert not w.applyUseItem(h.id,slot)
+  doAssert h.ranger.auraOutput==24 and h.ranger.auraMilliseconds==phase
+
+proc chorusPortal(w:World):tuple[x,z:int32] =
+  for z in 0 ..< mapTiles():
+    for x in 0 ..< mapTiles():
+      if baseArea(x,z)!=RedSpawn:continue
+      let point=WorldPoint(x:(x-mapTiles() div 2).int32*WorldScale+WorldScale div 2,
+        z:(z-mapTiles() div 2).int32*WorldScale+WorldScale div 2)
+      var destination:WorldPoint
+      var anchor:int32
+      if w.portalLanding(RedTeam,point,destination,anchor):return (x.int32,z.int32)
+  doAssert false,"No valid home portal landing"
+
+block:
+  let g=gameFixture()
+  let w=g.world
+  let h=w.heroes[0]
+  h.level=25;h.abilityLevels=[0'i32,0,1,3]
+  w.advance(4)
+  let old=h.ranger.auraOutput
+  h.abilityLevels[PassiveAbility]=4
+  h.inventory[0]=PortalScroll;h.itemCounts[0]=2
+  let aim=w.chorusPortal()
+  let phase=h.ranger.auraMilliseconds
+  let snapshot=w.clone()
+  doAssert not w.applyUseItemAt(h.id,0,-1,aim.z)
+  doAssert h.ranger.auraOutput==old
+  doAssert w.applyUseItemAt(h.id,0,aim.x,aim.z)
+  doAssert h.ranger.auraOutput>old and h.ranger.auraMilliseconds==phase
+  let refreshed=h.ranger.auraOutput
+  h.abilityLevels[PassiveAbility]=1
+  doAssert w.applyStop(h.id)
+  doAssert h.ranger.auraOutput==refreshed # Cancel is not a second spell effect.
+  let hash=g.stateHash()
+  w.restore(snapshot)
+  doAssert w.applyUseItemAt(w.heroes[0].id,0,aim.x,aim.z)
+  w.heroes[0].abilityLevels[PassiveAbility]=1
+  doAssert w.applyStop(h.id)
+  doAssert g.stateHash()==hash
+
 echo "Rime Huntress checks passed"

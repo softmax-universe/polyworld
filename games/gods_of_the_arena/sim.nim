@@ -1383,6 +1383,12 @@ proc refreshRangerAuraValue(hero: Hero) =
   hero.ranger.auraOutput = if hero.hp > 0 and hero.state != Dying:
     clamp((agility * percent + 100) div 200,1'i32,46'i32) * 2 else: 0'i32
 
+proc refreshRangerSpellEffect(world: World, hero: Hero) =
+  # J25 subscribes JI5 to this caster's spell effects, including supported items.
+  if hero.class != Ranger: return
+  hero.refreshRangerAuraValue()
+  world.rebuildRangerAuraRecipients()
+
 proc updateRangerMechanics*(world: World) =
   ## Scripted 0.1s checks precede planning; receiver state is then published once.
   for hero in world.heroes:
@@ -5985,6 +5991,7 @@ proc applyUseItem*(
     # Successful potion activations bridge to JG3's global spell-effect path
     # before their effects, matching the supported hero-release event adapter.
     world.refreshEmberSpellEffects()
+    world.refreshRangerSpellEffect(hero)
     if spec.recoveryTicks == 0:
       world.healHero(recipient, spec.heal, heroId, ItemEffect, item.ord.int32)
   elif spec.restore > 0:
@@ -5998,6 +6005,7 @@ proc applyUseItem*(
         ActionFullMana
       )
     world.refreshEmberSpellEffects()
+    world.refreshRangerSpellEffect(hero)
     if spec.recoveryTicks == 0:
       world.restoreMana(recipient, spec.restore, heroId, ItemEffect, item.ord.int32)
   elif spec.strike > 0:
@@ -6053,6 +6061,7 @@ proc applyUseItem*(
       elif targetBuilding >= 0: world.buildings[targetBuilding].position
       else: world.forts[fortIndex].center
     world.refreshEmberSpellEffects()
+    world.refreshRangerSpellEffect(hero)
     applyHeroHit(
       world,
       world.heroes[index],
@@ -6140,6 +6149,7 @@ proc applyUseItemAt*(
   # E1O/E2O begin teleport channels on the same global spell-effect event
   # observed by JG3. Bridge a validated scroll start once, before channeling.
   world.refreshEmberSpellEffects()
+  world.refreshRangerSpellEffect(hero)
   world.consumeItem(hero, slotId.int)
   hero.clearHeroOrders()
   hero.hasQueuedCast = false

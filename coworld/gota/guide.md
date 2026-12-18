@@ -643,8 +643,10 @@ caster's current whole agility, rounded to the nearest two-damage step and
 clamped to the authored helper range. Allied ranged heroes receive it globally;
 allied ranged creeps within 900 receive it while creep support is enabled.
 Self-target E toggles creep support without removing hero support. Hushfield
-release and E toggles recalculate the aura immediately, preserving its 0.1s
-periodic phase. Changing arrow-autocast mode does not refresh the aura.
+release, E toggles, her successful potion uses and Portal Scroll starts recalculate
+the aura immediately, preserving its 0.1s periodic phase. Other heroes’ item uses,
+rejected activations and portal cancellation/completion do not refresh it.
+Changing arrow-autocast mode does not refresh the aura.
 R Solitary Aim passively grants 40/60/80 agility while no living enemy hero
 is within 400, checking every 0.1s even for unseen enemies and while dead.
 Buyback preserves the last sampled agility bonus until the next check.

@@ -138,7 +138,8 @@ follow-up used version 108;
 [Veilbinder’s independent armor helpers](gota-reborn-veilbinder.md) used version 151;
 [Embermaw’s portal-start event bridge](gota-reborn-embermaw.md) used version 152;
 [Duskwarden’s structure attack-start boon](gota-reborn-duskwarden.md) used version 153;
-[Duskwarden’s independent support-rank ledger](gota-reborn-duskwarden.md) advances gameplay version to 154;
+[Duskwarden’s independent support-rank ledger](gota-reborn-duskwarden.md) used version 154;
+[Rime Huntress’s item spell-effect bridge](gota-reborn-rime-huntress.md) advances gameplay version to 155;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

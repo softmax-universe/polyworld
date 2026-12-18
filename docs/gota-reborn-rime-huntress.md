@@ -167,9 +167,11 @@ An event before the first observed periodic update marks initialization complete
 so the default two-damage helper cannot overwrite an already calculated value.
 
 Cancelled windups do not release spells. Changing arrow-autocast mode is not a
-spell effect and does not recalculate output. Native manual-arrow/item effect
-event semantics are not newly asserted here: current attack-modifier and item
-adapters do not route those paths through JI5. Native aura acquisition/linger
+spell effect and does not recalculate output. At gameplay 117, native manual-arrow/item effect
+event semantics were not newly asserted: those attack-modifier and item
+adapters did not route those paths through JI5. The gameplay-155 follow-up
+below bridges supported potion activations and portal starts; manual-arrow
+spell-effect dispatch remains unresolved. Native aura acquisition/linger
 and event ordering across same-time timers remain unverified. This follow-up
 does not change the authored percentages, rounding table, radius or stat values.
 
@@ -224,3 +226,47 @@ replays, host, controls, tooltips, observations, attacks, Venom Archer,
 Nightveil and buybacks (14 modules), plus the native GotA build. Archive SHA-256
 and embedded guide synchronization were verified. No reference archive or
 extracted source is tracked.
+
+
+## Own item spell-effect refresh — gameplay 155
+
+J25 subscribes JI5 to `EVENT_UNIT_SPELL_EFFECT` on its saved caster, alongside
+its repeating 0.1-second timer. JI5 recalculates current whole agility and
+`R2I(agility × (0.12 + 0.04 × rank) / 2 + 0.5)` on either callback. Only an
+A029 spell-effect toggles creep support; other spell effects still recompute
+the helper levels without toggling it. This subscription is caster-local,
+unlike Embermaw's separate global listener.
+
+GotA now routes that hero's successful Health Potion, Vitality Elixir, Mana
+Potion, Mana Elixir and Poison Potion activations, plus validated Portal Scroll
+starts, into the existing aura-value calculation and recipient refresh.
+Notification follows validation and precedes the item's supported effects,
+matching the existing spell-effect integration adapter. Failed uses, other
+heroes' activations, recovery ticks and portal cancellation/completion do not
+notify this listener. The independent 0.1-second phase is not reset. A first
+item refresh also uses the existing initialization guard against the default
+helper overwriting a calculated value.
+
+The JASS subscription, formula and local caster scope are observed map rules.
+Mapping GotA's supported item activations onto spell-effect events is an
+explicit event adapter, using the same activation points already bridged for
+Embermaw. These items retain GotA's balance and effects; this is not a claim of
+reference item numerical parity or exact native item event priority. Native
+manual-arrow dispatch, aura acquisition/linger, special categories and the
+other engine limitations above remain unresolved.
+
+No stats, ability ranks, unlock levels, costs, original hero/spell names or
+colorful ability paintings change. Gameplay version 155 rejects old-rule
+replays; the tape container remains 9. No new persistent state is introduced.
+
+The new regression fails on the old missing notification. It covers all five
+potions, ranks 2/3/4, own/allied/enemy activation scope, immediate ranged hero
+and creep recipients, unchanged timer phase, rejected consumables, validated
+portal starts, rejected portal points, cancellation and exact snapshot/hash
+reproduction.
+
+Item-event validation passed: Rime Huntress, potions, portals, Embermaw, content,
+base, spells, abilities, replays, host, controls, tooltips, observations and
+attacks (14 modules), plus the native GotA build. The archive SHA-256, J25/JI5
+subscription/formula and embedded guide mirror were verified. The archive and
+readable extracts remain ignored and untracked.

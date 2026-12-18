@@ -22,6 +22,7 @@ import
   test_shop_network,
   test_equipment_regen,
   test_reborn_items,
+  test_hero_kill_gold,
   test_human_chat,
   test_human_chat_network,
   test_human_chat_graphics,

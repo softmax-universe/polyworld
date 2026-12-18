@@ -262,6 +262,7 @@ type
     reliableGold*: int
     pearlCooldownEnds*: int32
     deaths*: int32
+    killStreak*: int32 # Consecutive credited enemy-hero kills.
     state*: FootmanState
     waypointIndex*: int
     targetFootmanId*: int32
@@ -514,6 +515,7 @@ type
     heroTurnTicks*: int32
     heroTurnStart*: int
     teamHeroKills*: array[2, int]
+    firstBloodClaimed*: bool
     teamHeroDeaths*: array[2, int]
     rune*: Rune
     runePoint*: WorldPoint
@@ -731,7 +733,6 @@ const
     ## Attack-move melee chase radius, much larger than idle aggro.
   HeroLanes = [0, 0, 1, 2, 2]
   HeroXpReward = 150
-  HeroGoldReward = 100
   TowerXpReward = 200
   TowerGoldReward = 75
   GodXpReward* = 1000
@@ -2408,6 +2409,18 @@ proc addRewardEffect(
   world.rewardEffects.add RewardEffect(
     heroId: heroId, victimId: victimId, position: position, xp: xp, gold: gold
   )
+
+proc heroKillBounty*(level: int, victimStreak: int32): int =
+  ## T31's ordinary player bounty, including the victim's shutdown bonus.
+  200 + 9 * level + 75 * min(8, max(0, victimStreak.int - 2))
+
+proc heroAssistGold*(level, recipients: int): int =
+  ## T11/TI1 pays this amount to each nearby hero other than the killer.
+  case recipients
+  of 1: 125 + 12 * level
+  of 2: 40 + 10 * level
+  of 3 .. 5: 6 * level
+  else: 0
 
 proc gainRewards(
     world: World, hero: Hero, xp, gold: int, victim: int32,
@@ -5856,10 +5869,33 @@ proc rewardDeath(world: World, target, source: int32) =
   let
     victim = world.heroIndex(target)
     xp = if victim >= 0: HeroXpReward else: TowerXpReward
-    gold = if victim >= 0: HeroGoldReward else: TowerGoldReward
+    gold = if victim >= 0:
+        heroKillBounty(world.heroes[victim].level, world.heroes[victim].killStreak) +
+          (if world.firstBloodClaimed: 0 else: 200)
+      else: TowerGoldReward
     position =
       if victim >= 0: world.heroes[victim].position
       else: world.buildings[world.buildingIndex(target)].position
+  if victim >= 0:
+    # Only hostile, directly credited player kills reach this reward path.
+    if world.heroes[killer].team == world.heroes[victim].team: return
+    world.firstBloodClaimed = true
+    inc world.heroes[killer].killStreak
+    world.heroes[victim].killStreak = 0
+    var assistants: seq[int]
+    for i, ally in world.heroes:
+      let alive = if world.rewardAlive.len == world.heroes.len:
+          world.rewardAlive[i]
+        else: ally.hp > 0 and ally.state != Dying
+      if i != killer and ally.team != world.heroes[victim].team and alive and
+          ally.navLayer == world.heroes[victim].navLayer and
+          within(ally.position, position, referenceDistance(1225)):
+        assistants.add i
+    let assist = heroAssistGold(world.heroes[victim].level, assistants.len)
+    for i in assistants:
+      world.heroes[i].reliableGold += assist
+      world.gainRewards(world.heroes[i], 0, assist, target, position, NearbyKill)
+      world.stats.add(i, GoldMetric, assist)
   world.heroes[killer].reliableGold += gold
   world.gainRewards(world.heroes[killer], xp, gold, target, position)
   world.stats.add(killer, GoldMetric, gold)
@@ -6008,6 +6044,7 @@ proc hitTarget(
         inc world.teamHeroDeaths[victimTeam.ord]
       else:
         world.recordHeroKill(Team(1 - victimTeam.ord), victimTeam)
+        if killer < 0: world.heroes[victim].killStreak = 0
       if deny:
         world.denyEffects.add DenyEffect(heroId:source,victimId:target,position:world.heroes[victim].position)
       elif killer >= 0:
@@ -9521,6 +9558,7 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.gameOver)
   hash.addHashy(world.draw)
   hash.addHashy(world.winner.ord)
+  hash.addHashy(world.firstBloodClaimed)
   for value in world.teamHeroKills:
     hash.addHashy(value)
   for value in world.teamHeroDeaths:
@@ -9594,6 +9632,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.reliableGold)
     hash.addHashy(hero.pearlCooldownEnds)
     hash.addHashy(hero.deaths)
+    hash.addHashy(hero.killStreak)
     hash.addHashy(hero.state.ord)
     hash.addHashy(hero.waypointIndex)
     hash.addHashy(hero.targetFootmanId)

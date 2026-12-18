@@ -173,3 +173,49 @@ replays, host, controls, tooltips, observations, attacks, Veilbinder and Nightve
 (13 modules), plus the native GotA build. The archive SHA-256, A04P's normal
 rank tables and unlock metadata, inherited AHtb missile metadata and embedded
 guide synchronization were verified. No reference map or extracted content is tracked.
+
+
+## Repeatable object, upgrade and selected-script audit
+
+Run from the project root:
+
+```sh
+python3 games/gods_of_the_arena/tools/audit_ironbolt_spells.py
+```
+
+The audit authenticates the reference archive hash and checks **108 values**
+across Ironbolt's fifteen normal skill ranks against ignored inspection inputs.
+Active costs, cooldowns, ranges and aim/windup use A064/A04P and Usyl's unit
+cast point. Final Verdict's damage and tiny stun use A04P; its projectile step
+uses the inherited AHtb missile speed, with an explicit A04P metadata override
+preferred if present. This follows the port's established additive native
+casting-time interpretation and 30ms quantization, not a new runtime measurement.
+
+Vital Bolt's nominal chance, bonus attack damage and stun use A03S's
+DataA/DataC/HeroDur fields. Farwatch uses R005's base and per-level ratr effect;
+HI3's research/ability linkage is checked before applying that upgrade table.
+Splinter Rain's damage multiplier, summed radius and point-vision lifetime are
+read from the researched HO3/H33 expressions. Its slow percentage uses the
+normal A19F rows. The parser recognizes these narrow expression shapes and
+fails if they change; it neither executes arbitrary JASS nor claims to
+interpret the whole map. The nine-pulse schedule and structure-damage path
+remain covered by the functional tests and source traces above.
+
+Normal-rank ability binary modifications are rejected until reconciled. A19F's
+higher-rank modifications are excluded from its ordinary four-rank slow. The
+upgrade table, metadata and readable script remain inspection inputs; archive
+hash verification does not independently authenticate each extracted file or
+resolve arbitrary upgrade/unit binary overrides. Native progressive-chance
+coefficients, visibility, targeting, full event order and script wiring remain
+outside this selected-value audit. The source's 40% nominal bash chance must
+not be represented as proof of historical native RNG parity.
+
+Validation passed all 108 checks, the Ironbolt functional module and the general
+482-check roster audit. Twenty-three deliberate negative checks reject altered
+compiled fields, upgrade increments/effect type, pulse damage, missile speed,
+normal helper overrides, missing skills and unsupported script expressions.
+An irrelevant extended slow row is accepted. Negative cases use in-memory
+copies; reference files remain untouched. Intermediate Nim, binaries, compiler
+cache and JSON remain under ignored tmp paths. No original map, raw reference
+export or art is committed. The distinct names, colorful icons, stats, spell
+values and gameplay/replay version are unchanged in this verification work.

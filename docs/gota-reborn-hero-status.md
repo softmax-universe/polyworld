@@ -85,6 +85,11 @@ adds 143 checks of normal active spell fields, unlocks, delayed-stun fields,
 wave damage cap and twelve stack-buff helpers. Like the Frost Regent tool,
 it supplements functional tests rather than claiming native runtime parity.
 
+The [Ironbolt object/upgrade/script audit](gota-reborn-ironbolt.md#repeatable-object-upgrade-and-selected-script-audit)
+adds 108 checks of normal active spell fields, nominal bash values, range upgrade,
+selected field constants, missile speed and gates. Its strict expression matching
+covers the researched paths; it does not establish full script/native parity.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

@@ -138,6 +138,11 @@ adds 292 checks of normal spell fields, gates, retaliation/resistance helpers
 and 160 live hero/creep health-band samples. Native poison/orb/event parity
 and extraction provenance remain outside scope.
 
+The [Stormcaller object/helper/script/live-pulse audit](gota-reborn-stormcaller.md#repeatable-object-helper-script-and-live-pulse-audit)
+adds 168 checks of normal spell fields, gates, effective helper damage/target
+counts, carrier stun and 48 live fractional-health passive samples. Native
+chain timing/selection and extraction provenance remain outside scope.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

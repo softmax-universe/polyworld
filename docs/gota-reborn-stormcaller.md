@@ -261,3 +261,47 @@ Release-rank validation passed: Stormcaller, content, base, spells, abilities,
 replays, host, controls, tooltips, observations, attacks and Duskwarden
 (12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
 synchronization were verified. No reference archive or extracted source is tracked.
+
+
+## Repeatable object, helper, script and live-pulse audit
+
+Run `python3 games/gods_of_the_arena/tools/audit_stormcaller_spells.py`.
+The authoring tool verifies the archive SHA-256, compiles current GotA content
+and isolated passive-release probes, and performs **168 checks across
+15 normal ranks**. It compares A020/A0JC/A0N5/A29G costs, cooldowns, cast points,
+rank gates and passive flags, Q/W ranges and W's carrier stun. Unsupported
+normal-rank binary overrides on these carriers or A1FM fail for investigation.
+
+A1FM supplies Q damage and total target count. The tool resolves exact-level
+A05S Ocl1/Ocl2 overrides over explicit SLK cells for W's four helper ranks and
+R's helper ranks 5–7, checking damage and single-target behavior. M73 supplies
+the normal ultimate's rank offset. Upgraded helper ranks 8–10 are excluded.
+Missing/ambiguous selected helper cells fail rather than falling back to a
+later game's values. Other recognized A05S range/cost/cooldown overrides are
+outside these selected numerical comparisons; this is not a generic resolver.
+
+MA3 supplies the passive coefficient and ME3 its radius. A compiled Circuit
+Surge release invokes Stormfield against an isolated enemy creep at each
+passive rank, sampling four HP values and three fractional deficits. These
+**48 live pulse samples** compare actual damage in 1/10000-HP units with the
+source-derived current-life coefficient. The fixture advances only the release
+path, so it excludes the delayed chain damage and unrelated regeneration.
+The creep receives the existing unresisted magical-damage adapter; this does
+not establish the full native damage-type matrix or a reference creep port.
+
+The tool does not prove native chain timing/target selection, hop radius,
+missile speed, visibility, immunity, full trigger ordering, upgraded paths or
+bit-identical Warcraft floating-point arithmetic. Dedicated functional tests
+and the limitations above remain necessary. It matches selected expressions,
+not complete script execution, and does not authenticate every extracted
+record against the archive or resolve arbitrary binary overrides.
+
+Validation passed: 168 audit checks, the Stormcaller functional module and the
+shared 482-check hero/stat/name/unlock audit. In-memory mutations exercised
+29 mismatch rejections covering compiled fields, live samples, script values,
+SLK/helper overrides, target counts, gates, missing spells and unsupported
+overrides. A changed nominal rank-four SLK damage cell was correctly superseded
+by its binary override; a changed upgraded rank-eight helper was excluded.
+Reference files were not modified. No gameplay rules, original colorful icons
+or replay versions changed. The map, extracts and generated audit artifacts
+remain ignored and untracked.

@@ -5799,6 +5799,11 @@ proc die(world: World, hero: Hero) =
   hero.hasMoveTarget = false
   hero.clearHeroOrders()
 
+func deferredCoilCost(hit: CombatHit): bool =
+  # MY3 applies the patient effect; MX3 applies this self hit on a zero timer.
+  hit.kind==UnitHit and hit.cause==AbilityEffect and
+    hit.detail==AfterlightSickle.ord.int32 and hit.source==hit.target
+
 proc resolveCombat(world: World) =
   ## Resolves hits, then deaths, then rewards without cancelling collected hits.
   world.collectingHits = false
@@ -5808,10 +5813,11 @@ proc resolveCombat(world: World) =
     world.rewardAlive[i] = hero.hp > 0 and hero.state != Dying
   # Same-tick credit uses a tick-varying priority, never container order.
   world.hits.sort(proc(first, second: CombatHit): int =
-    ## Gives simultaneous hit attribution a reproducible total ordering.
-    cmp((first.target, first.priority, first.sourceKey, first.source,
+    ## Resolve ordinary impacts before Coil’s deferred self cost, retaining
+    ## the existing reproducible tie ordering within each phase.
+    cmp((first.deferredCoilCost, first.target, first.priority, first.sourceKey, first.source,
       first.cause, first.detail, first.damage, first.fraction,first.rimeRank,first.vitalStun,first.cannotMiss,first.causticRank),
-      (second.target, second.priority, second.sourceKey, second.source,
+      (second.deferredCoilCost, second.target, second.priority, second.sourceKey, second.source,
       second.cause, second.detail, second.damage, second.fraction,second.rimeRank,second.vitalStun,second.cannotMiss,second.causticRank))
   )
   var retained=0

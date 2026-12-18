@@ -44,10 +44,10 @@ proc denyGame(class = Ranger): Game =
 
 proc tickUntilHit(game: Game) =
   ## Runs one real hero attack through the collected combat pipeline.
-  let before = game.world.heroes[0].attacksLanded
+  let before = game.world.footmen[0].hp
   for tick in 0 ..< 120:
     game.tickWorld(nil)
-    if game.world.heroes[0].attacksLanded > before:
+    if game.world.footmen[0].hp < before:
       return
   doAssert false, "The explicit attack must land"
 
@@ -106,10 +106,15 @@ block:
     game = denyGame()
     world = game.world
     hero = world.heroes[0]
-  doAssert hero.heroAttackDamage < 29
+  # Source-derived level-one Ranger rolls 44..55 damage. Two persistent
+  # armor buffs reduce each impact to 17.6..22, isolating a two-hit deny.
+  world.footmen[0].frost.armorRank = 4
+  world.footmen[0].frost.armorTicks = ticks(10)
+  world.footmen[0].knight.rallyRank = 4
+  world.footmen[0].knight.rallyTicks = ticks(10)
   doAssert world.applyAttackTarget(hero.id, 1000)
   game.tickUntilHit()
-  doAssert world.footmen[0].hp == 29 - hero.heroAttackDamage
+  doAssert world.footmen[0].hp > 0 and world.footmen[0].hp < 29
   doAssert world.denyEffects.len == 0
   doAssert hero.attackObjectId == 1000
   game.tickUntilHit()

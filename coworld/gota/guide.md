@@ -797,7 +797,8 @@ more than one current HP to receive healing; at one HP or less, that ally takes
 magical damage instead. Last Ember can prevent death but does not make this
 healing. Allied deaths use existing deny accounting without ordinary kill
 bounty/XP; basic attack deny permissions stay unchanged. Q excludes self as
-the selected target. Mana is 75, cooldown 5s, range 800. W Umbral Shell
+the selected target. The patient effect resolves before the separate self-cost.
+Mana is 75, cooldown 5s, range 800. W Umbral Shell
 cleanses modeled negative effects and absorbs 110/140/170/200 damage after
 mitigation, bursting for the full original capacity on overflow, expiry or
 replacement. Exact exhaustion waits for the next positive hit or expiry.

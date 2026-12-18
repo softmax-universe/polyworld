@@ -345,3 +345,56 @@ content, base, spells, abilities, replays, host, controls, tooltips, observation
 attacks, creeps, camps, Rime Huntress and buybacks). The native GotA client
 compiled successfully. The reference archive SHA-256 was rechecked, and the
 archive/readable extracts remain ignored and untracked.
+
+
+## Grave Coil self-cost ordering — gameplay 159
+
+MY3 performs its selected patient's heal or direct magical hit synchronously,
+then saves the self-cost and calls `TimerStart(t,0,false,function MX3)`. MX3
+later applies that saved cost to the caster. The script therefore separates
+the patient effect from the deferred cost; the patient's actor ID cannot make
+the cost happen first.
+
+In GotA's collected-hit path, both damaging branches previously entered the
+same hit list and were sorted first by target ID. A lower-ID caster could pay
+the cost before its patient took damage. The comparator now places only Coil's
+self-hit in a deferred phase after ordinary collected impacts, retaining the
+existing deterministic ordering within each phase. Direct, uncollected casts
+already execute the patient effect before their self-hit and are unchanged.
+There is no added simulation tick or new persistent state.
+
+The distinction matters for damage reactions. The regression gives the caster
+a 110-point shell and 425 HP, and the patient an almost exhausted rank-four
+shell. The patient hit bursts its shell first, exhausting the caster's shield
+and lowering the caster below 400 HP. The later cost then activates Reclaimed
+Time's existing pre-hit guard. Sorting the cost first instead spends part of
+the shield while HP is still at least 400, leaving that activation absent.
+This example exercises GotA's existing instantaneous shell-reaction adapter.
+
+This is an explicit zero-timer integration adapter within the simultaneous
+combat model: ordinary impacts then deferred Coil costs on the same 30ms step.
+It establishes the script's patient-before-cost dependency, not identical
+historical timer dispatch relative to every other native event. Simultaneous
+unrelated hits and multiple deferred costs keep GotA's established tie order;
+death/reward batching is unchanged.
+
+Damage/healing, release-rank capture, 75 mana cost, five-second cooldown, 800
+range, 0.452s cast point, one-HP ally branch, skill gates, stats, names and
+colorful original icons are unchanged. Gameplay version 159 excludes old-rule
+replays; tape container remains 9.
+
+The order regression fails on the old comparator. It covers all four ranks,
+both team/actor-ID orders, lethal/nonlethal hits and exact event order, plus
+the nested-shield/automatic-ultimate interaction and pending-cast snapshot/hash
+reproduction.
+
+
+Ordering validation passed: Duskwarden, attacks, spells, abilities, content,
+base, replays, host, controls, tooltips, observations, buybacks, Veilbinder,
+reward events and denies (15 modules), plus the native GotA build. The deny
+fixture now waits for actual HP loss rather than projectile release, and its
+nonlethal case uses explicit armor buffs instead of obsolete pre-port hero
+damage assumptions. Those are test-fixture corrections, not deny-rule changes.
+Archive SHA-256, MY3/MX3's direct patient effect and zero timer, and embedded
+guide synchronization were verified. Reference archive/extracts remain ignored
+and untracked.

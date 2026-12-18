@@ -682,4 +682,61 @@ block:
   g.tickWorld(nil)
   doAssert g.stateHash()==hash
 
+echo "Checking collected Coil target damage precedes the zero-delay self cost"
+for rank in 1'i32 .. 4:
+  for casterIndex in [0,5]:
+    for lethal in [false,true]:
+      let g=rankBattle()
+      let w=g.world
+      let h=w.heroes[casterIndex]
+      let enemy=w.heroes[5-casterIndex]
+      h.class=DeathKnight;h.level=7;h.abilityLevels=[rank,0'i32,0,0]
+      h.mana=5000;h.maxMana=5000
+      h.hp=5000;h.maxHp=5000;h.state=Marching
+      h.controls=default(typeof(h.controls))
+      h.spellsReady=false
+      enemy.class=FrostRegent;enemy.abilityLevels=[0'i32,0,0,0]
+      enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
+      w.applyControl(enemy.id,StunControl,ticks(100))
+      doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,enemy.id)
+      for i in 1 ..< AfterlightSickle.abilitySpec(rank).castTicks:g.tickWorld(nil)
+      if lethal:h.hp=1;enemy.hp=1
+      let pending=w.clone()
+      proc releaseTargets(g:Game):seq[int32] =
+        g.tickWorld(nil)
+        for event in g.world.events:
+          if event.kind==Damage and event.actor.id==h.id and
+              event.cause==AbilityEffect and event.detail==AfterlightSickle.ord.int32:
+            result.add event.target.id
+      doAssert g.releaseTargets() == @[enemy.id,h.id]
+      if lethal:doAssert h.state==Dying and enemy.state==Dying
+      let hash=g.stateHash()
+      w.restore(pending)
+      doAssert g.releaseTargets() == @[enemy.id,h.id]
+      doAssert g.stateHash()==hash
+
+block:
+  let g=rankBattle()
+  let w=g.world
+  let h=w.heroes[0]
+  let enemy=w.heroes[5]
+  h.abilityLevels=[1'i32,0,0,1];h.spellsReady=false
+  h.mana=5000;h.maxMana=5000
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,enemy.id)
+  for i in 1 ..< AfterlightSickle.abilitySpec(1).castTicks:g.tickWorld(nil)
+  h.hp=425
+  h.dusk.shellCaster=h.id;h.dusk.shellRank=1
+  h.dusk.shellRemaining=1100000;h.dusk.shellTicks=ticks(15)
+  enemy.dusk.shellCaster=enemy.id;enemy.dusk.shellRank=4
+  enemy.dusk.shellRemaining=10000;enemy.dusk.shellTicks=ticks(15)
+  let pending=w.clone()
+  g.tickWorld(nil)
+  # The patient hit bursts its shell, exhausting the caster's shell before
+  # MX3's self cost. That later cost now sees pre-hit life below 400.
+  doAssert h.dusk.shellCaster==0 and enemy.dusk.shellCaster==0
+  doAssert h.dusk.reclaimTicks>0 and h.hp<400
+  let hash=g.stateHash()
+  w.restore(pending);g.tickWorld(nil)
+  doAssert g.stateHash()==hash
+
 echo "Duskwarden checks passed"

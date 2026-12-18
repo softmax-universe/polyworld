@@ -142,7 +142,8 @@ follow-up used version 108;
 [Rime Huntress’s item spell-effect bridge](gota-reborn-rime-huntress.md) used version 155;
 [Iron Guardian’s aura-clock lifecycle](gota-reborn-iron-guardian.md) used version 156;
 [Nightveil’s blink-haste death listener](gota-reborn-nightveil.md) used version 157;
-[Frost Warden’s capped self-regeneration credit](gota-reborn-frost-warden.md) advances gameplay version to 158;
+[Frost Warden’s capped self-regeneration credit](gota-reborn-frost-warden.md) used version 158;
+[Duskwarden’s deferred Coil self-cost](gota-reborn-duskwarden.md) advances gameplay version to 159;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

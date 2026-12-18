@@ -751,7 +751,7 @@ const
   CreepXpScale = 6000
     ## Keeps percentage splits exact for teams of up to five heroes.
   FortRange = 255_000'i32
-  FortSightRadius = 14'i32
+  FortSightRange* = referenceDistance(1800)
   HeroMeleeIdleRange* = 150_000'i32
     ## Standing melee heroes auto-attack enemies this close.
   HeroMeleeAttackMoveRange* = 480_000'i32
@@ -1010,11 +1010,28 @@ proc addVisionBlocker(position: WorldPoint, height: int16) =
 
 proc battleTick*(world: World): int32 {.raises: [].}
 
+proc isNight*(world: World): bool =
+  (max(0'i32, world.battleTick()) div ticks(360)) mod 2 == 1
+
 proc heroSightRange*(world: World, hero: Hero): int32 =
   let r = hero.class.heroSpec.reference
   if not r.enabled: return HeroSightRadius
-  let night = (max(0'i32, world.battleTick()) div ticks(360)) mod 2 == 1
-  referenceDistance(if night: r.nightSight else: r.daySight)
+  referenceDistance(if world.isNight: r.nightSight else: r.daySight)
+
+proc buildingSightRange*(world: World, building: Building): int32 =
+  if building.fountain: return referenceDistance(1300)
+  if building.kind == BarracksBuilding:
+    return referenceDistance(if world.isNight: 600 else: 900)
+  referenceDistance(if world.isNight: 800 else: 1900)
+
+proc addExactVisionSource(position: WorldPoint, range: int32, eyeHeight: int16) =
+  ## Preserve authored ranges instead of rounding structures to whole tiles.
+  for tile in sightTiles(position):
+    visionSources.add VisionSource(x: tile.x, z: tile.z,
+      radius: (range + WorldScale - 1) div WorldScale + 1,
+      eyeHeight: eyeHeight, units: WorldScale, range: range,
+      offsetX: position.x - (tile.x - mapTiles().int32 div 2) * WorldScale - WorldScale div 2,
+      offsetZ: position.z - (tile.z - mapTiles().int32 div 2) * WorldScale - WorldScale div 2)
 
 proc fillVisionKeys(world: World, dest: var seq[int32]) =
   ## Records living observers and the towers or forts that occlude them.
@@ -1045,6 +1062,7 @@ proc fillVisionKeys(world: World, dest: var seq[int32]) =
     dest.add int32(tower.team.ord)
     dest.add int32(tower.hp > 0)
     dest.add int32(tower.fountain)
+    dest.add world.buildingSightRange(tower)
     dest.add sightBounds(tower.position)
   dest.add int32(world.forts.len)
   for fort in world.forts:
@@ -1071,8 +1089,11 @@ proc wardAlive*(world: World, ward: Ward): bool =
 proc detects*(world: World, team: Team, point: WorldPoint): bool =
   if world.stormTrueSight(team, point): return true
   for building in world.buildings:
-    if building.fountain and building.team == team and building.hp > 0 and
+    if building.kind == TowerBuilding and building.team == team and building.hp > 0 and
         within(point, building.position, referenceDistance(900)): return true
+  for fort in world.forts:
+    if fort.team == team and fort.hp > 0 and
+        within(point, fort.center, referenceDistance(900)): return true
   for ward in world.wards:
     if ward.team == team and ward.detecting and world.wardAlive(ward) and
         within(point, ward.position, WardDetectionRange): return true
@@ -1193,20 +1214,10 @@ proc rebuildVision*(world: World) {.measure.} =
     for towerSlot in 0 ..< world.buildings.len:
       let tower {.cursor.} = world.buildings[towerSlot]
       if tower.team == team and tower.hp > 0:
-        let range = if tower.fountain: referenceDistance(1300) else: TowerAttackRanges[tower.tier]
-        for tile in sightTiles(tower.position):
-          visionSources.add VisionSource(
-            x: tile.x, z: tile.z,
-            radius: (range + WorldScale - 1) div WorldScale + 1,
-            eyeHeight: 24, units: WorldScale, range: range,
-            offsetX: tower.position.x -
-              (tile.x - mapTiles().int32 div 2) * WorldScale - WorldScale div 2,
-            offsetZ: tower.position.z -
-              (tile.z - mapTiles().int32 div 2) * WorldScale - WorldScale div 2
-          )
+        addExactVisionSource(tower.position, world.buildingSightRange(tower), 24)
     for fort in world.forts:
       if fort.team == team and fort.hp > 0:
-        addVisionSource(fort.center, FortSightRadius, 28)
+        addExactVisionSource(fort.center, FortSightRange, 28)
     revealVisionCached(
       world.visionCache[team.ord][],
       world.teamVisible[team.ord],

@@ -56,6 +56,7 @@ import
   test_gods,
   test_host,
   test_structures,
+  test_structure_vision,
   test_neural,
   test_landscapes,
   test_lanes,

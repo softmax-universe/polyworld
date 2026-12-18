@@ -148,3 +148,36 @@ host, controls, tooltips, observations and Ironbolt passed (11 modules total),
 as did the native GotA build. The authoritative archive hash, script movement/
 arrival ordering, card image paths and embedded guide were verified. Reference
 archives and extracted source remain ignored and untracked.
+
+
+## Hammer release-state follow-up — gameplay 130
+
+HT3 dispatches HS3 on EVENT_PLAYER_UNIT_SPELL_EFFECT. HS3 reads the caster's
+learned A190 rank and creates the projectile at the caster's current coordinates,
+then stores the rank for HN3/HM3. HM3/HL3 use that saved rank for 100/175/250/325
+area damage. The old port retained both position and rank from the start of
+the 0.3s windup.
+
+Thunderbrand now captures position and damage rank when casting finishes.
+External displacement during windup changes the launch position; a legal skill
+upgrade during windup changes the saved damage rank. Movement and training
+after launch cannot relocate or strengthen that hammer. The 35ms callbacks,
+post-move arrival threshold, dead-target tracking, 280-radius impact and fixed
+two-second stun remain unchanged. Mana and cooldown are the same 140/15s at
+all ranks. Source stats and skill gates are retained, with the existing colorful
+original Thunderbrand icon.
+
+Regressions train into ranks 2/3/4 while displacing the caster both toward and
+away from its victim. They verify release coordinates/rank, no release-tick
+movement, shortened and lengthened travel, no early damage, primary and nearby
+enemy damage/stun, independence from later caster movement and training, and
+exact pending-cast restore/hash replay. The new regression fails on the old
+rank snapshot and passes with this correction. Gameplay version 130 excludes
+older-rule replays; the tape container remains 9. Native disjoint, special
+unit-category and event-priority limitations remain as documented above.
+
+Release-state validation passed: Stormbound Knight, content, base, spells,
+abilities, replays, host, controls, tooltips, observations, attacks and Frost
+Warden (12 modules), plus the native GotA build. Archive SHA-256 and embedded
+guide synchronization were verified. The reference archive and extracted
+source remain ignored and untracked.

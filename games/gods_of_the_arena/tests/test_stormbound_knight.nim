@@ -280,4 +280,41 @@ for creepTarget in [false,true]:
   if creepTarget:doAssert w.footmen[0].hp==0
   else:doAssert w.heroes[1].hp==0
 
+echo "Checking hammer captures release position and trained rank once"
+for rank in 2'i32 .. 4:
+  for displacement in [300'i32,-200'i32]:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.level=7;h.abilityLevels=[rank-1,0,0,0]
+    w.heroes[1].position=WorldPoint(x:referenceDistance(400))
+    w.heroes[3].position=WorldPoint(x:referenceDistance(500))
+    doAssert w.invoke(PrimaryAbility,105)
+    w.advance(millisecondsToTicks(150))
+    h.position.x=referenceDistance(displacement)
+    let releasePoint=h.position
+    let pending=w.clone()
+    doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    w.advance(millisecondsToTicks(150))
+    doAssert w.casts[0].released and w.casts[0].level==rank
+    doAssert w.casts[0].origin==releasePoint and w.casts[0].position==releasePoint
+    doAssert w.casts[0].effectStep==0 and w.heroes[1].hp==10000
+    if rank<4:doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    h.position.x=referenceDistance(-1000) # Flight is independent of later caster movement.
+    let travel=if displacement==300:3'i32 else:20'i32
+    w.advance(travel-1)
+    doAssert w.heroes[1].hp==10000 and w.heroes[3].hp==10000
+    w.advance(1)
+    let spec=FirebrandSword.abilitySpec(rank)
+    for victim in [1,3]:
+      doAssert w.heroes[victim].hp==10000-spec.damage*75 div 100
+      doAssert w.heroes[victim].controls[StunControl].ends-w.tick==spec.controlTicks
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    w.advance(millisecondsToTicks(150))
+    if rank<4:doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    w.heroes[0].position.x=referenceDistance(-1000)
+    w.advance(travel)
+    doAssert Game(world:w).stateHash()==hash
+
 echo "Stormbound Knight checks passed"

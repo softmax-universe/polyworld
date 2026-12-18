@@ -748,6 +748,8 @@ eligible enemies within 280 of the selected target. It keeps following that
 target after death and can still hit nearby survivors. The scripted projectile
 moves 35 reference units per 35ms callback, checking arrival after movement;
 these callbacks quantize to the 30ms simulation clock without interval drift.
+Launch position and damage rank capture the caster’s state when casting finishes;
+later caster movement or training cannot change that hammer.
 W Sweeping Edge is passive: ordinary melee hits splash 20/35/50/65% damage
 in a 300-radius circle ahead of the attacker, ignoring secondary armor and
 excluding the primary victim, allies and structures. E Rallying Cry grants

@@ -7577,6 +7577,11 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     hero.refreshRangerAuraValue()
     world.rebuildRangerAuraRecipients()
   world.releaseStormSpell(spell)
+  if spell.ability==FirebrandSword:
+    # HS3 reads rank and creates its hammer at the caster on spell effect.
+    spell.level=hero.abilityLevels[PrimaryAbility]
+    spell.origin=hero.position
+    spell.position=hero.position
   if spell.ability==Riftspikes:
     # EP4 snapshots the learned rank at spell effect for wave and landings.
     spell.level=hero.abilityLevels[PrimaryAbility]

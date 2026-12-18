@@ -296,6 +296,7 @@ proc runEngine*(options: EngineOptions) =
     options.vsync
   )
   defer:
+    window.releaseMouse()
     window.close()
 
   initSunShadows(lightRadius = 28.0'f32, lightDistance = 55.0'f32)
@@ -366,7 +367,18 @@ proc runEngine*(options: EngineOptions) =
       else: max(1'i64, min(rawDtMilli, 100'i64))
     elapsedMilli += dtMilli
 
-    let mouseDelta = window.mouseDelta.vec2
+    let dragLook = window.buttonDown[MouseLeft] or window.buttonDown[MouseRight]
+    var justCaptured = false
+    if not wantScreenshot:
+      if dragLook and not window.mouseCaptured:
+        window.captureMouse()
+        justCaptured = true
+      elif not dragLook and window.mouseCaptured:
+        window.releaseMouse()
+
+    let mouseDelta =
+      if window.mouseCaptured and not justCaptured: window.mouseDelta.vec2
+      else: vec2(0, 0)
     let scrollDelta = window.scrollDelta.vec2
 
     let input = FrameInput(

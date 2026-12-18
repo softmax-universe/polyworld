@@ -42,7 +42,7 @@ proc step(game: Game, ticks = 1) =
 proc target(game: Game, index: int, offset: int32, ally = false): Hero =
   ## Places a stationary target in sight of the caster.
   result = game.world.heroes[index]
-  result.class = Warlock
+  result.class = DemonHunter
   result.state = Marching
   result.hp = 10_000
   result.maxHp = 20_000
@@ -169,46 +169,11 @@ for class in HeroClass:
       doAssert actual.heroLevel == preview.heroLevel
       doAssert actual.heroLevel == hero.level
 
-echo "Testing support spells heal allies and damage enemies on both teams"
-for team in Team:
-  for class in [Warlock]:
-    for slot in [PrimaryAbility, SecondaryAbility]:
-      for rank in [1'i32, 4'i32]:
-        for aimedAtAlly in [false, true]:
-          let
-            game = spellGame(class)
-            world = game.world
-            caster = world.heroes[0]
-          caster.team = team
-          caster.place(WorldPoint())
-          caster.abilityLevels[slot] = rank
-          let
-            ally = game.target(1, 5 * WorldScale, true)
-            neighbor = game.target(2, 5 * WorldScale, true)
-            enemy = game.target(5, 5 * WorldScale)
-            spec = class.heroAbility(slot).abilitySpec(rank)
-            targetId = if aimedAtAlly: ally.id else: enemy.id
-          game.step()
-          doAssert world.applyCastTarget(caster.id, slot.ord.int32, targetId)
-          game.step(int(world.casts[^1].impact - world.tick))
-          if aimedAtAlly:
-            doAssert ally.hp == 10_000 + spec.heal
-            doAssert neighbor.hp == 10_000
-            doAssert enemy.hp == 10_000
-          else:
-            doAssert ally.hp == 10_000
-            doAssert neighbor.hp == 10_000
-            doAssert enemy.hp == 10_000 - spec.damage
-          doAssert ally.controls == default(typeof(ally.controls))
-          doAssert neighbor.controls == default(typeof(neighbor.controls))
-          if class == Warlock and slot == SecondaryAbility:
-            let silence = enemy.controls[SilenceControl].ends > world.tick
-            doAssert silence == not aimedAtAlly
 
 echo "Testing missing or dead targets leave ranged abilities armed"
 block:
   let
-    game = spellGame(Warlock)
+    game = spellGame(DemonHunter)
     hero = game.world.heroes[0]
     enemy = game.target(5, 60_000)
   game.step()
@@ -287,7 +252,7 @@ block:
 
 block:
   let
-    game = spellGame(Warlock)
+    game = spellGame(DemonHunter)
     hero = game.world.heroes[0]
   doAssert game.ground(PrimaryAbility)
   game.step(ticks(12))
@@ -324,19 +289,19 @@ block:
 echo "Testing targeted projectiles only hit their selected object"
 block:
   let
-    game = spellGame(Warlock)
+    game = spellGame(DemonHunter)
     hero = game.world.heroes[0]
     first = game.target(5, 90_000)
     second = game.target(6, 120_000)
   game.step()
-  doAssert game.world.applyCastTarget(hero.id, int32(PrimaryAbility), first.id)
+  doAssert game.world.applyCastTarget(hero.id, int32(UltimateAbility), first.id)
   doAssert first.hp == 10_000
   game.step(12)
-  doAssert first.hp == 10_000 - MothHex.abilitySpec.damage
+  doAssert first.hp == 10_000 - ShadowComet.abilitySpec.damage
   doAssert second.hp == 10_000
 
 echo "Testing empty-ground melee and projectile casts produce effects"
-for class in [DemonHunter, Warlock]:
+for class in [DemonHunter]:
   let game = spellGame(class)
   doAssert game.ground(PrimaryAbility)
   doAssert game.world.casts.len == 1
@@ -346,14 +311,14 @@ for class in [DemonHunter, Warlock]:
 echo "Testing ground projectiles stop at the first enemy during travel"
 block:
   let
-    game = spellGame(Warlock)
+    game = spellGame(DemonHunter)
     near = game.target(5, 75_000)
     far = game.target(6, 210_000)
   game.step()
-  doAssert game.ground(PrimaryAbility, 5)
+  doAssert game.ground(UltimateAbility, 4)
   # Rounded flight time and the tile-center aim need three ticks here.
   game.step(3)
-  doAssert near.hp == 10_000 - MothHex.abilitySpec.damage
+  doAssert near.hp == 10_000 - ShadowComet.abilitySpec.damage
   doAssert far.hp == 10_000
   doAssert game.world.casts[0].resolved
   game.step(10)
@@ -361,8 +326,8 @@ block:
 
 echo "Testing a projectile cannot hit an already traversed part of its path"
 block:
-  let game = spellGame(Warlock)
-  doAssert game.ground(PrimaryAbility, 5)
+  let game = spellGame(DemonHunter)
+  doAssert game.ground(UltimateAbility, 4)
   game.step(4)
   let behind = game.target(5, 60_000)
   game.step(8)
@@ -541,7 +506,7 @@ for class in HeroClass:
     hero.mana = 1000
     game.step()
     let mana = hero.mana
-    var targetId = if spec.casting == SelfCast or spec.targetKind == AlliedUnitSpellTarget: hero.id else: other.id
+    var targetId = if spec.casting == SelfCast or spec.targetKind in {AlliedUnitSpellTarget,AlliedHeroSpellTarget}: hero.id else: other.id
     if spec.targetKind == AlliedCreepSpellTarget:
       targetId = 9000
       game.world.footmen.add Footman(id: targetId, hp: 60, team: hero.team,

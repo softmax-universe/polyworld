@@ -136,10 +136,13 @@ proc spellColor(ability: Ability): Vec3 =
     vec3(1.0, 0.38, 0.06)
   of FrostSigil, IceSpear, BoneMarionette:
     vec3(0.20, 0.75, 1.0)
+  of MothHex: vec3(0.45,1.0,0.12)
+  of AetherSiphon: vec3(0.25,0.95,1.0)
+  of DreadTotem: vec3(1.0,0.45,0.15)
   of NatureTalisman, HealingBloom, KindredWisps, GolemSeed, VerdantArrow:
     vec3(0.30, 1.0, 0.48)
-  of ShadowCloak, VoidBlade, ShadowComet, AetherSiphon, MothHex,
-      DreadTotem, VoidPortal, BoundVoid, ArcaneMeteor:
+  of ShadowCloak, VoidBlade, ShadowComet,
+      VoidPortal, BoundVoid, ArcaneMeteor:
     vec3(0.75, 0.25, 1.0)
   of SanguineChalice, AfterlightSickle, WitheringIdol, DarkEclipse:
     vec3(1.0, 0.18, 0.47)
@@ -367,6 +370,9 @@ proc drawSpells*(
           break
   effects.areas.setLen(write)
   for spell in world.casts:
+    if spell.ability==MothHex and spell.carrierHit:continue
+    if spell.ability==VoidPortal and spell.released and
+        time>=spell.effectStarted.float32+12:continue
     let
       ability = spell.ability
       spec = ability.abilitySpec
@@ -419,7 +425,7 @@ proc drawSpells*(
       if height > 0 and distance > 0.001'f:
         pitch = arctan2(offset.y + 4 * height * (1 - 2 * progress), distance)
     of MeleeCast:
-      position = (if ability == ArcaneMeteor and spell.released:
+      position = (if ability in {ArcaneMeteor,DreadTotem,AetherSiphon} and spell.released:
         spell.position.spellPoint() else: spell.origin.spellPoint()) + vec3(0, 0.65, 0)
       angle += life * 0.6 - 0.3
     else:

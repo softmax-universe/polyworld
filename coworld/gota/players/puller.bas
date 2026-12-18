@@ -741,7 +741,17 @@ sub spells()
     if abilityLevel(spellSlot) > 0 and charges > 0 then
       if abilityCooldown(spellSlot) = 0 and selfMana >= cost then
         castId = 0
-        if selfClass = DruidWarden then
+        if selfClass = Warlock then
+          if spellSlot = 0 and bestId <> 0 then
+            castId = bestId
+          elseif spellSlot = 1 and selfHp < selfMaxHp * .35 and bestId <> 0 then
+            castId = selfId
+          elseif spellSlot = 2 and healMissing >= healing / 2 then
+            castId = healId
+          elseif spellSlot = 3 and bestId <> 0 then
+            castId = bestId
+          end if
+        elseif selfClass = DruidWarden then
           if spellSlot = 0 then
             if healMissing >= healing / 2 then
               castId = healId
@@ -909,9 +919,11 @@ if initialized = 0 then
   elseif selfClass = FrostRegent then
     castGround(3) = 0
   elseif selfClass = Warlock then
-    castDelay(1) = 25
+    castGround(0) = 0
     castGround(1) = 0
-    castGround(3) = 0
+    castGround(2) = 0
+    castGround(3) = 1
+    castDelay(3) = 10
   elseif selfClass = Berserker then
     castDelay(1) = 17
     castDelay(3) = 33

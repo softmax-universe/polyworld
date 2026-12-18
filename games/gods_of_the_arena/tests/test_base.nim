@@ -126,6 +126,8 @@ for team in Team:
       if class == Ranger: hero.ranger.arrowsAuto = true
       if class == DruidWarden and slot == SecondaryAbility:
         hero.hp = hero.maxHp div 2
+      if class == Warlock and slot == SecondaryAbility:
+        hero.hp = hero.maxHp * 3 div 10
       if class == DeathKnight and slot == UltimateAbility:
         hero.hp = hero.maxHp div 2
       hero.mana = hero.maxMana
@@ -164,7 +166,7 @@ for team in Team:
       else:
         let target =
           if spec.targetKind == AlliedCreepSpellTarget: 9000'i32
-          elif spec.casting == SelfCast or spec.targetKind == AlliedUnitSpellTarget or
+          elif spec.casting == SelfCast or spec.targetKind in {AlliedUnitSpellTarget,AlliedHeroSpellTarget} or
               (class == DruidWarden and slot == SecondaryAbility): hero.id
           elif spec.kind == Strike: enemy.id
           else: hero.id
@@ -254,7 +256,7 @@ for class in [Warlock]:
     hero.refreshHeroStats()
     hero.hp = hero.maxHp
     hero.mana = hero.maxMana
-    hero.abilityLevels = [0'i32, 1, 0, 0]
+    hero.abilityLevels = [0'i32, 0, 1, 0]
     hero.place(point)
     ally.place(WorldPoint(
       x: point.x + distance * WorldScale, y: point.y, z: point.z
@@ -262,16 +264,16 @@ for class in [Warlock]:
     ally.hp = ally.maxHp
     ally.state = Marching
     discard game.decide()
-    ally.hp -= class.heroAbility(SecondaryAbility).abilitySpec.heal div 2 + 1
-    hero.charges[SecondaryAbility] = 1
+    ally.hp -= class.heroAbility(PassiveAbility).abilitySpec.heal div 2 + 1
+    hero.charges[PassiveAbility] = 1
     let
       actions = game.decide()
       inRange = distance == 1 or
-        (class in [DruidWarden, Warlock] and distance <= 6)
+        (class in [DruidWarden, Warlock] and distance <= 7)
     doAssert actions.hasAction(ActionCastTarget) == inRange
     if inRange:
       let spell = game.world.casts[^1]
-      doAssert spell.ability == class.heroAbility(SecondaryAbility)
+      doAssert spell.ability == class.heroAbility(PassiveAbility)
       if spell.ability.abilitySpec.casting == ProjectileCast:
         doAssert spell.targetId == ally.id
       else:

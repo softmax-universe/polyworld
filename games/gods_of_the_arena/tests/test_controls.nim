@@ -44,7 +44,6 @@ for team in Team:
   for (class, slot, effect, duration, damage) in [
     (DemonHunter, SecondaryAbility, RootControl, millisecondsToTicks(500), 60'i32),
     (Berserker, SecondaryAbility, RootControl, millisecondsToTicks(750), 35'i32),
-    (Warlock, SecondaryAbility, SilenceControl, ticks(2), 84'i32),
   ]:
     let
       game = controlGame(class, team)
@@ -88,8 +87,7 @@ for team in Team:
       doAssert found
 
 echo "Testing spell impacts also control creeps"
-for (class, slot) in [(DemonHunter, SecondaryAbility), (Berserker, SecondaryAbility),
-    (Warlock, SecondaryAbility)]:
+for (class, slot) in [(DemonHunter, SecondaryAbility), (Berserker, SecondaryAbility)]:
   let
     game = controlGame(class)
     world = game.world

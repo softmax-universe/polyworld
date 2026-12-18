@@ -6,7 +6,7 @@ proc fixture():World =
   result=World(stats:newCombatStats(4),rng:initRng(54),heroes: @[
     Hero(id:100,class:Ranger,team:RedTeam,level:25,hp:3000,maxHp:5000,
       mana:5000,maxMana:5000,abilityLevels:[4'i32,4,4,3]),
-    Hero(id:105,class:Warlock,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:105,class:DemonHunter,team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(x:referenceDistance(625))),
     Hero(id:101,class:FrostRegent,team:RedTeam,level:1,hp:5000,maxHp:5000,
       position:WorldPoint(x:referenceDistance(2000))),
@@ -48,7 +48,7 @@ proc gameFixture():Game =
   const Unit=WorldScale div PathUnitsPerTile
   hero.place(WorldPoint(x:mid.x*Unit,y:mid.y*Unit,z:mid.z*Unit))
   let enemy=w.heroes[5]
-  enemy.class=Warlock
+  enemy.class=DemonHunter
   enemy.hp=10000
   enemy.maxHp=10000
   enemy.state=Marching

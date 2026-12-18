@@ -9,7 +9,7 @@ proc fixture(): World =
       abilityLevels: [4'i32, 4, 4, 3]),
     Hero(id: 105, class: Berserker, team: BlueTeam, level: 1,
       hp: 10000, maxHp: 10000, position: WorldPoint(x: 120000)),
-    Hero(id: 101, class: Warlock, team: RedTeam, level: 1,
+    Hero(id: 101, class: DemonHunter, team: RedTeam, level: 1,
       hp: 5000, maxHp: 5000, position: WorldPoint(x: 60000))
   ])
   for i, hero in result.heroes: result.stats.teams[i] = hero.team.ord

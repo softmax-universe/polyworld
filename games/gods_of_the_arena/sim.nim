@@ -87,6 +87,8 @@ type
     startLayer, startX, startZ, finishLayer, finishX, finishZ: int
     tieOrder: PathTieOrder
 
+  VeilStatus* = object
+    graveTicks*, slowTicks*, slowPercent*, loomArmor*: int32
   GroveStatus* = object
     repelTicks*, guardTicks*, guardCaster*, regeneration*: int32
     auraRank*, auraTicks*: int32
@@ -149,6 +151,7 @@ type
     dusk*: DuskStatus
     ranger*: RangerStatus
     grove*: GroveStatus
+    veil*: VeilStatus
     controls*: array[ControlEffect, ControlTimer]
 
   HeroOrder* = object
@@ -232,6 +235,7 @@ type
     dusk*: DuskStatus
     ranger*: RangerStatus
     grove*: GroveStatus
+    veil*: VeilStatus
     vitalFailures*: int32
     cinder*: CinderStatus
     controls*: array[ControlEffect, ControlTimer]
@@ -299,6 +303,8 @@ type
     ends*: int32
     resolved*, released*: bool
     bouncesLeft*, nextBounceTick*, serial*: int32
+    effectStarted*, effectStep*: int32
+    carrierHit*: bool
     hitIds*: seq[int32] # Per-wave victims; pierces each eligible unit once.
 
   ItemUse* = object
@@ -855,6 +861,9 @@ iterator spellVision(world: World, team: Team): tuple[position:WorldPoint, range
     if caster < 0 or world.heroes[caster].team != team: continue
     if spell.ability == SiegeScarab and spell.released and world.tick < spell.ends:
       yield (spell.position,referenceDistance(360))
+    elif spell.ability==VoidPortal and spell.released and
+        world.tick < spell.effectStarted+ticks(5):
+      yield (spell.position,referenceDistance(800))
     elif spell.ability == ClockworkCharge and not spell.released and not spell.resolved and
         world.tick < spell.started + ticks(4):
       let hero = world.heroes[caster]
@@ -1310,7 +1319,7 @@ proc spellImmune*(world: World, id: int32): bool =
 proc immunityAllows*(ability: Ability): bool =
   ## Universal auras, physical cleave/bash and self buffs remain applicable.
   ability in {NatureTalisman,GolemSeed,LionGuard,LodestoneSurge,
-    DarkEclipse,BlazingBlade,InfernoAegis}
+    DarkEclipse,BlazingBlade,InfernoAegis,DreadTotem,VoidPortal}
 
 proc spellBlocked*(world: World, id: int32, ability: Ability): bool =
   world.spellImmune(id) and not ability.immunityAllows
@@ -1360,6 +1369,7 @@ proc dispelDuskDebuffs[T: Hero | Footman](target: var T) =
   target.dusk.winterMarkTicks = 0
   target.ranger.slowTicks = 0
   target.ranger.splinterTicks = 0
+  target.veil.slowTicks = 0
 
 proc activateReclaim*(world: World, hero: Hero, automatic = true): bool =
   if hero.class != DeathKnight or hero.abilityLevels[UltimateAbility] <= 0 or
@@ -1384,6 +1394,18 @@ proc activateReclaim*(world: World, hero: Hero, automatic = true): bool =
   hero.dusk.healingRemainder = 0
   true
 
+proc negativeArmorScale*(armorHundredths:int32):int64 =
+  ## Native 2 - 0.94^(-armor), using integer exponentiation at 1e9 precision.
+  const Scale=1000000000'i64
+  var power=max(0'i32,-armorHundredths)
+  var base=999381437'i64
+  var remaining=Scale
+  while power>0:
+    if (power and 1)!=0:remaining=remaining*base div Scale
+    base=base*base div Scale
+    power=power shr 1
+  2*Scale-remaining
+
 proc applyDamage[T: Hero | Footman](
     world: World,
     target: var T,
@@ -1395,7 +1417,10 @@ proc applyDamage[T: Hero | Footman](
   when T is Footman or defined(replayEvents):
     let before = target.hp
   var scaledDamage = int64(amount) * 10000 + fraction
-  if cause == BasicAttack:
+  let physical = cause == BasicAttack or (cause == AbilityEffect and
+    detail in 0'i32 .. Ability.high.ord.int32 and
+    BaseAbilitySpecs[Ability(detail)].damageKind == PhysicalDamage)
+  if physical:
     var armor = 0'i32
     when T is Hero:
       armor = target.class.heroArmorHundredths(target.level) + target.ranger.bonusAgility * 14
@@ -1409,10 +1434,15 @@ proc applyDamage[T: Hero | Footman](
         world.footmen[creep].frost.slowTicks = ticks(3)
     if target.knight.rallyTicks > 0:
       armor += target.knight.rallyRank * 400
+    armor += target.veil.loomArmor
     if target.grove.guardTicks > 0: armor += 100000
     if armor > 0:
       # Preserve fractional damage across hits instead of rounding every hit.
       scaledDamage = max(0'i64, scaledDamage * 10000 div (10000 + 6 * armor))
+    elif armor < 0:
+      let scale=negativeArmorScale(armor)
+      scaledDamage=scaledDamage div 1000000000*scale +
+        scaledDamage mod 1000000000*scale div 1000000000
   when T is Hero:
     if cause == AbilityEffect and detail in 0'i32 .. Ability.high.ord.int32 and
       BaseAbilitySpecs[Ability(detail)].damageKind == MagicDamage and
@@ -1442,10 +1472,14 @@ proc applyDamage[T: Hero | Footman](
     # Strict comparison in the map: exact exhaustion waits for the next hit.
     if scaledDamage > 0:
       world.burstShell(target.id)
+  if target.veil.graveTicks > 0:
+    scaledDamage=min(scaledDamage,max(0'i64,
+      int64(target.hp-1)*10000-target.damageRemainder))
   scaledDamage += target.damageRemainder
   let dealt = int32(scaledDamage div 10000)
   target.damageRemainder = int32(scaledDamage mod 10000)
   target.hp -= dealt
+  if target.veil.graveTicks>0 and target.hp==1:target.damageRemainder=0
   when T is Hero:
     if amount > 0 or fraction > 0:
       for kind in RecoveryKind:
@@ -1806,7 +1840,8 @@ proc heroAttackCooldown*(world: World, hero: Hero): int32 =
 proc heroMoveSpeed*(hero: Hero): int32 =
   ## Returns movement distance including held equipment.
   result = heroMovePerTick(hero.class, hero.level) + hero.heroItemBonus().movePerTick
-  let speedPercent = 100'i32 - hero.ranger.rangerMovePenalty + hero.dusk.duskMovePercent + hero.cinderMovePercent - hero.grove.groveSlow + (if hero.knight.rallyTicks > 0: 12 else: 0) -
+  let speedPercent = 100'i32 - hero.ranger.rangerMovePenalty + hero.dusk.duskMovePercent + hero.cinderMovePercent - hero.grove.groveSlow -
+    (if hero.veil.slowTicks > 0: hero.veil.slowPercent else:0) + (if hero.knight.rallyTicks > 0: 12 else: 0) -
     (if hero.frost.slowTicks > 0: 30 else: 0)
   result = result * speedPercent div 100
   if hero.class.heroSpec.reference.enabled:
@@ -2311,7 +2346,8 @@ proc tryMove(
     footman.body,
     toPlanar(direction),
     worldToTiles(clamp(FootmanMovePerTick *
-      (100'i32 - footman.ranger.rangerMovePenalty - footman.grove.groveSlow + footman.dusk.duskMovePercent + (if footman.knight.rallyTicks > 0: 12 else: 0) -
+      (100'i32 - footman.ranger.rangerMovePenalty - footman.grove.groveSlow -
+        (if footman.veil.slowTicks > 0: footman.veil.slowPercent else:0) + footman.dusk.duskMovePercent + (if footman.knight.rallyTicks > 0: 12 else: 0) -
        (if footman.frost.slowTicks > 0: 30 else: 0)) div 100,
        referenceStep(100),referenceStep(522)), WorldScale),
     BodyTurnRate,
@@ -4666,6 +4702,7 @@ proc respawn(world: World, hero: Hero) =
   hero.clearRangerLifeState()
   hero.cinder = CinderStatus()
   hero.grove = GroveStatus()
+  hero.veil = VeilStatus()
   hero.controls = default(typeof(hero.controls))
   hero.recoveryItems = default(typeof(hero.recoveryItems))
   hero.recoverySources = default(typeof(hero.recoverySources))
@@ -4856,6 +4893,8 @@ proc applyDraft*(
   world.finishAction(heroId, ActionDraft, 0, classId, 0, NoActionError)
 
 proc tickGroveStatus*[T:Hero | Footman](world:World,unit:var T) =
+  unit.veil.graveTicks=max(0'i32,unit.veil.graveTicks-1)
+  unit.veil.slowTicks=max(0'i32,unit.veil.slowTicks-1)
   unit.grove.repelTicks=max(0'i32,unit.grove.repelTicks-1)
   unit.grove.auraTicks=max(0'i32,unit.grove.auraTicks-1)
   if unit.grove.guardTicks > 0:
@@ -5043,7 +5082,8 @@ proc hitTarget(
     return
   if kind == UnitHit and cause == AbilityEffect and detail in 0'i32 .. Ability.high.ord.int32 and
       not (detail == AfterlightSickle.ord.int32 and source == target) and
-      world.spellBlocked(target,Ability(detail)): return
+      world.spellBlocked(target,Ability(detail)) and
+      BaseAbilitySpecs[Ability(detail)].damageKind != PhysicalDamage: return
   case kind
   of UnitHit:
     let creep = world.footmanIndex(target)
@@ -5234,6 +5274,7 @@ proc die(world: World, hero: Hero) =
   hero.clearRangerLifeState()
   hero.cinder = CinderStatus()
   hero.grove = GroveStatus()
+  hero.veil = VeilStatus()
   hero.controls = default(typeof(hero.controls))
   inc hero.deaths
   hero.deathTicks = 0
@@ -5976,6 +6017,150 @@ proc advanceSplinterRain(world: World, spell: var SpellCast) =
   inc spell.bouncesLeft
   if spell.bouncesLeft == 9: spell.resolved = true
 
+proc venomSlow(world:World,id,percent:int32) =
+  if world.spellBlocked(id,MothHex):return
+  let hero=world.heroIndex(id)
+  let creep=world.footmanIndex(id)
+  if hero>=0 and world.heroes[hero].hp>0 and world.heroes[hero].state!=Dying:
+    world.heroes[hero].veil.slowTicks=ticks(1)
+    world.heroes[hero].veil.slowPercent=percent
+  elif creep>=0 and world.footmen[creep].hp>0 and world.footmen[creep].state!=Dying:
+    world.footmen[creep].veil.slowTicks=ticks(1)
+    world.footmen[creep].veil.slowPercent=percent
+
+proc advanceVenomThread(world:World,spell:var SpellCast) =
+  let caster=world.heroIndex(spell.heroId)
+  var target:WorldObject
+  if caster<0 or not world.spellTarget(spell.targetId,target):
+    spell.resolved=true
+    return
+  spell.ends=world.tick+ticks(1)
+  if not target.alive:spell.carrierHit=true
+  if not spell.carrierHit:
+    let step=referenceStep(1300)
+    if within(spell.position,target.position,step):
+      spell.position=target.position
+      spell.carrierHit=true
+      spell.impact=world.tick
+      world.applyControl(target.id,StunControl,millisecondsToTicks(10),spell.heroId,MothHex.ord.int32)
+    else:spell.position=spell.position+scaledPlanar(target.position-spell.position,step)
+  let elapsed=(world.tick-spell.effectStarted)*TickMilliseconds
+  while elapsed >= (spell.effectStep+1)*1000:
+    inc spell.effectStep
+    # The source re-reads rank on each periodic callback.
+    let rank=world.heroes[caster].abilityLevels[PrimaryAbility]
+    if rank<=0:
+      spell.resolved=true
+      return
+    if rank>=2 and spell.effectStep==1:world.venomSlow(target.id,66)
+    if rank>=3 and spell.effectStep==2:
+      world.applyControl(target.id,StunControl,ticks(1),spell.heroId,MothHex.ord.int32)
+    let delay=if rank==1:0 elif rank==2:1 else:2
+    if spell.effectStep>delay:
+      world.hitTarget(UnitHit,target.id,8*rank,spell.heroId,AbilityEffect,MothHex.ord.int32)
+    if spell.effectStep==8+delay:
+      spell.resolved=true
+      spell.ends=world.tick+12
+      return
+
+proc advanceTwilightLoom(world:World,spell:var SpellCast) =
+  let caster=world.heroIndex(spell.heroId)
+  if caster<0:
+    spell.resolved=true
+    return
+  let team=world.heroes[caster].team
+  let seconds=6+6*spell.level
+  if spell.effectStep==0:
+    for hero in world.heroes:
+      if hero.hp>0 and hero.state!=Dying and
+          within(spell.position,hero.position,referenceDistance(600)):
+        spell.hitIds.add hero.id
+    spell.effectStep=1
+  let elapsed=(world.tick-spell.effectStarted)*TickMilliseconds
+  if elapsed>=seconds*1000:
+    for id in spell.hitIds:
+      let index=world.heroIndex(id)
+      if index>=0:world.heroes[index].veil.loomArmor=0
+    spell.resolved=true
+    spell.ends=world.tick+12
+    return
+  spell.effectStep=1+elapsed div 1000
+  for id in spell.hitIds:
+    let index=world.heroIndex(id)
+    if index>=0 and world.heroes[index].hp>0 and world.heroes[index].state!=Dying:
+      world.heroes[index].veil.loomArmor=min(40'i32,spell.effectStep)*100*
+        (if world.heroes[index].team==team:1'i32 else: -1'i32)
+  spell.ends=world.tick+ticks(1)
+
+proc resolveVeilSpell(world:World,spell:SpellCast):bool =
+  if spell.ability notin {DreadTotem,AetherSiphon}:return false
+  result=true
+  let caster=world.heroIndex(spell.heroId)
+  var target:WorldObject
+  if caster<0 or not world.spellTarget(spell.targetId,target) or not target.alive:return
+  let hero=world.heroes[caster]
+  if target.faction!=hero.team.ord.int32 or world.spellBlocked(target.id,spell.ability):return
+  let spec=spell.ability.abilitySpec(spell.level)
+  if spell.ability==DreadTotem:
+    let recipient=world.heroIndex(target.id)
+    if recipient>=0:world.heroes[recipient].veil.graveTicks=ticks(5)
+    return
+  var visited:seq[int32]
+  proc healAndBurst(id:int32) =
+    var patient:WorldObject
+    if not world.spellTarget(id,patient) or not patient.alive:return
+    let unit=world.heroIndex(id)
+    let creep=world.footmanIndex(id)
+    if unit>=0:world.healHero(world.heroes[unit],spec.heal,hero.id,AbilityEffect,AetherSiphon.ord.int32)
+    elif creep>=0:
+      world.footmen[creep].hp=min(world.footmen[creep].unitMaxHp,world.footmen[creep].hp+spec.heal)
+    visited.add id
+    template burst(enemy:untyped,hostile:bool) =
+      if hostile and enemy.hp>0 and enemy.state!=Dying and
+          within(patient.position,enemy.position,referenceDistance(210)):
+        world.hitTarget(UnitHit,enemy.id,spec.damage,hero.id,AbilityEffect,AetherSiphon.ord.int32)
+    for enemy in world.heroes:burst(enemy,enemy.team!=hero.team)
+    for enemy in world.footmen:
+      if not world.returning(enemy):burst(enemy,enemy.faction!=hero.team.ord.int32)
+  proc nextPatient(point:WorldPoint):int32 =
+    var candidates:seq[int32]
+    for unit in world.heroes:
+      if unit.team==hero.team and unit.hp>0 and unit.state!=Dying and unit.id notin visited and
+          world.visible(hero.team,unit.position) and within(point,unit.position,referenceDistance(500)):
+        candidates.add unit.id
+    for unit in world.footmen:
+      if unit.faction==hero.team.ord.int32 and unit.hp>0 and unit.state!=Dying and unit.id notin visited and
+          not world.returning(unit) and world.visible(hero.team,unit.position) and
+          within(point,unit.position,referenceDistance(500)):candidates.add unit.id
+    candidates.sort()
+    var selected:WorldObject
+    for id in candidates:
+      var unit:WorldObject
+      discard world.spellTarget(id,unit)
+      if result==0:
+        result=id
+        selected=unit
+      let index=world.heroIndex(id)
+      let maxHp=if index>=0:world.heroes[index].maxHp
+        else:world.footmen[world.footmanIndex(id)].unitMaxHp
+      if unit.hp<maxHp:
+        let selectedHero=world.heroIndex(result)>=0
+        if (index>=0 and not selectedHero) or
+            (index>=0 and selectedHero and unit.hp<selected.hp) or
+            (not selectedHero and unit.hp<selected.hp):
+          result=id
+          selected=unit
+  healAndBurst(hero.id)
+  var previous=hero.position
+  var selected=if target.id!=hero.id:target.id else:nextPatient(previous)
+  for hop in 0 ..< spec.extraTargets:
+    if selected==0:break
+    var patient:WorldObject
+    if not world.spellTarget(selected,patient):break
+    previous=patient.position
+    healAndBurst(selected)
+    selected=nextPatient(previous)
+
 proc resolveGroveSpell(world:World,spell:SpellCast):bool =
   if spell.ability notin {HealingBloom,KindredWisps,GolemSeed}: return false
   result=true
@@ -6034,6 +6219,7 @@ proc resolveGroveSpell(world:World,spell:SpellCast):bool =
 proc resolveSpell(world: World, spell: var SpellCast) =
   ## Resolves one area or single-target impact exactly once.
   spell.resolved = true
+  if world.resolveVeilSpell(spell):return
   if world.resolveGroveSpell(spell): return
   if spell.ability == MeteorStrike:
     let caster = world.heroIndex(spell.heroId)
@@ -6265,6 +6451,8 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   hero.recharges[slot] = spec.rechargeTicks
   hero.castPoseUntil = 0
   spell.released = true
+  spell.effectStarted=world.tick
+  if spell.ability==MothHex:world.venomSlow(spell.targetId,33)
   if spell.ability in {FrostLance, MeteorStrike, ArcaneMeteor}: hero.kindle()
   if spell.ability == FrostLance:
     spell.origin = hero.position
@@ -6290,7 +6478,11 @@ proc advanceSpells*(world: World) =
             world.casts[write] = spell
             inc write
           continue
-      if spell.ability == FrostLance:
+      if spell.ability==MothHex:
+        world.advanceVenomThread(spell)
+      elif spell.ability==VoidPortal:
+        world.advanceTwilightLoom(spell)
+      elif spell.ability == FrostLance:
         world.advanceEmberwake(spell)
       elif spell.ability == SiegeScarab:
         world.advanceSplinterRain(spell)
@@ -6339,6 +6531,8 @@ proc aimAbility*(
     let creep = world.footmanIndex(selected)
     let unit = world.heroIndex(selected)
     if unit < 0 and creep < 0: return ActionTargetUnavailable
+    if spec.targetKind == AlliedHeroSpellTarget and unit < 0:
+      return ActionTargetUnavailable
     if spec.targetKind == AlliedCreepSpellTarget and
       (creep < 0 or world.footmen[creep].camp != 0):
         return ActionTargetUnavailable
@@ -6394,7 +6588,7 @@ proc aimAbility*(
       max(spec.projectileSpeed,1)))
   if ability == BoundVoid:
     spell.bouncesLeft = 10
-  if ability in {BoundVoid, FirebrandSword, ClockworkCharge}:
+  if ability in {BoundVoid, FirebrandSword, ClockworkCharge,MothHex}:
     spell.position = hero.position
   spell.ends = spell.impact + 12
   if ability == SiegeScarab:
@@ -7326,6 +7520,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.vitalFailures)
     hash.addHashy(hero.cinder)
     hash.addHashy(hero.grove)
+    hash.addHashy(hero.veil)
     hash.addHashy(hero.mana)
     hash.addHashy(hero.maxMana)
     hash.addHashy(hero.level)
@@ -7439,6 +7634,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.dusk)
     hash.addHashy(footman.ranger)
     hash.addHashy(footman.grove)
+    hash.addHashy(footman.veil)
     hash.addHashy(footman.hp)
     hash.addHashy(footman.state.ord)
     hash.addHashy(footman.waypointIndex)
@@ -7481,6 +7677,9 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(spell.released)
     hash.addHashy(spell.bouncesLeft)
     hash.addHashy(spell.nextBounceTick)
+    hash.addHashy(spell.effectStarted)
+    hash.addHashy(spell.effectStep)
+    hash.addHashy(spell.carrierHit)
     hash.addHashy(spell.hitIds.len)
     for id in spell.hitIds: hash.addHashy(id)
   hash.addHashy(world.towerShots.len)

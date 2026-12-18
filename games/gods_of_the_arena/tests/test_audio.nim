@@ -220,7 +220,7 @@ block:
     world = game.world
     caster = world.heroes[0]
   world.heroTurnTicks = 1
-  caster.class = Warlock
+  caster.class = Berserker
   caster.abilityLevels = [1'i32, 1, 1, 1]
   caster.spellsReady = false
   caster.state = Marching

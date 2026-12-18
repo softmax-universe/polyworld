@@ -17,12 +17,11 @@ and pushing. Preserve existing hero enum ordinals where possible.
 | Cinderweaver (formerly Arcanist) | Lina | Core kit ported; native edge parity unverified | Line damage, delayed area stun, targeted nuke, temporary attack/movement bonuses |
 | Frost Regent (formerly Lich) | Lich | Core kit ported | Burst, defensive armor, creep sacrifice, bouncing ultimate |
 | Grove Sentinel (formerly Druid Warden) | Omniknight | Core kit ported; native aura timing adapter | Melee attacks, healing, spell immunity, physical protection |
-| Warlock (rename during port) | Dazzle | Pending | Healing, damage over time, death prevention, armor manipulation |
+| Veilbinder (formerly Warlock) | Dazzle | Core kit ported; native ordering adapter | Healing, damage over time, death prevention, armor manipulation |
 | Demon Hunter | Phantom Assassin | Pending | Dagger, blink strike, evasion, critical hits |
 | Berserker | Ursa | Pending | Repeated attacks stack damage on each victim, health-based old ultimate |
 
-Warlock is also a DotA hero name, so replace that player-facing name during
-its Dazzle port. Frost Regent already has distinct ability names; its completed
+Warlock was also a DotA hero name; its player-facing identity is now Veilbinder. Frost Regent already has distinct ability names; its completed
 core mechanics and remaining limitations are documented in
 [the Frost Regent port notes](gota-reborn-frost-regent.md).
 
@@ -55,3 +54,5 @@ Ironbolt details and remaining native-engine differences: [port notes](gota-rebo
 Cinderweaver details and remaining engine differences: [port notes](gota-reborn-cinderweaver.md).
 
 Grove Sentinel details, immunity model and native aura limits: [port notes](gota-reborn-grove-sentinel.md).
+
+Veilbinder details, source scripts and native ordering limits: [port notes](gota-reborn-veilbinder.md).

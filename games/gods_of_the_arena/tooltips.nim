@@ -82,6 +82,25 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of MothHex:
+    result.subtitle = rankLabel & " / Selected enemy / Delayed physical poison"
+    result.description = "Starts with a 33% movement slow. Higher ranks add a 66% slow after one second; ranks three and four stun after two. Eight physical poison pulses follow. The visible bolt also briefly interrupts on arrival."
+    result.rows.add ("Physical damage per pulse",$spec.damage)
+    result.rows.add ("Poison pulses","8")
+  of DreadTotem:
+    result.subtitle = rankLabel & " / Allied hero / Damage rescue"
+    result.description = "For five seconds, incoming damage cannot lower the selected hero below one health. Can target yourself and spell-immune allied heroes. It does not heal."
+    result.rows.add ("Duration",seconds(spec.durationTicks))
+  of AetherSiphon:
+    result.subtitle = rankLabel & " / Allied unit / Healing chain"
+    result.description = "Always heals you, then the selected ally and a chain of visible nearby allies. Every healed unit damages enemies within 210 reference units, using physical damage. Clustered allies can damage the same enemy repeatedly."
+    result.rows.add ("Other allies",$spec.extraTargets)
+    result.rows.add ("Bounce distance",tiles(referenceDistance(500)))
+    result.rows.add ("Damage radius",tiles(referenceDistance(210)))
+  of VoidPortal:
+    result.subtitle = rankLabel & " / Ground area / Fixed hero cohort"
+    result.description = "Marks heroes in a 600-reference-unit radius at release. Allies gain armor and enemies lose armor, starting at one and changing by one each second. Leaving the area does not remove it; later entrants are not marked. Reveals the area for five seconds."
+    result.rows.add ("Duration",seconds(spec.durationTicks))
   of HealingBloom:
     result.subtitle = rankLabel & " / Selected ally / Pure burst"
     result.description = "Heals only the selected ally and deals the same amount of pure damage to enemies within 250 reference units of that ally. Full-health allies can still trigger the burst. Cannot target spell-immune units."

@@ -1,0 +1,182 @@
+# Veilbinder: normal 6.78c rescue healer
+
+The approved Warlock → Dazzle mapping now appears as **Veilbinder**, preserving
+its stable enum ordinal and its own existing model/portrait. Four ability IDs
+now display Venom Thread, Last Ember, Mending Cascade and Twilight Loom.
+All four abilities are active, including E. Gameplay version is 100; the
+replay container format remains 9.
+
+## Reference authority and attributes
+
+Use the local archive and SHA-256 identified in `AGENTS.md`. Records traced:
+N01W unit balance/weapons/data/abilities/function metadata; A0NQ, A10L, A0OR,
+A10Q; Healing_RawCode / N44 / NI4 / N04 / MU4; BlowDart_RawCode / NE4 / ND4;
+NV4 / NH4 / NG4 / NF4; NP4 / NS4 / NN4 / NK4; and MQI's damage dispatcher.
+Hidden helpers A0NJ, A0NK, A0OW, A0NU, A0NW and A21I were inspected, along
+with h007's sight and timed-life creation path. Binary ability overrides were
+reconciled, including the full ±1 through ±40 armor tables. A10Q's rank-four
+Acid Spray overrides and A0NK's unused higher-rank columns are not the normal
+three-rank ultimate or the one-rank hidden stun. No downloaded source or
+reference artwork is tracked.
+
+| Property | Source-derived value |
+| --- | --- |
+| Strength | 16 + 1.85 per level |
+| Agility | 21 + 1.7 per level |
+| Intelligence, primary | 27 + 3.4 per level |
+| HP, levels 1 / 25 | 454 / 1290 |
+| Mana, levels 1 / 25 | 351 / 1404 |
+| Level-one physical attack | 12 + 2d10 + 27 = 41–59, average 50 |
+| Level-25 average physical attack | 131 |
+| Base armor / level-one derived armor | 0 / 1.94 |
+| Movement / attack range | 305 / 500 Warcraft units |
+| Base attack time / attack point | 1.7 / 0.3 seconds, modified by agility |
+| Attack projectile speed | 1200 Warcraft units/second |
+| Cast point / turn rate | 0.3 seconds / 0.6 |
+| Day / night sight | 1800 / 800 Warcraft units |
+| Collision | 24 Warcraft units |
+| Base HP / mana regeneration | Shared 0.25 / 0.01 per second, plus attributes |
+
+Q/W/E ranks become eligible at **1/3/5/7**, R at **6/11/16**. Players spend
+skill points under the shared level-25 cap/XP curve. E's technical slot name is
+still PassiveAbility for stable API indices, but its ability spec is active.
+Hero levels do not automatically amplify spells.
+
+## Four distinct abilities
+
+| Slot / GotA name | DotA reference | Normal rank rules |
+| --- | --- | --- |
+| Q / Venom Thread | Poison Touch | 600 cast range; 100/115/130/145 mana; 15/13/11/7s cooldown; staged slowing, higher-rank stun and eight 8/16/24/32-damage physical poison pulses |
+| W / Last Ember | Shallow Grave | Five-second damage floor at one HP; allied heroes including self; 550/700/850/1000 range; 140/130/120/110 mana; 60/45/30/15s cooldown |
+| E / Mending Cascade | Shadow Wave | 80/100/120/140 healing and physical damage per center; heals caster plus up to 3/4/5/6 other allies; 900 cast range; 500 bounce search; 210 damage search; 80/90/100/110 mana; 12/10/8/6s cooldown |
+| R / Twilight Loom | Weave | Fixed hero cohort within 600 of the selected point; starts at ±1 armor, changes by one each second for 12/18/24s; 2000 cast range; 100 mana; 40s cooldown; point sight 800 for five seconds |
+
+All four use the 0.3-second unit cast point. Interrupting before release spends
+no mana and starts no cooldown. Channel-based W/E carriers have zero follow-
+through; their 0.98 art-duration field is not copied as a gameplay channel.
+
+### Poison stages start at spell effect, not bolt arrival
+
+The visible native AHtb carrier travels at 1300 and gives a 0.01s interrupt
+when it arrives. It has no authored initial damage. Separately, NE4 starts the
+one-second timer and immediately issues the 33% one-second slow. These are
+independent paths: the poison timer does not wait for missile impact.
+
+At a fixed learned rank:
+
+- Rank 1: 33% slow initially; eight damage pulses at seconds 1–8.
+- Rank 2: initial slow, 66% slow at second 1; eight pulses at seconds 2–9.
+- Ranks 3/4: the same two slow stages, one-second stun at second 2; eight
+  pulses at seconds 3–10.
+
+ND4 re-reads the caster's current learned rank on every callback. Learning a
+rank during the timer can therefore change its subsequent damage, stages and
+finish time. This is preserved rather than freezing the initial rank. The
+script's timer also survives caster death and continues to count while the
+target is dead; a sufficiently early revival of the same unit can receive
+remaining pulses. Normal dead-unit damage/control is ignored.
+
+MQI mode 2 makes the periodic damage physical: it respects armor rather than
+hero magic resistance. An existing timer can continue doing physical damage
+after an immunity ward; the ward prevents subsequent magical slows/stuns.
+The initial unit-targeted cast still rejects an immune target. Multiple casts
+have separate clocks, allowing ordinary rank-four recasts to overlap. Ordinary
+dispels clear the movement slow, not the underlying scripted damage timer.
+
+### Damage rescue is not healing or invulnerability
+
+NP4 starts five seconds of EVENT_UNIT_DAMAGED handling. The timer is the
+protection; its decorative buff is not a shield capacity. Damage can lower the
+patient to one HP but cannot cross that floor. Healing can raise the patient,
+and subsequent damage can lower it back to one. There is no direct heal.
+The universal Channel option allows warded allied heroes; creeps and enemy
+heroes are excluded.
+
+GotA implements the floor after mitigation/shield/conversion in its collected
+hit pipeline and clears fractional health damage when the floor is reached.
+Repeated hits in one tick cannot leak a lethal fractional remainder. Its
+per-target duration survives caster death and is not removed by the modeled
+ordinary dispels. The exact Warcraft zero-delay damage-event reentrancy and
+future execution abilities are not claimed to be fully reproduced.
+
+### Healing-chain ordering and overlapping damage
+
+N44 always heals the caster and emits the caster's physical burst, even at
+full health. If another ally was explicitly selected, that ally is first.
+Self-targeting instead searches around the caster. Subsequent searches are
+around the previous patient, so the chain can reach beyond the caster's own
+500-radius neighborhood. Each recipient is visited at most once. Full-health
+recipients are still eligible and still emit damage.
+
+N04 admits living, visible allied nonstructures, excluding visited units and
+the caster. NI4 uses injured-hero priority and comparisons of current HP, not
+missing-health percentage. The port retains those conditional comparisons.
+It uses stable unit-ID order for the initial candidate/ties, since Warcraft's
+native group enumeration order is not available in GotA. This is an explicit
+ordering adapter. Source-script healing of later immune recipients is retained;
+initial targeting follows the carrier's ordinary immunity rules.
+
+Each healed unit searches `185 + 25 = 210` for enemies and deals physical
+damage. Overlapping circles can hit an enemy repeatedly in one cast. Allies
+are not damaged, structures are excluded, and damage searches do not require
+vision. The maximum is caster plus six other centers at rank four.
+
+### Armor belongs to the marked heroes, not a persistent ground field
+
+The ordinary NV4 path searches **600**, although the carrier's Area field is
+575. ID1 includes living heroes from both teams without requiring vision.
+The group is captured once: leaving does not remove the effect and later
+entrants are not added. The immediate TriggerEvaluate installs the first ±1
+armor; subsequent one-second evaluations increase the absolute value by one.
+Cleanup removes the effect at 12/18/24 seconds. Ordinary immunity does not
+prevent these hidden AIde armor abilities, and ordinary dispels leave them.
+The h007 flying dummy has 800 day/night sight and a five-second timed life;
+GotA supplies the corresponding temporary point-vision source.
+
+Physical spell damage now shares the existing positive-armor mitigation, with
+signed armor modifiers. Negative armor uses the inherited Warcraft factor
+`2 - 0.94^(-armor)`; integer exponentiation at 1e9 precision avoids platform
+floating-point differences. Supporting engine context is the
+[official Warcraft armor guide](https://classic.battle.net/war3/basics/armorandweapontypes.shtml).
+The map's armor helpers supply the actual magnitudes.
+
+## Integration and remaining limits
+
+The base and puller policies use all four active abilities, with low-health
+self rescue, allied healing and ground-targeted armor manipulation. Both
+published mirrors match. Tooltips explain per-pulse damage, extra patients,
+fixed cohorts and the one-HP floor. Poison's carrier disappears after impact;
+the ultimate's ground cue is brief rather than visually suggesting a 24-second
+field that affects new entrants.
+
+Four original colorful icon paintings, matching descriptions, CC0 provenance
+and asset hashes are in art commit **1c9760f**. No reference artwork was used.
+Scoped icon color/size checks, catalog hashes and LFS integrity pass. Broader
+art checks retain existing unrelated catalog gaps, ignored oversized GLBs and
+missing Pillow for character-source verification.
+
+Native group ordering, exact zero-distance helper-projectile delay, historical
+flying sight/occlusion and dead-hero helper cleanup are not runtime-verified.
+Multiple simultaneous Weaves through future refresh/duplicate-hero modes are
+not an exact reproduction of the original shared-helper overwrite/removal
+behavior. Current normal unique-hero play has a 40s cooldown and at most 24s
+duration, so ordinary casts do not overlap. Source-specific immunity exceptions,
+illusions, execution overrides, spell disjointing, Scepter/item upgrades and
+attribute training remain separate migrations. Existing creep base stats are
+unchanged. Timings quantize upward to the existing 30ms simulation tick.
+
+`test_veilbinder.nim` covers stats and unlocks, every poison rank/stage,
+live-rank changes, caster/target death and revival, ward interactions, the
+five-second rescue and fractional floor, hero-only targeting, caster healing,
+creep caps, chain reach, immune secondary recipients, overlapping physical
+bursts, the fixed armor cohort, positive/negative mitigation, expiry, real
+combat publication, clones/hashes and vision-cache expiry.
+
+Validation passed: dedicated Veilbinder checks plus content, spells, base,
+controls, progression, Frost Regent, Stormbound Knight, Duskwarden, Rime
+Huntress, Ironbolt, Cinderweaver, Grove Sentinel, replays, tooltips, leveling,
+drafts, abilities, structures, observations, attacks, targets, host, effects
+and audio (25 modules total). The native GotA executable compiled successfully.
+Older unarmored fixtures now use a remaining unported hero, and generic legacy
+projectile tests use that hero's still-legacy projectile rather than the newly
+scripted poison ability.

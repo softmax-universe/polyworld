@@ -142,7 +142,7 @@ proc shot(reverse: bool): int32 =
     game = arena()
     caster = game.world.heroes[0]
     origin = middle()
-    spec = MothHex.abilitySpec(1)
+    spec = ShadowComet.abilitySpec(1)
   caster.place(origin)
   caster.hp = caster.maxHp
   caster.state = Marching
@@ -156,7 +156,7 @@ proc shot(reverse: bool): int32 =
     enemy.controls[StunControl].ends = 1000
   if reverse:
     swap(game.world.heroes[5], game.world.heroes[6])
-  game.world.casts.add SpellCast(ability: MothHex, level: 1,
+  game.world.casts.add SpellCast(ability: ShadowComet, level: 1,
     heroId: caster.id, origin: origin,
     position: WorldPoint(x: origin.x + WorldScale, y: origin.y, z: origin.z),
     direction: Heading(x: WorldScale), started: -spec.castTicks,

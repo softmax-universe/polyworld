@@ -43,7 +43,7 @@ proc attackGame(class: HeroClass): Game =
 proc enemyHero(game: Game, offset: int32): Hero =
   ## Places a passive enemy hero east of the attacker.
   result = game.world.heroes[5]
-  result.class = Warlock
+  result.class = DemonHunter
   result.state = Marching
   result.hp = 100_000
   result.maxHp = 100_000

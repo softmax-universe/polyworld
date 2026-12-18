@@ -101,7 +101,7 @@ type
   DamageKind* = enum LegacyDamage, PhysicalDamage, MagicDamage, PureDamage
   SpellTargetKind* = enum
     LegacySpellTarget, EnemyUnitSpellTarget, AlliedUnitSpellTarget,
-    AlliedCreepSpellTarget, SelfSpellTarget, OtherUnitSpellTarget, PointSpellTarget, AnyUnitSpellTarget
+    AlliedCreepSpellTarget, SelfSpellTarget, OtherUnitSpellTarget, PointSpellTarget, AnyUnitSpellTarget, AlliedHeroSpellTarget
   AbilitySpec* = object
     slot*: HeroAbilitySlot
     targetKind*: SpellTargetKind
@@ -121,6 +121,7 @@ type
     cooldownTicks*: int32
     manaCost*: int32
     range*: int32
+    extraTargets*: int32
     rangeBonusUnits*: int32 # Reference units, combined before world-distance quantization.
     damage*: int32
     selfDamage*: int32
@@ -356,22 +357,23 @@ const
       abilities: [IceSpear, FrostSigil, BoneMarionette, BoundVoid]
     ),
     HeroSpec(
-      name: "Warlock",
-      role: "Utility summoner",
+      name: "Veilbinder",
+      reference: ReferenceAttributes(
+        enabled: true, primary: IntellectAttribute, daySight: 1800, nightSight: 800,
+        projectileSpeed: 1200, strength: 1600, agility: 2100, intelligence: 2700,
+        strengthGrowth: 185, agilityGrowth: 170, intelligenceGrowth: 340,
+        baseDamage: 12, damageSides: 10, damageDice: 2,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 300,
+        turnRateHundredths: 60
+      ),
+      role: "Ranged rescue healer",
       attackStyle: MagicAttack,
-      baseHitPoints: 338,
-      hitPointsPerLevel: 40,
-      baseMana: 194,
-      maxLevelMana: 814,
-      baseDamage: 26,
-      damagePerLevel: 4,
-      baseMovePerTick: legacyStep(7_578),
-      movePerLevel: legacyStep(68),
-      attackRange: 270_000,
-      attackTicks: legacyTicks(30),
-      abilities: [
-        MothHex, DreadTotem, AetherSiphon, VoidPortal
-      ]
+      baseHitPoints: 454, hitPointsPerLevel: 35,
+      baseMana: 351, maxLevelMana: 1404,
+      baseDamage: 50, damagePerLevel: 3,
+      baseMovePerTick: referenceStep(305),
+      attackRange: referenceDistance(500), attackTicks: millisecondsToTicks(1700),
+      abilities: [MothHex,DreadTotem,AetherSiphon,VoidPortal]
     ),
     HeroSpec(
       name: "Berserker",
@@ -602,28 +604,29 @@ const
       range: referenceDistance(750), damage: 280
     ),
     AetherSiphon: AbilitySpec(
-      slot: PassiveAbility,
-      name: "Aether Siphon", icon: "aether_siphon",
-      kind: Restore, cooldownTicks: legacyTicks(168), restore: 30
+      slot: PassiveAbility, targetKind: AlliedUnitSpellTarget, damageKind: PhysicalDamage,
+      name: "Mending Cascade", icon: "mending_cascade", kind: Heal, casting: MeleeCast,
+      castTicks: millisecondsToTicks(300), cooldownTicks: ticks(12), manaCost: 80,
+      range: referenceDistance(900), damage: 80, heal: 80, extraTargets: 3
     ),
     MothHex: AbilitySpec(
-      slot: PrimaryAbility,
-      name: "Mending Hex", icon: "moth_hex",
-      kind: Heal, cooldownTicks: legacyTicks(96), manaCost: 24,
-      range: 360_000, damage: 35, heal: 220
+      slot: PrimaryAbility, targetKind: EnemyUnitSpellTarget, damageKind: PhysicalDamage,
+      name: "Venom Thread", icon: "venom_thread", kind: Strike, casting: ProjectileCast,
+      castTicks: millisecondsToTicks(300), cooldownTicks: ticks(15), manaCost: 100,
+      range: referenceDistance(600), projectileSpeed: referenceStep(1300), damage: 8,
+      slowPercent: 33, durationTicks: ticks(8)
     ),
     DreadTotem: AbilitySpec(
-      slot: SecondaryAbility,
-      name: "Dread Pact", icon: "dread_totem",
-      kind: Heal, cooldownTicks: legacyTicks(216), manaCost: 42,
-      range: 360_000, damage: 84, heal: 240,
-      control: SilenceControl, controlTicks: ticks(2)
+      slot: SecondaryAbility, targetKind: AlliedHeroSpellTarget,
+      name: "Last Ember", icon: "last_ember", kind: Strike, casting: MeleeCast,
+      castTicks: millisecondsToTicks(300), cooldownTicks: ticks(60), manaCost: 140,
+      range: referenceDistance(550), durationTicks: ticks(5)
     ),
     VoidPortal: AbilitySpec(
-      slot: UltimateAbility,
-      name: "Void Portal", icon: "void_portal",
-      kind: Strike, cooldownTicks: legacyTicks(576), manaCost: 90,
-      range: 300_000, damage: 47
+      slot: UltimateAbility, targetKind: PointSpellTarget,
+      name: "Twilight Loom", icon: "twilight_loom", kind: Strike, casting: AreaCast,
+      castTicks: millisecondsToTicks(300), cooldownTicks: ticks(40), manaCost: 100,
+      range: referenceDistance(2000), armorBonus: 1, durationTicks: ticks(12)
     ),
     RageCrucible: AbilitySpec(
       slot: PassiveAbility,
@@ -793,6 +796,13 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {AetherSiphon,MothHex,DreadTotem,VoidPortal}:
+    result.charges = 1
+    result.rechargeTicks = result.cooldownTicks
+    result.area = FxArea(shape:CircleFootprint,
+      radius:referenceDistance(if ability==VoidPortal:600 else:210),height:120000)
+    result.effect = AoeCircleShape
+    return
   if ability in {NatureTalisman, HealingBloom, KindredWisps, GolemSeed}:
     result.charges = if result.passive: 0 else: 1
     result.rechargeTicks = result.cooldownTicks
@@ -964,7 +974,7 @@ proc canTarget*(spec: AbilitySpec, allied: bool): bool {.raises: [].} =
   ## Returns whether a spell can affect an ally or an enemy.
   if spec.targetKind in {OtherUnitSpellTarget,AnyUnitSpellTarget}: return true
   if spec.targetKind != LegacySpellTarget:
-    return allied == (spec.targetKind in {AlliedUnitSpellTarget, AlliedCreepSpellTarget, SelfSpellTarget})
+    return allied == (spec.targetKind in {AlliedUnitSpellTarget, AlliedCreepSpellTarget, SelfSpellTarget, AlliedHeroSpellTarget})
   if allied:
     spec.heal > 0 or spec.restore > 0
   else:
@@ -986,6 +996,33 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {AetherSiphon,MothHex,DreadTotem,VoidPortal}:
+    let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
+    case ability
+    of AetherSiphon:
+      result.damage=80+20*r
+      result.heal=result.damage
+      result.extraTargets=3+r
+      result.cooldownTicks=ticks(12-2*r)
+      result.manaCost=80+10*r
+    of MothHex:
+      result.damage=8*(r+1)
+      result.cooldownTicks=ticks([15'i32,13,11,7][r])
+      result.manaCost=100+15*r
+      result.durationTicks=ticks(if r==0:8 elif r==1:9 else:10)
+    of DreadTotem:
+      result.cooldownTicks=ticks(60-15*r)
+      result.manaCost=140-10*r
+      result.range=referenceDistance(550+150*r)
+    of VoidPortal: result.durationTicks=ticks(12+6*r)
+    else:discard
+    result.rechargeTicks=result.cooldownTicks
+    if rank<=0:
+      result.charges=0
+      result.heal=0
+      result.damage=0
+      result.bonusPercent=0
+    return
   if ability in {NatureTalisman, HealingBloom, KindredWisps, GolemSeed}:
     let r = clamp(rank,1'i32,result.slot.abilityMaxLevel) - 1
     case ability

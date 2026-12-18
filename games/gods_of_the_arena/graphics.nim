@@ -974,7 +974,9 @@ proc runGraphics*(
 
   proc creepSize(unit: Footman): float32 =
     ## Makes the leader visibly larger without duplicating model assets.
-    if unit.critterActive:
+    if unit.ward:
+      0.5'f # Stationary statuette adapter using the existing creep model.
+    elif unit.critterActive:
       1'f
     elif unit.siege or unit.boss:
       1.75'f
@@ -3514,8 +3516,10 @@ proc runGraphics*(
                   visibleInView(team, courier.position):
                 mapLabel(courier.position, "Courier")
             for ward in run.world.wards:
+              if not run.world.wardAlive(ward): continue
               if viewMode == 0 or viewMode == ward.team.ord + 1 or
-                  run.world.detects(Team(viewMode - 1), ward.position):
+                  (run.world.detects(Team(viewMode - 1), ward.position) and
+                    visibleInView(ward.team, ward.position)):
                 mapLabel(ward.position, if ward.detecting: "Reveal Ward" else: "Watch Ward")
             sk.drawRewardTexts(rewardTexts, viewProjection, window.size.vec2)
             drawUi(

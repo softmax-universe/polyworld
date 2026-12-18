@@ -90,6 +90,7 @@ import
   test_towers,
   test_fountains,
   test_walls,
+  test_wards,
   test_multiplayer,
   test_live_slots,
   test_auto_seats,

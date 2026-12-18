@@ -50,7 +50,8 @@ block detection:
   doAssert w.detects(h.team, h.position)
   w.wards.add Ward(team: Team(1 - h.team.ord), position: h.position, expires: 100)
   g.tickWorld(nil)
-  doAssert w.wards.len == 1 and w.wards[0].detecting
+  doAssert w.wards.len == 2 and w.wards[0].detecting
+  doAssert w.wardAlive(w.wards[0]) # Detection/proximity alone does not destroy wards.
 
 block revival:
   let g = arena()

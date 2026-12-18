@@ -458,6 +458,9 @@ proc visibleInView(
 
 proc visibleInView(viewMode: int32, unit: Footman): bool =
   ## Neutral mobs never inherit allied visibility from navigation orientation.
+  if viewMode != 0 and unit.team != Team(viewMode - 1) and
+      unit.effects.invisible(run.world.tick) and
+      not run.world.detects(Team(viewMode - 1), unit.position): return false
   if unit.camp == 0:
     return visibleInView(viewMode, unit.team, unit.position)
   viewMode == 0 or visible(run.world, Team(viewMode - 1), unit.position)
@@ -549,14 +552,17 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
         id: footman.id,
         kind: SelectedMob,
         team: footman.team, neutral: footman.camp > 0,
-        callsign: if footman.camp > 0: NeutralNames[footman.appearance]
+        callsign: if footman.ward: "WARD"
+          elif footman.camp > 0: NeutralNames[footman.appearance]
           elif footman.kind == RangedCreep: "CASTER" else: "FOOTMAN",
-        classLabel: if footman.camp > 0:
+        classLabel: if footman.ward: "VISION WARD"
+          elif footman.camp > 0:
           (if footman.leader: ["LOW LEADER", "MEDIUM LEADER", "HIGH LEADER"]
             else: ["LOW CAMP", "MEDIUM CAMP", "HIGH CAMP"])[footman.campTier - 1]
           elif footman.kind == RangedCreep: "RANGED" else: "MELEE",
         status:
           if footman.state == Dying: "Dying"
+          elif footman.ward: "Watching"
           elif footman.camp > 0:
             case run.world.camps[footman.camp - 1].state
             of RestingCamp: "Resting"
@@ -567,12 +573,12 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
           else: "Marching",
         hp: max(footman.hp, 0'i32).float32,
         maxHp: footman.unitMaxHp.float32,
-        level: 1,
+        level: (if footman.ward: 0 else: 1),
         damage: footman.unitDamage,
         moveSpeed: moveSpeed,
-        attackSpeed: TickRate.float32 / (if footman.boss: footman.footmanAttackTicks
-          else: footmanAttackTicks(attackClips[0])).float32,
-        attackRange: attackRange
+        attackSpeed: (if footman.ward: 0'f32 else: TickRate.float32 / (if footman.boss: footman.footmanAttackTicks
+          else: footmanAttackTicks(attackClips[0])).float32),
+        attackRange: (if footman.ward: 0'f32 else: attackRange)
       )
   for tower in run.world.buildings:
     if tower.id == id:

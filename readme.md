@@ -36,6 +36,11 @@ then register game observations and actions. Schema hosts omit the seat; runtime
 hosts pass their policy slot. This keeps [optional annotations](coworld/integration.md#policy-annotations)
 and future shared policy capabilities consistent across native and browser games.
 
+Native matches in those three games upload [recordings to Softmax Traces](docs/recordings.md)
+by default, including local and headless play. Uploads omit names and chat
+text but include both teams' actions. Set `POLYWORLD_RECORDINGS=off`
+before launch to disable capture and sending on this device.
+
 ## Run locally
 
 Use Nim 2.2.10 or newer. On machines with a `~/p` workspace, keep the

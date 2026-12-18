@@ -1,7 +1,7 @@
 ## Windowless native player for a private simulation or an existing room.
 import std/[os, strutils, parseopt]
 from windy import pollHttp
-import polyworld/[agentseats, agentserver, rooms, roomclients, relays, connections]
+import polyworld/[recordingsessions, agentseats, agentserver, rooms, roomclients, relays, connections]
 when defined(cogent):
   import polyworld/[agentai, cogents]
 import ../games/light_vs_dark/agentplay as lvd
@@ -116,12 +116,17 @@ proc run(opt: Options) =
     client.opened()
   defer: connection.close()
 
+  startRecordings()
   var
+    session: Recording
     prepared, match: AgentMatch
     startRequest: RoomMessage
     sentRoom, sentClaim, wasConnected: bool
     announced = false
     endTime = 0.0
+  defer:
+    if match != nil: match.record(session, false)
+    finishRecordings()
   while true:
     let now = networkTime()
     if remote or opt.aide: pollHttp()
@@ -195,6 +200,8 @@ proc run(opt: Options) =
             reject("No assigned bot seat at match start. Join the lobby before play.")
           match = if prepared != nil: move prepared else: opt.game.attach(client, opt.slot, sources)
           match.start(event)
+          session = beginRecording(client = client, local = not remote)
+          session.markDirect(client.packedPlayer(opt.slot), opt.aide, match.seat.activity)
           when defined(cogent):
             if opt.aide:
               aide = connectCogent(AideApp(id: "polyworld-player-" & client.identity.game,
@@ -209,6 +216,7 @@ proc run(opt: Options) =
           discard match.seat.active()
         if not match.finished(): match.resume()
         elif endTime == 0:
+          match.record(session, true)
           if opt.replay.len > 0: match.save(opt.replay)
           stderr.writeLine "Finished at tick " & $client.applied
           endTime = now + 1

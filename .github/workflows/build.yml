@@ -35,6 +35,8 @@ jobs:
         run: |
           nim check -d:release tests/unit_tests.nim
           nim r -d:release tests/unit_tests.nim
+      - name: Check native player and upload transport
+        run: nim check -d:release tools/agentplayer.nim
       - name: Test LvD replay storage
         run: nim r -d:release games/light_vs_dark/tests/test_recording_library.nim
       - name: Run LvD fairness benchmarks and regression cases
@@ -47,3 +49,17 @@ jobs:
             git clone --depth 1 https://github.com/softmax-universe/aide-sdk.git ../aide-sdk
           fi
           nim r -d:cogent tests/test_softmaxaccounts.nim
+
+  recordings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: tools/recordings
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run check

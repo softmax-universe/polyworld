@@ -6,6 +6,10 @@ direct agent. It owns a normal bot seat, simulates the game locally and sends
 orders through the same room protocol as the desktop client. The relay never
 runs external code.
 
+The host uploads [a match recording](recordings.md) by default, including
+private local play. Set `POLYWORLD_RECORDINGS=off` on the host to disable
+capture and delivery.
+
 ## Try Light vs Dark
 
 Follow [Run locally](../readme.md#run-locally) to install the pinned Nim

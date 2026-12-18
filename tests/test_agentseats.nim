@@ -31,6 +31,7 @@ let
 inc revision
 doAssert receipt["queued"].getBool
 doAssert player.request(first) == receipt
+doAssert player.activity.queued == 1 and player.activity.retries == 1
 let replacement = first.copy()
 replacement["order"]["kind"] = %"play"
 doAssert player.request(replacement) == failure("out_of_sequence")

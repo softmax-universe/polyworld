@@ -1,6 +1,6 @@
 ## The game owns visibility and legal moves. Only the match thread calls these hooks.
 import std/[json, sysrand, strutils]
-import rooms, roomclients
+import rooms, roomclients, recordingevidence
 
 type
   AgentSeat* = ref object
@@ -8,6 +8,7 @@ type
     actions*: JsonNode
     revision*: proc(): int
     maxAge*: int
+    activity*: DirectActivity = DirectActivity()
     observe*: proc(): JsonNode
     act*: proc(order: JsonNode): bool
     available*: proc(): bool
@@ -23,6 +24,7 @@ type
     resume*: proc()
     finished*: proc(): bool
     save*: proc(path: string)
+    record*: proc(session: var Recording, completed: bool)
     seat*: AgentSeat
 
 proc failure*(reason: string): JsonNode =
@@ -92,10 +94,12 @@ proc request*(seat: AgentSeat, msg: JsonNode): JsonNode =
   let revision = seat.revision()
   case msg{"op"}.getStr
   of "observe":
+    inc seat.activity.observations
     if seat.binding.len == 0: seat.binding = newBinding()
     return %*{"binding":seat.binding, "at":revision, "nextId":seat.lastId + 1,
       "view":seat.observe()}
   of "act":
+    inc seat.activity.orders
     if seat.binding.len == 0 or msg{"binding"}.getStr != seat.binding:
       return failure("stale_binding")
     let order = msg{"order"}
@@ -103,12 +107,15 @@ proc request*(seat: AgentSeat, msg: JsonNode): JsonNode =
     try:
       let id = msg.number("id", 1).int
       # A lost reply may be retried after the game advances. Never enqueue twice.
-      if id == seat.lastId and msg == seat.lastOrder: return seat.lastReply
+      if id == seat.lastId and msg == seat.lastOrder:
+        inc seat.activity.retries
+        return seat.lastReply
       if id != seat.lastId + 1: return failure("out_of_sequence")
       let at = msg.number("at").int
       if at > revision or revision - at > seat.maxAge:
         return failure("stale_observation")
       let accepted = seat.act(order)
+      if accepted: inc seat.activity.queued
       result = %*{"id":id, "at":revision, "queued":accepted}
       seat.lastId = id
       seat.lastOrder = msg

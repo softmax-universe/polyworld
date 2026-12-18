@@ -11,6 +11,9 @@ using it together. Earlier wire versions are rejected; there are no legacy
 game adapters in the server. See [the packet reference](gameserver-packets.md)
 for the complete wire layout.
 
+Native hosts send [match recordings](recordings.md) to a separate HTTP
+receiver. The relay never handles uploads or Traces credentials.
+
 ## Run locally
 
 Install the repository's locked Nim dependencies, then run from the checkout:

@@ -1,10 +1,21 @@
 ## Light vs Dark executable entry point.
 
+when not defined(emscripten) and not defined(coworld):
+  import polyworld/recordingsessions
+
 when defined(headless):
   import game
   initializeOptions()
   initializeMatch()
+  when not defined(coworld):
+    import replays
+    startRecordings()
+    var session = beginRecording(options.playerSlot.int - 1)
   runHeadless()
+  when not defined(coworld):
+    if not run.replayMode and run.recorder != nil:
+      session.finish(run.recorder.data, true, encodeReplay)
+    finishRecordings()
   when defined(coworld):
     import polyworld/coworld
     import sim
@@ -25,6 +36,8 @@ else:
       setCurrentDir(getAppDir())
   initializeOptions()
   configureCapture(options.capture, "light_vs_dark.png")
+  when not defined(emscripten) and not defined(backendBench):
+    if not captureActive(): startRecordings()
   configureSoundLaunch(captureActive() or options.soundMuted,
     captureActive() or options.soundOverride)
   try:
@@ -65,3 +78,4 @@ else:
     releaseCursorConfinement()
     releaseKeyboardGrab()
     closeSounds()
+    when not defined(emscripten): finishRecordings()

@@ -445,6 +445,8 @@ proc runEngine*(options: EngineOptions) =
     renderedFrames = 0
     lastTitleUpdate = getMonoTime()
     smoothMicros = 0.0
+    captureSkipFrames = 0
+    captureSettleFrames = 0
 
   while not window.closeRequested:
     pollEvents()
@@ -461,17 +463,30 @@ proc runEngine*(options: EngineOptions) =
     elapsedMilli += dtMilli
 
     let dragLook = window.buttonDown[MouseLeft] or window.buttonDown[MouseRight]
-    var justCaptured = false
     if not wantScreenshot:
       if dragLook and not window.mouseCaptured:
         window.captureMouse()
-        justCaptured = true
+        # macOS delivers the synthetic warpCursorToCenter() delta on the next
+        # pollEvents() tick(s); discard those frames so clicking elsewhere never jerks.
+        captureSkipFrames = 2
+        captureSettleFrames = 4
       elif not dragLook and window.mouseCaptured:
         window.releaseMouse()
+        captureSkipFrames = 0
+        captureSettleFrames = 0
 
-    let mouseDelta =
-      if window.mouseCaptured and not justCaptured: window.mouseDelta.vec2
-      else: vec2(0, 0)
+    var mouseDelta = vec2(0, 0)
+    if window.mouseCaptured:
+      let rawDelta = window.mouseDelta.vec2
+      if captureSkipFrames > 0:
+        dec captureSkipFrames
+      elif captureSettleFrames > 0:
+        dec captureSettleFrames
+        # Drop any delayed warp spike while settling, allow normal drag motion.
+        if abs(rawDelta.x) <= 80.0'f32 and abs(rawDelta.y) <= 80.0'f32:
+          mouseDelta = rawDelta
+      else:
+        mouseDelta = rawDelta
     let scrollDelta = window.scrollDelta.vec2
 
     let input = FrameInput(

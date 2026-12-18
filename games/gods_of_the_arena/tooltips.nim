@@ -99,7 +99,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.description="Deals a large magical burst after a quarter-second effect delay. Spell immunity blocks it. This kit does not gain permanent damage from kills."
   of GlacialBloom:
     result.subtitle=rankLabel & " / Ground area / Frost burst"
-    result.description="Blasts enemies within 400 reference units for magical damage, slowing movement by 30% and attacks by 20%. May be cast into fog."
+    result.description="Blasts enemies within 400 reference units for magical damage, slowing movement by 30% and attacks by 20%. Damage and slow duration use the rank learned when casting finishes. May be cast into fog."
     result.rows.add ("Slow duration",seconds(spec.durationTicks))
   of RimePrison:
     result.subtitle=rankLabel & " / Selected enemy / Root and disarm"
@@ -111,7 +111,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Allied mana per second",$(spec.bonusPercent div 100) & (if spec.bonusPercent mod 100>0:".5" else:""))
   of Shatterstorm:
     result.subtitle=rankLabel & " / Self cast / Seven-second channel"
-    result.description="Channels repeated random icy explosions around you. Each explosion damages enemies within 255 reference units. Enemies within 710 are slowed by 30% movement and 20% attack speed. Moving, stopping, recasting, stun, silence or death ends the channel. Ending it refreshes the nearby slow once without another explosion."
+    result.description="Channels repeated random icy explosions around you. Each explosion damages enemies within 255 reference units using the rank learned when channeling starts; later upgrades do not change it. Enemies within 710 are slowed by 30% movement and 20% attack speed. Moving, stopping, recasting, stun, silence or death ends the channel. Ending it refreshes the nearby slow once without another explosion."
     result.rows.add ("Damage per explosion",$spec.damage)
   of CircuitSurge:
     result.subtitle=rankLabel & " / Selected enemy / Chained lightning"

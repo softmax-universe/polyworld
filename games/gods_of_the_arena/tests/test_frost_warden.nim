@@ -152,6 +152,58 @@ block:
   w.advance(ticks(2)+1)
   doAssert w.heroes[2].winter.auraRank==1
 
+echo "Checking nova and channel capture skill upgrades at release"
+for rank in 2'i32 .. 4:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.level=7;h.abilityLevels=[rank-1,0,0,0]
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,101)
+  w.advance(millisecondsToTicks(150))
+  let pending=w.clone()
+  doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  let spec=GlacialBloom.abilitySpec(rank)
+  doAssert w.heroes[1].hp==10000-spec.damage*75 div 100
+  doAssert w.footmen[0].hp==10000-spec.damage
+  doAssert w.heroes[1].winter.novaTicks==spec.durationTicks
+  doAssert w.footmen[0].winter.novaTicks==spec.durationTicks
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  doAssert Game(world:w).stateHash()==hash
+for rank in 2'i32 .. 3:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.level=16;h.abilityLevels=[0'i32,0,0,rank-1]
+  doAssert w.applyCastTarget(h.id,UltimateAbility.ord.int32,h.id)
+  w.advance(millisecondsToTicks(150))
+  let pending=w.clone()
+  doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  doAssert w.casts[0].level==rank and w.heroChannelTicks(h)==ticks(7)
+  if rank<3:doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  let prediction=w.clone()
+  let first=prediction.winterExplosionPoint(h.position,1)
+  let second=prediction.winterExplosionPoint(h.position,2)
+  w.heroes[1].position=first
+  w.advance(4)
+  let damage=Shatterstorm.abilitySpec(rank).damage
+  doAssert w.heroes[1].hp==10000-damage*75 div 100
+  w.heroes[1].position=second
+  w.advance(3)
+  doAssert w.heroes[1].hp==10000-2*damage*75 div 100
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  if rank<3:doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  w.heroes[1].position=first
+  w.advance(4)
+  w.heroes[1].position=second
+  w.advance(3)
+  doAssert Game(world:w).stateHash()==hash
+
 echo "Checking uniform-radius rotating quadrants, deterministic explosions and channel cancellation"
 block:
   let w=fixture()

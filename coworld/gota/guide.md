@@ -932,7 +932,8 @@ published positions and visibility rather than reconstructing past movement.
 Frost Warden is class ID 13; `HeroClassCount` is 15 with ten match seats.
 Q Glacial Bloom is a ground-targeted 400-radius burst for 100/150/200/250 magical
 damage, slowing movement 30% and attacks 20% for 3.5/4/4.5/5s. Range 700, mana
-100/120/140/160, cooldown 15s. W Rime Prison roots and disarms an enemy while
+100/120/140/160, cooldown 15s. Damage and slow duration use the rank learned
+when casting finishes. W Rime Prison roots and disarms an enemy while
 allowing spells, dealing 70 magical damage per second. Hero duration
 1.5/2/2.5/3s; regular creeps ten seconds. Range 500, mana 115/125/140/150,
 cooldown 10s. Passive E Winterwell grants allies globally 1/1.5/2/2.5 mana per
@@ -941,7 +942,9 @@ pulses. The strongest allied aura applies; their flat regeneration does not stac
 R Shatterstorm channels seven seconds of random explosions every 0.1s, each
 hitting a 255-radius area for 105/170/250 magical damage. Explosion centers are
 140–710 units away in rotating quadrants. Enemies within 710 are slowed 30%
-in movement and 20% in attacks. Mana 200/400/600, cooldown 150/120/90s.
+in movement and 20% in attacks. Explosion damage captures the learned rank
+when channeling starts; later upgrades cannot change it. Mana 200/400/600,
+cooldown 150/120/90s.
 Q/W/E gates are 1/3/5/7; R 6/11/16. Active skills use the 0.3s cast point.
 The existing channel field now also reports the ultimate; policies should wait
 or deliberately cancel it with an order. Stun, silence and death interrupt it.

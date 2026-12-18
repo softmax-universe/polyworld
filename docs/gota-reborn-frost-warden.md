@@ -201,3 +201,38 @@ reproduction. Frost Warden plus content, spells, abilities, replays, host,
 controls, tooltips, observations and Hexcaster passed (10 modules total), as
 did the native GotA build. The authoritative archive hash, T72 branch order,
 existing original card images and embedded guide synchronization were verified.
+
+
+## Nova/channel release-rank follow-up — gameplay 129
+
+TB2 runs at spell effect and reads the caster's A1E9 rank before assigning it
+to the A01D nova helper. T92 likewise reads the ordinary A03R rank and saves it
+on the channel trigger; T72/T52 use that saved rank for later explosions.
+The old adapter froze both effect ranks when the windup began.
+
+Glacial Bloom now captures the learned rank when it releases, supplying the
+correct 100/150/200/250 damage and 3.5/4/4.5/5s slow duration after a legal
+mid-windup upgrade. Shatterstorm captures rank when channeling starts and keeps
+105/170/250 explosion damage fixed even if trained again during channeling.
+The ordinary seven-second channel, interrupt rules, random sampling, slow
+refresh and existing timing adapters are unchanged. Stats, normal rank tables
+and unlocks are retained, with existing colorful original icons.
+
+This ports the script's effect-rank selection. Mana payment and cooldown still
+use the shared cast-start specification. The historical native carriers' cost
+and cooldown selection when trained mid-windup have not been runtime-verified;
+this change does not claim parity for those separate engine details. Gameplay
+version 129 excludes older-rule replays; the tape container remains 9.
+
+Regressions train Glacial Bloom into ranks 2/3/4 during windup and check damage
+and slow duration on hero and creep victims. Shatterstorm tests train into ranks
+2/3 before release, train again during channeling when possible, and place a
+victim at two predicted explosion centers to verify fixed damage. Both paths
+reproduce exact hashes after pending-cast restore. The nova regression fails
+on the old snapshot and passes with this change.
+
+Release-rank validation passed: Frost Warden, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks and Hexcaster
+(12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
+synchronization were verified. Existing colorful icons are reused. The reference
+archive and extracted source remain ignored and untracked.

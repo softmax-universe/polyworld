@@ -7590,7 +7590,12 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     hero.hexState.drainEnds=world.tick+ticks(4)
     hero.castPoseUntil=hero.hexState.drainEnds
     spell.ends=hero.hexState.drainEnds+12
+  if spell.ability==GlacialBloom:
+    # TB2 gives the nova helper the rank learned at spell effect.
+    spell.level=hero.abilityLevels[PrimaryAbility]
   if spell.ability==Shatterstorm:
+    # T92 stores the release rank for all subsequent channel explosions.
+    spell.level=hero.abilityLevels[UltimateAbility]
     hero.winter.channelEnds=world.tick+ticks(7)
     hero.castPoseUntil=hero.winter.channelEnds
     spell.ends=hero.winter.channelEnds+12

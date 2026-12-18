@@ -6,7 +6,7 @@ proc fixture(): World =
   result=World(stats:newCombatStats(2),rng:initRng(54),heroes: @[
     Hero(id:100,class:Crossbowman,team:RedTeam,level:25,hp:10000,maxHp:10000,
       mana:5000,maxMana:5000,abilityLevels:[4'i32,4,4,3]),
-    Hero(id:105,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:105,class:Berserker, veil:VeilStatus(loomArmor: -552),team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(x:referenceDistance(256)))])
   for i,hero in result.heroes: result.stats.teams[i]=hero.team.ord
   for team in Team:
@@ -58,16 +58,16 @@ block:
   w.advance(millisecondsToTicks(800)-1)
   doAssert e.hp==10000
   w.advance(1)
-  doAssert e.hp==9952 and e.ranger.splinterTicks==ticks(2)
+  doAssert e.hp==9964 and e.ranger.splinterTicks==ticks(2)
   doAssert e.ranger.splinterRank==4
   h.hp=0;h.state=Dying
   let saved=e.position
   e.position.x+=referenceDistance(1000)
   w.advance(millisecondsToTicks(1000))
-  doAssert e.hp==9952
+  doAssert e.hp==9964
   e.position=saved
   w.advance(millisecondsToTicks(8000))
-  doAssert e.hp==10000-8*48
+  doAssert e.hp==10000-8*36
   doAssert w.casts.len==0
 
 echo "Checking long aim cancellation, source costs, homing and released-caster death"
@@ -87,10 +87,10 @@ block:
   h.hp=0;h.state=Dying
   e.position.x+=referenceDistance(600)
   w.advance(ticks(2))
-  doAssert e.hp==9345
+  doAssert e.hp==9509
   doAssert e.controls[StunControl].ends>0
   w.advance(ticks(2))
-  doAssert e.hp==9345
+  doAssert e.hp==9509
 
 echo "Checking progressive rolls, snapshot determinism and physical stun projectiles"
 block:
@@ -127,7 +127,7 @@ block:
   const Unit=WorldScale div PathUnitsPerTile
   h.place(WorldPoint(x:mid.x*Unit,y:mid.y*Unit,z:mid.z*Unit))
   let e=w.heroes[5]
-  e.class=Berserker;e.hp=10000;e.maxHp=10000;e.state=Marching
+  e.class=Berserker;e.veil.loomArmor= -552;e.hp=10000;e.maxHp=10000;e.state=Marching
   var point=h.position;point.z+=referenceDistance(700);e.place(point)
   w.applyControl(e.id,StunControl,ticks(100))
   for team in Team:

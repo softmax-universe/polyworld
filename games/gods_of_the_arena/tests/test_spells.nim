@@ -66,33 +66,18 @@ proc ground(game: Game, slot: HeroAbilitySlot, tiles = 0'i32): bool =
 
 # Successful activation includes arming an aimed ability. The assertions below
 # still require that arming spends nothing and never casts before confirmation.
-echo "Testing self casts and explicit aimed confirmation"
+echo "Testing self-cast confirmation and passive hotkeys"
 block:
-  let
-    game = spellGame(Berserker)
-    hero = game.world.heroes[0]
-    x = mapCoordinate(hero.position.x)
-    y = mapCoordinate(hero.position.z)
+  let game=spellGame(Berserker)
+  let hero=game.world.heroes[0]
   game.step()
-  hero.hp -= 50
-  let hp = hero.hp
-  doAssert activatePlayerAbility(
-    game.world, hero.id, int32(PassiveAbility)
-  )
+  doAssert not game.world.applyCastTarget(hero.id,PassiveAbility.ord.int32,hero.id)
+  doAssert activatePlayerAbility(game.world,hero.id,PrimaryAbility.ord.int32)
   flushPlayerCommands(game)
-  doAssert hero.hp > hp
-  doAssert game.world.casts[^1].targetId == hero.id
-  doAssert activatePlayerAbility(
-    game.world, hero.id, int32(PrimaryAbility)
-  )
-  flushPlayerCommands(game)
-  doAssert game.world.casts.len == 1
-  doAssert armedAbility == PrimaryAbility.ord
-  queueCastPoint(hero.id, PrimaryAbility.ord.int32, x, y)
-  flushPlayerCommands(game)
-  doAssert game.world.casts.len == 2
-  doAssert game.world.casts[^1].ability == MoltenFist
-  doAssert hero.charges[PrimaryAbility] == 2
+  doAssert game.world.casts.len==1
+  game.step(int(MoltenFist.abilitySpec.castTicks))
+  doAssert hero.charges[PrimaryAbility]==0
+  doAssert hero.cooldowns[PrimaryAbility]>0
 
 echo "Testing existing combat targets never consume aimed hotkeys"
 for class in [VanguardKnight, Crossbowman, DruidWarden]:
@@ -173,7 +158,7 @@ for class in HeroClass:
 echo "Testing missing or dead targets leave ranged abilities armed"
 block:
   let
-    game = spellGame(Berserker)
+    game = spellGame(DemonHunter)
     hero = game.world.heroes[0]
     enemy = game.target(5, 60_000)
   game.step()
@@ -185,13 +170,13 @@ block:
   enemy.state = Dying
   hero.attackObjectId = enemy.id
   doAssert activatePlayerAbility(
-    game.world, hero.id, int32(UltimateAbility)
+    game.world, hero.id, int32(SecondaryAbility)
   )
-  doAssert armedAbility == int32(UltimateAbility)
+  doAssert armedAbility == int32(SecondaryAbility)
   flushPlayerCommands(game)
   doAssert game.world.casts.len == 0
   doAssert hero.mana == mana
-  doAssert hero.charges[PrimaryAbility] == 3
+  doAssert hero.charges[PrimaryAbility] == 1
   armedAbility = -1
 
 echo "Testing the six gameplay footprints independently of visual effects"
@@ -215,50 +200,18 @@ block:
   doAssert area.contains(50, 50, 0)
   doAssert not area.contains(51, 49, 0)
 
-echo "Testing the legacy cone uses a sector footprint"
-doAssert WingedBoot.abilitySpec.effect == AoeConeShape
-doAssert WingedBoot.abilitySpec.area.shape == SectorFootprint
-
-echo "Testing three charges, two-second cooldown, serial twelve-second recharge"
+echo "Testing one charge and source cooldown recharge"
 block:
-  let
-    game = spellGame(Berserker)
-    hero = game.world.heroes[0]
-    slot = PrimaryAbility
-  doAssert game.ground(slot)
-  doAssert hero.charges[slot] == 2
-  doAssert hero.cooldowns[slot] == ticks(2) and hero.recharges[slot] == ticks(12)
-  let mana = hero.mana
-  doAssert not game.ground(slot)
-  doAssert hero.mana == mana
-  game.step(ticks(2) - 1)
-  doAssert not game.ground(slot)
-  game.step()
-  doAssert game.ground(slot)
-  doAssert hero.charges[slot] == 1 and hero.recharges[slot] == (ticks(12) - ticks(2))
-  game.step(ticks(2))
-  doAssert game.ground(slot)
-  doAssert hero.charges[slot] == 0 and hero.recharges[slot] == (ticks(12) - 2 * ticks(2))
-  game.step(ticks(2))
-  doAssert not game.ground(slot)
-  game.step(ticks(12) - 3 * ticks(2) - 1)
-  doAssert hero.charges[slot] == 0
-  game.step()
-  doAssert hero.charges[slot] == 1 and hero.recharges[slot] == ticks(12)
-  game.step(ticks(12))
-  doAssert hero.charges[slot] == 2 and hero.recharges[slot] == ticks(12)
-  game.step(ticks(12))
-  doAssert hero.charges[slot] == 3 and hero.recharges[slot] == 0
-
-block:
-  let
-    game = spellGame(Berserker)
-    hero = game.world.heroes[0]
+  let game=spellGame(Berserker)
+  let hero=game.world.heroes[0]
   doAssert game.ground(PrimaryAbility)
-  game.step(ticks(12))
-  doAssert hero.charges[PrimaryAbility] == 3
+  game.step(int(MoltenFist.abilitySpec.castTicks))
+  doAssert hero.charges[PrimaryAbility]==0
+  doAssert hero.cooldowns[PrimaryAbility]==ticks(6)
+  doAssert not game.ground(PrimaryAbility)
+  game.step(int(ticks(6)))
+  doAssert hero.charges[PrimaryAbility]==1
   doAssert game.ground(PrimaryAbility)
-  doAssert hero.recharges[PrimaryAbility] == ticks(12)
 
 echo "Testing a delayed circle hits occupants at impact, not at cast time"
 block:
@@ -279,12 +232,13 @@ block:
   game.step(int(spec.castTicks + spec.effectDelayTicks) - 1)
   doAssert first.hp == 10_000
   game.step()
-  doAssert first.hp == 10_000 - spec.damage
-  doAssert second.hp == 10_000 - spec.damage
+  doAssert first.hp == 10_000 - spec.damage * 75 div 100
+  doAssert second.hp == 10_000 - spec.damage * 75 div 100
   doAssert escaped.hp == 10_000
+  let afterImpact=first.hp
   game.step(12)
   doAssert game.world.casts.len == 0
-  doAssert first.hp == 10_000 - spec.damage
+  doAssert first.hp in afterImpact .. afterImpact+1 # Natural reference regeneration.
 
 echo "Testing targeted projectiles only hit their selected object"
 block:
@@ -300,34 +254,15 @@ block:
   doAssert first.hp == 10_000 - VoidBlade.abilitySpec.damage div 2
   doAssert second.hp == 10_000
 
-echo "Testing empty-ground melee and projectile casts produce effects"
-for class in [Berserker]:
-  let game = spellGame(class)
+echo "Testing self-centered shock damages nearby enemies"
+block:
+  let game=spellGame(Berserker)
+  let enemy=game.target(5,referenceDistance(300))
+  let far=game.target(6,referenceDistance(400))
   doAssert game.ground(PrimaryAbility)
-  doAssert game.world.casts.len == 1
-  doAssert game.world.casts[0].targetId == 0
-  doAssert game.world.heroes[0].charges[PrimaryAbility] == 2
-
-echo "Testing lines and cones hit multiple enemies and exclude their sides"
-for (class, slot) in [
-  (Berserker, SecondaryAbility)
-]:
-  let
-    game = spellGame(class)
-    hero = game.world.heroes[0]
-    spec = heroAbility(class, slot).abilitySpec
-    first = game.target(5, 45_000)
-    second = game.target(6, 100_000)
-    side = game.target(7, 60_000)
-  var outside = side.position
-  outside.x += 400_000
-  side.place(outside)
-  game.step()
-  doAssert game.world.applyCastTarget(hero.id, int32(slot), first.id)
-  game.step(int(spec.castTicks))
-  doAssert first.hp == 10_000 - spec.damage
-  doAssert second.hp == 10_000 - spec.damage
-  doAssert side.hp == 10_000
+  game.step(int(MoltenFist.abilitySpec.castTicks))
+  doAssert enemy.hp<10000 and enemy.ember.shockTicks>0
+  doAssert far.hp==10000 and far.ember.shockTicks==0
 
 echo "Testing Frost Regent ultimate starts a travelling chain"
 block:
@@ -340,8 +275,10 @@ block:
   doAssert game.world.applyCastTarget(hero.id, int32(UltimateAbility), other.id)
   doAssert game.world.casts[0].position == hero.position
   doAssert game.world.casts[0].bouncesLeft == 10
-  game.step(int(ticks(2)))
-  doAssert other.hp == 10_000 - spec.damage
+  for i in 0 ..< ticks(2):
+    game.step()
+    if other.hp<10000:break
+  doAssert other.hp == 10_000 - spec.damage * 75 div 100
 
 echo "Testing ground areas respect protected towers"
 block:
@@ -461,10 +398,10 @@ block:
     game = spellGame(Berserker)
     hero = game.world.heroes[0]
   hero.mana = 0
-  doAssert game.ground(PrimaryAbility)
+  doAssert game.ground(UltimateAbility)
   doAssert hero.mana == 0
   let charges = hero.charges
-  doAssert not game.ground(UltimateAbility)
+  doAssert not game.ground(PrimaryAbility)
   doAssert not game.world.applyCastTarget(hero.id, -1, hero.id)
   doAssert hero.mana == 0 and hero.charges == charges
 

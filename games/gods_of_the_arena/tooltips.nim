@@ -82,6 +82,23 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of MoltenFist:
+    result.subtitle = rankLabel & " / Self cast / Ground shock"
+    result.description = "Damages enemy units around you and slows movement for four seconds. Does not slow attacks, stun or damage buildings. Spell immunity blocks damage and slow."
+    result.rows.add ("Movement slow",$spec.slowPercent & "%")
+    result.rows.add ("Radius",tiles(spec.range))
+  of WingedBoot:
+    result.subtitle = rankLabel & " / Self cast / Attack speed"
+    result.description = "Grants 400 attack speed for up to fifteen seconds. Counts attack starts, including cancelled or missed attacks. Recasting refreshes the effect. Total speed is capped at five times base speed."
+    result.rows.add ("Attack-start limit",$spec.extraTargets)
+  of RageCrucible:
+    result.subtitle = rankLabel & " / Passive / Stacking physical attacks"
+    result.description = "Every landed attack against an enemy unit deepens its scars, adding another stack of physical damage. Each victim has a separate counter; another hit refreshes the fifteen-second expiry. Does not affect buildings, allied denies or spells."
+    result.rows.add ("Damage per stack",$spec.damage)
+  of VolcanicEruption:
+    result.subtitle = rankLabel & " / Self cast / Health-based attack damage"
+    result.description = "For fifteen seconds, adds flat attack damage based on current health, polled every quarter second. Losing health lowers the bonus; healing raises it. This grants no damage reduction."
+    result.rows.add ("Current-health fraction",$spec.bonusPercent & "%")
   of VoidBlade:
     result.subtitle = rankLabel & " / Selected enemy / Pure projectile"
     result.description = "Hurls a homing shard that deals full damage to creeps and half damage to heroes, slowing movement by 50%. It does not perform an attack, trigger critical hits or pierce spell immunity."

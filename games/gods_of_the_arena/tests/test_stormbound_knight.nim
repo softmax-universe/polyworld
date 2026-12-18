@@ -9,7 +9,7 @@ proc fixture(): World =
       abilityLevels: [4'i32, 4, 4, 3]),
     Hero(id: 105, class: FrostRegent, team: BlueTeam, level: 1,
       hp: 10000, maxHp: 10000, position: WorldPoint(x: referenceDistance(128))),
-    Hero(id: 101, class: Berserker, team: RedTeam, level: 1,
+    Hero(id: 101, class: Berserker, veil:VeilStatus(loomArmor: -552), team: RedTeam, level: 1,
       hp: 5000, maxHp: 5000, position: WorldPoint(x: referenceDistance(925))),
     Hero(id: 106, class: FrostRegent, team: BlueTeam, level: 1,
       hp: 10000, maxHp: 10000, position: WorldPoint(x: referenceDistance(400)))
@@ -188,6 +188,7 @@ block:
   let secondary = w.heroes[6]
   for enemy in [primary,secondary]:
     enemy.class = Berserker
+    enemy.veil.loomArmor= -552
     enemy.hp = 10000
     enemy.maxHp = 10000
     enemy.state = Marching

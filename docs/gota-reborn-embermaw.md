@@ -1,0 +1,130 @@
+# Embermaw: normal 6.78c health-scaling melee carry
+
+The approved Berserker → Ursa mapping now appears as **Embermaw**, with
+Faultbreaker, Ravager's Tempo, Rending Scars and Vital Furnace. Stable hero and
+ability enum ordinals, model and portrait remain compatible. Gameplay version
+is 102; replay container version remains 9. The original ten heroes now have
+40 reference-derived core abilities. The five expansion heroes remain planned.
+
+## Reference authority
+
+The authority is the ignored local `DotA v6.78c.w3x`, SHA-256
+`ecff987f7df6cbb3c5b1cc82c8eab32b3f96ac2e95b86789d02e6b5fbdd7b087`.
+Trace Huth's unit balance, weapons, data and hero ability list; A03Y (AHtc),
+A1P9 (ANcl), ANic and A0LC (Absk), reconciled against binary modifications;
+JB3/JC3/JD3, JE3/JG3/JH3, OB1, B61 and NN[0..8] in the script; and helpers
+A1N3/A1N6/A1N5/A1N7 plus A17F/G/H/C/D/E/J/I/L. The only A0LC binary
+modifications are extra rank-four fields, not normal three-rank ultimate values.
+A1N3 is a one-rank +400% speed helper; unused higher columns do not define
+normal Overpower ranks. The old A059 carrier is not the learned A1P9 ability.
+No map archive, extracted source or reference artwork is committed.
+
+| Property | Source-derived value |
+| --- | --- |
+| Strength | 23 + 2.9 per level |
+| Agility, primary | 18 + 2.1 per level |
+| Intelligence | 16 + 1.5 per level |
+| HP, levels 1 / 25 | 587 / 1898 |
+| Mana, levels 1 / 25 | 208 / 676 |
+| Physical attack, level 1 | 26 + 1d5 + 18 = 45–49, average 47 |
+| Average physical attack, level 25 | 97 |
+| Base armor / level-one derived armor | 4 / 5.52 |
+| Movement / attack range | 310 / 128 Warcraft units |
+| Base attack time / attack point | 1.7 / 0.3 seconds, modified by agility |
+| Cast point / turn rate | 0.3 seconds / 0.5 |
+| Sight, day / night; collision | 1800 / 800; 24 Warcraft units |
+| Base HP / mana regeneration | Shared 0.25 / 0.01 per second, plus attributes |
+
+Q/W/E ranks become eligible at 1/3/5/7, R at 6/11/16, spending skill points
+under the shared level-25 cap. Agility improves ordinary attack damage and
+speed; hero levels do not automatically amplify spell damage. E is passive.
+
+## Abilities
+
+| Slot / GotA name | DotA reference | Normal ranks |
+| --- | --- | --- |
+| Q / Faultbreaker | Earthshock | Self-centered 385-radius magical burst, 90/140/190/240 damage; 25/35/45/55% movement slow for 4s; 75 mana; 6s cooldown; 0.3s cast point |
+| W / Ravager's Tempo | Overpower | +400 attack speed; 3/4/5/6 attack-start budget, captured at cast; maximum 15s; 45/55/65/75 mana; 10s cooldown; 0.3s cast point |
+| E / Rending Scars | Fury Swipes | Landed attacks add 15/20/25/30 physical damage per accumulated stack on that victim; each hit refreshes the 15s expiry |
+| R / Vital Furnace | Enrage | Adds floor(5/6/7% of current health) as flat attack damage, polled every 0.25s; 15s duration; 25s cooldown; zero mana; instant Berserk carrier |
+
+### Ground shock
+
+A03Y's normal rank table supplies radius, damage, duration and movement slow.
+There is no authored attack-speed slow. It damages enemy heroes/creeps in range
+at release, respects hero magic resistance, and spell immunity blocks damage
+and slow. It does not affect buildings, leap, stun or carry modern shard rules.
+Ordinary dispels clear the movement slow. No simulation terrain is imported.
+
+### Attack-start budget and native speed cap
+
+JC3 adds A1N3 and starts a 15s timer. JB3 counts EVENT_PLAYER_UNIT_ATTACKED,
+including attack starts that later miss or are cancelled. The counter removes
+the helper at 2 + captured ability rank. Recasting after the 10s cooldown
+replaces the previous timer/budget; remaining old and new budgets do not add.
+Death and supported ordinary dispels remove the effect. Switching targets
+consumes the same budget rather than cancelling it outright.
+
+The adapter snapshots the speed boost for a swing that has already started,
+so the final budgeted attack can finish at boosted speed even as its last
+charge is consumed. Exact native cancellation/animation event ordering remains
+unverified. Attack timing clamps total speed, including agility, to 20–500% of
+base; otherwise +400 plus agility would incorrectly exceed the old engine cap.
+The map supplies A1N3's +400 value; the inherited engine cap has supporting
+[contemporary Warcraft documentation](https://www.hiveworkshop.com/threads/units-max-attack-speed.233620/).
+
+### Native Incinerate adapter
+
+ANic supplies a 15-second hero/creep duration and 15/20/25/30 added damage per
+stack. The adapter advances a per-caster/per-target counter after a successful
+weapon hit, adding the accumulated bonus to that physical impact. Misses,
+spells, buildings, allied denies and returning neutral camps add no scars.
+Armor reduces the combined physical hit; spell immunity does not remove the
+physical bonus. Changing victims preserves the previous victim's counter until
+expiry. Existing stacks use the currently learned rank on the next hit.
+
+The ledger survives caster death, is pruned on victim death/expiry, and is
+cloned/hashed for replays. Native duplicate-caster sharing, exact Incinerate
+orb priority with future item modifiers, native dispel exceptions and corpse
+removal presentation remain unverified. GotA keeps independent caster ledgers;
+normal team drafts allow only one of this hero on each team. The native
+Incinerate implementation is engine behavior, not JASS source in the map;
+the map's fields remain authoritative, while the ledger is our adapter.
+
+### Current health is polled, not frozen
+
+JE3 reads current learned rank and current life every quarter second and calls
+B61 with the floored bonus. B61 writes only NN[0] through NN[8], confirmed as
+1/2/4/8/16/32/64/128/256 flat-damage helpers. The adapter retains the low nine
+bits even for extreme custom HP values; normal level-25 values are far below
+that boundary. Fractional damage remainder is included when deriving current
+life. The first bonus arrives on the first 0.25s callback rather than at cast.
+Healing raises it and damage lowers it on subsequent callbacks. Death, expiry
+or the supported dispel path clears the bonus. It is flat attack damage,
+including against buildings, not spell amplification or damage reduction.
+There is no modern damage-resistance ultimate in this port.
+
+## Artwork, tests and integration
+
+Four original full-color 128×128 RGBA paintings live in `polyworld_art/abilities`
+under `faultbreaker`, `ravager_tempo`, `rending_scars` and `vital_furnace`, with
+matching descriptions, CC0 provenance and manifest hashes. Art commit
+`4b243b8` is pushed. Scoped dimensions/color, visual contact sheet, manifest
+hashes and LFS checks pass; the pre-existing catalog mismatch set is unchanged.
+
+`test_embermaw.nim` covers stats, ranks/gates, radial damage/resistance/immunity,
+slow duration, per-target stacks, expiry/refresh, misses, clone/hash isolation,
+quarter-second health/rank polling, fractional life, attack-start budgets,
+speed cap, refresh, dispel and death. Related roster, combat, bot, replay, host,
+UI and native build checks run before committing. Older generic tests now use
+explicit armor offsets or source-derived mitigation expectations because there
+is no longer an unported unarmored hero to use as a dummy. Long attack tests
+account for natural regeneration. No production test-only mitigation switch
+was introduced.
+
+The broader art validators still report pre-existing unregistered catalog files,
+oversized ignored temporary GLBs and missing Pillow. Scoped new-art checks pass.
+
+Validation completed: 28 relevant test modules and the native GotA build pass.
+The shared slow-stacking and animation model, native orb priority and special
+visibility/corpse interactions still have the engine-parity limits noted above.

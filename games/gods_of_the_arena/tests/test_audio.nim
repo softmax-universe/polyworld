@@ -220,17 +220,18 @@ block:
     world = game.world
     caster = world.heroes[0]
   world.heroTurnTicks = 1
-  caster.class = Berserker
+  caster.class = DruidWarden
   caster.abilityLevels = [1'i32, 1, 1, 1]
   caster.spellsReady = false
   caster.state = Marching
   caster.refreshHeroStats()
   caster.hp = caster.maxHp - 100
-  caster.mana = 0
+  caster.hasMoveTarget=true
+  caster.mana = 1000
   var audio: ArenaAudio
   audio.syncAudio(world)
   game.tickWorld(proc() =
-    doAssert world.applyCastTarget(caster.id, PassiveAbility.ord.int32,
+    doAssert world.applyCastTarget(caster.id, PrimaryAbility.ord.int32,
       caster.id), $caster.lastActionError
   )
   doAssert world.casts.len > 0

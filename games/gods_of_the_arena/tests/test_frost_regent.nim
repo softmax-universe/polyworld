@@ -7,9 +7,9 @@ proc fixture(): World =
     Hero(id: 100, class: FrostRegent, team: RedTeam, level: 25,
       hp: 5000, maxHp: 5000, mana: 5000, maxMana: 5000,
       abilityLevels: [4'i32, 4, 4, 3]),
-    Hero(id: 105, class: Berserker, team: BlueTeam, level: 1,
+    Hero(id: 105, class: Berserker, veil:VeilStatus(loomArmor: -552), team: BlueTeam, level: 1,
       hp: 10000, maxHp: 10000, position: WorldPoint(x: 120000)),
-    Hero(id: 101, class: Berserker, team: RedTeam, level: 1,
+    Hero(id: 101, class: Berserker, veil:VeilStatus(loomArmor: -552), team: RedTeam, level: 1,
       hp: 5000, maxHp: 5000, position: WorldPoint(x: 60000))
   ])
   for i, hero in result.heroes: result.stats.teams[i] = hero.team.ord
@@ -83,7 +83,7 @@ block:
   doAssert w.heroes[1].hp == 10000
   w.advance(millisecondsToTicks(400))
   doAssert w.heroes[0].mana == 4810
-  doAssert w.heroes[1].hp == 9650
+  doAssert w.heroes[1].hp == 9738
   doAssert w.footmen[0].hp == 4850
   doAssert w.buildings[0].hp == 10000
   doAssert w.heroes[1].frost.slowTicks == ticks(4)
@@ -136,8 +136,8 @@ block:
   w.advance(ticks(20) - 1)
   clone.advance(ticks(20))
   # Only two eligible enemies: the chain must alternate and stop at 11 hits.
-  doAssert w.heroes[1].hp == 10000 - 6 * 460
-  doAssert w.heroes[2].hp == 5000 - 5 * 460
+  doAssert w.heroes[1].hp == 10000 - 6 * 345
+  doAssert w.heroes[2].hp == 5000 - 5 * 345
   doAssert clone.heroes[1].hp == w.heroes[1].hp
   doAssert clone.heroes[2].hp == w.heroes[2].hp
   doAssert clone.rng == w.rng

@@ -6,13 +6,13 @@ proc fixture():World =
   result=World(stats:newCombatStats(5),rng:initRng(57),heroes: @[
     Hero(id:100,class:Arcanist,team:RedTeam,level:25,hp:10000,maxHp:10000,
       mana:10000,maxMana:10000,abilityLevels:[4'i32,4,4,3]),
-    Hero(id:105,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:105,class:Berserker, veil:VeilStatus(loomArmor: -552),team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(400))),
-    Hero(id:106,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:106,class:Berserker, veil:VeilStatus(loomArmor: -552),team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(750))),
-    Hero(id:107,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:107,class:Berserker, veil:VeilStatus(loomArmor: -552),team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(x:referenceDistance(400))),
-    Hero(id:101,class:Berserker,team:RedTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:101,class:Berserker, veil:VeilStatus(loomArmor: -552),team:RedTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(400)))])
   for i,hero in result.heroes: result.stats.teams[i]=hero.team.ord
   for team in Team:
@@ -82,7 +82,7 @@ block:
   doAssert h.mana==10000 and h.cinder.stacks==0
   w.advance(1)
   doAssert h.mana==9860 and h.cinder.stacks==1
-  doAssert w.heroes[1].hp==9720
+  doAssert w.heroes[1].hp==9790
   doAssert w.heroes[2].hp==10000
   w.heroes[1].position.z=referenceDistance(600)
   let snapshot=w.clone()
@@ -91,7 +91,7 @@ block:
   h.hp=0;h.state=Dying
   w.advance(ticks(2))
   snapshot.advance(ticks(2))
-  doAssert w.heroes[1].hp==9720 and w.heroes[2].hp==9720
+  doAssert w.heroes[1].hp==9790 and w.heroes[2].hp==9790
   doAssert w.heroes[3].hp==10000 and w.heroes[4].hp==10000
   doAssert snapshot.heroes[2].hp==w.heroes[2].hp
 
@@ -107,7 +107,7 @@ block:
   doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,w.heroes[4].id)
   w.advance(ticks(2))
   doAssert w.heroes[1].hp==10000
-  doAssert w.heroes[2].hp==9720
+  doAssert w.heroes[2].hp==9790
 
 echo "Checking delayed area occupants, release-triggered haste and caster death"
 block:
@@ -125,11 +125,11 @@ block:
   w.advance(millisecondsToTicks(500)-1)
   doAssert w.heroes[2].hp==10000
   w.advance(1)
-  doAssert enemy.hp==10000 and w.heroes[2].hp==9720
+  doAssert enemy.hp==10000 and w.heroes[2].hp==9790
   doAssert w.heroes[2].controls[StunControl].ends==w.tick+millisecondsToTicks(1600)
   doAssert w.heroes[4].hp==10000
   w.advance(ticks(2))
-  doAssert w.heroes[2].hp==9720
+  doAssert w.heroes[2].hp==9790
 
 echo "Checking interruption spends no mana and does not trigger the passive"
 block:
@@ -182,10 +182,10 @@ block:
   doAssert h.mana==9320 and h.cinder.stacks==1
   doAssert w.heroes[1].hp==10000
   w.advance(millisecondsToTicks(250))
-  doAssert w.heroes[1].hp==9050 and w.heroes[2].hp==10000
+  doAssert w.heroes[1].hp==9288 and w.heroes[2].hp==10000
   doAssert w.heroes[1].controls[StunControl].ends==0
   w.advance(ticks(2))
-  doAssert w.heroes[1].hp==9050 and h.cinder.stacks==1
+  doAssert w.heroes[1].hp==9288 and h.cinder.stacks==1
 
 echo "Checking real ticks retain buffs, expiry, wave victims and replay hashes"
 block:
@@ -203,7 +203,7 @@ block:
   const Unit=WorldScale div PathUnitsPerTile
   h.place(WorldPoint(x:mid.x*Unit,y:mid.y*Unit,z:mid.z*Unit))
   let enemy=w.heroes[5]
-  enemy.class=Berserker;enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
+  enemy.class=Berserker;enemy.veil.loomArmor= -552;enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
   var point=h.position;point.z+=referenceDistance(400);enemy.place(point)
   w.applyControl(enemy.id,StunControl,ticks(100))
   for team in Team:
@@ -213,7 +213,7 @@ block:
     h.hasMoveTarget=true
     h.attackObjectId=0
     game.tickWorld(nil)
-  doAssert enemy.hp==9720 and h.cinder.stacks==1 and h.cinder.ticks>0
+  doAssert enemy.hp==9790 and h.cinder.stacks==1 and h.cinder.ticks>0
   let snapshot=w.clone()
   let hash=game.stateHash()
   doAssert w.casts.len==1 and enemy.id in w.casts[0].hitIds

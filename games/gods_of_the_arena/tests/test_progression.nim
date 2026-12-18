@@ -17,7 +17,7 @@ proc quietGame(class = Berserker): Game =
   result.world.spawnTimerTicks = 100_000
   result.world.heroTurnTicks = 100_000
   for hero in result.world.heroes:
-    hero.class = Berserker # Generic targets have no reference natural regeneration.
+    hero.class = Berserker # Generic reference target.
     hero.state = Dying
     hero.hp = 0
     hero.deathTicks = -100_000
@@ -78,7 +78,7 @@ block:
   doAssert not world.applyLevelAbility(-1, 2)
   doAssert world.applyLevelAbility(hero.id, 0)
   doAssert hero.abilityLevels[PrimaryAbility] == 1
-  doAssert hero.charges[PrimaryAbility] == 3
+  doAssert hero.charges[PrimaryAbility] == 1
   doAssert hero.abilityPoints == 0
   when defined(replayEvents):
     let event = world.events[^1]
@@ -258,7 +258,7 @@ block:
   doAssert game.stateHash() == hash
   game.step(int(MeteorStrike.abilitySpec.castTicks + MeteorStrike.abilitySpec.effectDelayTicks))
   doAssert world.heroes[5].hp ==
-    10_000 - MeteorStrike.abilitySpec(1, 3).damage
+    10_000 - MeteorStrike.abilitySpec(1, 3).damage * 75 div 100
 
 echo "Testing ranks survive respawn, clone and restore and affect hashes"
 block:
@@ -279,13 +279,16 @@ block:
   doAssert game.stateHash() == learned
   let restored = game.world.heroes[0]
   restored.charges[PrimaryAbility] = 0
+  restored.cooldowns[PrimaryAbility] = ticks(20)
+  restored.recharges[PrimaryAbility] = ticks(20)
   restored.state = Dying
   restored.hp = 0
   restored.deathTicks = HeroDeathTicks + ticks(8) - 1
   game.step(2)
   doAssert restored.hp > 0 and restored.abilityPoints == 0
   doAssert restored.abilityLevels == [1'i32, 0, 0, 0]
-  doAssert restored.charges == [3'i32, 0, 0, 0]
+  doAssert restored.charges == [0'i32, 0, 0, 0]
+  doAssert restored.cooldowns[PrimaryAbility]==ticks(20)-2
 
 echo "Testing live BASIC progression observations and deterministic replays"
 block:

@@ -378,22 +378,20 @@ const
       abilities: [MothHex,DreadTotem,AetherSiphon,VoidPortal]
     ),
     HeroSpec(
-      name: "Berserker",
-      role: "Aggressive melee carry",
-      attackStyle: MeleeAttack,
-      baseHitPoints: 315,
-      hitPointsPerLevel: 126,
-      baseMana: 87,
-      maxLevelMana: 345,
-      baseDamage: 41,
-      damagePerLevel: 14,
-      baseMovePerTick: legacyStep(8_033),
-      movePerLevel: legacyStep(174),
-      attackRange: 80_000,
-      attackTicks: legacyTicks(20),
-      abilities: [
-        MoltenFist, WingedBoot, RageCrucible, VolcanicEruption
-      ]
+      name: "Embermaw",
+      reference: ReferenceAttributes(
+        enabled: true, primary: AgilityAttribute, daySight: 1800, nightSight: 800,
+        strength: 2300, agility: 1800, intelligence: 1600,
+        strengthGrowth: 290, agilityGrowth: 210, intelligenceGrowth: 150,
+        baseDamage: 26, damageSides: 5, damageDice: 1, baseArmorHundredths: 400,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 300,
+        turnRateHundredths: 50
+      ),
+      role: "Relentless melee carry", attackStyle: MeleeAttack,
+      baseHitPoints: 587, hitPointsPerLevel: 55, baseMana: 208, maxLevelMana: 676,
+      baseDamage: 47, damagePerLevel: 2, baseMovePerTick: referenceStep(310),
+      attackRange: referenceDistance(128), attackTicks: millisecondsToTicks(1700),
+      abilities: [MoltenFist,WingedBoot,RageCrucible,VolcanicEruption]
     )
   ]
   BaseAbilitySpecs*: array[Ability, AbilitySpec] = [
@@ -630,28 +628,27 @@ const
       range: referenceDistance(2000), armorBonus: 1, durationTicks: ticks(12)
     ),
     RageCrucible: AbilitySpec(
-      slot: PassiveAbility,
-      name: "Rage Crucible", icon: "rage_crucible",
-      kind: Heal, cooldownTicks: legacyTicks(192), heal: 20
+      slot: PassiveAbility, passive: true, targetKind: SelfSpellTarget,
+      name: "Rending Scars", icon: "rending_scars", kind: Strike, casting: SelfCast,
+      damageKind: PhysicalDamage, damage: 15, durationTicks: ticks(15)
     ),
     MoltenFist: AbilitySpec(
-      slot: PrimaryAbility,
-      name: "Molten Fist", icon: "molten_fist",
-      kind: Strike, cooldownTicks: legacyTicks(84), manaCost: 8,
-      range: 90_000, damage: 44
+      slot: PrimaryAbility, targetKind: SelfSpellTarget,
+      name: "Faultbreaker", icon: "faultbreaker", kind: Strike, casting: SelfCast,
+      damageKind: MagicDamage, castTicks: millisecondsToTicks(300),
+      cooldownTicks: ticks(6), manaCost: 75, range: referenceDistance(385),
+      damage: 90, slowPercent: 25, durationTicks: ticks(4)
     ),
     WingedBoot: AbilitySpec(
-      slot: SecondaryAbility,
-      name: "Winged Boot", icon: "winged_boot",
-      kind: Strike, cooldownTicks: legacyTicks(192), manaCost: 12,
-      range: 210_000, damage: 35,
-      control: RootControl, controlTicks: millisecondsToTicks(750)
+      slot: SecondaryAbility, targetKind: SelfSpellTarget,
+      name: "Ravager's Tempo", icon: "ravager_tempo", kind: Strike, casting: SelfCast,
+      castTicks: millisecondsToTicks(300), cooldownTicks: ticks(10), manaCost: 45,
+      bonusPercent: 400, extraTargets: 3, durationTicks: ticks(15)
     ),
     VolcanicEruption: AbilitySpec(
-      slot: UltimateAbility,
-      name: "Volcanic Eruption", icon: "volcanic_eruption",
-      kind: Strike, cooldownTicks: legacyTicks(480), manaCost: 24,
-      range: 130_000, damage: 188
+      slot: UltimateAbility, targetKind: SelfSpellTarget,
+      name: "Vital Furnace", icon: "vital_furnace", kind: Strike, casting: SelfCast,
+      cooldownTicks: ticks(25), bonusPercent: 5, durationTicks: ticks(15)
     )
   ]
   ItemSpecs*: array[Item, ItemSpec] = [
@@ -797,6 +794,12 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {RageCrucible,MoltenFist,WingedBoot,VolcanicEruption}:
+    result.charges=if result.passive:0 else:1
+    result.rechargeTicks=result.cooldownTicks
+    result.area=FxArea(shape:CircleFootprint,radius:result.range,height:120000)
+    result.effect=AoeCircleShape
+    return
   if ability in {ShadowCloak,VoidBlade,GaleSlash,ShadowComet}:
     result.charges = if result.passive:0 else:1
     result.rechargeTicks=result.cooldownTicks
@@ -1003,6 +1006,26 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {RageCrucible,MoltenFist,WingedBoot,VolcanicEruption}:
+    let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
+    case ability
+    of RageCrucible:result.damage=15+5*r
+    of MoltenFist:
+      result.damage=90+50*r
+      result.slowPercent=25+10*r
+    of WingedBoot:
+      result.manaCost=45+10*r
+      result.extraTargets=3+r
+    of VolcanicEruption:result.bonusPercent=5+r
+    else:discard
+    result.rechargeTicks=result.cooldownTicks
+    if rank<=0:
+      result.charges=0
+      result.damage=0
+      result.bonusPercent=0
+      result.slowPercent=0
+      result.extraTargets=0
+    return
   if ability in {ShadowCloak,VoidBlade,GaleSlash,ShadowComet}:
     let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
     case ability

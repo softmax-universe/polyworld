@@ -19,7 +19,7 @@ and pushing. Preserve existing hero enum ordinals where possible.
 | Grove Sentinel (formerly Druid Warden) | Omniknight | Core kit ported; native aura timing adapter | Melee attacks, healing, spell immunity, physical protection |
 | Veilbinder (formerly Warlock) | Dazzle | Core kit ported; native ordering adapter | Healing, damage over time, death prevention, armor manipulation |
 | Nightveil (formerly Demon Hunter) | Phantom Assassin | Core kit ported; native chance/visibility adapter | Dagger, blink strike, evasion, critical hits |
-| Berserker | Ursa | Pending | Repeated attacks stack damage on each victim, health-based old ultimate |
+| Embermaw (formerly Berserker) | Ursa | Core kit ported; native orb/timing adapter | Repeated attacks stack damage on each victim, health-based old ultimate |
 
 Warlock was also a DotA hero name; its player-facing identity is now Veilbinder. Frost Regent already has distinct ability names; its completed
 core mechanics and remaining limitations are documented in
@@ -58,3 +58,5 @@ Grove Sentinel details, immunity model and native aura limits: [port notes](gota
 Veilbinder details, source scripts and native ordering limits: [port notes](gota-reborn-veilbinder.md).
 
 Nightveil details, source traces and native chance/visibility limits: [port notes](gota-reborn-nightveil.md).
+
+Embermaw details, source traces and native orb/timing limits: [port notes](gota-reborn-embermaw.md).

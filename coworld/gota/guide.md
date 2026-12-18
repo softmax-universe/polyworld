@@ -605,6 +605,19 @@ only after an enemy jump, ending at three seconds or the fourth attack start.
 Do not try to cast E or R. Q/W/E unlock at 1/3/5/7, R at 6/11/16.
 See [the port notes](../../docs/gota-reborn-nightveil.md) for full rank tables.
 
+## Embermaw carry kit
+
+Embermaw has self-cast Q Faultbreaker (90/140/190/240 magical damage within
+385 units, 25/35/45/55% movement slow for four seconds), W Ravager's Tempo
+(+400 attack speed, 3/4/5/6 attack-start budget, up to fifteen seconds), passive
+E Rending Scars (15/20/25/30 physical damage per accumulated target stack,
+refreshed for fifteen seconds), and R Vital Furnace (5/6/7% of current health
+as flat attack damage, updated every quarter second for fifteen seconds).
+Q costs 75 mana with a 6s cooldown; W costs 45/55/65/75 with a 10s cooldown;
+R costs no mana with a 25s cooldown. Q/W/E rank gates are 1/3/5/7, R 6/11/16.
+E is passive. The stable BASIC enum token remains `Berserker` (ID 9).
+See [the port notes](../../docs/gota-reborn-embermaw.md) for engine limits.
+
 ## Crowd control
 
 | Hero | Ability | Effect | Base rank-one damage, before hero-level bonus |
@@ -612,7 +625,6 @@ See [the port notes](../../docs/gota-reborn-nightveil.md) for full rank tables.
 | Vanguard | Q: Firebrand Sword | Stun for 0.5 seconds | 37 |
 | Vanguard | R: Blazing Blade | Stun for 1 second | 204 |
 | Death Knight | Q: Afterlight Sickle | Root for 0.5 seconds | 37 |
-| Berserker | W: Winged Boot | Root for 0.75 seconds | 35 |
 | Warlock | W: Dread Pact | Silence for 2 seconds | 84 |
 | Druid | R: Golem Seed | Root for 2 seconds | 49 |
 | Lich | W: Bone Marionette | Root for 1.5 seconds | 49 |

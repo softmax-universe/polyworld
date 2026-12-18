@@ -605,6 +605,12 @@ sub castAbilities()
           elseif spellSlot = 3 and self.hp < self.maxHp * .55 then
             castId = self.id
           end if
+        elseif self.class = Berserker then
+          if bestId <> 0 then
+            if spellSlot <> 0 or bestDistance <= castRange(spellSlot) * castRange(spellSlot) then
+              castId = self.id
+            end if
+          end if
         elseif self.class = DemonHunter then
           if spellSlot < 2 and bestId <> 0 then
             castId = bestId
@@ -803,8 +809,11 @@ if initialized = 0 then
     castGround(3) = 1
     castDelay(3) = 10
   elseif self.class = Berserker then
-    castDelay(1) = 17
-    castDelay(3) = 33
+    castDelay(0) = 10
+    castDelay(1) = 10
+    castGround(0) = 0
+    castGround(1) = 0
+    castGround(3) = 0
   end if
 end if
 

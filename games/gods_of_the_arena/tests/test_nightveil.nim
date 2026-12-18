@@ -6,9 +6,9 @@ proc fixture():World =
   result=World(tick:1,stats:newCombatStats(3),rng:initRng(61),heroes: @[
     Hero(id:100,class:DemonHunter,team:RedTeam,level:1,hp:530,maxHp:530,
       mana:10000,maxMana:10000,abilityLevels:[4'i32,4,4,3]),
-    Hero(id:101,class:Berserker,team:RedTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:101,class:Berserker, veil:VeilStatus(loomArmor: -552),team:RedTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(100))),
-    Hero(id:105,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:105,class:Berserker, veil:VeilStatus(loomArmor: -552),team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(400)))])
   for i,hero in result.heroes:result.stats.teams[i]=hero.team.ord
   for team in Team:
@@ -219,7 +219,7 @@ proc gameFixture():Game =
   const Unit=WorldScale div PathUnitsPerTile
   h.place(WorldPoint(x:mid.x*Unit,y:mid.y*Unit,z:mid.z*Unit))
   let e=w.heroes[5]
-  e.class=Berserker;e.hp=10000;e.maxHp=10000;e.state=Marching
+  e.class=Berserker;e.veil.loomArmor= -552;e.hp=10000;e.maxHp=10000;e.state=Marching
   var point=h.position;point.z+=referenceDistance(100);e.place(point)
   w.applyControl(e.id,StunControl,ticks(100))
   for team in Team:
@@ -279,7 +279,7 @@ block:
   h.refreshHeroStats();h.hp=h.maxHp
   e.class=DemonHunter;e.abilityLevels=[0'i32,0,4,0]
   e.night.evadeFailures=100
-  splash.class=Berserker;splash.hp=10000;splash.maxHp=10000;splash.state=Marching
+  splash.class=Berserker;splash.veil.loomArmor= -552;splash.hp=10000;splash.maxHp=10000;splash.state=Marching
   var point=e.position;point.z+=referenceDistance(80);splash.place(point)
   w.applyControl(splash.id,StunControl,ticks(100))
   doAssert w.applyAttackTarget(h.id,e.id)

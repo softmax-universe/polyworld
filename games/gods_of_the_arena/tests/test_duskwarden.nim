@@ -8,9 +8,9 @@ proc fixture(): World =
       hp:3000,maxHp:5000,mana:5000,maxMana:5000,abilityLevels:[4'i32,4,4,3]),
     Hero(id:105, class:FrostRegent, team:BlueTeam, level:1,
       hp:10000,maxHp:10000,position:WorldPoint(x:referenceDistance(128))),
-    Hero(id:101, class:Berserker, team:RedTeam, level:1,
+    Hero(id:101, class:Berserker, veil:VeilStatus(loomArmor: -552), team:RedTeam, level:1,
       hp:3000,maxHp:5000,position:WorldPoint(x:referenceDistance(100))),
-    Hero(id:106, class:Berserker, team:BlueTeam, level:1,
+    Hero(id:106, class:Berserker, veil:VeilStatus(loomArmor: -552), team:BlueTeam, level:1,
       hp:10000,maxHp:10000,position:WorldPoint(x:referenceDistance(700)))])
   for i,hero in result.heroes: result.stats.teams[i] = hero.team.ord
   for team in Team:
@@ -131,7 +131,7 @@ block:
   w.hit(1,101)
   doAssert w.heroes[2].hp==hp-1 and w.heroes[2].dusk.shellCaster==0
   doAssert w.heroes[1].hp==9850
-  doAssert w.heroes[3].hp==9800 # 700 search range, not 200 forked-lightning UI area.
+  doAssert w.heroes[3].hp==9850 # 700 search range, not 200 forked-lightning UI area.
   w.reset(SecondaryAbility)
   doAssert w.invoke(SecondaryAbility,101)
   w.advance(millisecondsToTicks(452))
@@ -266,6 +266,7 @@ block:
   for building in w.buildings.mitems: building.hp=0
   let enemy=w.heroes[5]
   enemy.class=Berserker
+  enemy.veil.loomArmor= -552
   enemy.hp=10000
   enemy.maxHp=10000
   enemy.state=Marching
@@ -290,7 +291,7 @@ block:
   let before=enemy.hp
   game.tickWorld(nil)
   doAssert w.footmen[0].dusk.shellCaster==0 # Expiry survives plan/publish.
-  doAssert enemy.hp==before-200
+  doAssert enemy.hp==before-150
   let ally=w.heroes[6]
   ally.class=Berserker
   ally.team=RedTeam

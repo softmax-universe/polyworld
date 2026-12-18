@@ -87,6 +87,12 @@ type
     startLayer, startX, startZ, finishLayer, finishX, finishZ: int
     tieOrder: PathTieOrder
 
+  EmberStatus* = object
+    shockTicks*, shockPercent*, tempoTicks*, tempoStarts*, tempoLimit*: int32
+    furnaceTicks*, furnaceMilliseconds*, furnaceDamage*: int32
+    tempoSwing*: bool
+  ScarStack* = object
+    source*, target*, stacks*, ends*: int32
   NightStatus* = object
     slowTicks*, blinkTicks*, blinkTarget*, attackStarts*: int32
     critFailures*, evadeFailures*, blurMilliseconds*, blurSteps*: int32
@@ -157,6 +163,7 @@ type
     grove*: GroveStatus
     veil*: VeilStatus
     night*: NightStatus
+    ember*: EmberStatus
     controls*: array[ControlEffect, ControlTimer]
 
   HeroOrder* = object
@@ -242,6 +249,7 @@ type
     grove*: GroveStatus
     veil*: VeilStatus
     night*: NightStatus
+    ember*: EmberStatus
     vitalFailures*: int32
     cinder*: CinderStatus
     controls*: array[ControlEffect, ControlTimer]
@@ -370,6 +378,7 @@ type
       eventTick: int32
     heroSpawns*: array[2, WorldPoint]
     casts*: seq[SpellCast]
+    scars*: seq[ScarStack]
     itemUses*: seq[ItemUse]
     attackEffects*: seq[AttackEffect]
     rewardEffects*: seq[RewardEffect]
@@ -1383,6 +1392,7 @@ proc dispelDuskDebuffs[T: Hero | Footman](target: var T) =
   target.ranger.splinterTicks = 0
   target.veil.slowTicks = 0
   target.night.slowTicks=0
+  target.ember.shockTicks=0
 
 proc activateReclaim*(world: World, hero: Hero, automatic = true): bool =
   if hero.class != DeathKnight or hero.abilityLevels[UltimateAbility] <= 0 or
@@ -1473,6 +1483,58 @@ proc updateNightMechanics*(world:World) =
 proc hiddenOnMinimap*(hero:Hero):bool =
   hero.class==DemonHunter and hero.abilityLevels[PassiveAbility]>0 and
     hero.night.blurReady and not hero.night.blurNear
+
+proc updateEmberMechanics*(world:World) =
+  var write=0
+  for scar in world.scars:
+    let h=world.heroIndex(scar.target)
+    let c=world.footmanIndex(scar.target)
+    if world.tick>=scar.ends or
+        (h>=0 and world.heroes[h].hp<=0) or
+        (c>=0 and world.footmen[c].hp<=0) or (h<0 and c<0):continue
+    world.scars[write]=scar
+    inc write
+  world.scars.setLen(write)
+  for hero in world.heroes:
+    if hero.ember.furnaceTicks<=0:
+      hero.ember.furnaceDamage=0
+      continue
+    hero.ember.furnaceMilliseconds+=TickMilliseconds
+    while hero.ember.furnaceMilliseconds>=250:
+      hero.ember.furnaceMilliseconds-=250
+      let percent=VolcanicEruption.abilitySpec(hero.abilityLevels[UltimateAbility]).bonusPercent
+      let life=max(0'i64,int64(hero.hp)*10000-hero.damageRemainder)
+      # B61 writes only nine low binary damage bits (NN[0] through NN[8]).
+      hero.ember.furnaceDamage=int32(life*percent div 1000000) and 511
+
+proc scarDamage*(world:World,source,target:int32):int32 =
+  ## Incinerate adapter: add one stack only to a landed unit attack.
+  let caster=world.heroIndex(source)
+  if caster<0:return
+  let hero=world.heroes[caster]
+  if hero.class!=Berserker or hero.abilityLevels[PassiveAbility]<=0:return
+  let h=world.heroIndex(target)
+  let c=world.footmanIndex(target)
+  if (h>=0 and (world.heroes[h].team==hero.team or world.heroes[h].hp<=0)) or
+      (c>=0 and (world.footmen[c].faction==hero.team.ord.int32 or
+        world.footmen[c].hp<=0 or world.returning(world.footmen[c]))) or
+      (h<0 and c<0):return
+  let spec=RageCrucible.abilitySpec(hero.abilityLevels[PassiveAbility])
+  var index= -1
+  for i,scar in world.scars:
+    if scar.source==source and scar.target==target:index=i;break
+  if index<0:
+    index=world.scars.len
+    world.scars.add ScarStack(source:source,target:target)
+  var scar=world.scars[index]
+  if scar.ends<=world.tick:scar.stacks=0
+  inc scar.stacks
+  scar.ends=world.tick+spec.durationTicks
+  world.scars[index]=scar
+  int32(min(int64(int32.high),int64(scar.stacks)*spec.damage))
+
+proc emberAttackSpeed(hero:Hero):int32 =
+  if hero.ember.tempoTicks>0 or (hero.ember.tempoSwing and hero.swingTicks>=0):40000 else:0
 
 proc negativeArmorScale*(armorHundredths:int32):int64 =
   ## Native 2 - 0.94^(-armor), using integer exponentiation at 1e9 precision.
@@ -1801,7 +1863,7 @@ proc knightAttackDamage(hero: Hero, base: int32): int32 =
   var damage = base + hero.ranger.bonusAgility
   if hero.knight.mightTicks > 0 and hero.knight.mightDelayTicks == 0:
     damage += (base + hero.ranger.bonusAgility) * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
-  damage + hero.heroItemBonus().damage + hero.ranger.auraDamage
+  damage + hero.heroItemBonus().damage + hero.ranger.auraDamage + hero.ember.furnaceDamage
 
 proc heroAttackDamage*(hero: Hero): int32 =
   ## Returns basic-attack damage including current buffs and held equipment.
@@ -1890,7 +1952,7 @@ proc heroAttackTicks*(world: World, hero: Hero): int32 =
   let slow = if hero.frost.slowTicks > 0: 2000'i32 else: 0'i32
   if hero.class.heroSpec.reference.enabled:
     let milliseconds = hero.class.heroSpec.reference.baseAttackMilliseconds
-    let speed = max(2000'i32, 10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed + hero.nightAttackSpeed - hero.grove.groveSlow * 100 - slow)
+    let speed = clamp(10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed + hero.nightAttackSpeed + hero.emberAttackSpeed - hero.grove.groveSlow * 100 - slow,2000'i32,50000'i32)
     return millisecondsToTicks((int64(milliseconds) * 10000 + speed - 1) div speed)
   let speed = max(2000'i32, 10000 + hero.dusk.duskAttackSpeed - hero.grove.groveSlow * 100 - slow)
   (base * 10000 + speed - 1) div speed
@@ -1899,7 +1961,7 @@ proc heroHitTicks*(world: World, hero: Hero): int32 =
   ## Returns the basic-attack impact tick shared with its visual animation.
   if hero.class.heroSpec.reference.enabled:
     let slow = if hero.frost.slowTicks > 0: 2000'i32 else: 0'i32
-    let speed = max(2000'i32, 10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed + hero.nightAttackSpeed - hero.grove.groveSlow * 100 - slow)
+    let speed = clamp(10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed + hero.nightAttackSpeed + hero.emberAttackSpeed - hero.grove.groveSlow * 100 - slow,2000'i32,50000'i32)
     return millisecondsToTicks((int64(hero.class.heroSpec.reference.attackPointMilliseconds) *
       10000 + speed - 1) div speed)
   world.heroAttackTicks(hero) * 45 div 100
@@ -1922,7 +1984,8 @@ proc heroMoveSpeed*(hero: Hero): int32 =
   result = heroMovePerTick(hero.class, hero.level) + hero.heroItemBonus().movePerTick
   let speedPercent = 100'i32 - hero.ranger.rangerMovePenalty + hero.dusk.duskMovePercent + hero.cinderMovePercent - hero.grove.groveSlow -
     (if hero.veil.slowTicks > 0: hero.veil.slowPercent else:0) -
-    (if hero.night.slowTicks>0:50 else:0) + (if hero.knight.rallyTicks > 0: 12 else: 0) -
+    (if hero.night.slowTicks>0:50 else:0) -
+    (if hero.ember.shockTicks>0:hero.ember.shockPercent else:0) + (if hero.knight.rallyTicks > 0: 12 else: 0) -
     (if hero.frost.slowTicks > 0: 30 else: 0)
   result = result * speedPercent div 100
   if hero.class.heroSpec.reference.enabled:
@@ -2429,7 +2492,8 @@ proc tryMove(
     worldToTiles(clamp(FootmanMovePerTick *
       (100'i32 - footman.ranger.rangerMovePenalty - footman.grove.groveSlow -
         (if footman.veil.slowTicks > 0: footman.veil.slowPercent else:0) -
-        (if footman.night.slowTicks>0:50 else:0) + footman.dusk.duskMovePercent + (if footman.knight.rallyTicks > 0: 12 else: 0) -
+        (if footman.night.slowTicks>0:50 else:0) -
+        (if footman.ember.shockTicks>0:footman.ember.shockPercent else:0) + footman.dusk.duskMovePercent + (if footman.knight.rallyTicks > 0: 12 else: 0) -
        (if footman.frost.slowTicks > 0: 30 else: 0)) div 100,
        referenceStep(100),referenceStep(522)), WorldScale),
     BodyTurnRate,
@@ -4062,6 +4126,11 @@ proc startSwing(world: World, hero: Hero) =
     inc hero.night.attackStarts
     if hero.attackObjectId!=hero.night.blinkTarget or hero.night.attackStarts>=4:
       hero.night.blinkTicks=0
+  hero.ember.tempoSwing=hero.ember.tempoTicks>0
+  if hero.ember.tempoTicks>0:
+    inc hero.ember.tempoStarts
+    let limit=hero.ember.tempoLimit
+    if hero.ember.tempoStarts>=limit:hero.ember.tempoTicks=0
   hero.swingClip = heroAttackClips[world.rng.below(2)]
   hero.swingTicks = 0
   hero.damageLanded = false
@@ -4786,6 +4855,7 @@ proc respawn(world: World, hero: Hero) =
   hero.grove = GroveStatus()
   hero.veil = VeilStatus()
   hero.clearNightLife()
+  hero.ember=EmberStatus()
   hero.controls = default(typeof(hero.controls))
   hero.recoveryItems = default(typeof(hero.recoveryItems))
   hero.recoverySources = default(typeof(hero.recoverySources))
@@ -4976,6 +5046,10 @@ proc applyDraft*(
   world.finishAction(heroId, ActionDraft, 0, classId, 0, NoActionError)
 
 proc tickGroveStatus*[T:Hero | Footman](world:World,unit:var T) =
+  unit.ember.shockTicks=max(0'i32,unit.ember.shockTicks-1)
+  unit.ember.tempoTicks=max(0'i32,unit.ember.tempoTicks-1)
+  unit.ember.furnaceTicks=max(0'i32,unit.ember.furnaceTicks-1)
+  if unit.ember.furnaceTicks==0:unit.ember.furnaceDamage=0
   unit.night.slowTicks=max(0'i32,unit.night.slowTicks-1)
   unit.night.blinkTicks=max(0'i32,unit.night.blinkTicks-1)
   unit.veil.graveTicks=max(0'i32,unit.veil.graveTicks-1)
@@ -5208,7 +5282,8 @@ proc hitTarget(
           world.camps[camp - 1].targetId = source
           world.camps[camp - 1].lastSeenTick = world.tick
         world.winterImpact(world.footmen[creep], source, cause)
-        world.applyDamage(world.footmen[creep], damage, source, cause, detail, fraction)
+        let bonus=if cause==BasicAttack:world.scarDamage(source,target) else:0
+        world.applyDamage(world.footmen[creep], damage+bonus, source, cause, detail, fraction)
         if deny and world.footmen[creep].hp <= 0:
           world.denyEffects.add DenyEffect(
             heroId: source,
@@ -5226,7 +5301,8 @@ proc hitTarget(
     let killer = if source == target: -1 else: world.heroIndex(source)
     var recipient = world.heroes[victim]
     world.winterImpact(recipient, source, cause)
-    world.applyDamage(world.heroes[victim], damage, source, cause, detail, fraction)
+    let bonus=if cause==BasicAttack:world.scarDamage(source,target) else:0
+    world.applyDamage(world.heroes[victim], damage+bonus, source, cause, detail, fraction)
     if cause == AbilityEffect:
       let spec = BaseAbilitySpecs[Ability(detail)]
       world.applyControl(target, spec.control, spec.controlTicks, source, detail)
@@ -5371,6 +5447,7 @@ proc die(world: World, hero: Hero) =
   hero.grove = GroveStatus()
   hero.veil = VeilStatus()
   hero.clearNightLife()
+  hero.ember=EmberStatus()
   hero.controls = default(typeof(hero.controls))
   inc hero.deaths
   hero.deathTicks = 0
@@ -6353,12 +6430,46 @@ proc resolveGroveSpell(world:World,spell:SpellCast):bool =
       unit.dusk.winterBoonTicks=0
       unit.grove.guardTicks=0
       unit.grove.regeneration=0
-      when typeof(unit) is Hero: unit.cinder=CinderStatus()
+      when typeof(unit) is Hero:
+        unit.cinder=CinderStatus()
+        unit.ember.tempoTicks=0
+        unit.ember.tempoSwing=false
+        unit.ember.furnaceTicks=0
+        unit.ember.furnaceDamage=0
       unit.grove.repelTicks=spec.durationTicks
     if victim >= 0:
       var recipient=world.heroes[victim]
       shelter(recipient)
     else: shelter(world.footmen[creep])
+
+proc resolveEmberSpell(world:World,spell:SpellCast):bool =
+  if spell.ability notin {MoltenFist,WingedBoot,VolcanicEruption}:return false
+  result=true
+  let caster=world.heroIndex(spell.heroId)
+  if caster<0:return
+  let hero=world.heroes[caster]
+  let spec=spell.ability.abilitySpec(spell.level)
+  case spell.ability
+  of MoltenFist:
+    template shock(unit:untyped,enemy:bool) =
+      if enemy and unit.hp>0 and unit.state!=Dying and
+          within(hero.position,unit.position,spec.range) and
+          not world.spellBlocked(unit.id,MoltenFist):
+        world.hitTarget(UnitHit,unit.id,spec.damage,hero.id,AbilityEffect,MoltenFist.ord.int32)
+        unit.ember.shockTicks=spec.durationTicks
+        unit.ember.shockPercent=spec.slowPercent
+    for unit in world.heroes:shock(unit,unit.team!=hero.team)
+    for unit in world.footmen.mitems:
+      if not world.returning(unit):shock(unit,unit.faction!=hero.team.ord.int32)
+  of WingedBoot:
+    hero.ember.tempoTicks=spec.durationTicks
+    hero.ember.tempoStarts=0
+    hero.ember.tempoLimit=spec.extraTargets
+  of VolcanicEruption:
+    hero.ember.furnaceTicks=spec.durationTicks
+    hero.ember.furnaceMilliseconds=0
+    hero.ember.furnaceDamage=0
+  else:discard
 
 proc resolveSpell(world: World, spell: var SpellCast) =
   ## Resolves one area or single-target impact exactly once.
@@ -6366,6 +6477,7 @@ proc resolveSpell(world: World, spell: var SpellCast) =
   if spell.ability==GaleSlash:
     world.resolveUmbralStep(spell)
     return
+  if world.resolveEmberSpell(spell):return
   if world.resolveVeilSpell(spell):return
   if world.resolveGroveSpell(spell): return
   if spell.ability == MeteorStrike:
@@ -7614,6 +7726,8 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.heroTurnStart)
   hash.addHashy(world.rng)
   hash.addHashy(world.matchSeed)
+  hash.addHashy(world.scars.len)
+  for scar in world.scars:hash.addHashy(scar)
   hash.addHashy(world.nextFootmanId)
   hash.addHashy(world.gameOver)
   hash.addHashy(world.draw)
@@ -7671,6 +7785,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.grove)
     hash.addHashy(hero.veil)
     hash.addHashy(hero.night)
+    hash.addHashy(hero.ember)
     hash.addHashy(hero.mana)
     hash.addHashy(hero.maxMana)
     hash.addHashy(hero.level)
@@ -7786,6 +7901,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.grove)
     hash.addHashy(footman.veil)
     hash.addHashy(footman.night)
+    hash.addHashy(footman.ember)
     hash.addHashy(footman.hp)
     hash.addHashy(footman.state.ord)
     hash.addHashy(footman.waypointIndex)
@@ -7953,6 +8069,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   world.updateRangerMechanics()
   world.updateGroveAura()
   world.updateNightMechanics()
+  world.updateEmberMechanics()
   profileBlock "vision":
     rebuildVision(world)
   block:

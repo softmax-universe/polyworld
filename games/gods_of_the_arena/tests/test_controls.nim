@@ -4,7 +4,7 @@ import
   polyworld/[cli, tapes],
   ../[bots, content, maps, replays, sim]
 
-proc controlGame(class = Berserker, team = RedTeam): Game =
+proc controlGame(class = Warlock, team = RedTeam): Game =
   ## Creates a quiet arena for explicit casts and movement restrictions.
   result = newGame(generateMap(54), 100_000, 10, false, ReplayData(),
     drafting = false)
@@ -42,7 +42,7 @@ proc step(game: Game, ticks = 1'i32) =
 echo "Testing crowd control damage, fixed durations, and hostile impacts"
 for team in Team:
   for (class, slot, effect, duration, damage) in [
-    (Berserker, SecondaryAbility, RootControl, millisecondsToTicks(750), 35'i32),
+    (VanguardKnight, PrimaryAbility, StunControl, ticks(2), 100'i32),
   ]:
     let
       game = controlGame(class, team)
@@ -54,7 +54,7 @@ for team in Team:
       spec = ability.abilitySpec
     for rank in 1 .. slot.abilityMaxLevel:
       doAssert ability.abilitySpec(rank).controlTicks == duration
-      doAssert ability.abilitySpec(rank).damage == damage * (rank + 1) div 2
+      doAssert ability.abilitySpec(rank).damage == 100 + 75 * (rank - 1)
     doAssert ability.abilitySpec(0).controlTicks == 0
     for hero in [enemy, ally]:
       hero.team = if hero == enemy: Team(1 - team.ord) else: team
@@ -68,8 +68,10 @@ for team in Team:
     doAssert world.applyCastTarget(caster.id, slot.ord.int32, enemy.id),
       $class & " " & $team & " " & $caster.lastActionError &
       " " & $caster.position & " " & $enemy.position
-    game.step(max(spec.castTicks, world.casts[^1].impact - world.tick))
-    doAssert enemy.hp == 10_000 - damage
+    for i in 0 ..< 100:
+      game.step()
+      if enemy.controls[effect].ends>world.tick:break
+    doAssert enemy.hp == 10_000 - damage * 75 div 100
     doAssert ally.hp == 10_000
     doAssert enemy.controls[effect].ends == world.tick + duration
     doAssert ally.controls == default(typeof(ally.controls))
@@ -86,7 +88,7 @@ for team in Team:
       doAssert found
 
 echo "Testing spell impacts also control creeps"
-for (class, slot) in [(Berserker, SecondaryAbility)]:
+for (class, slot) in [(VanguardKnight, PrimaryAbility)]:
   let
     game = controlGame(class)
     world = game.world
@@ -103,7 +105,9 @@ for (class, slot) in [(Berserker, SecondaryAbility)]:
   world.footmen.add creep
   game.step()
   doAssert world.applyCastTarget(caster.id, slot.ord.int32, creep.id)
-  game.step(max(spec.castTicks, world.casts[^1].impact - world.tick))
+  for i in 0 ..< 100:
+    game.step()
+    if world.footmen[0].controls[spec.control].ends>world.tick:break
   doAssert world.footmen[0].hp == 10_000 - spec.damage
   doAssert world.footmen[0].controls[spec.control].ends ==
     world.tick + spec.controlTicks

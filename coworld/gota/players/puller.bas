@@ -741,7 +741,13 @@ sub spells()
     if abilityLevel(spellSlot) > 0 and charges > 0 then
       if abilityCooldown(spellSlot) = 0 and selfMana >= cost then
         castId = 0
-        if selfClass = DemonHunter then
+        if selfClass = Berserker then
+          if bestId <> 0 then
+            if spellSlot <> 0 or bestDistance <= castRange(spellSlot) * castRange(spellSlot) then
+              castId = selfId
+            end if
+          end if
+        elseif selfClass = DemonHunter then
           if spellSlot < 2 and bestId <> 0 then
             castId = bestId
           end if
@@ -931,8 +937,11 @@ if initialized = 0 then
     castGround(3) = 1
     castDelay(3) = 10
   elseif selfClass = Berserker then
-    castDelay(1) = 17
-    castDelay(3) = 33
+    castDelay(0) = 10
+    castDelay(1) = 10
+    castGround(0) = 0
+    castGround(1) = 0
+    castGround(3) = 0
   end if
 end if
 

@@ -576,12 +576,12 @@ block:
     game.world.heroes[i].state = Dying
     game.world.heroes[i].hp = 0
     game.world.heroes[i].deathTicks = -100_000
-  hero.class = Berserker
+  hero.class = Crossbowman
   hero.level = 6
   hero.refreshHeroStats()
-  doAssert game.world.applyLevelAbility(hero.id, UltimateAbility.ord.int32)
-  let spec = VolcanicEruption.abilitySpec(1)
-  hero.charges[UltimateAbility] = spec.charges
+  doAssert game.world.applyLevelAbility(hero.id, PrimaryAbility.ord.int32)
+  let spec = SiegeScarab.abilitySpec(1)
+  hero.charges[PrimaryAbility] = spec.charges
   hero.spellsReady = true
   var destination: WorldPoint
   for i, point in lanePathPoints[1]:
@@ -600,7 +600,7 @@ block:
     x = mapCoordinate(destination.x)
     y = mapCoordinate(destination.z)
     mana = hero.mana
-  writeFile(path, "accepted = castPoint(3, " & $x & ", " & $y & ")\n")
+  writeFile(path, "accepted = castPoint(0, " & $x & ", " & $y & ")\n")
   game.loadBots([BotGroup(path: path, count: 10)])
   for i in 1 ..< game.heroVms.len:
     game.heroVms[i] = nil
@@ -609,20 +609,22 @@ block:
   doAssert not game.heroVms[0].failed, game.heroVms[0].lastError
   doAssert game.heroVms[0].runtime.getGlobal("accepted") == 1
   doAssert hero.hasQueuedCast and game.world.casts.len == 0
-  doAssert hero.mana == mana and hero.charges[UltimateAbility] == spec.charges
+  doAssert hero.mana == mana and hero.charges[PrimaryAbility] == spec.charges
   for tick in 0 ..< ticks(10):
     game.tickWorld(nil)
     if game.world.casts.len > 0:
       break
   doAssert game.world.casts.len == 1
   let spell = game.world.casts[0]
-  doAssert spell.ability == VolcanicEruption
+  doAssert spell.ability == SiegeScarab
   doAssert mapCoordinate(spell.position.x) == x
   doAssert mapCoordinate(spell.position.z) == y
   doAssert within(spell.origin, spell.position, spec.range)
   doAssert not within(spell.origin, spell.position, WorldScale)
   doAssert not hero.hasQueuedCast and not hero.hasMoveTarget
-  doAssert hero.charges[UltimateAbility] == spec.charges - 1
+  doAssert hero.charges[PrimaryAbility]==spec.charges
+  for i in 0 ..< spec.castTicks:game.tickWorld(nil)
+  doAssert hero.charges[PrimaryAbility] == spec.charges - 1
 
 echo "Testing BASIC Emmett's Glory matches final results"
 block:

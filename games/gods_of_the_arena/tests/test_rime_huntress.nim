@@ -6,7 +6,7 @@ proc fixture():World =
   result=World(stats:newCombatStats(4),rng:initRng(54),heroes: @[
     Hero(id:100,class:Ranger,team:RedTeam,level:25,hp:3000,maxHp:5000,
       mana:5000,maxMana:5000,abilityLevels:[4'i32,4,4,3]),
-    Hero(id:105,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:105,class:Berserker, veil:VeilStatus(loomArmor: -552),team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(x:referenceDistance(625))),
     Hero(id:101,class:FrostRegent,team:RedTeam,level:1,hp:5000,maxHp:5000,
       position:WorldPoint(x:referenceDistance(2000))),
@@ -49,6 +49,7 @@ proc gameFixture():Game =
   hero.place(WorldPoint(x:mid.x*Unit,y:mid.y*Unit,z:mid.z*Unit))
   let enemy=w.heroes[5]
   enemy.class=Berserker
+  enemy.veil.loomArmor= -552
   enemy.hp=10000
   enemy.maxHp=10000
   enemy.state=Marching
@@ -222,7 +223,7 @@ for mode in 0 .. 2:
     doAssert not w.applyCastTarget(hero.id,PrimaryAbility.ord,enemy.id)
     doAssert w.applyCastTarget(hero.id,PrimaryAbility.ord,hero.id)
     doAssert w.applyAttackTarget(hero.id,enemy.id)
-  var rime,plain,total=0'i32
+  var rime,plain,total,regenerated=0'i32
   for i in 0 ..< 180:
     if mode==1 and i<10:
       doAssert w.applyCastTarget(hero.id,PrimaryAbility.ord,enemy.id)
@@ -233,9 +234,12 @@ for mode in 0 .. 2:
         else: inc plain
         doAssert shot.damage in 44'i32 .. 55'i32
         total+=shot.damage
+    for event in w.events:
+      if event.kind==Healing and event.target.id==enemy.id and event.cause==Regeneration:
+        regenerated+=event.amount.int32
   doAssert plain>0
   doAssert rime==(if mode==2:0'i32 else:1'i32)
-  doAssert enemy.hp==10000-total
+  doAssert enemy.hp==10000-total+regenerated
   doAssert enemy.ranger.slowTicks==0 # Ordinary follow-up shots never refresh the slow.
   doAssert w.casts.len==0
 

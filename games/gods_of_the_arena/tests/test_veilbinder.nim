@@ -6,13 +6,13 @@ proc fixture():World =
   result=World(stats:newCombatStats(5),rng:initRng(61),heroes: @[
     Hero(id:100,class:Warlock,team:RedTeam,level:25,hp:1000,maxHp:10000,
       mana:10000,maxMana:10000,abilityLevels:[4'i32,4,4,3]),
-    Hero(id:101,class:Berserker,team:RedTeam,level:1,hp:100,maxHp:1000,
+    Hero(id:101,class:Berserker, veil:VeilStatus(loomArmor: -552),team:RedTeam,level:1,hp:100,maxHp:1000,
       position:WorldPoint(z:referenceDistance(100))),
     Hero(id:102,class:Ranger,team:RedTeam,level:1,hp:100,maxHp:1000,
       position:WorldPoint(z:referenceDistance(100))),
-    Hero(id:105,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:105,class:Berserker, veil:VeilStatus(loomArmor: -552),team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(100))),
-    Hero(id:106,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:106,class:Berserker, veil:VeilStatus(loomArmor: -552),team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(1000)))])
   for i,hero in result.heroes:result.stats.teams[i]=hero.team.ord
   for team in Team:
@@ -209,19 +209,19 @@ for rank in 1'i32 .. 3:
   w.advance(millisecondsToTicks(300))
   doAssert w.heroes[1].veil.loomArmor==100
   doAssert w.heroes[3].veil.loomArmor == -100
-  doAssert w.heroes[4].veil.loomArmor==0
+  doAssert w.heroes[4].veil.loomArmor == -552
   let before=w.heroes[1].hp
   w.physical(101,100)
-  doAssert w.heroes[1].hp==before-94
+  doAssert w.heroes[1].hp==before-71
   # A self-owned test projectile can still exercise the shared physical path.
   let enemyBefore=w.heroes[3].hp
   w.physical(105,100)
-  doAssert w.heroes[3].hp==enemyBefore-106
+  doAssert w.heroes[3].hp==enemyBefore-78
   w.heroes[3].position.z=referenceDistance(3000)
   w.heroes[4].position.z=referenceDistance(100)
   w.advance(millisecondsToTicks(1000))
   doAssert w.heroes[3].veil.loomArmor == -200
-  doAssert w.heroes[4].veil.loomArmor==0
+  doAssert w.heroes[4].veil.loomArmor == -552
   w.heroes[0].hp=0;w.heroes[0].state=Dying
   w.advance(ticks(6+6*rank))
   doAssert w.heroes[1].veil.loomArmor==0 and w.heroes[3].veil.loomArmor==0
@@ -248,7 +248,7 @@ block:
   ally.class=Berserker;ally.hp=10;ally.maxHp=1000;ally.state=Marching
   var point=h.position;point.z+=referenceDistance(100);ally.place(point)
   let enemy=w.heroes[5]
-  enemy.class=Berserker;enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
+  enemy.class=Berserker;enemy.veil.loomArmor= -552;enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
   enemy.place(point)
   w.applyControl(enemy.id,StunControl,ticks(100))
   for team in Team:

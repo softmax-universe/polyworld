@@ -6,14 +6,14 @@ proc fixture():World =
   result=World(stats:newCombatStats(5),rng:initRng(59),heroes: @[
     Hero(id:100,class:DruidWarden,team:RedTeam,level:25,hp:10000,maxHp:10000,
       mana:10000,maxMana:10000,abilityLevels:[4'i32,4,4,3]),
-    Hero(id:101,class:Berserker,team:RedTeam,level:1,hp:200,maxHp:1000,
+    Hero(id:101,class:Berserker, veil:VeilStatus(loomArmor: -552),team:RedTeam,level:1,hp:200,maxHp:1000,
       position:WorldPoint(z:referenceDistance(500))),
     Hero(id:105,class:FrostRegent,team:BlueTeam,level:1,hp:10000,maxHp:10000,
       mana:10000,maxMana:10000,abilityLevels:[4'i32,4,4,3],
       position:WorldPoint(z:referenceDistance(600))),
-    Hero(id:106,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:106,class:Berserker, veil:VeilStatus(loomArmor: -552),team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(751))),
-    Hero(id:102,class:Berserker,team:RedTeam,level:1,hp:200,maxHp:1000,
+    Hero(id:102,class:Berserker, veil:VeilStatus(loomArmor: -552),team:RedTeam,level:1,hp:200,maxHp:1000,
       position:WorldPoint(z:referenceDistance(500)))])
   for i,hero in result.heroes:result.stats.teams[i]=hero.team.ord
   for team in Team:

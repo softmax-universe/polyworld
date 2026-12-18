@@ -299,6 +299,8 @@ proc initializeGraphics*() =
   var sources: AtlasSources
   profileBlock "atlas":
     let builder = newHudArt(4096)
+    # Pack large menu images before the roster fragments the atlas space.
+    builder.addHomeAssets()
     for class in HeroClass:
       let
         portrait = readImage(HeroPortraitPaths[class])
@@ -319,7 +321,6 @@ proc initializeGraphics*() =
     builder.addRewardIcons()
     addAbilityIcons(builder)
     addItemIcons(builder)
-    builder.addHomeAssets()
     builder.addFont(DefaultFontPath, "WorldName", 32.0)
     sources = newHudSources(
       builder,

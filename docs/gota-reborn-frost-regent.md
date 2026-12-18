@@ -209,3 +209,46 @@ Orb release-state validation passed: Frost Regent, content, base, spells,
 abilities, replays, host, controls, tooltips, observations, attacks and Embermaw
 (12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
 synchronization were verified. No reference archive or extracted source is tracked.
+
+
+## Repeatable spell-object audit
+
+Run from the repository root:
+
+```sh
+python3 games/gods_of_the_arena/tools/audit_frost_regent_spells.py
+```
+
+This supplements the general 482-check roster audit with **92 checks** across
+Frost Regent's fifteen normal skill ranks. It authenticates the original map
+archive hash, builds the current compiled spell tables and compares mana costs,
+cooldowns, ranges, cast windups and unlocks against the ignored extracted map
+records. Normal carriers are A07F/A08R/A053/A05T; Ulic's UnitWeapons castpt
+contributes the unit cast point. Selected Winterburst damage uses the port's
+established native AUfn interpretation, DataA plus DataB. Endless Winter's
+per-impact damage comes from helper A091's DataB, not the carrier's tiny stun
+field or the helper's unused fourth rank.
+
+Reference distances use the existing one-tile-per-128-reference-units adapter;
+seconds round up to the existing 30ms grid. Ordinary level-skip inheritance is
+the documented two-level default; A05T explicitly supplies its five-level skip.
+No normal-rank ability binary modifications exist for these records. The tool
+fails if any appear, requiring reconciliation instead of silently trusting SLK
+fields. Unused extended helper rows do not replace normal three-rank values.
+
+This checks compiled content against the selected extracted object records.
+It does not re-extract/authenticate every extract, resolve arbitrary unit binary
+overrides, prove native inheritance or independently validate scripted effects,
+target categories, sacrifice conversion, armor reactions or bounce event timing.
+The functional tests and source traces above remain necessary. Intermediate
+Nim, binary and compiled JSON output stay under ignored tmp paths; no map
+archive, extracted source or reference artwork is committed.
+
+Validation passed all 92 checks, plus ten negative checks covering compiled
+mana/cooldown/range/cast/gate/damage drift, unsupported normal-rank overrides,
+changed source values and an incorrect archive hash. An irrelevant fourth-rank
+helper override remains outside the normal kit and is accepted. All negative
+cases use in-memory copies; the authoritative reference files are untouched.
+The general roster audit also passes. No gameplay values or replay version
+change in this audit-only commit; the existing distinct names and colorful
+icons remain unchanged.

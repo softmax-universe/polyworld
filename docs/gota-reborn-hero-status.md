@@ -75,6 +75,11 @@ a wrong archive hash, altered agility growth and obsolete 6/12/18 ultimate gates
 are rejected. No gameplay rules changed in this audit, so it needs no replay
 version bump or native renderer rebuild.
 
+A separate [Frost Regent spell-object audit](gota-reborn-frost-regent.md#repeatable-spell-object-audit)
+adds 92 checks of normal-rank costs, cooldowns, ranges, cast points, gates and
+selected damage fields against extracted ability/helper records. It does not
+broaden the general 482-check audit's scope or establish native runtime parity.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

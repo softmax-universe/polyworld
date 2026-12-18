@@ -4,7 +4,8 @@ The approved Zeus mapping becomes **Stormcaller**, class ID 12. Its original
 ability names are **Circuit Surge**, **Skyfire Bolt**, **Stormfield** and
 **Tempest Reckoning**. The initial port added the thirteenth draft choice and
 brought the roster to 52 core abilities; matches retain ten seats. That port
-used gameplay version 105; this homing-stun follow-up uses 109. Replay container
+used gameplay 105; the homing-stun follow-up used 109 and chain catch-up uses
+123. Replay container
 version remains 9. Existing class and ability IDs remain unchanged. The hero currently shares Polyworld's own Arcanist model/portrait.
 
 ## Authority and source traces
@@ -189,3 +190,39 @@ map's values.
 Follow-up validation: 10 affected test modules and the native GotA build pass.
 The moving-target regression fails on the old launch-distance timer and passes
 with the separate homing carrier. Gameplay version 109 protects replay rules.
+
+## Circuit Surge catch-up follow-up — gameplay 123
+
+The earlier chain updater processed at most one due strike in an update. If
+several quarter-second callbacks were already due, its next deadline could
+still be in the past. The common cast-retention check could then discard the
+chain while it still had unvisited targets. The updater now processes due
+strikes until its next future deadline or a real termination condition.
+
+The existing release-anchored quarter-second timing adapter is retained; this
+change does not newly infer a timer from A1FM or claim a measured historical
+native cadence. A1FM's map-authored **85/100/115/145** damage, **5/7/9/15** total
+targets and **500** radius remain unchanged. Every hop still uses the nearest
+eligible visible enemy, deterministic ties, full damage, no revisits and a
+per-cast victim list. Caster death does not cancel an already released chain.
+
+Catch-up uses GotA's published actor/visibility state for the due strikes. It
+does not reconstruct where units were at past deadlines, nor native event
+priority across simultaneous damage reactions. The original target-choice,
+dummy-sight and native eligibility limitations above still apply. Resolved
+chains retain their ordinary impact presentation lifetime rather than being
+removed with pending damage.
+
+The BASIC guide includes the current stats and scheduler behavior. Hero and
+spell names, learned-rank gates, costs and existing original colorful icons
+remain unchanged. The downloaded map, extracts, terrain and reference imagery
+remain ignored and untracked.
+
+Follow-up validation: the overdue-hop regression failed on the single-strike
+updater and now passes for all four Q ranks. Checks cover the full authored
+target limits, full hop damage, no revisits, independent overlapping casts,
+caster death, visibility, same-step idempotence and snapshot/hash reproduction.
+Stormcaller, content, base, spells, abilities, replays, host, controls, tooltips,
+observations, attacks and Iron Guardian passed (12 modules total), plus the
+native GotA build. Archive hash, A1FM's damage/target fields, Hmbr attributes,
+original card assets and embedded guide synchronization were verified.

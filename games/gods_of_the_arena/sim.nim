@@ -7474,39 +7474,41 @@ proc advanceStormSpell(world:World,spell:var SpellCast) =
     spell.resolved=true
     spell.ends=world.tick+12
     return
-  if spell.effectStep>0:
-    var nearest=int64.high
-    var next=0'i32
-    var point:WorldPoint
-    template candidate(unit:untyped,enemy:bool) =
-      if enemy and unit.hp>0 and unit.state!=Dying and unit.id notin spell.hitIds and
-          not world.spellBlocked(unit.id,CircuitSurge) and world.visible(team,unit.position) and
-          within(spell.position,unit.position,referenceDistance(500)):
-        let d=distanceSquared(spell.position,unit.position)
-        if d<nearest or (d==nearest and targetBefore(unit.position,unit.id,point,next,team)):
-          nearest=d;next=unit.id;point=unit.position
-    for hero in world.heroes:candidate(hero,hero.team!=team)
-    for creep in world.footmen:candidate(creep,creep.faction!=team.ord.int32)
-    if next==0:
+  while world.tick>=spell.impact:
+    if spell.effectStep>0:
+      var nearest=int64.high
+      var next=0'i32
+      var point:WorldPoint
+      template candidate(unit:untyped,enemy:bool) =
+        if enemy and unit.hp>0 and unit.state!=Dying and unit.id notin spell.hitIds and
+            not world.spellBlocked(unit.id,CircuitSurge) and world.visible(team,unit.position) and
+            within(spell.position,unit.position,referenceDistance(500)):
+          let d=distanceSquared(spell.position,unit.position)
+          if d<nearest or (d==nearest and targetBefore(unit.position,unit.id,point,next,team)):
+            nearest=d;next=unit.id;point=unit.position
+      for hero in world.heroes:candidate(hero,hero.team!=team)
+      for creep in world.footmen:candidate(creep,creep.faction!=team.ord.int32)
+      if next==0:
+        spell.resolved=true
+        spell.ends=world.tick+12
+        return
+      spell.targetId=next
+    var target:WorldObject
+    if not world.spellTarget(spell.targetId,target) or not target.alive or world.spellBlocked(target.id,CircuitSurge):
+      spell.resolved=true
+      return
+    spell.origin=spell.position
+    spell.position=target.position
+    spell.hitIds.add target.id
+    world.hitTarget(UnitHit,target.id,spec.damage,spell.heroId,AbilityEffect,CircuitSurge.ord.int32)
+    inc spell.effectStep
+    if spell.effectStep>spec.extraTargets:
       spell.resolved=true
       spell.ends=world.tick+12
       return
-    spell.targetId=next
-  var target:WorldObject
-  if not world.spellTarget(spell.targetId,target) or not target.alive or world.spellBlocked(target.id,CircuitSurge):
-    spell.resolved=true
-    return
-  spell.origin=spell.position
-  spell.position=target.position
-  spell.hitIds.add target.id
-  world.hitTarget(UnitHit,target.id,spec.damage,spell.heroId,AbilityEffect,CircuitSurge.ord.int32)
-  inc spell.effectStep
-  if spell.effectStep>spec.extraTargets:
-    spell.resolved=true
-    spell.ends=world.tick+12
-  else:
-    spell.impact=spell.effectStarted+millisecondsToTicks(250*(spell.effectStep+1))
-    spell.ends=spell.impact+12
+    else:
+      spell.impact=spell.effectStarted+millisecondsToTicks(250*(spell.effectStep+1))
+      spell.ends=spell.impact+12
 
 proc releaseWindup(world: World, spell: var SpellCast): bool =
   let index = world.heroIndex(spell.heroId)

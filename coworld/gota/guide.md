@@ -897,6 +897,10 @@ See [the port notes](../../docs/gota-reborn-venom-archer.md) for engine limits.
 
 ## Stormcaller lightning kit
 
+Primary intelligence is 20 + 2.7/level, strength 19 + 2.3 and agility 11 + 1.2.
+At levels 1/25, HP is 511/1556, mana 260/1092 and average ordinary damage
+45/109. Movement is 295 reference units/s and ordinary attack range 350 units.
+
 Stormcaller is class ID 12; `HeroClassCount` is 15 while match seats remain ten.
 Q Circuit Surge chains 85/100/115/145 magical damage through 5/7/9/15 visible
 units, with 500 jump radius and no repeated targets. Cast range 700, mana
@@ -915,6 +919,9 @@ spell damage. Spell immunity blocks damage; the self-cast R is still usable.
 See [the port notes](../../docs/gota-reborn-stormcaller.md) for native vision,
 invisibility, dummy-unit and timing limitations. The reference policies use R
 when a useful visible enemy is available; its engine target cohort is global.
+Each chain keeps its own victim list. The scheduler processes all due quarter-
+second hops before retiring the effect; a catch-up update uses the current
+published positions and visibility rather than reconstructing past movement.
 
 ## Frost Warden support kit
 

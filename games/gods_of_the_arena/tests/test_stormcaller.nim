@@ -327,4 +327,56 @@ block:
   w.advance(10)
   doAssert Game(world:w).stateHash()==expected
 
+echo "Checking all due chain hops, independent casts and snapshot reproduction"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.heroes[2].position.z=referenceDistance(10000)
+  w.footmen.setLen(0)
+  for i in 0 ..< 20:
+    w.footmen.add Footman(id:1000+i.int32,team:BlueTeam,hp:10000,
+      position:WorldPoint(z:referenceDistance(201+100*i.int32)))
+  w.release(CircuitSurge,rank)
+  w.heroes[0].hp=0;w.heroes[0].state=Dying
+  let snapshot=w.clone()
+  let start=w.tick
+  w.tick=start+millisecondsToTicks(4000)
+  w.advanceSpells()
+  let spec=CircuitSurge.abilitySpec(rank)
+  var hits=1
+  doAssert w.heroes[1].hp==10000-spec.damage*75 div 100
+  for creep in w.footmen:
+    if creep.hp<10000:
+      inc hits
+      doAssert creep.hp==10000-spec.damage
+  doAssert hits==spec.extraTargets+1
+  doAssert w.casts.len==1 and w.casts[0].resolved
+  doAssert w.casts[0].hitIds.len==hits
+  let hash=Game(world:w).stateHash()
+  w.advanceSpells()
+  doAssert Game(world:w).stateHash()==hash
+  w.restore(snapshot)
+  w.tick=start+millisecondsToTicks(4000);w.advanceSpells()
+  doAssert Game(world:w).stateHash()==hash
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.heroes[2].position.z=referenceDistance(10000)
+  w.release(CircuitSurge,1)
+  w.release(CircuitSurge,1)
+  w.tick+=millisecondsToTicks(1000)
+  w.advanceSpells()
+  doAssert w.heroes[1].hp==10000-2*85*75 div 100
+  doAssert w.footmen[0].hp==10000-2*85
+  doAssert w.casts.len==2 and w.casts[0].resolved and w.casts[1].resolved
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.release(CircuitSurge,1)
+  for cell in w.teamVisible[RedTeam.ord].mitems:cell=0
+  w.tick+=millisecondsToTicks(2000)
+  w.advanceSpells()
+  doAssert w.heroes[1].hp<10000 # Already-selected initial victim.
+  doAssert w.footmen[0].hp==10000 # Further hops still require visibility.
+
 echo "Stormcaller tests passed"

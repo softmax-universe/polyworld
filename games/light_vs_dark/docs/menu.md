@@ -283,7 +283,8 @@ researched, they spend mana to heal nearby wounded friendly units. **E** toggles
 Auto Heal, and **K** selects a manual Flesh Bind target. The toggle shows On, Off
 or Mixed and persists across orders. Turn it off to reserve mana;
 manual Flesh Bind remains available. Healing never makes the caster chase a
-patient or cancel its current orders.
+patient or cancel its current orders. Each unit can receive one heal every
+**0.5 seconds**, even when several Necrolytes are nearby.
 
 Necrolytes also start with **Auto Raise: On**. After Raise Dead research, they raise
 visible, mature corpses within six tiles, spending **70 mana per skeleton**.

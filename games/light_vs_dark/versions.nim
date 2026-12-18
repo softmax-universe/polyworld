@@ -3,7 +3,7 @@ import std/strutils
 
 const
   ## Bump only when rules change. Older replays use their archived client.
-  ReplayGameVersion* = 161'u16
+  ReplayGameVersion* = 162'u16
   LvdWindowsBuild* {.intdefine.} = 0
 
 func versionLabel*(game: uint16, build: int): string =

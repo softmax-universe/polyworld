@@ -238,6 +238,7 @@ const
   FleshBindManaPerHpTenths* = 3'i32
   FleshBindMaxHeal* = 25'i32
   FleshBindCooldownTicks* = 7'i32
+  FleshBindTargetCooldownTicks* = TickRate div 2
   FleshBindEffectTicks* = TickRate div 2
 
 proc fleshBindManaCost*(hp: int32): int32 =
@@ -804,7 +805,8 @@ proc contentHash*(): uint64 =
     SkeletonMoveRating, SpiderMoveRating, RaiseDeadManaPerCorpse,
     SoldierContactRiderSpeedPercent, SoldierContactSlowTicks,
     FleshBindManaScale, FleshBindManaPerHpTenths, FleshBindMaxHeal,
-    FleshBindCooldownTicks, FleshBindEffectTicks, DarkVisionRadius,
+    FleshBindCooldownTicks, FleshBindTargetCooldownTicks, FleshBindEffectTicks,
+    DarkVisionRadius,
     CorpseDelayTicks, CorpseTicks, PoisonCloudRadius, PoisonCloudDamage,
     PoisonCloudIntervalTicks, PoisonCloudDurationTicks, PoisonCloudCooldownTicks
   ]:

@@ -9,6 +9,11 @@ proc row(card: DetailTooltip, label: string): string =
       return entry.value
 
 suite "LvD command tooltip content":
+  test "Flesh Bind distinguishes caster and target cooldowns":
+    let card = spellDetails(FleshBindSpell)
+    check card.row("Caster cooldown") == tooltipSeconds(FleshBindCooldownTicks)
+    check card.row("Target cooldown") == "0.5s"
+
   test "Poison Cloud shows the cooldown for one Warlock":
     let card = spellDetails(PoisonCloudSpell)
     check card.row("Cooldown") == tooltipSeconds(PoisonCloudCooldownTicks)

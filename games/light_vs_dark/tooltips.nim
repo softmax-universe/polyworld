@@ -347,7 +347,8 @@ proc spellDetails*(kind: SpellKind, player = LightPlayer): DetailTooltip =
     result.rows[0] = ("Mana per HP", combatStatLabel(FleshBindManaPerHpTenths))
     result.rows.add ("Mana rounding", "Round up to whole mana")
     result.rows.add ("Healing", "Up to " & $FleshBindMaxHeal & " HP per cast")
-    result.rows.add ("Cooldown", tooltipSeconds(FleshBindCooldownTicks))
+    result.rows.add ("Caster cooldown", tooltipSeconds(FleshBindCooldownTicks))
+    result.rows.add ("Target cooldown", tooltipSeconds(FleshBindTargetCooldownTicks))
   elif kind == PoisonCloudSpell:
     result.rows.add ("Cooldown", tooltipSeconds(PoisonCloudCooldownTicks))
   if kind != FleshBindSpell:

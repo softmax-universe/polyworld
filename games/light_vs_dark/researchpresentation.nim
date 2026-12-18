@@ -202,10 +202,12 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     of DarkVisionResearch:
       "Necrolytes learn Dark Vision: reveal a distant area for 50 mana."
     of FleshBindResearch:
-      "Necrolytes learn Flesh Bind: heal a nearby friendly unit for up to " &
+      "Flesh Bind heals a nearby friendly unit for up to " &
         $FleshBindMaxHeal & " HP at " & combatStatLabel(FleshBindManaPerHpTenths) &
-        " mana per HP (rounded up per cast), with a " & tooltipSeconds(FleshBindCooldownTicks) &
-        " cooldown. Auto Heal starts on and can be toggled off."
+        " mana per HP (rounded up per cast). Necrolytes wait " &
+        tooltipSeconds(FleshBindCooldownTicks) & " between casts. Each unit can receive " &
+        "one heal every " & tooltipSeconds(FleshBindTargetCooldownTicks) &
+        ". Auto Heal starts on and can be toggled off."
     of SpidersResearch:
       "Warlocks learn to summon up to four Spiders for 60 mana each. Summons use no food."
     of PoisonCloudResearch:

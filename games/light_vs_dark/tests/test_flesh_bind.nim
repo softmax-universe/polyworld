@@ -49,6 +49,8 @@ block manualHealingPaysOnlyForRestoredHealth:
   w.run(FleshBindCooldownTicks - 1)
   doAssert not w.heal(caster, patient)
   w.run(1)
+  doAssert caster.healCooldown == 0 and not w.heal(caster, patient)
+  w.run(FleshBindTargetCooldownTicks - FleshBindCooldownTicks)
   patient.hp = unitOf(0, patient.kind).hp - 2
   caster.mana = 255
   doAssert w.heal(caster, patient)
@@ -67,6 +69,7 @@ block insufficientManaCanFundAPartialHeal:
   doAssert w.heal(caster, patient)
   doAssert patient.hp == 17 and caster.mana == 0
   caster.healCooldown = 0
+  patient.healTargetReadyTick = 0
   let before = Game(world: w).stateHash()
   doAssert not w.heal(caster, patient)
   doAssert Game(world: w).stateHash() == before
@@ -84,14 +87,13 @@ block fractionalHealingRoundsTheWholeCastUp:
       (4'i32, 2'i32), (24'i32, 8'i32), (25'i32, 8'i32)]:
     patient.hp = 60 - missing
     caster.mana = 255
-    caster.healCooldown = 0
     let restoredBefore = caster.healingDoneHp
     doAssert w.heal(caster, patient)
     doAssert patient.hp == 60 and caster.mana == 255 - cost
     doAssert caster.healingDoneHp - restoredBefore == missing
+    w.run(FleshBindTargetCooldownTicks)
   patient.hp = 56
   caster.mana = 1
-  caster.healCooldown = 0
   doAssert w.heal(caster, patient)
   doAssert patient.hp == 59 and caster.mana == 0
 
@@ -152,6 +154,7 @@ block alliesSelfAndSummonsCanBeHealedButNeutralsCannot:
   w.diplomacy = initDiplomacy(3,
     DiplomacySettings(enabled: true, neutralStart: true))
   ally.hp -= 1
+  ally.healTargetReadyTick = 0
   caster.healCooldown = 0
   let before = Game(world: w).stateHash()
   doAssert not w.heal(caster, ally)
@@ -178,10 +181,49 @@ block autoHealingDefaultsOnButRequiresResearch:
   doAssert w.heal(caster, patient), "Turning off auto healing leaves manual casts usable"
   let healed = patient.hp
   doAssert w.applyAutoHeal(0, caster.id, true)
-  w.run(FleshBindCooldownTicks - 1)
-  doAssert patient.hp == healed, "Manual and automatic casts share a cooldown"
+  w.run(FleshBindTargetCooldownTicks - 1)
+  doAssert patient.hp == healed, "Manual and automatic casts share the target cooldown"
   w.run(1)
   doAssert patient.hp > healed
+
+block alliedCastersShareHalfSecondFromManualImpact:
+  let
+    w = fixture()
+    caster = w.spawn(ClericUnit, 30, 30)
+    ally = w.spawn(ClericUnit, 32, 30, 1)
+    patient = w.spawn(SoldierUnit, 31, 30)
+  w.unlock()
+  w.unlock(1)
+  w.rebuildVision()
+  patient.hp = 1
+  doAssert w.applyAutoHeal(0, caster.id, false)
+  let initialMana = ally.mana
+  # Commands precede the automatic healing pass in the same tick.
+  w.tickWorld(proc(world: World) =
+    doAssert world.heal(caster, patient)
+    doAssert not world.canCast(1, ally.id, FleshBindSpell.ord.int32, patient.id, 0)
+    doAssert not world.heal(ally, patient)
+    doAssert ally.mana == initialMana and ally.healCooldown == 0
+  )
+  doAssert patient.hp == 26 and ally.castSerial == 0
+  w.run(TickRate div 2 - 1)
+  doAssert patient.hp == 26 and ally.castSerial == 0
+  w.run(1)
+  doAssert patient.hp == 51 and ally.castSerial == 1
+
+block autoHealersSpreadOutEvenWhenTheFirstPatientIsStillTheWeakest:
+  let
+    w = fixture()
+    first = w.spawn(ClericUnit, 30, 30)
+    second = w.spawn(ClericUnit, 32, 30)
+    weakest = w.spawn(SoldierUnit, 31, 30)
+    other = w.spawn(SoldierUnit, 31, 31)
+  w.unlock()
+  weakest.hp = 1
+  other.hp = 30
+  w.run(1)
+  doAssert weakest.hp == 26 and other.hp == 55
+  doAssert first.castSerial == 1 and second.castSerial == 1
 
 block autoHealingChoosesLowestHealthFractionAndStableTies:
   let
@@ -252,7 +294,7 @@ block toggleValidationAndStateSnapshots:
   doAssert not w.applyAutoHeal(0, patient.id, true)
   doAssert not w.applyAutoHeal(0, NoEntity, true)
   doAssert Game(world: w).stateHash() == before
-  for field in 0 .. 3:
+  for field in 0 .. 4:
     let
       copy = w.clone()
       other = copy.units[copy.unitIndex(caster.id)]
@@ -260,6 +302,7 @@ block toggleValidationAndStateSnapshots:
     of 0: other.autoHeal = false
     of 1: other.healCooldown = 1
     of 2: other.healEffectTicks = 1
+    of 3: other.healTargetReadyTick = 1
     else: other.healingDoneHp = 1
     doAssert Game(world: copy).stateHash() != before
     doAssert Game(world: w).stateHash() == before

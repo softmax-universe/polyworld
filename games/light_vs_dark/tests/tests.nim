@@ -47,6 +47,8 @@ import
   test_tower_upgrades,
   test_healing,
   test_healing_network,
+  test_flesh_bind,
+  test_flesh_bind_network,
   test_sim,
   test_wc1_workers,
   test_wc1_movement,

@@ -81,9 +81,13 @@ unit kinds and procedural models.
 Flesh Bind restores up to **25 HP** for **0.3 mana per HP actually restored**,
 rounding the total mana charge up for each cast. One mana can restore three HP.
 Restoring 25 HP costs 8 mana. It can spend the available mana on a smaller heal
-and never overheals or charges for health it cannot restore. Manual and automatic
-healing share a **7-tick cooldown (about 0.29 seconds)**. This is LvD healing behavior, not the original WC1 Unholy Armor effect;
-it grants no invulnerability and never removes health.
+and never overheals or charges for health it cannot restore.
+
+Each Necrolyte waits **7 ticks (about 0.29 seconds)** between casts. A unit can
+receive only one heal every **12 ticks (0.5 seconds)**, even from different
+Necrolytes. Both limits apply to manual and automatic healing. Auto Heal skips
+recently healed units and looks for another wounded target. A healed unit can
+still take damage.
 
 Eligible patients are the caster, owned units and allied units within eight tiles.
 Targets must be alive, visible, wounded and outside buildings or mines. Summons

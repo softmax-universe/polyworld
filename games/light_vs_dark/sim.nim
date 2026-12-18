@@ -150,6 +150,8 @@ type
       ## Necrolytes automatically raise visible nearby corpses unless toggled off.
     healCooldown*, healEffectTicks*: int32
       ## Shared manual/automatic heal cooldown and brief patient feedback.
+    healTargetReadyTick*: int32
+      ## Earliest tick this unit can receive another heal from any caster.
     poisonCloudReadyTick*: int32
       ## Earliest tick this Warlock may cast another cloud, regardless of orders.
     spellReleaseTick*: int32
@@ -5694,8 +5696,9 @@ proc readyToHeal(w: World, caster: Unit): bool =
     caster.mana >= fleshBindManaCost(1)
 
 proc canHealPatient(w: World, caster, patient: Unit): bool =
-  ## Only exposed, visible, wounded friendly units within the spell's range.
-  patient.hp > 0 and patient.state != UnitDying and
+  ## Recheck the patient for every caster, even within one Auto Heal pass.
+  w.tick >= patient.healTargetReadyTick and
+    patient.hp > 0 and patient.state != UnitDying and
     not patient.isInsideBuilding and
     (patient.owner == caster.owner or
       w.diplomacy.sharesVision(caster.owner, patient.owner)) and
@@ -5712,6 +5715,7 @@ proc healPatient(w: World, caster, patient: Unit) =
   caster.mana -= fleshBindManaCost(restored)
   caster.healingDoneHp += restored
   caster.healCooldown = FleshBindCooldownTicks
+  patient.healTargetReadyTick = w.tick + FleshBindTargetCooldownTicks
   patient.healEffectTicks = FleshBindEffectTicks
   inc caster.castSerial
 
@@ -8820,6 +8824,7 @@ proc hashWorld(w: World): uint64 =
       hashWord(unit.manaRegenTicks), hashWord(unit.castSerial))
     mix4(hash, hashWord(unit.healingDoneHp), hashWord(unit.autoHeal),
       hashWord(unit.autoRaise), hashWord(unit.healCooldown))
+    hash.addHashy(unit.healTargetReadyTick)
     if unit.kind == MageUnit:
       hash.addHashy(unit.poisonCloudReadyTick)
     if unit.spellReleaseTick != 0:

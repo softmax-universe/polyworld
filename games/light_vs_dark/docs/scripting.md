@@ -512,7 +512,8 @@ cooldowns.
 `spellManaCost(spell)` reads its per-cast or per-created-summon cost. For Flesh Bind
 (ID 2), it returns the minimum whole-mana charge: 1 mana. Flesh Bind costs 0.3
 mana per restored HP, rounded up per cast, and restores up to 25 HP, limited by
-missing health and affordable mana, with a seven-tick cooldown (about 0.29 seconds).
+missing health and affordable mana. Each caster waits seven ticks between casts.
+The target must wait 12 ticks (0.5 seconds) before any caster can heal it again.
 It accepts living, wounded owned or allied units in range, including the caster.
 Failed casts preserve mana. Casts do not append to a unit queue; Flesh Bind also
 preserves existing orders. Manual Raise Dead retains its normal cast-and-stop

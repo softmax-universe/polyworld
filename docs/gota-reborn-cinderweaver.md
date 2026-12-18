@@ -175,3 +175,41 @@ replays, structures, observations, host, controls and tooltips (11 modules),
 plus a native GotA build. The embedded guide matches its source Markdown;
 all four reference-card ability images exist. The authoritative archive hash
 still matches `AGENTS.md`, and no map archives or raw extracts are tracked.
+
+
+## Emberwake release-aim follow-up — gameplay 148
+
+A01F uses native AOsh. Its normal-rank rows supply 800 cast range and travel,
+275 initial radius, 150 final radius, damage 100/170/230/280 and a 99,999 nominal
+damage ceiling. These authored values and the existing Shockwave interpretation
+above are unchanged. Normal skills retain levels 1/3/5/7; R retains 6/11/16.
+
+The point-cast adapter previously retained a cast-start direction while moving
+the wave origin to the caster at release. If the caster was displaced during
+windup, the wave could travel past a different ground point than the one selected.
+It now preserves the selected ground point separately from the extended wave
+endpoint, then derives the release ray from the caster's actual release position.
+Clicking a unit still chooses a fixed ground point; moving that unit does not
+turn Emberwake into a homing spell. Once released, its ray/origin stay fixed.
+
+The selected point clones/restores and participates in replay hashes, including
+a valid point at world origin. The existing coincident-point direction fallback
+is retained. This corrects GotA's point-aim geometry; no live historical client
+measurement of zero-vector direction, native animation/launch offsets, substep
+motion or exact event ordering is newly claimed. The existing tapered sweep,
+275-unit starting offset, 800 travel, collision adapter, damage budget, original
+colorful icon, stats, costs, cooldowns, names and learned-rank gates are retained.
+Gameplay version 148 rejects older-rule replays; tape container remains 9.
+
+The new displacement regression fails on the old frozen ray. At all four Q
+ranks and selected points at/away from world origin, it verifies no early release,
+resource payment or passive stack, the corrected release ray/endpoint, damage
+on the new ray and no damage on the old one, no tracking of the originally
+clicked unit, caster-death persistence, independent cloned aim hashes and exact
+pending-cast snapshot reproduction.
+
+Release-aim validation passed: Cinderweaver, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks, Hexcaster and Venom
+Archer (13 modules), plus the native GotA build. The archive SHA-256, A01F's
+normal-rank wave values and embedded guide synchronization were verified.
+The reference archive and raw extracted content remain ignored and untracked.

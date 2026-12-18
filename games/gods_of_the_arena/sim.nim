@@ -351,6 +351,7 @@ type
     origin*: WorldPoint
     position*: WorldPoint
     direction*: Heading
+    castAim*: WorldPoint # Original ground point, independent of a wave endpoint.
     started*: int32
     impact*: int32
     ends*: int32
@@ -7670,6 +7671,8 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   if spell.ability in {FrostLance, MeteorStrike, ArcaneMeteor}: hero.kindle()
   if spell.ability == FrostLance:
     spell.origin = hero.position
+    let ray=scaledPlanar(spell.castAim-spell.origin,WorldScale)
+    if ray.x!=0 or ray.z!=0:spell.direction=heading(ray.x,ray.z)
     spell.position = hero.position + scaledPlanar(
       WorldPoint(x:spell.direction.x,z:spell.direction.z),referenceDistance(1075))
   when defined(replayEvents):
@@ -7977,6 +7980,7 @@ proc aimAbility*(
       )
   if ability == FrostLance:
     spell.targetId = 0
+    spell.castAim = point
     spell.position = hero.position + scaledPlanar(direction,referenceDistance(1075))
     point = spell.position
   if spec.casting == ProjectileCast:
@@ -9119,6 +9123,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(spell.origin)
     hash.addHashy(spell.position)
     hash.addHashy(spell.direction)
+    hash.addHashy(spell.castAim)
     hash.addHashy(spell.started)
     hash.addHashy(spell.impact)
     hash.addHashy(spell.ends)

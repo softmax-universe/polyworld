@@ -345,4 +345,45 @@ block:
   for unit in w.footmen:total+=unit.rawLoss()
   doAssert total==2*99999'i64*10000 # A new cast owns a fresh independent budget.
 
+echo "Checking Emberwake re-aims at its fixed selected point after displacement"
+for rank in 1'i32 .. 4:
+  for aimX in [0'i32,400]:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.abilityLevels[PrimaryAbility]=rank
+    let aim=WorldPoint(x:referenceDistance(aimX))
+    h.position.x=referenceDistance(aimX-400)
+    w.heroes[3].position=aim
+    doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,107)
+    doAssert w.casts[0].targetId==0
+    w.advance(millisecondsToTicks(225))
+    h.position=WorldPoint(x:aim.x,z:referenceDistance(-400))
+    w.heroes[1].position=WorldPoint(x:aim.x,z:referenceDistance(100))
+    w.heroes[2].position=WorldPoint(x:referenceDistance(aimX+500),z:h.position.z)
+    w.heroes[3].position.x=referenceDistance(5000) # The selected unit isn't tracked.
+    let pending=w.clone()
+    doAssert pending.casts[0].castAim==aim
+    let changed=pending.clone()
+    inc changed.casts[0].castAim.x
+    doAssert Game(world:changed).stateHash()!=Game(world:pending).stateHash()
+    let remaining=FrostLance.abilitySpec(rank).castTicks-millisecondsToTicks(225)
+    w.advance(remaining-1)
+    doAssert not w.casts[0].released and h.mana==10000 and h.cinder.stacks==0
+    w.advance(1)
+    doAssert w.casts[0].origin==h.position
+    doAssert w.casts[0].direction.x==0 and w.casts[0].direction.z>0
+    doAssert w.casts[0].position==WorldPoint(x:aim.x,z:h.position.z+referenceDistance(1075))
+    doAssert h.mana==10000-FrostLance.abilitySpec(rank).manaCost and h.cinder.stacks==1
+    h.hp=0;h.state=Dying
+    w.advance(ticks(1))
+    doAssert (10000'i64-w.heroes[1].hp)*10000+w.heroes[1].damageRemainder==int64(FrostLance.abilitySpec(rank).damage)*7500
+    doAssert w.heroes[2].hp==10000 and w.heroes[3].hp==10000
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    w.advance(remaining)
+    w.heroes[0].hp=0;w.heroes[0].state=Dying
+    w.advance(ticks(1))
+    doAssert Game(world:w).stateHash()==hash
+
+
 echo "Cinderweaver checks passed"

@@ -818,8 +818,9 @@ HP is 492/1176, mana 351/1339 and average ordinary attack damage 49/125.
 Movement is 295 reference units/s and attack range 635 reference units.
 
 Q Emberwake deals 100/170/230/280 magical damage once per enemy along a
-tapering wave. Mana is 90/105/125/140, cooldown 8.5s, cast range 800 reference
-units. Each wave has a 99,999 nominal damage budget before mitigation; its
+tapering wave. At release it aims from the caster’s current position toward
+the fixed selected ground point; the released wave does not home. Mana is
+90/105/125/140, cooldown 8.5s, cast range 800 reference units. Each wave has a 99,999 nominal damage budget before mitigation; its
 remaining budget is shared by newly encountered victims in a simulation step.
 W Flare Pillar deals 90/150/210/280 magical damage and stuns for 1.6s in a
 225-unit radius, 0.5s after release. Mana is 90/100/110/125, cooldown 7s,

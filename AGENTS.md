@@ -6,8 +6,9 @@ reuse the saved results and skip simulation.
 
 For major code changes, run the relevant tests before committing. Diagnose
 failures and fix the underlying code or outdated test expectations, then rerun
-the affected tests. Commit the work in focused commits and push them to the
-configured GitHub remote.
+the affected tests. Commit each meaningful code change in a focused commit
+once its relevant checks pass; do not accumulate unrelated changes. Push these
+commits to the configured GitHub remote.
 
 Use `windy/filesystem` for files managed by Polyworld games. Share replay
 library code through `polyworld/replaystores`. User-selected imports and

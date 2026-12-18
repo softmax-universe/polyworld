@@ -1,0 +1,42 @@
+# GotA Reborn hero mappings
+
+These are the user-approved reference identities for the 6.78c port. Use the
+local map identified in `AGENTS.md` for numbers and mechanics. The reference
+names below identify research targets; player-facing hero and ability names
+must be original and must not exactly reuse DotA names.
+
+Port one hero per gameplay commit, with relevant validation before committing
+and pushing. Preserve existing hero enum ordinals where possible.
+
+| Existing GotA identity | Reference | Port status | Important mechanics |
+| --- | --- | --- | --- |
+| Vanguard Knight | Sven | Pending | Stun, cleave, team armor/movement buff, damage ultimate |
+| Death Knight | Abaddon | Pending | Ally healing, shield absorption and explosion, dispels, damage converted to healing |
+| Ranger | Drow Ranger | Pending | Slowing arrows, silence, ranged-team synergy, proximity-dependent ultimate |
+| Crossbowman | Sniper | Pending | Long attacks, persistent ground damage, cast-time finishing shot |
+| Arcanist | Lina | Pending | Line damage, delayed area stun, targeted nuke, temporary attack/movement bonuses |
+| Frost Regent (formerly Lich) | Lich | Core kit ported | Burst, defensive armor, creep sacrifice, bouncing ultimate |
+| Druid Warden | Omniknight | Pending | Melee attacks, healing, spell immunity, physical protection |
+| Warlock (rename during port) | Dazzle | Pending | Healing, damage over time, death prevention, armor manipulation |
+| Demon Hunter | Phantom Assassin | Pending | Dagger, blink strike, evasion, critical hits |
+| Berserker | Ursa | Pending | Repeated attacks stack damage on each victim, health-based old ultimate |
+
+Warlock is also a DotA hero name, so replace that player-facing name during
+its Dazzle port. Frost Regent already has distinct ability names; its completed
+core mechanics and remaining limitations are documented in
+[the Frost Regent port notes](gota-reborn-frost-regent.md).
+
+## Planned expansion after the existing ten
+
+| Proposed GotA identity | Reference | Important mechanics |
+| --- | --- | --- |
+| Iron Guardian | Axe | Forced attacks, reactive spins, execution threshold |
+| Venom Archer | Viper | Poison effects, missing-health damage |
+| Stormcaller | Zeus | Chain lightning, global damage and visibility |
+| Frost Warden | Crystal Maiden | Mana support, root, area slowing, interruptible stationary ultimate |
+| Hexcaster | Lion | Line stun, hex, interruptible mana drain, targeted burst |
+
+Popularity is a secondary roster consideration; these choices primarily match
+GotA identities and keep implementation manageable. This table does not claim
+historical pick-rate rankings. The five additions remain planned expansion,
+not existing implemented heroes.

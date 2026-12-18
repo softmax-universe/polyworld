@@ -28,3 +28,7 @@ Distinguish observed map rules from proposed GotA design choices.
 Keep the downloaded archive, extracted content and raw reference exports out of
 git. Implement functional rules independently and preserve GotA's own seeded
 map generator rather than importing the reference terrain or assets.
+
+Use `docs/gota-reborn-hero-mappings.md` for the user-approved hero mappings.
+Port one hero per gameplay commit and use distinct player-facing hero and
+ability names; reference names belong only in research and implementation notes.

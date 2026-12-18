@@ -1,5 +1,8 @@
 # Neutral healing and mana sustain — gameplay 190
 
+Update: [gameplay 192](gota-reborn-unit-mana.md) adds siphoning and current/max
+mana queries for the four ported neutral resource profiles.
+
 Thicket Keeper now supports its group with a targeted autocast heal and a
 friendly mana-regeneration aura. The latter also replenishes the two existing
 neutral area casters when they are nearby. This ports the two abilities on the

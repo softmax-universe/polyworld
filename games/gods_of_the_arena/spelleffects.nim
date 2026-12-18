@@ -137,7 +137,7 @@ proc spellColor(ability: Ability): Vec3 =
   of FrostSigil, IceSpear, BoneMarionette:
     vec3(0.20, 0.75, 1.0)
   of MothHex: vec3(0.45,1.0,0.12)
-  of AetherSiphon: vec3(0.25,0.95,1.0)
+  of AetherSiphon, AetherLeech: vec3(0.25,0.95,1.0)
   of DreadTotem: vec3(1.0,0.45,0.15)
   of NatureTalisman, HealingBloom, KindredWisps, GolemSeed, VerdantArrow:
     vec3(0.30, 1.0, 0.48)
@@ -424,6 +424,29 @@ proc drawNeutralWaves(effects: var SpellRenderer, world: World,
     effects.drawGlow(viewProjection,translate(point+vec3(0,0.15,0)),vec3(0.65,0.2,1),
       (world.tick.float32+alpha)/TickRate.float32,0.8)
 
+proc drawManaChannels(effects: var SpellRenderer, world: World,
+    viewProjection: Mat4, alpha: float32, viewMode: int32) =
+  let seconds = (world.tick.float32+alpha)/TickRate.float32
+  for spell in world.casts:
+    if spell.ability != AetherLeech or not spell.released or spell.resolved: continue
+    let caster = world.heroById(spell.heroId)
+    if caster.id == 0 or caster.hp <= 0: continue
+    var target: WorldPoint
+    let hero = world.heroById(spell.targetId)
+    if hero.id != 0:
+      if hero.hp <= 0: continue
+      target = hero.position
+    else:
+      let unit = world.footmanById(spell.targetId)
+      if unit.id == 0 or unit.hp <= 0: continue
+      target = unit.position
+    for i in 0..<7:
+      let time = seconds*1.2 + i.float32/7
+      let progress = time-floor(time)
+      let point = mix(target.spellPoint(),caster.position.spellPoint(),progress)+vec3(0,0.8,0)
+      if world.effectVisible(viewMode,point):
+        effects.drawGlow(viewProjection,translate(point),vec3(0.2,0.85,1),seconds,0.85)
+
 proc drawSpells*(
     effects: var SpellRenderer,
     world: World,
@@ -438,6 +461,7 @@ proc drawSpells*(
   effects.drawTowerShots(world, viewProjection, alpha, viewMode)
   effects.drawNeutralCasts(world, viewProjection, alpha, viewMode)
   effects.drawNeutralWaves(world, viewProjection, alpha, viewMode)
+  effects.drawManaChannels(world, viewProjection, alpha, viewMode)
   var write = 0
   for area in effects.areas:
     for spell in world.casts:

@@ -391,7 +391,7 @@ type
     hp*: int32
     maxHp*: int32
     alive*: bool
-    level*, mana*: int32
+    level*, mana*, maxMana*: int32
     inventory*: array[InventorySlots, Item]
     itemCounts*: array[InventorySlots, int32]
     facing*, velocity*: Heading
@@ -1775,6 +1775,20 @@ proc rollVitalBolt*(world: World, hero: Hero): bool =
   inc hero.vitalFailures
   result = world.rng.below(1000000) < min(1000000'i32, 201547 * hero.vitalFailures)
   if result: hero.vitalFailures = 0
+
+proc unitMaxMana*(world: World, id: int32): int32 =
+  ## Resource capacity is independent of unit category or navigation-side team.
+  let h = world.heroIndex(id)
+  if h >= 0: return world.heroes[h].maxMana
+  let c = world.footmanIndex(id)
+  if c >= 0 and not world.footmen[c].ward:
+    return world.footmen[c].neutral.neutralSpell.spellSpec.mana
+
+proc unitMana*(world: World, id: int32): int32 =
+  let h = world.heroIndex(id)
+  if h >= 0: return world.heroes[h].mana
+  let c = world.footmanIndex(id)
+  if c >= 0: return world.footmen[c].neutralCast.mana
 
 proc spellImmune*(world: World, id: int32): bool =
   let hero=world.heroIndex(id)
@@ -3818,6 +3832,7 @@ proc rawWorldObjectAt(world: World, index: int, value: var WorldObject): bool =
       alive: hero.state != Dying and hero.hp > 0,
       level: int32(hero.level),
       mana: hero.mana,
+      maxMana: hero.maxMana,
       inventory: hero.inventory,
       itemCounts: hero.itemCounts,
       facing: hero.facing,
@@ -3844,6 +3859,8 @@ proc rawWorldObjectAt(world: World, index: int, value: var WorldObject): bool =
       position: footman.position,
       hp: footman.hp,
       maxHp: footman.unitMaxHp,
+      mana: (if footman.ward:0 else:footman.neutralCast.mana),
+      maxMana: (if footman.ward:0 else:footman.neutral.neutralSpell.spellSpec.mana),
       alive: footman.state != Dying and footman.hp > 0,
       facing: footman.facing,
       velocity: footman.velocity,
@@ -7587,14 +7604,15 @@ proc spellTarget*(world: World, id: int32, value: var WorldObject): bool =
   if hero >= 0:
     let target = world.heroes[hero]
     value = WorldObject(id: id, kind: HeroObjectKind, team: target.team, position: target.position,
-      hp: target.hp, alive: target.hp > 0 and target.state != Dying)
+      hp: target.hp, mana: target.mana, maxMana: target.maxMana, alive: target.hp > 0 and target.state != Dying)
     return true
   let footman = footmanIndex(world, id)
   if footman >= 0:
     let target {.cursor.} = world.footmen[footman]
     value = WorldObject(id: id,
       kind: (if target.ward: WardObjectKind elif target.camp > 0: NeutralObjectKind else: FootmanObjectKind),
-      team: target.team, position: target.position, hp: target.hp,
+      team: target.team, position: target.position, hp: target.hp, mana: (if target.ward:0 else:target.neutralCast.mana),
+      maxMana: (if target.ward:0 else:target.neutral.neutralSpell.spellSpec.mana),
       alive: target.hp > 0 and target.state != Dying and
         not world.protectedReturn(target))
     return true
@@ -8759,6 +8777,7 @@ proc advanceRiftspikes(world:World,spell:var SpellCast) =
 proc advanceAetherLeech(world:World,spell:var SpellCast) =
   let i=world.heroIndex(spell.heroId)
   let victim=world.heroIndex(spell.targetId)
+  let creep=world.footmanIndex(spell.targetId)
   if i<0:
     spell.resolved=true
     return
@@ -8769,29 +8788,36 @@ proc advanceAetherLeech(world:World,spell:var SpellCast) =
     spell.ends=world.tick+12
     if hero.hexState.drainEnds==deadline:hero.hexState.drainEnds=0
     if hero.castPoseUntil==deadline:hero.castPoseUntil=0
-  if victim<0 or hero.hp<=0 or hero.state==Dying or hero.castSerial!=spell.serial or
+  if (victim<0 and creep<0) or world.unitMaxMana(spell.targetId)<=0 or
+      (creep>=0 and world.footmen[creep].siege) or
+      hero.hp<=0 or hero.state==Dying or hero.castSerial!=spell.serial or
       hero.castPoseUntil!=deadline or hero.controls[StunControl].ends>world.tick or
       hero.hexState.airTicks>0 or hero.hexState.ticks>0 or
       hero.controls[SilenceControl].ends>world.tick or hero.hexState.airTicks>0 or hero.hexState.ticks>0 or hero.guardian.tauntTicks>0:
     finish()
     return
-  let target=world.heroes[victim]
-  if target.hp<=0 or target.state==Dying or world.spellBlocked(target.id,AetherLeech) or
-      not within(hero.position,target.position,referenceDistance(1200)):
-    finish()
-    return
-  while spell.effectStep<16 and world.tick>=spell.effectStarted+millisecondsToTicks(250*(spell.effectStep+1)):
-    inc spell.effectStep
-    let amount=min(AetherLeech.abilitySpec(spell.level).bonusPercent div 4,
-      min(target.mana,max(0'i32,hero.maxMana*2-hero.mana)))
-    let old=target.mana
-    let before=hero.mana
-    target.mana-=amount
-    hero.mana+=amount
-    if hero.mana>hero.maxMana:hero.hexState.excessMana=true
-    when defined(replayEvents):
-      world.valueEvent(ManaChanged,hero.id,target.id,AbilityEffect,AetherLeech.ord.int32,old,target.mana,-amount)
-      world.valueEvent(ManaChanged,hero.id,hero.id,AbilityEffect,AetherLeech.ord.int32,before,hero.mana,amount)
+  template transfer(target:untyped,resource:untyped) =
+    if target.hp<=0 or target.state==Dying or world.spellBlocked(target.id,AetherLeech) or
+        not within(hero.position,target.position,referenceDistance(1200)):
+      finish()
+      return
+    while spell.effectStep<16 and world.tick>=spell.effectStarted+millisecondsToTicks(250*(spell.effectStep+1)):
+      inc spell.effectStep
+      let amount=min(AetherLeech.abilitySpec(spell.level).bonusPercent div 4,
+        min(max(0'i32,resource),max(0'i32,hero.maxMana*2-hero.mana)))
+      let old=resource
+      let before=hero.mana
+      resource-=amount
+      hero.mana+=amount
+      if hero.mana>hero.maxMana:hero.hexState.excessMana=true
+      when defined(replayEvents):
+        world.valueEvent(ManaChanged,hero.id,target.id,AbilityEffect,AetherLeech.ord.int32,old,resource,-amount)
+        world.valueEvent(ManaChanged,hero.id,hero.id,AbilityEffect,AetherLeech.ord.int32,before,hero.mana,amount)
+  if victim>=0:
+    let target=world.heroes[victim]
+    transfer(target,target.mana)
+  else:
+    transfer(world.footmen[creep],world.footmen[creep].neutralCast.mana)
   if world.tick>=deadline:finish()
   else:spell.ends=deadline+12
 
@@ -9470,7 +9496,8 @@ proc aimAbility*(
     let creep = world.footmanIndex(selected)
     let unit = world.heroIndex(selected)
     if unit < 0 and creep < 0: return ActionTargetUnavailable
-    if ability==AetherLeech and (unit<0 or world.heroes[unit].maxMana<=0):return ActionTargetUnavailable
+    if ability==AetherLeech and (world.unitMaxMana(selected)<=0 or
+        (creep>=0 and world.footmen[creep].siege)):return ActionTargetUnavailable
     if spec.targetKind == AlliedHeroSpellTarget and unit < 0:
       return ActionTargetUnavailable
     if spec.targetKind == AlliedCreepSpellTarget and

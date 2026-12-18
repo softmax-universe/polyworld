@@ -146,9 +146,9 @@ interpretation is not represented as a newly extracted JASS formula.
 Orders, stun, silence, transformation, airborne pause, taunt and caster death
 interrupt the channel; target death, immunity and exceeding the tether range
 also end it. Cast release spends the cost once, without refunds on interruption.
-The existing channel field serves both bot interfaces. Current GotA creeps have
-no mana pools, so they cannot be selected for the siphon; mana-bearing neutral
-casters and illusions remain part of the creep/unit-category migration. Native
+The existing channel field serves both bot interfaces. [Gameplay 192](gota-reborn-unit-mana.md)
+adds siphoning and resource observations for the four ported neutral caster pools.
+Unmigrated unit mana pools and illusions remain part of the unit-category migration. Native
 illusion destruction, ethereal amplification (`DrainUsesEtheralBonus=1`), initial
 pulse priority and visibility-update behavior remain outside this adapter.
 

@@ -50,7 +50,7 @@ type
     DataDraftTurnId,
     DataDraftMode
   ObjectField = enum
-    ObjectLevel, ObjectMana, ObjectItemId, ObjectItemCount,
+    ObjectLevel, ObjectMana, ObjectMaxMana, ObjectItemId, ObjectItemCount,
     ObjectFacingX, ObjectFacingY, ObjectTarget, ObjectVelX, ObjectVelY,
     ObjectStunTicks, ObjectSilenceTicks, ObjectRootTicks,
     ObjectCamp, ObjectLeader, ObjectReturning
@@ -198,6 +198,8 @@ proc objectProc(heroId: int32, field: ObjectField): HostProc =
       value.level
     of ObjectMana:
       value.mana
+    of ObjectMaxMana:
+      value.maxMana
     of ObjectStunTicks: value.controlTicks[StunControl]
     of ObjectSilenceTicks: value.controlTicks[SilenceControl]
     of ObjectRootTicks: value.controlTicks[RootControl]
@@ -826,6 +828,7 @@ proc initHeroHost(
     (ObjectReturning, "objectReturning"),
     (ObjectLevel, "objectLevel"),
     (ObjectMana, "objectMana"),
+    (ObjectMaxMana, "objectMaxMana"),
     (ObjectStunTicks, "objectStunTicks"),
     (ObjectSilenceTicks, "objectSilenceTicks"),
     (ObjectRootTicks, "objectRootTicks"),

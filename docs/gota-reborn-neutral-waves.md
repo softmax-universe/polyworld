@@ -1,5 +1,8 @@
 # Travelling neutral wave attack — gameplay 191
 
+Update: [gameplay 192](gota-reborn-unit-mana.md) adds siphoning and current/max
+mana queries for the four ported neutral resource profiles.
+
 Briar Overseer now casts Fault Surge, a travelling ground spell based on its
 normal-map ACsh ability. Previously its port had only physical attacks and its
 health-regeneration aura. The wave can damage several enemies along a fixed

@@ -6,7 +6,7 @@ proc fixture(): World =
   result=World(stats:newCombatStats(2),rng:initRng(54),heroes: @[
     Hero(id:100,class:Crossbowman,team:RedTeam,level:25,hp:10000,maxHp:10000,
       mana:5000,maxMana:5000,abilityLevels:[4'i32,4,4,3]),
-    Hero(id:105,class:DemonHunter,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:105,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(x:referenceDistance(256)))])
   for i,hero in result.heroes: result.stats.teams[i]=hero.team.ord
   for team in Team:
@@ -127,7 +127,7 @@ block:
   const Unit=WorldScale div PathUnitsPerTile
   h.place(WorldPoint(x:mid.x*Unit,y:mid.y*Unit,z:mid.z*Unit))
   let e=w.heroes[5]
-  e.class=DemonHunter;e.hp=10000;e.maxHp=10000;e.state=Marching
+  e.class=Berserker;e.hp=10000;e.maxHp=10000;e.state=Marching
   var point=h.position;point.z+=referenceDistance(700);e.place(point)
   w.applyControl(e.id,StunControl,ticks(100))
   for team in Team:

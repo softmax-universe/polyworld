@@ -6,13 +6,13 @@ proc fixture():World =
   result=World(stats:newCombatStats(5),rng:initRng(57),heroes: @[
     Hero(id:100,class:Arcanist,team:RedTeam,level:25,hp:10000,maxHp:10000,
       mana:10000,maxMana:10000,abilityLevels:[4'i32,4,4,3]),
-    Hero(id:105,class:DemonHunter,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:105,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(400))),
-    Hero(id:106,class:DemonHunter,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:106,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(750))),
-    Hero(id:107,class:DemonHunter,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:107,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(x:referenceDistance(400))),
-    Hero(id:101,class:DemonHunter,team:RedTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:101,class:Berserker,team:RedTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(400)))])
   for i,hero in result.heroes: result.stats.teams[i]=hero.team.ord
   for team in Team:
@@ -203,7 +203,7 @@ block:
   const Unit=WorldScale div PathUnitsPerTile
   h.place(WorldPoint(x:mid.x*Unit,y:mid.y*Unit,z:mid.z*Unit))
   let enemy=w.heroes[5]
-  enemy.class=DemonHunter;enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
+  enemy.class=Berserker;enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
   var point=h.position;point.z+=referenceDistance(400);enemy.place(point)
   w.applyControl(enemy.id,StunControl,ticks(100))
   for team in Team:

@@ -1327,7 +1327,8 @@ proc drawUi*(
       )
   for hero in run.world.heroes:
     if hero.state != Dying and hero.hp > 0 and
-      visibleInView(viewMode, hero.team, hero.position):
+      visibleInView(viewMode, hero.team, hero.position) and
+      (viewMode==0 or hero.team.ord==viewMode-1 or not hero.hiddenOnMinimap):
         sk.drawMinimapHero(
           hero,
           minimapPosition(renderPoint(hero.position), minimapPanel),

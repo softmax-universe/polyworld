@@ -1,7 +1,7 @@
 ## Real Bassy decisions submit last hits and denies through shared commands.
 import
   std/[os, strutils, tempfiles],
-  bassy,
+  bassy, fixxy,
   polyworld/pathing,
   ../[bots, content, maps, replays, sim]
 
@@ -134,7 +134,10 @@ try:
       doAssert vm.runtime.getGlobal("seenMaxHp") == FootmanHp
       doAssert vm.runtime.getGlobal("damage") == hero.heroAttackDamage()
       doAssert vm.runtime.getGlobal("cooldown") == cooldown and cooldown > 0
-      doAssert vm.runtime.getGlobal("attackRange") > 0
+      if structured:
+        doAssert vm.runtime.getGlobalValue("attackRange").asFixed > 0'fx
+      else:
+        doAssert vm.runtime.getGlobal("attackRange") > 0
       doAssert vm.runtime.getGlobal("selectedId") == 1000
       doAssert vm.runtime.getGlobal("accepted") != 0
       doAssert hero.attackObjectId == 1000

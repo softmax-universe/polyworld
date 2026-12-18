@@ -1,0 +1,133 @@
+# Nightveil: normal 6.78c melee assassin
+
+The approved Demon Hunter → Phantom Assassin mapping now appears as
+**Nightveil**, with Numbing Shard, Umbral Step, Mist Shroud and Fatal Flourish.
+The existing enum ordinals and own model/portrait remain stable. Gameplay
+version is 101; replay container version remains 9. This is the ninth existing
+hero port, bringing the roster to 36 reference-derived core abilities.
+
+## Authority and attributes
+
+Values come from the ignored local `DotA v6.78c.w3x` archive identified in
+`AGENTS.md`, SHA-256
+`ecff987f7df6cbb3c5b1cc82c8eab32b3f96ac2e95b86789d02e6b5fbdd7b087`.
+Trace Ewar in the unit balance/weapons/data/abilities tables; normal-rank
+A0YM, A0PL, A03P and A03Q, reconciled with binary ability modifications;
+A0YL's four normal slow ranks and A1CO's one-rank attack-speed helper;
+VZ4/VV4/VW4, RII/R9I, VY4/VX4, UXI/VK4/VL4/VN4/VS4 and MQI's damage dispatcher in the
+map script. A0YL's extra rank-five overrides do not describe normal dagger
+ranks. No archive, extracted source, reference artwork or raw export is tracked.
+
+| Property | Source-derived value |
+| --- | --- |
+| Strength | 20 + 1.85 per level |
+| Agility, primary | 23 + 3.15 per level |
+| Intelligence | 13 + 1 per level |
+| HP, levels 1 / 25 | 530 / 1366 |
+| Mana, levels 1 / 25 | 169 / 481 |
+| Physical attack, level 1 | 22 + 1d3 + 23 = 46–48, average 47 |
+| Average attack, level 25 | 122 |
+| Base armor / derived armor, level 1 | 2 / 4.22 |
+| Movement / attack range | 310 / 128 Warcraft units |
+| Base attack time / attack point | 1.7 / 0.3 seconds, modified by agility |
+| Cast point / turn rate | 0.3 seconds / 0.4 |
+| Sight, day / night | 1800 / 800 Warcraft units |
+| Collision | 24 Warcraft units |
+| Base HP / mana regeneration | Shared 0.25 / 0.01 per second, plus attributes |
+
+Q/W/E ranks are eligible at 1/3/5/7, R at 6/11/16, spending skill points under
+the shared level-25 system. E and R are passive. Hero levels improve attack
+through primary agility, and durability/speed through attributes; they do not
+automatically amplify the spells.
+
+## Abilities
+
+| Slot / GotA name | DotA reference | Normal rank rules |
+| --- | --- | --- |
+| Q / Numbing Shard | Stifling Dagger | 50/100/150/200 pure damage to creeps, half to heroes; 50% movement slow for 1/2/3/4s; range 1200; projectile 1200 units/s; mana 30/25/20/15; cooldown 8s |
+| W / Umbral Step | Phantom Strike | Blink to another allied/enemy unit within 1000; enemy jump adds 100 attack speed for up to 3s and orders an attack; mana 50; cooldown 14/11/8/5s |
+| E / Mist Shroud | Blur | 20/25/30/40% nominal evasion; nearby enemy-hero detector within 1625; minimap concealment outside that range |
+| R / Fatal Flourish | Coup de Grace | 15% nominal critical chance; 2.5/3.5/4.5 times total physical attack damage |
+
+### Dagger is a spell, not an attack
+
+R9I launches a homing projectile at spell effect and schedules 30ms movement
+callbacks. RII moves 36 Warcraft units per callback, then tests whether the
+projectile is within another 36 units of the target. The adapter preserves
+that arrival threshold and does not move on the release tick. Rank is captured
+at launch. Released projectiles continue after caster death, stop if the target
+dies and follow the selected identity rather than hitting incidental units.
+
+MQI mode 3 produces pure damage: armor and hero magic resistance do not reduce
+it. Spell immunity still blocks damage and slow. It does not trigger critical
+hits, attack modifiers or item on-hit effects. Do not replace it with a modern
+attack-based dagger. Ordinary dispels remove the movement slow.
+
+### Blink speed is tied to attack-start events
+
+VY4 places the caster at the target's coordinates. Enemy targets receive an
+attack order and A1CO grants +100 attack speed. VX4 removes the helper on either
+unit's death, after three seconds, when attacking another target, or when its
+counter reaches the **fourth attack-start event**. The adapter therefore boosts
+the first three starts and removes the buff before the fourth. This is a source
+script boundary, not an invented four-hit damage bonus. A cancelled attack
+still consumes an attack-start event. An allied blink grants no new haste.
+Teleporting synchronizes navigation/body coordinates and clears stale walking
+paths. There is no spell damage attached to blink.
+
+### Evasion and critical hits
+
+Physical weapon impacts, including creep/tower projectiles, can be evaded.
+Evasion prevents damage and attack on-hit slow/stun, and a missed primary attack
+does not produce Stormbound Knight cleave. Spells are not evaded. Ironbolt's
+A03S declares NeverMiss=1: its successful bonus/stun bolt bypasses evasion.
+Critical hits apply only to attacks against enemy units, not buildings or allied
+denies; fractional damage is retained. A03Q has no authored NeverMiss override. Its inherited native flag is
+unresolved, so the adapter currently allows critical attacks to be evaded.
+The cleave interaction has supporting [legacy mechanics documentation](https://www.dotawiki.de/index.php?title=Cleaving_Attack); native edge parity remains unverified.
+
+The map authors nominal probabilities but relies on native Warcraft chance
+handling. The shared adapter uses progressive linear probabilities with
+coefficients derived numerically from their expected nominal rates, rather
+than claiming historical engine coefficient parity. Failure counters, targets,
+timers and RNG state are cloned/hashed for replay determinism. Crit rolls occur
+at attack release, evasion at impact/resolution. Historical native RNG
+initialization, exact coefficients, random-call order and event priority remain
+unverified. Background on the native behavior: [Warcraft PRD](https://liquipedia.net/warcraft/Pseudo_Random_Distribution)
+and [Warcraft chance mechanics](https://warcraft3.info/articles/252/luck-in-warcraft-3).
+
+### Blur does not remove targetability
+
+The map samples enemy heroes every 0.1s and switches its near/far state after
+more than 15 samples (1.6s). The far state hides the enemy minimap marker; the
+near state shows it. This is not true invisibility: units can still target,
+attack or cast at a concealed hero. Spectators and allies keep their markers.
+The learned timer and its state survive death; it evaluates the neighborhood
+again after revival. The 30ms simulator accumulates the 100ms sample clock with
+at most one tick of
+quantization. Source model alpha/alternate texture presentation, invisible-hero
+visibility exceptions and the original special hidden-unit filters are not
+fully represented. Ordinary fog remains separate.
+
+## Artwork and validation
+
+Four independent original colorful paintings are in `polyworld_art/abilities`:
+`numbing_shard`, `umbral_step`, `mist_shroud`, `fatal_flourish`, with matching
+Markdown descriptions, CC0 provenance and manifest hashes. Art commits
+`5aef135` and `315e4aa` are pushed. They were checked as full-color 128×128 RGBA
+ability artwork, including small-size contact-sheet inspection and LFS integrity.
+The web reference card and embedded bot guide now describe the new kit.
+
+`test_nightveil.nim` checks source stats/ranks/gates, pure hero/creep damage,
+slow duration, launch/arrival timing, homing/rank snapshot/caster death, immunity,
+blink/body consistency, allied targeting, haste expiry and attack-start limits,
+progressive nominal rates, cloned counters, real critical hits/fractions,
+on-hit evasion, never-miss bolts, Blur timing/range and replay hashes. Related
+hero, combat, bot, control, replay, HUD and host checks plus the native build are
+run before committing. Broader game parity (item system, native RNG, exact
+animation/turn scheduling and special visibility states) is not claimed.
+
+Validation completed: 27 relevant test modules and the native GotA build pass.
+The broader art checks still report existing unregistered catalog files, oversized
+ignored temporary GLBs and missing Pillow; scoped new-art validation, hashes and
+LFS checks pass, and the catalog mismatch set is unchanged.

@@ -4,7 +4,7 @@ import
   polyworld/[cli, tapes],
   ../[bots, content, maps, replays, sim]
 
-proc controlGame(class = DemonHunter, team = RedTeam): Game =
+proc controlGame(class = Berserker, team = RedTeam): Game =
   ## Creates a quiet arena for explicit casts and movement restrictions.
   result = newGame(generateMap(54), 100_000, 10, false, ReplayData(),
     drafting = false)
@@ -42,7 +42,6 @@ proc step(game: Game, ticks = 1'i32) =
 echo "Testing crowd control damage, fixed durations, and hostile impacts"
 for team in Team:
   for (class, slot, effect, duration, damage) in [
-    (DemonHunter, SecondaryAbility, RootControl, millisecondsToTicks(500), 60'i32),
     (Berserker, SecondaryAbility, RootControl, millisecondsToTicks(750), 35'i32),
   ]:
     let
@@ -87,7 +86,7 @@ for team in Team:
       doAssert found
 
 echo "Testing spell impacts also control creeps"
-for (class, slot) in [(DemonHunter, SecondaryAbility), (Berserker, SecondaryAbility)]:
+for (class, slot) in [(Berserker, SecondaryAbility)]:
   let
     game = controlGame(class)
     world = game.world

@@ -18,7 +18,7 @@ and pushing. Preserve existing hero enum ordinals where possible.
 | Frost Regent (formerly Lich) | Lich | Core kit ported | Burst, defensive armor, creep sacrifice, bouncing ultimate |
 | Grove Sentinel (formerly Druid Warden) | Omniknight | Core kit ported; native aura timing adapter | Melee attacks, healing, spell immunity, physical protection |
 | Veilbinder (formerly Warlock) | Dazzle | Core kit ported; native ordering adapter | Healing, damage over time, death prevention, armor manipulation |
-| Demon Hunter | Phantom Assassin | Pending | Dagger, blink strike, evasion, critical hits |
+| Nightveil (formerly Demon Hunter) | Phantom Assassin | Core kit ported; native chance/visibility adapter | Dagger, blink strike, evasion, critical hits |
 | Berserker | Ursa | Pending | Repeated attacks stack damage on each victim, health-based old ultimate |
 
 Warlock was also a DotA hero name; its player-facing identity is now Veilbinder. Frost Regent already has distinct ability names; its completed
@@ -56,3 +56,5 @@ Cinderweaver details and remaining engine differences: [port notes](gota-reborn-
 Grove Sentinel details, immunity model and native aura limits: [port notes](gota-reborn-grove-sentinel.md).
 
 Veilbinder details, source scripts and native ordering limits: [port notes](gota-reborn-veilbinder.md).
+
+Nightveil details, source traces and native chance/visibility limits: [port notes](gota-reborn-nightveil.md).

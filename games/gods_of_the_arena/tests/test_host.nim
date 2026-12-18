@@ -576,11 +576,11 @@ block:
     game.world.heroes[i].state = Dying
     game.world.heroes[i].hp = 0
     game.world.heroes[i].deathTicks = -100_000
-  hero.class = DemonHunter
+  hero.class = Berserker
   hero.level = 6
   hero.refreshHeroStats()
   doAssert game.world.applyLevelAbility(hero.id, UltimateAbility.ord.int32)
-  let spec = ShadowComet.abilitySpec(1)
+  let spec = VolcanicEruption.abilitySpec(1)
   hero.charges[UltimateAbility] = spec.charges
   hero.spellsReady = true
   var destination: WorldPoint
@@ -616,7 +616,7 @@ block:
       break
   doAssert game.world.casts.len == 1
   let spell = game.world.casts[0]
-  doAssert spell.ability == ShadowComet
+  doAssert spell.ability == VolcanicEruption
   doAssert mapCoordinate(spell.position.x) == x
   doAssert mapCoordinate(spell.position.z) == y
   doAssert within(spell.origin, spell.position, spec.range)

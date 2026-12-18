@@ -605,6 +605,10 @@ sub castAbilities()
           elseif spellSlot = 3 and self.hp < self.maxHp * .55 then
             castId = self.id
           end if
+        elseif self.class = DemonHunter then
+          if spellSlot < 2 and bestId <> 0 then
+            castId = bestId
+          end if
         elseif self.class = Warlock then
           if spellSlot = 0 and bestId <> 0 then
             castId = bestId
@@ -777,8 +781,10 @@ if initialized = 0 then
     castGround(1) = 0
     castGround(3) = 0
   elseif self.class = DemonHunter then
-    castDelay(1) = 8
-    castGround(3) = 0
+    castDelay(0) = 10
+    castDelay(1) = 10
+    castGround(0) = 0
+    castGround(1) = 0
   elseif self.class = DeathKnight then
     castGround(0) = 0
     castGround(1) = 0

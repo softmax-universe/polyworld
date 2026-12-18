@@ -42,7 +42,7 @@ proc step(game: Game, ticks = 1) =
 proc target(game: Game, index: int, offset: int32, ally = false): Hero =
   ## Places a stationary target in sight of the caster.
   result = game.world.heroes[index]
-  result.class = DemonHunter
+  result.class = Berserker
   result.state = Marching
   result.hp = 10_000
   result.maxHp = 20_000
@@ -69,7 +69,7 @@ proc ground(game: Game, slot: HeroAbilitySlot, tiles = 0'i32): bool =
 echo "Testing self casts and explicit aimed confirmation"
 block:
   let
-    game = spellGame(DemonHunter)
+    game = spellGame(Berserker)
     hero = game.world.heroes[0]
     x = mapCoordinate(hero.position.x)
     y = mapCoordinate(hero.position.z)
@@ -91,7 +91,7 @@ block:
   queueCastPoint(hero.id, PrimaryAbility.ord.int32, x, y)
   flushPlayerCommands(game)
   doAssert game.world.casts.len == 2
-  doAssert game.world.casts[^1].ability == VoidBlade
+  doAssert game.world.casts[^1].ability == MoltenFist
   doAssert hero.charges[PrimaryAbility] == 2
 
 echo "Testing existing combat targets never consume aimed hotkeys"
@@ -173,7 +173,7 @@ for class in HeroClass:
 echo "Testing missing or dead targets leave ranged abilities armed"
 block:
   let
-    game = spellGame(DemonHunter)
+    game = spellGame(Berserker)
     hero = game.world.heroes[0]
     enemy = game.target(5, 60_000)
   game.step()
@@ -216,13 +216,13 @@ block:
   doAssert not area.contains(51, 49, 0)
 
 echo "Testing the legacy cone uses a sector footprint"
-doAssert GaleSlash.abilitySpec.effect == AoeConeShape
-doAssert GaleSlash.abilitySpec.area.shape == SectorFootprint
+doAssert WingedBoot.abilitySpec.effect == AoeConeShape
+doAssert WingedBoot.abilitySpec.area.shape == SectorFootprint
 
 echo "Testing three charges, two-second cooldown, serial twelve-second recharge"
 block:
   let
-    game = spellGame(DemonHunter)
+    game = spellGame(Berserker)
     hero = game.world.heroes[0]
     slot = PrimaryAbility
   doAssert game.ground(slot)
@@ -252,7 +252,7 @@ block:
 
 block:
   let
-    game = spellGame(DemonHunter)
+    game = spellGame(Berserker)
     hero = game.world.heroes[0]
   doAssert game.ground(PrimaryAbility)
   game.step(ticks(12))
@@ -294,48 +294,23 @@ block:
     first = game.target(5, 90_000)
     second = game.target(6, 120_000)
   game.step()
-  doAssert game.world.applyCastTarget(hero.id, int32(UltimateAbility), first.id)
+  doAssert game.world.applyCastTarget(hero.id, int32(PrimaryAbility), first.id)
   doAssert first.hp == 10_000
-  game.step(12)
-  doAssert first.hp == 10_000 - ShadowComet.abilitySpec.damage
+  game.step(30)
+  doAssert first.hp == 10_000 - VoidBlade.abilitySpec.damage div 2
   doAssert second.hp == 10_000
 
 echo "Testing empty-ground melee and projectile casts produce effects"
-for class in [DemonHunter]:
+for class in [Berserker]:
   let game = spellGame(class)
   doAssert game.ground(PrimaryAbility)
   doAssert game.world.casts.len == 1
   doAssert game.world.casts[0].targetId == 0
   doAssert game.world.heroes[0].charges[PrimaryAbility] == 2
 
-echo "Testing ground projectiles stop at the first enemy during travel"
-block:
-  let
-    game = spellGame(DemonHunter)
-    near = game.target(5, 75_000)
-    far = game.target(6, 210_000)
-  game.step()
-  doAssert game.ground(UltimateAbility, 4)
-  # Rounded flight time and the tile-center aim need three ticks here.
-  game.step(3)
-  doAssert near.hp == 10_000 - ShadowComet.abilitySpec.damage
-  doAssert far.hp == 10_000
-  doAssert game.world.casts[0].resolved
-  game.step(10)
-  doAssert far.hp == 10_000
-
-echo "Testing a projectile cannot hit an already traversed part of its path"
-block:
-  let game = spellGame(DemonHunter)
-  doAssert game.ground(UltimateAbility, 4)
-  game.step(4)
-  let behind = game.target(5, 60_000)
-  game.step(8)
-  doAssert behind.hp == 10_000
-
 echo "Testing lines and cones hit multiple enemies and exclude their sides"
 for (class, slot) in [
-  (DemonHunter, SecondaryAbility), (Berserker, SecondaryAbility)
+  (Berserker, SecondaryAbility)
 ]:
   let
     game = spellGame(class)

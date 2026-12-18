@@ -82,6 +82,23 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of VoidBlade:
+    result.subtitle = rankLabel & " / Selected enemy / Pure projectile"
+    result.description = "Hurls a homing shard that deals full damage to creeps and half damage to heroes, slowing movement by 50%. It does not perform an attack, trigger critical hits or pierce spell immunity."
+    result.rows.add ("Damage to heroes",$ (spec.damage div 2))
+    result.rows.add ("Slow duration",seconds(spec.durationTicks))
+  of GaleSlash:
+    result.subtitle = rankLabel & " / Other unit / Blink"
+    result.description = "Teleports to an allied or enemy unit. Jumping to an enemy orders an attack and grants 100 attack speed for up to three seconds. Attacking another target, the fourth attack start, or either unit dying removes the boost. Allied jumps grant no boost."
+  of ShadowCloak:
+    result.subtitle = rankLabel & " / Passive / Evasion and concealment"
+    result.description = "Can evade ordinary physical attacks. Hides your enemy minimap marker when no enemy hero is within 1625 reference units, with a 1.6-second transition delay. This does not prevent targeting or spell damage."
+    result.rows.add ("Nominal evasion",$spec.bonusPercent & "%")
+  of ShadowComet:
+    result.subtitle = rankLabel & " / Passive / Critical attacks"
+    result.description = "Basic attacks against enemy units have a progressive 15% nominal chance to multiply total physical attack damage. Does not affect spells, buildings or allied denies."
+    result.rows.add ("Nominal critical chance",$spec.procPercent & "%")
+    result.rows.add ("Critical multiplier",number(spec.bonusPercent.float/100) & "x")
   of MothHex:
     result.subtitle = rankLabel & " / Selected enemy / Delayed physical poison"
     result.description = "Starts with a 33% movement slow. Higher ranks add a 66% slow after one second; ranks three and four stun after two. Eight physical poison pulses follow. The visible bolt also briefly interrupts on arrival."

@@ -6,13 +6,13 @@ proc fixture():World =
   result=World(stats:newCombatStats(5),rng:initRng(61),heroes: @[
     Hero(id:100,class:Warlock,team:RedTeam,level:25,hp:1000,maxHp:10000,
       mana:10000,maxMana:10000,abilityLevels:[4'i32,4,4,3]),
-    Hero(id:101,class:DemonHunter,team:RedTeam,level:1,hp:100,maxHp:1000,
+    Hero(id:101,class:Berserker,team:RedTeam,level:1,hp:100,maxHp:1000,
       position:WorldPoint(z:referenceDistance(100))),
     Hero(id:102,class:Ranger,team:RedTeam,level:1,hp:100,maxHp:1000,
       position:WorldPoint(z:referenceDistance(100))),
-    Hero(id:105,class:DemonHunter,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:105,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(100))),
-    Hero(id:106,class:DemonHunter,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    Hero(id:106,class:Berserker,team:BlueTeam,level:1,hp:10000,maxHp:10000,
       position:WorldPoint(z:referenceDistance(1000)))])
   for i,hero in result.heroes:result.stats.teams[i]=hero.team.ord
   for team in Team:
@@ -245,10 +245,10 @@ block:
   const Unit=WorldScale div PathUnitsPerTile
   h.place(WorldPoint(x:mid.x*Unit,y:mid.y*Unit,z:mid.z*Unit))
   let ally=w.heroes[1]
-  ally.class=DemonHunter;ally.hp=10;ally.maxHp=1000;ally.state=Marching
+  ally.class=Berserker;ally.hp=10;ally.maxHp=1000;ally.state=Marching
   var point=h.position;point.z+=referenceDistance(100);ally.place(point)
   let enemy=w.heroes[5]
-  enemy.class=DemonHunter;enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
+  enemy.class=Berserker;enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
   enemy.place(point)
   w.applyControl(enemy.id,StunControl,ticks(100))
   for team in Team:

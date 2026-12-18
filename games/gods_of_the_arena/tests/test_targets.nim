@@ -137,12 +137,12 @@ for team in Team:
         "indexed tower changed its target"
 
 proc shot(reverse: bool): int32 =
-  ## Sweeps a real ground projectile across two equally distant opponents.
+  ## Checks a homing shard keeps its selected identity despite storage order.
   let
     game = arena()
     caster = game.world.heroes[0]
     origin = middle()
-    spec = ShadowComet.abilitySpec(1)
+    spec = VoidBlade.abilitySpec(1)
   caster.place(origin)
   caster.hp = caster.maxHp
   caster.state = Marching
@@ -156,9 +156,9 @@ proc shot(reverse: bool): int32 =
     enemy.controls[StunControl].ends = 1000
   if reverse:
     swap(game.world.heroes[5], game.world.heroes[6])
-  game.world.casts.add SpellCast(ability: ShadowComet, level: 1,
+  game.world.casts.add SpellCast(ability: VoidBlade, level: 1, released:true, targetId:105,
     heroId: caster.id, origin: origin,
-    position: WorldPoint(x: origin.x + WorldScale, y: origin.y, z: origin.z),
+    position: origin,
     direction: Heading(x: WorldScale), started: -spec.castTicks,
     impact: 10, ends: 22)
   game.tickWorld(nil)
@@ -170,7 +170,7 @@ proc shot(reverse: bool): int32 =
       inc hits
   doAssert hits == 1
 
-echo "Testing projectile ties ignore enemy storage order"
+echo "Testing homing projectile identity ignores enemy storage order"
 doAssert shot(false) == shot(true)
 
 echo "Testing siege aim ignores footprint storage order"

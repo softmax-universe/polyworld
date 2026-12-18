@@ -1188,165 +1188,69 @@
           </div>
         </article>
 
-        <!-- Demon Hunter -->
+        <!-- Nightveil -->
         <article class="hero-card" id="demon-hunter">
           <div class="hero-head">
             <div class="portrait blue">
-              <img src="../../../../polyworld_art/characters/chargen/portraits/demon_hunter.profile.png" alt="Demon Hunter">
-              <div class="lvl">1-20</div>
+              <img src="../../../../polyworld_art/characters/chargen/portraits/demon_hunter.profile.png" alt="Nightveil">
+              <div class="lvl">1-25</div>
             </div>
             <div>
               <div class="team blue">BLUE TEAM</div>
-              <h3>DEMON HUNTER</h3>
-              <div class="role" style="color:var(--blue)">MELEE · MELEE ASSASSIN</div>
+              <h3>NIGHTVEIL</h3>
+              <div class="role" style="color:var(--blue)">MELEE · EVASIVE ASSASSIN</div>
               <div class="stats">
-                <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>335 → 2881</b><span class="muted">HP +134/LVL</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/mana.png" alt=""><div><b>93 → 367</b><span class="muted">MANA · LEVEL 1 → 20</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>29 → 219</b><span class="muted">BASIC DAMAGE +10/LVL</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>1.25</b><span class="muted">RANGE</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>2.45 → 3.73</b><span class="muted">MOVE</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/damage.png" alt=""><div><b>1.60</b><span class="muted">ATTACKS / S</span></div></div>
+                <div class="stat"><div><b>530 → 1366</b><span class="muted">HP · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><div><b>169 → 481</b><span class="muted">MANA · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><div><b>47 → 122</b><span class="muted">AVERAGE BASIC DAMAGE</span></div></div>
+                <div class="stat"><div><b>1 tile</b><span class="muted">ATTACK RANGE</span></div></div>
+                <div class="stat"><div><b>310 units/s</b><span class="muted">MOVEMENT · 128 UNITS/TILE</span></div></div>
+                <div class="stat"><div><b>1.7s</b><span class="muted">BASE ATTACK TIME · MODIFIED BY AGILITY</span></div></div>
               </div>
-              <div class="bars">
-                <div class="bar hp"><i style="width:61%"></i><div class="bar-label"><span>HEALTH</span><span>335 → 2881</span></div></div>
-                <div class="bar mp"><i style="width:44%"></i><div class="bar-label"><span>MANA</span><span>93 → 367</span></div></div>
-              </div>
+              <p>Agility hero: 20 + 1.85 strength, 23 + 3.15 agility, 13 + 1 intelligence per level.
+              Base armor 2; level-one derived armor 4.22. Spells scale with learned ranks.</p>
             </div>
           </div>
           <div class="abilities">
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/void_blade.png" alt="" loading="lazy">
-                  <kbd class="key">Q</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="11"/><path class="icon-line" d="M24 5v10m0 18v10M5 24h10m18 0h10"/><circle class="icon-core" cx="24" cy="24" r="3"/></svg>
-                  <div><span>Affects</span><b>Single target</b></div>
-                </div>
-              </div>
-              <h4>Void Blade</h4>
-              <p class="cast-type">Melee</p>
-              <table class="ability-levels" aria-label="Void Blade spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
-                <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>39</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>58</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>78</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>97</td></tr>
-                </tbody>
-              </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>16</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>3</span><span class="ability-charge-pips" aria-hidden="true"><span></span><span></span><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>2s</dd></div>
-                <div><dt>Recharge</dt><dd>12s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>Instant</dd></div>
-                <div><dt>Cast range</dt><dd>1.5 tiles</dd></div>
+              <div class="ability-head"><div class="ability-art">
+                <img src="../../../../polyworld_art/abilities/numbing_shard.png" alt="" loading="lazy"><kbd class="key">Q</kbd>
+              </div></div>
+              <h4>Numbing Shard</h4><p class="cast-type">Targeted pure projectile</p>
+              <p>50 / 100 / 150 / 200 damage to creeps; half to heroes. Slows movement by 50% for 1 / 2 / 3 / 4s. Does not trigger attack modifiers or critical hits.</p>
+              <dl class="ability-stats"><div><dt>Hero-level gates</dt><dd>1 / 3 / 5 / 7</dd></div>
+                <div><dt>Mana</dt><dd>30 / 25 / 20 / 15</dd></div><div><dt>Cooldown</dt><dd>8s</dd></div>
+                <div><dt>Cast range</dt><dd>1200 units (9.375 tiles)</dd></div><div><dt>Cast point</dt><dd>0.3s</dd></div>
               </dl>
-              <p class="bonus">Strike one enemy at close range. Aim at empty ground to swing into space.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/gale_slash.png" alt="" loading="lazy">
-                  <kbd class="key">W</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 41L6 10a36 36 0 0 1 36 0Z"/></svg>
-                  <div><span>Footprint</span><b>Sector</b></div>
-                </div>
-              </div>
-              <h4>Gale Slash</h4>
-              <p class="cast-type">Area cast</p>
-              <p>Roots enemy heroes and creeps for 0.5 seconds. Duration does not scale with rank.</p>
-              <table class="ability-levels" aria-label="Gale Slash spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
-                <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>60</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>90</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>120</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>150</td></tr>
-                </tbody>
-              </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>28</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>7s</dd></div>
-                <div><dt>Recharge</dt><dd>7s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>0.25s</dd></div>
-                <div><dt>Cast range</dt><dd>3 tiles</dd></div>
-                <div><dt>Radius</dt><dd>3 tiles</dd></div>
-                <div><dt>Angle</dt><dd>120°</dd></div>
-                <div><dt>Visual effect</dt><dd>Cone</dd></div>
+              <div class="ability-head"><div class="ability-art">
+                <img src="../../../../polyworld_art/abilities/umbral_step.png" alt="" loading="lazy"><kbd class="key">W</kbd>
+              </div></div>
+              <h4>Umbral Step</h4><p class="cast-type">Targeted blink</p>
+              <p>Blinks to another allied or enemy unit. Enemy jumps grant 100 attack speed for up to three seconds, ending on a different target, either unit dying, or the fourth attack start. No damage.</p>
+              <dl class="ability-stats"><div><dt>Hero-level gates</dt><dd>1 / 3 / 5 / 7</dd></div>
+                <div><dt>Mana</dt><dd>50</dd></div><div><dt>Cooldown</dt><dd>14 / 11 / 8 / 5s</dd></div>
+                <div><dt>Cast range</dt><dd>1000 units (7.8125 tiles)</dd></div><div><dt>Cast point</dt><dd>0.3s</dd></div>
               </dl>
-              <p class="bonus">Starts at your position, facing your aim. Hits all enemies in the sector at impact.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/shadow_cloak.png" alt="" loading="lazy">
-                  <kbd class="key">E</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><circle class="icon-core" cx="24" cy="24" r="4"/></svg>
-                  <div><span>Affects</span><b>Self</b></div>
-                </div>
-              </div>
-              <h4>Shadow Cloak</h4>
-              <p class="cast-type">Self cast</p>
-              <table class="ability-levels" aria-label="Shadow Cloak spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Healing</th></tr></thead>
-                <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>18 HP</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>27 HP</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>36 HP</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>45 HP</td></tr>
-                </tbody>
-              </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>0</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>10s</dd></div>
-                <div><dt>Recharge</dt><dd>10s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>Instant</dd></div>
+              <div class="ability-head"><div class="ability-art">
+                <img src="../../../../polyworld_art/abilities/mist_shroud.png" alt="" loading="lazy"><kbd class="key">E</kbd>
+              </div></div>
+              <h4>Mist Shroud</h4><p class="cast-type">Passive</p>
+              <p>20 / 25 / 30 / 40% nominal evasion against weapon attacks. Conceals the enemy minimap marker with no enemy hero within 1625 units, with a 1.6s transition. Does not prevent targeting or spell damage.</p>
+              <dl class="ability-stats"><div><dt>Hero-level gates</dt><dd>1 / 3 / 5 / 7</dd></div>
               </dl>
-              <p class="bonus">Restores your health.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/shadow_comet.png" alt="" loading="lazy">
-                  <kbd class="key">R</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="11"/><path class="icon-line" d="M24 5v10m0 18v10M5 24h10m18 0h10"/><circle class="icon-core" cx="24" cy="24" r="3"/></svg>
-                  <div><span>Affects</span><b>Single target</b></div>
-                </div>
-              </div>
-              <h4>Shadow Comet</h4>
-              <p class="cast-type">Projectile</p>
-              <table class="ability-levels" aria-label="Shadow Comet spell levels">
-                <caption>Base rank values · 3 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
-                <tbody>
-                  <tr><th scope="row">1</th><td>6</td><td>177</td></tr>
-                  <tr><th scope="row">2</th><td>12</td><td>265</td></tr>
-                  <tr><th scope="row">3</th><td>18</td><td>354</td></tr>
-                </tbody>
-              </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>65</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>21s</dd></div>
-                <div><dt>Recharge</dt><dd>21s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>Instant</dd></div>
-                <div><dt>Cast range</dt><dd>5 tiles</dd></div>
+              <div class="ability-head"><div class="ability-art">
+                <img src="../../../../polyworld_art/abilities/fatal_flourish.png" alt="" loading="lazy"><kbd class="key">R</kbd>
+              </div></div>
+              <h4>Fatal Flourish</h4><p class="cast-type">Passive</p>
+              <p>15% nominal progressive chance for 2.5 / 3.5 / 4.5 times total attack damage. Does not amplify spells, hit buildings critically, or trigger on allied denies.</p>
+              <dl class="ability-stats"><div><dt>Hero-level gates</dt><dd>6 / 11 / 16</dd></div>
               </dl>
-              <p class="bonus">Follows the selected enemy. A ground shot hits the first enemy along its path.</p>
             </article>
           </div>
         </article>

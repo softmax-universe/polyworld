@@ -4,7 +4,7 @@ import
   polyworld/[cli, tapes],
   ../[bots, content, controls, maps, replays, sim]
 
-proc quietGame(class = DemonHunter): Game =
+proc quietGame(class = Berserker): Game =
   ## Creates a quiet arena with one living hero and no automatic casts.
   result = newGame(
     generateMap(54),
@@ -83,7 +83,7 @@ block:
   when defined(replayEvents):
     let event = world.events[^1]
     doAssert event.kind == AbilityLeveled
-    doAssert event.actor.id == hero.id and event.detail == VoidBlade.ord
+    doAssert event.actor.id == hero.id and event.detail == MoltenFist.ord
     doAssert event.before == 0 and event.after == 1 and event.amount == 1
   world.reject(2, ActionNoAbilityPoints)
   hero.level = 2

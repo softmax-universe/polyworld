@@ -54,11 +54,11 @@ ultimates unlock at 6/11/16. Costs and effects remain ability-specific.
 ## Scope and unresolved reference data
 
 The shared XP, cap, skill gates, movement rule and lack of generic spell
-amplification now apply across the roster. Frost Regent, Stormbound Knight, Duskwarden, Rime Huntress, Ironbolt, Cinderweaver, Grove Sentinel and Veilbinder have traced
-reference attributes and rolled normal attacks. The other two heroes still
-have GotA's own stat/rank tables until their individual counterpart adaptations;
-this commit does not invent their missing Strength/Agility/Intelligence values.
-Their existing level-20 stat anchors are preserved, with their existing linear
+amplification now apply across the roster. Frost Regent, Stormbound Knight, Duskwarden, Rime Huntress, Ironbolt, Cinderweaver, Grove Sentinel, Veilbinder and Nightveil have traced
+reference attributes and rolled normal attacks. Berserker still
+has GotA's own stat/rank tables until its individual counterpart adaptation;
+this commit does not invent its missing Strength/Agility/Intelligence values.
+Its existing level-20 stat anchors are preserved, with its existing linear
 rates continuing through level 25. Those are temporary
 GotA catalog values, not asserted 6.78c hero numbers.
 
@@ -79,7 +79,8 @@ The shared leveling change used gameplay version 93. The subsequent
 [Ironbolt](gota-reborn-ironbolt.md) used version 97;
 [Cinderweaver](gota-reborn-cinderweaver.md) used version 98;
 [Grove Sentinel](gota-reborn-grove-sentinel.md) used version 99;
-[Veilbinder](gota-reborn-veilbinder.md) advances gameplay version to 100;
+[Veilbinder](gota-reborn-veilbinder.md) used version 100;
+[Nightveil](gota-reborn-nightveil.md) advances gameplay version to 101;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

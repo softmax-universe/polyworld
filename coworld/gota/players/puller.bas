@@ -741,7 +741,11 @@ sub spells()
     if abilityLevel(spellSlot) > 0 and charges > 0 then
       if abilityCooldown(spellSlot) = 0 and selfMana >= cost then
         castId = 0
-        if selfClass = Warlock then
+        if selfClass = DemonHunter then
+          if spellSlot < 2 and bestId <> 0 then
+            castId = bestId
+          end if
+        elseif selfClass = Warlock then
           if spellSlot = 0 and bestId <> 0 then
             castId = bestId
           elseif spellSlot = 1 and selfHp < selfMaxHp * .35 and bestId <> 0 then
@@ -908,8 +912,10 @@ if initialized = 0 then
     castGround(1) = 0
     castGround(3) = 0
   elseif selfClass = DemonHunter then
-    castDelay(1) = 8
-    castGround(3) = 0
+    castDelay(0) = 10
+    castDelay(1) = 10
+    castGround(0) = 0
+    castGround(1) = 0
   elseif selfClass = DeathKnight then
     castDelay(3) = 17
     castGround(3) = 0

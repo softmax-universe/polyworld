@@ -122,6 +122,7 @@ type
     manaCost*: int32
     range*: int32
     extraTargets*: int32
+    procPercent*: int32
     rangeBonusUnits*: int32 # Reference units, combined before world-distance quantization.
     damage*: int32
     selfDamage*: int32
@@ -282,22 +283,23 @@ const
       abilities: [HealingBloom, KindredWisps, NatureTalisman, GolemSeed]
     ),
     HeroSpec(
-      name: "Demon Hunter",
-      role: "Melee assassin",
+      name: "Nightveil",
+      reference: ReferenceAttributes(
+        enabled: true, primary: AgilityAttribute, daySight: 1800, nightSight: 800,
+        strength: 2000, agility: 2300, intelligence: 1300,
+        strengthGrowth: 185, agilityGrowth: 315, intelligenceGrowth: 100,
+        baseDamage: 22, damageSides: 3, damageDice: 1, baseArmorHundredths: 200,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 300,
+        turnRateHundredths: 40
+      ),
+      role: "Evasive melee assassin",
       attackStyle: MeleeAttack,
-      baseHitPoints: 335,
-      hitPointsPerLevel: 134,
-      baseMana: 93,
-      maxLevelMana: 367,
-      baseDamage: 29,
-      damagePerLevel: 10,
-      baseMovePerTick: legacyStep(7_718),
-      movePerLevel: legacyStep(168),
-      attackRange: 75_000,
-      attackTicks: legacyTicks(15),
-      abilities: [
-        VoidBlade, GaleSlash, ShadowCloak, ShadowComet
-      ]
+      baseHitPoints: 530, hitPointsPerLevel: 35,
+      baseMana: 169, maxLevelMana: 481,
+      baseDamage: 47, damagePerLevel: 3,
+      baseMovePerTick: referenceStep(310),
+      attackRange: referenceDistance(128), attackTicks: millisecondsToTicks(1700),
+      abilities: [VoidBlade,GaleSlash,ShadowCloak,ShadowComet]
     ),
     HeroSpec(
       name: "Duskwarden",
@@ -503,28 +505,27 @@ const
       range: referenceDistance(600), armorBonus: 1000, heal: 25, durationTicks: ticks(5)
     ),
     ShadowCloak: AbilitySpec(
-      slot: PassiveAbility,
-      name: "Shadow Cloak", icon: "shadow_cloak",
-      kind: Heal, cooldownTicks: legacyTicks(240), heal: 18
+      slot: PassiveAbility, passive: true, targetKind: SelfSpellTarget,
+      name: "Mist Shroud", icon: "mist_shroud", kind: Strike, casting: SelfCast,
+      bonusPercent: 20, range: referenceDistance(1625)
     ),
     VoidBlade: AbilitySpec(
-      slot: PrimaryAbility,
-      name: "Void Blade", icon: "void_blade",
-      kind: Strike, cooldownTicks: legacyTicks(80), manaCost: 16,
-      range: 90_000, damage: 39
+      slot: PrimaryAbility, targetKind: EnemyUnitSpellTarget, damageKind: PureDamage,
+      name: "Numbing Shard", icon: "numbing_shard", kind: Strike, casting: ProjectileCast,
+      castTicks: millisecondsToTicks(300), cooldownTicks: ticks(8), manaCost: 30,
+      range: referenceDistance(1200), projectileSpeed: referenceStep(1200),
+      damage: 50, slowPercent: 50, durationTicks: ticks(1)
     ),
     GaleSlash: AbilitySpec(
-      slot: SecondaryAbility,
-      name: "Gale Slash", icon: "gale_slash",
-      kind: Strike, cooldownTicks: legacyTicks(168), manaCost: 28,
-      range: 180_000, damage: 60,
-      control: RootControl, controlTicks: millisecondsToTicks(500)
+      slot: SecondaryAbility, targetKind: OtherUnitSpellTarget,
+      name: "Umbral Step", icon: "umbral_step", kind: Strike, casting: MeleeCast,
+      castTicks: millisecondsToTicks(300), cooldownTicks: ticks(14), manaCost: 50,
+      range: referenceDistance(1000), bonusPercent: 100, durationTicks: ticks(3)
     ),
     ShadowComet: AbilitySpec(
-      slot: UltimateAbility,
-      name: "Shadow Comet", icon: "shadow_comet",
-      kind: Strike, cooldownTicks: legacyTicks(504), manaCost: 65,
-      range: 300_000, damage: 177
+      slot: UltimateAbility, passive: true, targetKind: SelfSpellTarget,
+      name: "Fatal Flourish", icon: "fatal_flourish", kind: Strike, casting: SelfCast,
+      bonusPercent: 250, procPercent: 15
     ),
     SanguineChalice: AbilitySpec(
       slot: PassiveAbility, passive: true,
@@ -796,6 +797,12 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {ShadowCloak,VoidBlade,GaleSlash,ShadowComet}:
+    result.charges = if result.passive:0 else:1
+    result.rechargeTicks=result.cooldownTicks
+    result.area=FxArea(shape:CircleFootprint,radius:referenceDistance(128),height:120000)
+    result.effect=SphereShape
+    return
   if ability in {AetherSiphon,MothHex,DreadTotem,VoidPortal}:
     result.charges = 1
     result.rechargeTicks = result.cooldownTicks
@@ -996,6 +1003,23 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {ShadowCloak,VoidBlade,GaleSlash,ShadowComet}:
+    let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
+    case ability
+    of ShadowCloak:result.bonusPercent=[20'i32,25,30,40][r]
+    of VoidBlade:
+      result.damage=50*(r+1)
+      result.manaCost=30-5*r
+      result.durationTicks=ticks(r+1)
+    of GaleSlash:result.cooldownTicks=ticks(14-3*r)
+    of ShadowComet:result.bonusPercent=250+100*r
+    else:discard
+    result.rechargeTicks=result.cooldownTicks
+    if rank<=0:
+      result.charges=0
+      result.damage=0
+      result.bonusPercent=0
+    return
   if ability in {AetherSiphon,MothHex,DreadTotem,VoidPortal}:
     let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
     case ability

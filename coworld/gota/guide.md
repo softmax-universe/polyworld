@@ -595,6 +595,16 @@ if selfRespawnTicks > 0 then
 end if
 ```
 
+## Nightveil assassin kit
+
+Nightveil has a targeted pure-damage Q (Numbing Shard), an allied/enemy blink W
+(Umbral Step), passive evasion E (Mist Shroud), and passive critical hits R
+(Fatal Flourish). Q slows movement by 50% for 1/2/3/4 seconds and deals
+50/100/150/200 damage to creeps, half to heroes. W grants 100 attack speed
+only after an enemy jump, ending at three seconds or the fourth attack start.
+Do not try to cast E or R. Q/W/E unlock at 1/3/5/7, R at 6/11/16.
+See [the port notes](../../docs/gota-reborn-nightveil.md) for full rank tables.
+
 ## Crowd control
 
 | Hero | Ability | Effect | Base rank-one damage, before hero-level bonus |
@@ -602,7 +612,6 @@ end if
 | Vanguard | Q: Firebrand Sword | Stun for 0.5 seconds | 37 |
 | Vanguard | R: Blazing Blade | Stun for 1 second | 204 |
 | Death Knight | Q: Afterlight Sickle | Root for 0.5 seconds | 37 |
-| Demon Hunter | W: Gale Slash | Root for 0.5 seconds | 60 |
 | Berserker | W: Winged Boot | Root for 0.75 seconds | 35 |
 | Warlock | W: Dread Pact | Silence for 2 seconds | 84 |
 | Druid | R: Golem Seed | Root for 2 seconds | 49 |

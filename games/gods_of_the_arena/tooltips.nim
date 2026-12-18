@@ -180,7 +180,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Damage per stack",$spec.damage)
   of VolcanicEruption:
     result.subtitle = rankLabel & " / Self cast / Health-based attack damage"
-    result.description = "For fifteen seconds, adds flat attack damage based on current health, polled every quarter second. Losing health lowers the bonus; healing raises it. This grants no damage reduction."
+    result.description = "For fifteen seconds, adds flat attack damage based on current health, polled every quarter second. While active, hero spell releases also update the bonus. Losing health lowers the bonus; healing raises it. This grants no damage reduction."
     result.rows.add ("Current-health fraction",$spec.bonusPercent & "%")
   of VoidBlade:
     result.subtitle = rankLabel & " / Selected enemy / Pure projectile"

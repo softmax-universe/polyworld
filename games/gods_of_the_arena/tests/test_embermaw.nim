@@ -232,4 +232,54 @@ for rank in 1'i32 .. 4:
     doAssert w.heroHitTicks(h)==millisecondsToTicks(60)
     doAssert (h.ember.tempoTicks>0)==(start<2+rank)
 
+echo "Checking global spell-effect health refresh without timer or duration reset"
+for rank in 1'i32 .. 3:
+  for actor in 0 .. 2:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.abilityLevels[UltimateAbility]=rank
+    doAssert w.applyCastTarget(100,UltimateAbility.ord.int32,100)
+    doAssert h.ember.furnaceDamage==0 # New effect keeps its first quarter-second tick.
+    w.advance(9)
+    doAssert h.ember.furnaceDamage==10*(4+rank)
+    let caster=w.heroes[actor]
+    caster.mana=10000;caster.maxMana=10000
+    let slot=if actor==0:PrimaryAbility else:SecondaryAbility
+    caster.abilityLevels[slot]=1
+    let castTicks=heroAbility(caster.class,slot).abilitySpec(1).castTicks
+    let target=if actor==1:105'i32 else:100'i32
+    doAssert w.applyCastTarget(caster.id,slot.ord.int32,target), $actor & ": " & $caster.lastActionError
+    w.advance(castTicks-1)
+    h.hp=1500;h.damageRemainder=5000
+    let phase=h.ember.furnaceMilliseconds
+    doAssert phase+TickMilliseconds<250
+    let snapshot=w.clone()
+    w.advance(1)
+    let expected=int32(14995000'i64*(4+rank) div 1000000)
+    doAssert h.ember.furnaceDamage==expected # Own, allied and enemy spell releases.
+    doAssert h.ember.furnaceMilliseconds==phase+TickMilliseconds
+    doAssert h.ember.furnaceTicks==ticks(15)-9-castTicks
+    let hash=Game(world:w).stateHash()
+    w.restore(snapshot);w.advance(1)
+    doAssert Game(world:w).stateHash()==hash
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  let other=w.heroes[2]
+  other.abilityLevels=[1'i32,1,1,0]
+  other.mana=10000;other.maxMana=10000
+  doAssert w.applyCastTarget(100,UltimateAbility.ord.int32,100)
+  w.advance(9)
+  h.hp=1500
+  let phase=h.ember.furnaceMilliseconds
+  doAssert w.applyCastTarget(other.id,PrimaryAbility.ord.int32,other.id)
+  doAssert h.ember.furnaceDamage==70 # Changing autocast mode is not spell effect.
+  doAssert w.applyCastTarget(other.id,SecondaryAbility.ord.int32,100)
+  doAssert w.applyStop(other.id)
+  doAssert h.ember.furnaceDamage==70 # Cancelled windup is not a spell effect.
+  other.position.z=referenceDistance(5000) # No team or proximity restriction.
+  doAssert w.applyCastTarget(other.id,PassiveAbility.ord.int32,other.id)
+  doAssert h.ember.furnaceDamage==105 # Actual aura-toggle spell effect is global.
+  doAssert h.ember.furnaceMilliseconds==phase
+
 echo "Embermaw tests passed"

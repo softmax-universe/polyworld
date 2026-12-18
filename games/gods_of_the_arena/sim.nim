@@ -1600,6 +1600,17 @@ proc hiddenOnMinimap*(hero:Hero):bool =
   hero.class==DemonHunter and hero.abilityLevels[PassiveAbility]>0 and
     hero.night.blurReady and not hero.night.blurNear
 
+proc refreshFurnaceDamage(hero:Hero) =
+  let percent=VolcanicEruption.abilitySpec(hero.abilityLevels[UltimateAbility]).bonusPercent
+  let life=max(0'i64,int64(hero.hp)*10000-hero.damageRemainder)
+  # B61 writes only nine low binary damage bits (NN[0] through NN[8]).
+  hero.ember.furnaceDamage=int32(life*percent div 1000000) and 511
+
+proc refreshEmberSpellEffects(world:World) =
+  # JG3 registers JE3 for global spell effects, not just the caster's spells.
+  for hero in world.heroes:
+    if hero.ember.furnaceTicks>0:hero.refreshFurnaceDamage()
+
 proc updateEmberMechanics*(world:World) =
   var write=0
   for scar in world.scars:
@@ -1618,10 +1629,7 @@ proc updateEmberMechanics*(world:World) =
     hero.ember.furnaceMilliseconds+=TickMilliseconds
     while hero.ember.furnaceMilliseconds>=250:
       hero.ember.furnaceMilliseconds-=250
-      let percent=VolcanicEruption.abilitySpec(hero.abilityLevels[UltimateAbility]).bonusPercent
-      let life=max(0'i64,int64(hero.hp)*10000-hero.damageRemainder)
-      # B61 writes only nine low binary damage bits (NN[0] through NN[8]).
-      hero.ember.furnaceDamage=int32(life*percent div 1000000) and 511
+      hero.refreshFurnaceDamage()
 
 proc scarDamage*(world:World,source,target:int32):int32 =
   ## Incinerate adapter: add one stack only to a landed unit attack.
@@ -7539,6 +7547,7 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   hero.castPoseUntil = 0
   spell.released = true
   spell.effectStarted=world.tick
+  world.refreshEmberSpellEffects()
   if hero.class == Ranger:
     hero.refreshRangerAuraValue()
     world.rebuildRangerAuraRecipients()
@@ -7834,6 +7843,7 @@ proc castAbility(
     if spec.toggle:
       hero.ranger.creepsDisabled = not hero.ranger.creepsDisabled
       hero.refreshRangerAuraValue()
+      world.refreshEmberSpellEffects()
     else: hero.ranger.arrowsAuto = not hero.ranger.arrowsAuto
     when defined(replayEvents):
       world.emit GameEvent(kind:SpellReleased,actor:world.eventEntity(hero.id),

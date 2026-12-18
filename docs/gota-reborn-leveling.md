@@ -102,7 +102,8 @@ follow-up used version 108;
 [Frost Regent’s scripted orb](gota-reborn-frost-regent.md) used version 115;
 [Ironbolt’s field staging](gota-reborn-ironbolt.md) used version 116;
 [Rime Huntress’s event refresh](gota-reborn-rime-huntress.md) used version 117;
-[Grove Sentinel’s exact healing](gota-reborn-grove-sentinel.md) advances gameplay version to 118;
+[Grove Sentinel’s exact healing](gota-reborn-grove-sentinel.md) used version 118;
+[Embermaw’s global spell effects](gota-reborn-embermaw.md) advances gameplay version to 119;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

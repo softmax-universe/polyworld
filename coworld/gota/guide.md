@@ -821,15 +821,23 @@ See [the port notes](../../docs/gota-reborn-nightveil.md) for full rank tables.
 
 ## Embermaw carry kit
 
+Primary agility is 18 + 2.1/level, strength 23 + 2.9 and intelligence 16 + 1.5.
+At levels 1/25, HP is 587/1898, mana 208/676 and average ordinary damage
+47/97. Movement is 310 reference units/s and melee attack range 128 units.
+
 Embermaw has self-cast Q Faultbreaker (90/140/190/240 magical damage within
 385 units, 25/35/45/55% movement slow for four seconds), W Ravager's Tempo
 (+400 attack speed, 3/4/5/6 attack-start budget, up to fifteen seconds), passive
 E Rending Scars (15/20/25/30 physical damage per accumulated target stack,
 refreshed for fifteen seconds), and R Vital Furnace (5/6/7% of current health
-as flat attack damage, updated every quarter second for fifteen seconds).
+as flat attack damage for fifteen seconds, updated every quarter second and
+on supported hero spell-effect releases, including allied and enemy casts).
 Q costs 75 mana with a 6s cooldown; W costs 45/55/65/75 with a 10s cooldown;
 R costs no mana with a 25s cooldown. Q/W/E rank gates are 1/3/5/7, R 6/11/16.
 E is passive. The stable BASIC enum token remains `Berserker` (ID 9).
+Spell-effect refreshes do not reset the quarter-second phase or extend the
+ultimate. Changing arrow-autocast mode and cancelled windups do not refresh it.
+Native item/manual-arrow event semantics and same-event ordering remain adapters.
 See [the port notes](../../docs/gota-reborn-embermaw.md) for engine limits.
 
 ## Iron Guardian frontline kit

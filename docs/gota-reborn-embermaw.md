@@ -2,9 +2,9 @@
 
 The approved Berserker → Ursa mapping now appears as **Embermaw**, with
 Faultbreaker, Ravager's Tempo, Rending Scars and Vital Furnace. Stable hero and
-ability enum ordinals, model and portrait remain compatible. Gameplay version
-is 102; replay container version remains 9. The original ten heroes now have
-40 reference-derived core abilities. The five expansion heroes remain planned.
+ability enum ordinals, model and portrait remain compatible. The core port used
+gameplay 102; spell-effect refresh uses 119. Replay container remains 9. All
+fifteen approved hero core kits have since been ported.
 
 ## Reference authority
 
@@ -98,7 +98,8 @@ B61 with the floored bonus. B61 writes only NN[0] through NN[8], confirmed as
 1/2/4/8/16/32/64/128/256 flat-damage helpers. The adapter retains the low nine
 bits even for extreme custom HP values; normal level-25 values are far below
 that boundary. Fractional damage remainder is included when deriving current
-life. The first bonus arrives on the first 0.25s callback rather than at cast.
+life. The adapter keeps the first bonus on the first 0.25s callback rather than at
+activation; same-event trigger registration behavior is noted below.
 Healing raises it and damage lowers it on subsequent callbacks. Death, expiry
 or the supported dispel path clears the bonus. It is flat attack damage,
 including against buildings, not spell amplification or damage reduction.
@@ -128,3 +129,46 @@ oversized ignored temporary GLBs and missing Pillow. Scoped new-art checks pass.
 Validation completed: 28 relevant test modules and the native GotA build pass.
 The shared slow-stacking and animation model, native orb priority and special
 visibility/corpse interactions still have the engine-parity limits noted above.
+
+## Global spell-effect follow-up — gameplay 119
+
+JG3 registers JE3 for a 0.25s timer, caster death and global
+`EVENT_PLAYER_UNIT_SPELL_EFFECT` through TFI. In the event callback, the
+caster/target checks guard removal by a recognized purge, not the ordinary
+recalculation branch. Therefore other units' spell effects can re-read the
+active hero's current life and learned rank between timer callbacks. The old
+adapter only recalculated on the quarter-second timer.
+
+A shared value calculation now serves the timer and supported hero release
+paths. Own, allied and enemy releases update every active Vital Furnace;
+Sureflight Chorus's ability toggle also dispatches that event. Neither path
+changes the independent millisecond timer phase, remaining duration, authored
+5/6/7% formula, flooring or nine-bit helper adapter. Cancelled casts and arrow-
+autocast mode switches are not successful spell effects and do not refresh it.
+No new state is needed; the damage value, phase and duration already clone/hash.
+
+Event handling is adapted to GotA's collected combat pipeline: refresh occurs
+after resources are committed and before the triggering spell's instant effects
+resolve. Native ordering relative to other damage/heal handlers has not been
+measured. New Vital Furnace activation remains zero until its first quarter-
+second tick; whether a newly registered JE3 participates in that same native
+dispatch is unresolved. Current native item/manual-arrow event semantics are
+not routed here. Hidden helper-unit casts are not synthesized as additional
+global native spell events. This is a source-backed global-event condition
+within the supported release paths, not exact Warcraft callback-order parity.
+
+The reference card, tooltip and BASIC guide explain the extra refresh and keep
+Embermaw's distinct names, stats and 1/3/5/7 versus 6/11/16 gates. Existing
+original colorful icons remain in use; no raw map, exports or reference art
+is committed.
+
+Follow-up validation: the global-event regression failed on the timer-only
+implementation and passes after the change. All three ultimate ranks cover
+own, allied and enemy spell releases, fractional life, phase/duration retention
+and snapshot/hash reproduction. Additional checks cover distant enemy ability
+toggles, autocast-mode exclusion and cancelled windups. Embermaw, Rime Huntress,
+content, base, spells, abilities, replays, host, controls, tooltips, observations,
+attacks and Grove Sentinel passed (13 modules total), as did the native GotA
+build. The final distance check passed a dedicated rerun. Archive hash, JG3's
+global registration, Huth attributes, original icon paths, displayed names and
+embedded guide synchronization were verified. Reference inputs remain untracked.

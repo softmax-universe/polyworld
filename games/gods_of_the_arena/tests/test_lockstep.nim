@@ -103,7 +103,7 @@ for (ended, draw, winner) in [
   batch.step(actions, rewards, terminals, stats)
   doAssert stats[0].finished == 1
   doAssert stats[0].outcome == (if hosted[0] > 0: 1 else: -1)
-  doAssert stats[0].potential == int64(hosted[0]) * 7200
+  doAssert stats[0].potential == int64(hosted[0]) * 5 * int64(ticks(60))
   for agent in 0 ..< batch.agentCount:
     doAssert terminals[agent] == 1
     doAssert abs(rewards[agent] - float32(hosted[agent]) / 1000) < 0.000001'f

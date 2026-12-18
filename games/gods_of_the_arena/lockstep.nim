@@ -39,7 +39,7 @@ type
     ## Summary of one finished match, from the first policy team's side.
     finished*, outcome*, tick*, selfPlay*: int32
     potential*: int64
-      ## Leaderboard score numerator at the end; points = potential / 7200.
+      ## Leaderboard score numerator at the end; points = potential / (5 * ticks(60)).
 
   StepLane = object
     game: Game
@@ -92,7 +92,8 @@ proc installPolicy(batch: StepBatch, lane: ptr StepLane, index: int) =
   var
     host = initHeroHost(hero.id)
     limits = heroVmLimits()
-  limits.disableFixed = true
+  # The shared hero host includes fixed-point position and range data.
+  # Keep its ordinary value support even though action features are integers.
   limits.maxParameters = GotaFeatureCount
   discard host.addFunction("chooseAction", GotaFeatureCount,
     proc(values: openArray[int32]): int32 =

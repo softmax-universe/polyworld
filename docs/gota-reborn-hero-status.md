@@ -36,6 +36,11 @@ levels improve attributes and ordinary attacks; there is no generic automatic
 spell-damage multiplier. Individual spells retain their documented rank and
 attribute interactions.
 
+The [complete roster review](gota-reborn-roster-review.md) lists every hero's
+attributes and every skill's rank-by-rank HUD values, costs, cooldowns and unlocks.
+It is generated from compiled content and tooltips; it supplements the source
+audit and per-hero traces rather than independently validating spell mechanics.
+
 ## Repeatable source check
 
 From the repository root:

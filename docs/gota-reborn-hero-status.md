@@ -3,9 +3,10 @@
 The approved roster has **15 playable hero choices and 60 core abilities**, with
 five players per team. All approved core kits are implemented; current work is
 closing specific parity gaps. This audit covers gameplay version 157 (baseline commit `fcbf1139`), replay
-container 9. Gameplay now uses version 166, including shared Innate Potential
-attribute training, skill-event clock corrections and Iron Guardian's
-victim-death curse cancellation; the base stats and skill gates below are unchanged.
+container 9. Gameplay now uses version 167, including shared Innate Potential
+attribute training, skill-event clock corrections, Iron Guardian's curse
+cancellation and Duskwarden's independent shell lifetime; the base stats and
+skill gates below are unchanged.
 
 The following table is generated from the compiled GotA content, without items
 or Attribute Bonus training. It is not a raw export of reference map objects.

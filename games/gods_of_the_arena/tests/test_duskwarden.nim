@@ -740,3 +740,59 @@ block:
   doAssert g.stateHash()==hash
 
 echo "Duskwarden checks passed"
+
+
+echo "Checking the scripted shell lifetime survives hero death and revival"
+for rank in 1'i32 .. 4:
+  for revival in 0 .. 2:
+    let g=newGame(generateMap(54),100000,MatchPlayerCount,false,ReplayData(),drafting=false)
+    let w=g.world
+    w.camps.setLen(0);w.spawnTimerTicks=100000;w.heroTurnTicks=100000
+    w.preparationTicks=PreparationTicks
+    for hero in w.heroes:
+      hero.hp=0;hero.state=Dying;hero.deathTicks= -100000
+      hero.abilityLevels=[0'i32,0,0,0]
+    for tower in w.buildings.mitems:tower.hp=0
+    let caster=w.heroes[0]
+    caster.class=DeathKnight
+    let patient=w.heroes[1]
+    patient.class=VanguardKnight;patient.level=25;patient.maxHp=10000
+    patient.hp= -1000;patient.state=Marching;patient.gold=100000
+    let capacity=WitheringIdol.abilitySpec(rank).damage.int64*10000
+    patient.dusk=DuskStatus(shellCaster:caster.id,shellRank:rank,
+      shellRemaining:capacity div 2,shellTicks:ticks(15))
+    g.tickWorld(nil)
+    doAssert patient.state==Dying
+    doAssert patient.dusk.shellCaster==caster.id and patient.dusk.shellRank==rank
+    doAssert patient.dusk.shellRemaining==capacity div 2
+    doAssert patient.dusk.shellTicks==ticks(15)-1
+    if revival==1:
+      doAssert w.applyBuyback(patient.id)
+      doAssert patient.dusk.shellRemaining==capacity div 2
+      doAssert patient.dusk.shellTicks==ticks(15)-1
+    elif revival==2:
+      # Reach the natural respawn branch without waiting out level-25 death.
+      patient.deathTicks+=patient.respawnTicks()-1
+      g.tickWorld(nil)
+      doAssert patient.state==Marching and patient.hp>0
+      doAssert patient.dusk.shellRemaining==capacity div 2
+      doAssert patient.dusk.shellTicks==ticks(15)-2
+    let enemy=w.heroes[5]
+    enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
+    var point=patient.position
+    point.x+=referenceDistance(100)
+    enemy.place(point)
+    for cell in w.teamVisible[RedTeam.ord].mitems:cell=255
+    let pending=w.clone()
+    let remaining=patient.dusk.shellTicks
+    w.advance(remaining-1)
+    doAssert enemy.hp==10000 and patient.dusk.shellTicks==1
+    w.advance(1)
+    doAssert patient.dusk.shellCaster==0 and patient.dusk.shellRemaining==0
+    let expected=10000-WitheringIdol.abilitySpec(rank).damage*75 div 100
+    doAssert enemy.hp==expected
+    w.advance(2)
+    doAssert enemy.hp==expected # One explosion, even around a dead patient.
+    let hash=g.stateHash()
+    w.restore(pending);w.advance(remaining+2)
+    doAssert g.stateHash()==hash

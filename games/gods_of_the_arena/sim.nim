@@ -5136,6 +5136,14 @@ proc updateFootman(world: World, footman: var Footman,
       goal = buildingAim(objective, footman.position)
   world.followCreepPath(footman, goal)
 
+proc clearDuskLifeState(hero: Hero) =
+  # ML3's independent damage/15s timer has no death listener. Keep its shell
+  # while removing native temporary combat buffs from the old life.
+  let shell = hero.dusk
+  hero.dusk = DuskStatus(shellCaster:shell.shellCaster,
+    shellRank:shell.shellRank, shellRemaining:shell.shellRemaining,
+    shellTicks:shell.shellTicks)
+
 proc clearGuardianLifeState(hero: Hero) =
   # N73's repeating aura trigger survives death and revival. Clear temporary
   # combat buffs without restarting that independent 0.1-second clock.
@@ -5177,7 +5185,7 @@ proc respawn(world: World, hero: Hero) =
   hero.damageRemainder = 0
   hero.frost = FrostStatus()
   hero.knight = KnightStatus()
-  hero.dusk = DuskStatus()
+  hero.clearDuskLifeState()
   hero.clearRangerLifeState()
   hero.cinder = CinderStatus()
   hero.grove = GroveStatus()
@@ -5828,7 +5836,7 @@ proc die(world: World, hero: Hero) =
   hero.damageRemainder = 0
   hero.frost = FrostStatus()
   hero.knight = KnightStatus()
-  hero.dusk = DuskStatus()
+  hero.clearDuskLifeState()
   hero.clearRangerLifeState()
   hero.cinder = CinderStatus()
   hero.grove = GroveStatus()

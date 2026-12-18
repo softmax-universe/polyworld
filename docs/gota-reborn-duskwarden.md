@@ -398,3 +398,45 @@ damage assumptions. Those are test-fixture corrections, not deny-rule changes.
 Archive SHA-256, MY3/MX3's direct patient effect and zero timer, and embedded
 guide synchronization were verified. Reference archive/extracts remain ignored
 and untracked.
+
+
+## Umbral Shell across hero death and revival — gameplay 167
+
+MN3 saves the shell caster, patient handle, learned rank and absorption pool
+on an independent trigger. It registers only the patient's damage event and a
+15-second timer; it has no death listener. ML3's timer branch retrieves the
+saved patient and calls MK3 at its current location, regardless of patient or
+caster life. A dead patient's independent timer is therefore not cancelled by
+ordinary hero death cleanup. These are direct normal-map script observations.
+
+GotA previously reset all DuskStatus fields on hero death and again on respawn.
+Both transitions now clear temporary Winterbrand and Reclaimed Time state while
+retaining the shell's caster, rank, remaining absorption and remaining lifetime.
+Existing corpse cooldown/status updates keep advancing that lifetime. Buyback
+or the ordinary respawn branch neither refills its absorption nor restarts it.
+An unconsumed shell expires once at its current patient location, including a
+corpse, using its saved rank's full explosion damage. Caster death does not
+cancel that expiry. The shell is consumed before burst damage as before.
+
+This is a hero-lifecycle correction. Ordinary lethal overflow still bursts a
+shell through the existing damage path before death. Explicit execution cleanse,
+native dispel/damage reentrancy, removed creep handles and exact historical
+callback ordering retain their existing adapters and are not newly verified
+by this change. This does not remove those execution-specific limitations.
+The original stats, distinct spell names, damage/capacity ranks, costs,
+cooldowns, 1/3/5/7 and 6/11/16 gates and colorful original icons remain unchanged.
+Gameplay 167 rejects older-rule replays; the tape container remains 9. Existing
+DuskStatus cloning/hashing already includes all retained fields.
+
+The regression fails on the former death reset. It covers all four shell ranks
+with partly consumed pools, real hero death cleanup, remaining dead, buyback,
+and the ordinary respawn branch (with its death deadline advanced by the fixture).
+It verifies unchanged capacity and remaining lifetime, no early corpse burst,
+full-rank damage on expiry even after caster death, one explosion only and exact
+snapshot/hash reproduction. No reference map or artwork is imported.
+
+Validation passed: Duskwarden, Iron Guardian, Frost Regent, Veilbinder, Nightveil,
+buybacks, replays, base policies, BASIC host, controls, observations, attacks,
+content and spells (14 modules), plus the native client build. The source
+audit authenticated the archive hash and passed all 482 roster/stat/name/unlock
+checks. The archive and raw reference extracts remain ignored and untracked.

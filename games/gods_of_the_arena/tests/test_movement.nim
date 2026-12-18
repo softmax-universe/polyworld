@@ -57,7 +57,7 @@ block:
   world.restore(snapshot)
   doAssert world.heroes[0].movePath == expected
 
-echo "Testing heroes reverse direction within 125 ms"
+echo "Testing the ported swordsman reverses direction in 180 ms"
 block:
   let
     game = arena()
@@ -78,11 +78,15 @@ block:
       worldToTiles(waypoint.z - origin.z, WorldScale)
     )
   doAssert offset != FixedVec2Zero
+  hero.class = VanguardKnight
   hero.body.facing = wrapAngle(motions.angle(offset) + FixedPi)
-  for i in 0 ..< millisecondsToTicks(125):
+  # Authored turn rate 0.6 radians per step needs six steps for a half-turn.
+  for i in 0 ..< millisecondsToTicks(150):
     game.tickWorld(nil)
+  doAssert hero.position.x == origin.x and hero.position.z == origin.z
+  game.tickWorld(nil)
   doAssert hero.position.x != origin.x or hero.position.z != origin.z,
-    "The hero should finish turning and begin moving within 125 ms"
+    "The hero should finish the half-turn and begin moving at 180 ms"
 
 proc crossing(kind: Observer, reverse, outward: bool): int32 =
   ## Acquires from the starting positions while an enemy crosses the radius.
@@ -167,32 +171,33 @@ block:
   game.tickWorld(nil)
   doAssert game.world.footmen[0].targetHeroId == hero.id
 
-echo "Testing explicit immediate healing survives the unit commit"
+echo "Testing released spell healing survives the unit commit"
 for reverse in [false, true]:
   let
     game = arena()
     caster = game.world.heroes[0]
     point = middle()
-  caster.class = VanguardKnight
+  caster.class = DruidWarden
   caster.refreshHeroStats()
   caster.place(point)
   caster.state = Marching
   caster.hp = caster.maxHp div 2
   caster.mana = caster.maxMana
-  caster.abilityLevels[PassiveAbility] = 1
-  caster.charges[PassiveAbility] = 1
+  caster.abilityLevels[PrimaryAbility] = 1
+  caster.charges[PrimaryAbility] = 1
   caster.spellsReady = true
   let hp = caster.hp
   if reverse:
     game.world.heroes.reverse()
     for i, hero in game.world.heroes:
       game.world.stats.teams[i] = hero.team.ord
+  game.world.rebuildVision()
+  doAssert game.world.applyCastTarget(caster.id, PrimaryAbility.ord.int32, caster.id), $caster.lastActionError
+  game.world.tick += HealingBloom.abilitySpec(1).castTicks
   game.world.heroTurnTicks = 1
   game.tickWorld(proc() =
-    ## Submits the healing command before unit planning and commit.
-    doAssert game.world.applyCastTarget(
-      caster.id, PassiveAbility.ord.int32, caster.id
-    )
+    ## Release the real heal before unit planning and commit.
+    game.world.advanceSpells()
   )
   doAssert caster.hp > hp
   doAssert caster.hp <= caster.maxHp

@@ -107,7 +107,7 @@ proc finish*[T](session: var Recording, data: T, completed: bool,
     reportUpload "Polyworld could not capture this recording."
 
 when defined(emscripten):
-  proc checkpointDue(session: var Recording, ticks: int): bool =
+  proc checkpointDue(session: var Recording, ticks, actions: int): bool =
     if session.started == 0 or session.generation != generation or
         ticks <= session.checkpointTicks: return
     let now = getMonoTime()
@@ -116,6 +116,9 @@ when defined(emscripten):
     # A hidden tab can be discarded without any final callback. Limit how
     # frequently we copy a growing tape, even in a long match.
     session.checkpointAt = now + initDuration(seconds = 60)
+    # Very large tapes can exceed a frame even before IndexedDB starts.
+    # Still allow a last checkpoint when the player backgrounds the tab.
+    if not hidden and (actions > 32_768 or ticks > 262_144): return
     if not canCheckpoint(session.nonce): return
     session.checkpointTicks = ticks
     true
@@ -126,7 +129,7 @@ proc updateRecording*[T](session: var Recording, data: T, completed: bool,
     session.finish(data, true, encode)
   else:
     when defined(emscripten):
-      if session.checkpointDue(data.hashes.len):
+      if session.checkpointDue(data.hashes.len, data.actions.len):
         try:
           enqueueRecording(snapshot(session, data, false, encode), session.nonce, true,
             session.mode == "relay")

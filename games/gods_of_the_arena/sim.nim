@@ -7165,12 +7165,17 @@ proc updateHexMechanics*(world:World) =
   for impact in world.spikeImpacts:
     let h=world.heroIndex(impact.target)
     let c=world.footmanIndex(impact.target)
-    if (h<0 and c<0) or (h>=0 and world.heroes[h].hp<=0) or (c>=0 and world.footmen[c].hp<=0):continue
+    if h<0 and c<0:continue
     if world.tick>=impact.lands:
       landings.add impact
       continue
-    if h>=0:world.heroes[h].hexState.airTicks=max(world.heroes[h].hexState.airTicks,impact.lands-world.tick)
-    else:world.footmen[c].hexState.airTicks=max(world.footmen[c].hexState.airTicks,impact.lands-world.tick)
+    # IK1/IY1 retain the unit handle until landing, including through death.
+    # Keep the callback, but do not publish airborne action locks on a corpse.
+    if h>=0:
+      if world.heroes[h].hp>0 and world.heroes[h].state!=Dying:
+        world.heroes[h].hexState.airTicks=max(world.heroes[h].hexState.airTicks,impact.lands-world.tick)
+    elif world.footmen[c].hp>0 and world.footmen[c].state!=Dying:
+      world.footmen[c].hexState.airTicks=max(world.footmen[c].hexState.airTicks,impact.lands-world.tick)
     world.spikeImpacts[write]=impact
     inc write
   world.spikeImpacts.setLen(write)

@@ -204,3 +204,37 @@ damage, range, timing and costs.
 Follow-up validation: 10 affected test modules and the native GotA build pass.
 The new moving-unit regression fails on the original implementation and passes
 with release-time geometry. Gameplay version 108 excludes older-rule replays.
+
+
+## Victim-death landing follow-up — gameplay 125
+
+IK1 stores the lifted victim through JYI. JWI reads that retained handle without
+a death check, and IY1 keeps its timer until the landing callback, where it calls
+MQI and IW1 before JVI clears the handle. The source does not cancel a pending
+landing when its victim dies. Previously updateHexMechanics discarded the
+pending impact on the first dead frame, losing the landing hit if that same
+unit revived before the deadline.
+
+Pending landings now survive death while the unit remains in the world. Dead
+units receive no airborne action lock. An early revival receives the remaining
+airborne interval, then the original rank's damage and stun at landing. A unit
+still dead at the deadline receives neither damage nor control, and the callback
+is consumed, so a later revival receives no stale hit. Actually removed units
+are discarded. This preserves the existing 0.52s flight and 30ms timing adapter;
+it does not claim native death-animation, PauseUnit, resurrection-item, or
+helper-projectile priority parity.
+
+Stats, mana, cooldowns, skill ranks and unlock levels are unchanged. The existing
+four colorful original ability paintings are reused. Gameplay version 125
+excludes older-rule replays; the tape container remains 9.
+
+Regressions cover all four ranks for both hero and creep recipients, death and
+early revival, no damage before landing, damage and stun on landing, exact
+snapshot/hash reproduction, remaining dead through the deadline, later revival,
+and removal of a recipient. The retention regression failed on the old code.
+
+Follow-up validation passed: Hexcaster, content, base, spells, abilities, replays,
+host, controls, tooltips, observations, attacks and Veilbinder (12 modules),
+plus the native GotA build. The downloaded archive SHA-256 is unchanged, its
+archive/extracts are ignored and untracked, and the embedded guide matches its
+Markdown source.

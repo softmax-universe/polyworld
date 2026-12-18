@@ -127,6 +127,79 @@ block:
   doAssert w.heroes[1].hp==10000 and w.heroes[1].hexState.airTicks==0
   doAssert w.heroes[1].controls[StunControl].ends<=w.tick
 
+echo "Checking landing callbacks survive victim death until their deadline"
+for rank in 1'i32 .. 4:
+  for creep in [false,true]:
+    let w=fixture()
+    w.release(Riftspikes,rank)
+    w.advance(if creep:15 else:3)
+    let target=if creep:1000'i32 else:101'i32
+    var landing=0'i32
+    for impact in w.spikeImpacts:
+      if impact.target==target:landing=impact.lands
+    doAssert landing>w.tick+1
+    if creep:
+      w.footmen[0].hp=0
+      w.footmen[0].state=Dying
+    else:
+      w.heroes[1].hp=0
+      w.heroes[1].state=Dying
+    w.advance(1)
+    var retained=false
+    for impact in w.spikeImpacts:
+      if impact.target==target:retained=true
+    doAssert retained
+    if creep:
+      doAssert w.footmen[0].hexState.airTicks==0
+      w.footmen[0].hp=10000
+      w.footmen[0].state=Marching
+    else:
+      doAssert w.heroes[1].hexState.airTicks==0
+      w.heroes[1].hp=10000
+      w.heroes[1].state=Marching
+    let snapshot=w.clone()
+    w.advance(landing-w.tick-1)
+    if creep:doAssert w.footmen[0].hp==10000
+    else:doAssert w.heroes[1].hp==10000
+    w.advance(1)
+    let damage=Riftspikes.abilitySpec(rank).damage
+    if creep:
+      doAssert w.footmen[0].hp==10000-damage
+      doAssert w.footmen[0].hexState.airTicks==0
+      doAssert w.footmen[0].controls[StunControl].ends-w.tick==Riftspikes.abilitySpec(rank).controlTicks
+    else:
+      doAssert w.heroes[1].hp==10000-damage*75 div 100
+      doAssert w.heroes[1].hexState.airTicks==0
+      doAssert w.heroes[1].controls[StunControl].ends-w.tick==Riftspikes.abilitySpec(rank).controlTicks
+    let hash=Game(world:w).stateHash()
+    w.restore(snapshot)
+    w.advance(landing-w.tick)
+    doAssert Game(world:w).stateHash()==hash
+
+block:
+  let w=fixture()
+  w.release(Riftspikes,4)
+  w.advance(3)
+  let landing=w.spikeImpacts[0].lands
+  w.heroes[1].hp=0
+  w.heroes[1].state=Dying
+  w.heroes[1].controls[StunControl]=ControlTimer()
+  w.advance(landing-w.tick)
+  doAssert w.heroes[1].hp==0 and w.heroes[1].hexState.airTicks==0
+  doAssert w.heroes[1].controls[StunControl].ends==0
+  for impact in w.spikeImpacts:doAssert impact.target!=101
+  w.heroes[1].hp=10000
+  w.heroes[1].state=Marching
+  w.advance(ticks(1))
+  doAssert w.heroes[1].hp==10000 # No callback left to damage a later revival.
+block:
+  let w=fixture()
+  w.release(Riftspikes,4)
+  w.advance(3)
+  w.heroes.delete(1) # An actually removed unit has no remaining recipient.
+  w.updateHexMechanics()
+  for impact in w.spikeImpacts:doAssert impact.target!=101
+
 echo "Checking critter duration, items/spells/attacks, movement, evasion and retained aura"
 for rank in 1'i32 .. 4:
   let w=fixture()

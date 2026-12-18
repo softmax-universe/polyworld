@@ -122,6 +122,12 @@ forty-level signed armor tables and live normal ultimate progression/expiry.
 Native callback timing, full script behavior and extraction provenance remain
 outside scope.
 
+The [Embermaw object/helper/script/live-value audit](gota-reborn-embermaw.md#repeatable-object-helper-script-and-live-value-audit)
+adds 220 checks of normal spell fields, gates, attack-start budget, initial
+scar bonuses and nine damage helpers, including 54 live fractional-health
+ultimate samples. Native Incinerate, full event/timer parity and extraction
+provenance remain outside scope.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

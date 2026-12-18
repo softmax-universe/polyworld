@@ -334,3 +334,47 @@ spells, abilities, replays, host, controls, tooltips, observations and attacks
 registration/start paths, JG3's global subscription and embedded guide mirror
 were verified. The native completion path moves the unit without another cast;
 E0O adds no spell effect. No reference archive or raw extracted content is tracked.
+
+
+## Repeatable object, helper, script and live-value audit
+
+Run `python3 games/gods_of_the_arena/tools/audit_embermaw_spells.py`.
+The authoring tool verifies the reference archive SHA-256, compiles current
+GotA content and isolated combat probes, and performs **220 checks across
+15 normal ranks**. It compares A03Y/A1P9/ANic/A0LC costs, cooldowns, cast points,
+rank gates, passive flags, shock damage/radius/slow/duration, Incinerate damage
+and duration, tempo bonus/budget/lifetime, and normal ultimate values.
+Unsupported normal-rank binary overrides fail for investigation. A1N3's unused
+higher columns and A0LC's unrelated fourth-rank modifications are excluded.
+
+The selected script expressions supply JB3's attack-start budget, JC3's lifetime,
+JE3's current-health coefficient and JG3's authored quarter-second interval.
+The nine NN initialization entries are decoded to their ability IDs and each
+one-rank helper's flat damage is checked against its binary weight. This checks
+the selected helper records and linkage, not arbitrary execution of B61.
+
+Real tempo and ultimate casts verify stored duration and tempo budget. The
+exported scar adapter is called twice at every passive rank to check its first
+two stack bonuses before ordinary armor mitigation. For each ultimate rank,
+18 health/remainder combinations probe the compiled health-sampling path after
+a quarter-second interval: **54 live damage samples** total. These include
+fractional values around flooring boundaries and custom high-health values
+that exercise the existing low-nine-bit helper adapter. Expected damage sums
+the source helper weights selected by the source-derived floored coefficient.
+
+Fixtures advance only the isolated spell or mechanic paths, excluding ordinary
+combat/regeneration and unrelated lifetime updates. They verify values, not
+exact native timer phase, Incinerate/orb behavior, attack event ordering, dispel
+priority or the full global spell-event subscription. Dedicated functional
+tests and the engine limitations documented above remain necessary. The tool
+also does not authenticate every extracted file against the archive or resolve
+arbitrary binary overrides.
+
+Validation passed: all 220 checks, the Embermaw functional module and the shared
+482-check hero/stat/name/unlock audit. In-memory mutations exercised 33 mismatch
+rejections covering compiled fields, budgets, scars, live health samples,
+script constants, helpers, gates, missing spells and unsupported overrides.
+Existing unused helper/ultimate-rank modifications were correctly excluded.
+Reference files were not modified. No gameplay rules, original colorful icons
+or replay versions changed. The map, extracts and generated audit artifacts
+remain ignored and untracked.

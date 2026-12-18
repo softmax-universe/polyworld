@@ -11,6 +11,9 @@ proc arena(team = RedTeam, tier = OuterTower): Game =
   world.camps.setLen(0)
   world.footmen.setLen(0)
   for hero in world.heroes:
+    # Range/reload/travel tests use zero armor; hero mitigation is covered by
+    # the reference combat tests, independently of the seeded roster class.
+    hero.veil.loomArmor = -hero.class.heroArmorHundredths(hero.level)
     hero.hp = 0
     hero.state = Dying
     hero.deathTicks = -100_000

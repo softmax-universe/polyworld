@@ -804,9 +804,11 @@ Mana is 100/105/110/115, cooldown 12/10/8/6s, range 500, lifetime 15s.
 Q/W use a 0.452s cast point. Coil healing, damage and self-hit, plus Shell
 capacity and explosion damage, capture the learned rank when casting finishes.
 Later training cannot strengthen an existing shell. E Winterbrand is passive: hits mark enemies for
-2.5s, slowing attacks and movement by 5/10/15/20%. Attack starts against a
-marked enemy grant the attacker 10/20/30/40% attack speed and 15% movement
-for 4.5s. R Reclaimed Time instantly cleanses modeled negative effects and
+2.5s, slowing attacks and movement by 5/10/15/20%. Duskwarden gains
+10/20/30/40% attack speed and 15% movement for 4.5s when starting an enemy
+attack, including against structures. Allies receive the boon when attacking
+marked units. Cancelling the swing preserves the boon; friendly denies do not
+refresh it. R Reclaimed Time instantly cleanses modeled negative effects and
 converts later damage into healing for 3/4/5s. It costs no mana and has a
 60/50/40s cooldown. Off cooldown, a damage event auto-activates it strictly
 below 400 pre-hit HP, including fractions; the triggering hit still lands.

@@ -448,4 +448,89 @@ for rank in 2'i32 .. 4:
     w.advance(spec.durationTicks)
     doAssert Game(world:w).stateHash()==hash
 
+echo "Checking Winterbrand grants attack-start haste against enemy structures"
+for rank in 1'i32 .. 4:
+  for target in [10'i32,11,12]:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.abilityLevels[PassiveAbility]=rank
+    w.buildings= @[
+      Building(id:10,team:BlueTeam,kind:TowerBuilding,hp:10000,maxHp:10000),
+      Building(id:11,team:BlueTeam,kind:BarracksBuilding,hp:10000,maxHp:10000),
+      Building(id:20,team:RedTeam,kind:TowerBuilding,hp:10000,maxHp:10000)]
+    w.forts[0]=Fort(id:12,team:BlueTeam,hp:10000)
+    w.forts[1]=Fort(id:21,team:RedTeam,hp:10000)
+    let normal=w.heroAttackTicks(h)
+    let pending=w.clone()
+    w.winterAttackBoon(h.id,target)
+    doAssert h.dusk.winterBoonRank==rank and h.dusk.winterBoonTicks==millisecondsToTicks(4500)
+    doAssert w.heroAttackTicks(h)<normal
+    doAssert h.heroMoveSpeed==DeathKnight.heroMovePerTick(h.level)*115 div 100
+    doAssert h.mana==5000 and w.casts.len==0 # No impact or spell cast required.
+    doAssert w.buildings[0].hp==10000 and w.buildings[1].hp==10000 and w.forts[0].hp==10000
+    w.advance(ticks(1))
+    let remaining=h.dusk.winterBoonTicks
+    for ignored in [20'i32,21,0,999999]:
+      w.winterAttackBoon(h.id,ignored)
+      doAssert h.dusk.winterBoonTicks==remaining
+    w.winterAttackBoon(101,target)
+    doAssert w.heroes[2].dusk.winterBoonTicks==0 # No passive or marked structure to borrow.
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    w.winterAttackBoon(100,target)
+    w.advance(ticks(1))
+    for ignored in [20'i32,21,0,999999]:w.winterAttackBoon(100,ignored)
+    w.winterAttackBoon(101,target)
+    doAssert Game(world:w).stateHash()==hash
+    w.advance(millisecondsToTicks(4500)-ticks(1))
+    doAssert w.heroes[0].dusk.winterBoonTicks==0
+
+block:
+  let g=newGame(generateMap(54),100000,10,false,ReplayData(),drafting=false)
+  let w=g.world
+  w.camps.setLen(0);w.spawnTimerTicks=100000;w.heroTurnTicks=100000;w.preparationTicks=PreparationTicks
+  for unit in w.heroes:
+    unit.hp=0;unit.state=Dying;unit.deathTicks= -100000
+  var towerIndex = -1
+  for i,building in w.buildings.mpairs:
+    building.hp=0
+    if towerIndex<0 and building.team==BlueTeam and building.kind==TowerBuilding and not building.guardsGod:
+      towerIndex=i
+  doAssert towerIndex>=0
+  let h=w.heroes[0]
+  h.class=DeathKnight;h.level=7;h.hp=5000;h.maxHp=5000;h.state=Marching
+  h.abilityLevels=[0'i32,0,4,0]
+  let middle=lanePathPoints[1][lanePathPoints[1].len div 2]
+  const Unit=WorldScale div PathUnitsPerTile
+  h.place(WorldPoint(x:middle.x*Unit,y:middle.y*Unit,z:middle.z*Unit))
+  var point=h.position;point.z+=referenceDistance(100)
+  w.buildings[towerIndex].position=point
+  w.buildings[towerIndex].footprint.setLen(0)
+  w.buildings[towerIndex].occupied=false
+  w.buildings[towerIndex].hp=10000;w.buildings[towerIndex].maxHp=10000
+  w.buildings[towerIndex].attackTicks=100000
+  for cell in w.teamVisible[RedTeam.ord].mitems:cell=255
+  doAssert w.applyAttackTarget(h.id,w.buildings[towerIndex].id)
+  var steps=0
+  while h.dusk.winterBoonTicks==0 and steps<10:
+    g.tickWorld(nil)
+    inc steps
+  doAssert h.dusk.winterBoonRank==4 and h.dusk.winterBoonTicks>0
+  doAssert w.buildings[towerIndex].hp==10000 # The attack has started but not landed.
+  doAssert w.applyStop(h.id)
+  let pending=w.clone()
+  g.tickWorld(nil)
+  doAssert h.dusk.winterBoonTicks>0 and w.buildings[towerIndex].hp==10000
+  let hash=g.stateHash()
+  w.restore(pending)
+  g.tickWorld(nil)
+  doAssert g.stateHash()==hash
+
+block:
+  let w=fixture()
+  w.buildings= @[Building(id:10,team:BlueTeam,kind:TowerBuilding,hp:0)]
+  w.forts[0]=Fort(id:12,team:BlueTeam,hp:0)
+  for target in [10'i32,12]:w.winterAttackBoon(100,target)
+  doAssert w.heroes[0].dusk.winterBoonTicks==0
+
 echo "Duskwarden checks passed"

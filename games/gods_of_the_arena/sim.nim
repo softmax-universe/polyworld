@@ -4265,7 +4265,17 @@ proc winterAttackRank(world: World, attackerId, targetId: int32): int32 =
     if world.footmen[victimCreep].faction == faction: return
     if rank == 0 and world.footmen[victimCreep].dusk.winterMarkTicks > 0:
       rank = world.footmen[victimCreep].dusk.winterMarkRank
-  else: return
+  else:
+    # N13/NO3 also grant the learned passive's attacker buff on enemy
+    # structure attack starts. No poison mark is required or applied there.
+    if rank<=0 or targetId==0:return
+    let building=world.buildingIndex(targetId)
+    if building>=0:
+      if world.buildings[building].team.ord.int32==faction or world.buildings[building].hp<=0:return
+    else:
+      for fort in world.forts:
+        if fort.id==targetId and fort.team.ord.int32!=faction and fort.hp>0:return rank
+      return
   rank
 
 proc winterBoon(status: var DuskStatus, rank: int32) =

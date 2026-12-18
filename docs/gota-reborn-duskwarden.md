@@ -81,8 +81,9 @@ A0MG inherits native Apoi behavior: the actual attack impact applies the victim
 mark. A0MH supplies the attacker's bloodlust-style bonus and 4.5-second duration.
 The script grants that bonus at attack start, including to allies attacking an
 already marked enemy. A canceled attack can therefore grant the attacker buff
-without applying a fresh victim mark. Structures and friendly denies do not
-provide these effects.
+without applying a fresh victim mark. Duskwarden's own learned passive also
+grants the attacker buff against enemy structures; structures receive no unit
+poison mark. Friendly denies do not grant or refresh that buff.
 
 The map also authors **0.01 damage/second** in the native poison field. That
 small amount is retained through fractional damage rather than discarded.
@@ -257,3 +258,43 @@ Release-rank validation passed: Duskwarden, content, base, spells, abilities,
 replays, host, controls, tooltips, observations, attacks and Grove Sentinel
 (12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
 synchronization were verified. No reference archive or extracted source is tracked.
+
+
+## Winterbrand structure attack-start follow-up — gameplay 153
+
+N13 accepts an attack event when the attacker has learned A0MG, regardless of
+whether the victim is already marked. NO3 reads that learned rank and, when the
+victim is an enemy, orders the A0MH helper to buff the attacker. Neither path
+excludes structures. The victim's ability to receive A0MG's unit poison is a
+separate rule; the bloodlust order targets the attacker, not the building.
+
+The old attack-start adapter recognized only hero/creep victims and returned
+before granting Duskwarden's boon against buildings or keeps. It now recognizes
+valid living enemy towers, barracks and keeps for this learned-passive branch.
+The existing A0MH values remain **10/20/30/40% attack speed**, **15% movement**
+and **4.5 seconds**. The boon needs no landed hit and survives cancelling the
+swing. Friendly or invalid targets do not grant or refresh it, while an existing
+boon keeps its remaining duration. Attackers without A0MG do not borrow a boon
+from a structure. Normal unit marking and marked-unit ally support are unchanged.
+
+This uses GotA's existing immediate attack-start/Bloodlust buff adapter. Native
+helper-cast ordering, immunity/stacking exceptions and special unit categories
+remain the limitations described above. Hero stats, spell names, rank gates,
+normal damage tables and colorful original icons are unchanged. Gameplay
+version 153 rejects older-rule replays; the tape container remains 9.
+
+The new structure regression fails before the fix. Every E rank covers towers,
+barracks and keeps, exact boon rank/duration, attack/movement speed, no resource
+or impact requirement, no friendly/invalid refresh, no unlearned ally bonus,
+natural expiry and snapshot/hash reproduction. A real match starts and cancels
+an attack against an exposed enemy tower before damage, retaining the boon;
+dead structures do not grant it.
+
+Structure-boon validation passed: Duskwarden, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks, towers and structures
+(13 modules), plus the native GotA build. The old tower fixture assumed zero
+hero armor; it now explicitly offsets the seeded hero's armor so its existing
+range/reload/projectile assertions remain independent of reference mitigation.
+No tower damage or hero armor rule changed. Archive SHA-256, N13/NO3/WP1,
+A0MH's normal-rank boon fields and embedded guide synchronization were verified.
+No reference archive or extracted content is tracked.

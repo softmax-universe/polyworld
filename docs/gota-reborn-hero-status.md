@@ -90,6 +90,11 @@ adds 108 checks of normal active spell fields, nominal bash values, range upgrad
 selected field constants, missile speed and gates. Its strict expression matching
 covers the researched paths; it does not establish full script/native parity.
 
+The [Nightveil object/helper/script audit](gota-reborn-nightveil.md#repeatable-object-helper-and-selected-script-audit)
+adds 112 checks of normal active spell fields, slows, haste, nominal evasion and
+critical values, selected projectile/detection constants and gates. Native chance
+handling and complete script execution remain outside that audit's scope.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

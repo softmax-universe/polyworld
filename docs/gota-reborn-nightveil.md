@@ -281,3 +281,49 @@ leveling, replays, base policies, BASIC host, controls, observations, structures
 and content (12 modules), plus the native client build. The source audit passed
 482 roster/stat/name/unlock checks and authenticated the archive hash. The
 original map and raw reference extracts remain ignored and untracked.
+
+
+## Repeatable object, helper and selected-script audit
+
+Run from the project root:
+
+```sh
+python3 games/gods_of_the_arena/tools/audit_nightveil_spells.py
+```
+
+The audit authenticates the reference archive hash and checks **112 values**
+across all fifteen normal skill ranks. Active mana, cooldowns, ranges and cast
+windups use A0YM/A0PL and Ewar's unit cast point. A0YL supplies Numbing Shard's
+normal slow and hero duration; A1CO supplies Umbral Step's attack-speed bonus.
+A03P supplies nominal evasion, and A03Q supplies nominal critical chance and
+multiplier. All four skills' level gates are checked against the selected
+carrier rows and the established ordinary level-skip inheritance.
+
+The tool reads narrow researched expressions from VZ4, VV4, R9I, RII, VY4 and
+VL4 for the dagger's base creep-damage multiplier and damage mode, launch speed,
+timer/movement intervals, blink-haste lifetime and detection radius. It checks
+that the motion/timer intervals agree and that the compiled 30ms clock matches
+them. Damage-mode interpretation uses the established MQI mapping in this port;
+it is not an independent interpreter of that dispatcher. Geometry, hero damage
+halving, arrival thresholds, the fourth-attack boundary and minimap-state
+transitions remain covered by the functional tests/source traces above.
+
+Normal-rank binary ability overrides cause an explicit failure until reconciled;
+unused higher-rank slow modifications do not replace the ordinary four ranks.
+Strict expression matching fails on changed script forms instead of silently
+using replacement constants. No arbitrary JASS is executed. Archive hashing
+does not authenticate every extracted file, and this tool does not resolve
+arbitrary unit binary overrides or establish native event/chance parity.
+The nominal percentages must not be described as proof of Warcraft PRD
+coefficients, initialization or random-call order.
+
+Validation passed all 112 checks and twenty-five deliberate negative checks
+for changed compiled fields, helper/critical values, timer inconsistencies,
+detection radius, unsupported normal overrides, missing skills and unsupported
+script expressions. An irrelevant extended slow row is accepted. All negative
+inputs are in-memory copies, leaving reference files untouched. The Nightveil
+functional module and general 482-check roster audit also pass. Intermediate
+source, binaries, compiler cache and compiled JSON remain under ignored tmp.
+No map archive, raw reference export or reference artwork is committed. No
+stats, spell values, distinct names, colorful icons or replay version changed
+in this verification work.

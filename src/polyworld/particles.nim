@@ -54,7 +54,7 @@ proc effectParticleCount(kind: ParticleEffectKind): int =
     52
   of FireBurst:
     40
-  of ArrowWake:
+  of ArrowWake, ArrowWakeTier1, ArrowWakeTier2:
     24
   of PoisonCapsule:
     24
@@ -115,7 +115,7 @@ proc effectLifetime(
     travelTime + 0.8'f
   of FireBurst:
     1.0'f
-  of ArrowWake:
+  of ArrowWake, ArrowWakeTier1, ArrowWakeTier2:
     travelTime + 0.35'f
   of PoisonCapsule:
     travelTime + 0.25'f

@@ -1406,7 +1406,9 @@ proc inspectSelectionMember(window: Window, clickedId: int32, primaryId: var int
 proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
     viewMode: int32, primaryId: var int32, selectedIds: var seq[int32],
     actionCam: var ActionCam, teamColors: openArray[ColorRGBX], player: int32,
-    canCommand: bool) =
+    canCommand: bool, tooltipsBlocked: bool,
+    hoveredTarget: var TooltipTarget, hoveredAnchor: var GameUiPanel,
+    hoveredIcon: var string, hoveredDetails: var DetailTooltip) =
   if primaryId == NoEntity or
       (not run.world.hasUnit(primaryId) and
         run.world.productionSite(primaryId).id == NoEntity):
@@ -1526,23 +1528,39 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
           if order.kind == ActionRepair:
             repairLabel = "Repair queued"
             break
+    let compactStats = portraitWorker != nil or portraitCleric != nil
+    let linePitch = if compactStats: 21'f32 else: 24'f32
     var statsOrigin = selection.details.origin +
-      (if portraitWorker != nil or portraitCleric != nil: vec2(0, 60) else: vec2(0))
+      (if compactStats: vec2(0, 56) else: vec2(0))
     if repairLabel.len > 0:
       let badgeTint =
         if unit.state in {UnitRepairing, UnitToRepair}: rgbx(255, 224, 130, 255)
         else: rgbx(119, 189, 240, 255)
       if RepairOrderIcon in sk.atlas.entries:
-        sk.drawSprite(RepairOrderIcon, statsOrigin + vec2(0, 2), vec2(18), badgeTint)
+        sk.drawSprite(RepairOrderIcon, statsOrigin + vec2(0, 1), vec2(18), badgeTint)
         sk.drawLabel(repairLabel, statsOrigin + vec2(24, 0),
-          vec2(selection.details.size.x - 24, 24), badgeTint, "Small")
+          vec2(selection.details.size.x - 24, linePitch), badgeTint, "Small")
       else:
         sk.drawLabel(repairLabel, statsOrigin,
-          vec2(selection.details.size.x, 24), badgeTint, "Small")
-      statsOrigin.y += 26
-    for i, line in run.world.selectedResearchStats(unit.owner, unit.kind):
-      sk.drawLabel(line, statsOrigin + vec2(0, i.float32 * 26),
-        vec2(selection.details.size.x, 24), rgbx(226, 230, 239, 255), "Small")
+          vec2(selection.details.size.x, linePitch), badgeTint, "Small")
+      statsOrigin.y += linePitch
+    let statLines = run.world.selectedResearchStats(unit.owner, unit.kind)
+    for i, line in statLines:
+      sk.drawLabel(line, statsOrigin + vec2(0, i.float32 * linePitch),
+        vec2(selection.details.size.x, linePitch), rgbx(226, 230, 239, 255), "Small")
+    let
+      badges = run.world.selectedUnitUpgradeBadges(unit.owner, unit.kind)
+      badgesOrigin = statsOrigin + vec2(0, float32(statLines.len) * linePitch + 4'f32)
+      badgePanels = sk.drawUnitUpgradeBadges(badgesOrigin, selection.details.size.x, badges)
+    if not tooltipsBlocked and not commandHover.tooltipContains(sk.mousePos):
+      for i, panel in badgePanels:
+        if panel.contains(sk.mousePos):
+          hoveredTarget = TooltipTarget(kind: UnitUpgradeBadgeTooltip,
+            research: badges[i].kind, producer: unit.id, player: unit.owner)
+          hoveredAnchor = panel
+          hoveredIcon = badges[i].icon
+          hoveredDetails = unitUpgradeTooltip(badges[i], unit.owner)
+          break
   var
     shown = 0
     clickedId = NoEntity
@@ -1749,36 +1767,42 @@ proc drawUi*(
   # Retire tooltips when their action leaves the selected catalog.
   if commandHover.target.kind != NoCommandTooltip:
     let target = commandHover.target
-    let valid = target.player == commandPlayer(viewMode) and
-      (case target.kind
-       of BuildingCommandTooltip: target.building.shortcutAction in palette
-       of UnitCommandTooltip: target.unit.shortcutAction in palette
-       of ResearchCommandTooltip:
-         target.producer in commandIds and
-           target.research in run.world.researchKinds(target.player, target.producer)
-       of SpellCommandTooltip: spellShortcut(target.spell) in palette
-       of TowerUpgradeCommandTooltip:
-         towerUpgradeShortcut(target.towerUpgrade) in palette and
-           target.producer in commandIds and
-           towerUpgradeProducerVisible(run.world, target.player, target.producer)
-       of CancelCommandTooltip: CancelSiteShortcut in palette
-       of RepairCommandTooltip: RepairShortcut in palette
-       of UnitFireModeTooltip: HoldFireShortcut in palette
-       of HoldPositionCommandTooltip: HoldPositionShortcut in palette
-       of FireOnMoveCommandTooltip: FireOnMoveShortcut in palette
-       of SelfPreservationCommandTooltip: SelfPreservationShortcut in palette
-       of AutoHealCommandTooltip: AutoHealShortcut in palette
-       of AutoRaiseCommandTooltip: AutoRaiseShortcut in palette
-       of StopCommandTooltip: showStop
-       of CatapultGroundCommandTooltip: AttackGroundShortcut in palette
-       of WorkerBuildCommandTooltip, WorkerGatherCommandTooltip:
-         workerSelected and not workerBuildMenu
-       of WorkerBackCommandTooltip: workerBuildMenu
-       of ClearRallyCommandTooltip: showClearRally
-       of AttackMoveCommandTooltip: showAttackMove
-       of RepeatTrainingCommandTooltip: repeatProducers.len > 0
-       of CancelBuildWorkerCommandTooltip: activeSiteBuilders.len > 0
-       of NoCommandTooltip: false)
+    let valid =
+      if target.kind == UnitUpgradeBadgeTooltip:
+        selectedIds.len <= 1 and run.world.hasUnit(target.producer) and
+          run.world.selectedUnitVisible(viewMode,
+            run.world.units[run.world.unitIndex(target.producer)])
+      else:
+        target.player == commandPlayer(viewMode) and
+          (case target.kind
+           of BuildingCommandTooltip: target.building.shortcutAction in palette
+           of UnitCommandTooltip: target.unit.shortcutAction in palette
+           of ResearchCommandTooltip:
+             target.producer in commandIds and
+               target.research in run.world.researchKinds(target.player, target.producer)
+           of SpellCommandTooltip: spellShortcut(target.spell) in palette
+           of TowerUpgradeCommandTooltip:
+             towerUpgradeShortcut(target.towerUpgrade) in palette and
+               target.producer in commandIds and
+               towerUpgradeProducerVisible(run.world, target.player, target.producer)
+           of CancelCommandTooltip: CancelSiteShortcut in palette
+           of RepairCommandTooltip: RepairShortcut in palette
+           of UnitFireModeTooltip: HoldFireShortcut in palette
+           of HoldPositionCommandTooltip: HoldPositionShortcut in palette
+           of FireOnMoveCommandTooltip: FireOnMoveShortcut in palette
+           of SelfPreservationCommandTooltip: SelfPreservationShortcut in palette
+           of AutoHealCommandTooltip: AutoHealShortcut in palette
+           of AutoRaiseCommandTooltip: AutoRaiseShortcut in palette
+           of StopCommandTooltip: showStop
+           of CatapultGroundCommandTooltip: AttackGroundShortcut in palette
+           of WorkerBuildCommandTooltip, WorkerGatherCommandTooltip:
+             workerSelected and not workerBuildMenu
+           of WorkerBackCommandTooltip: workerBuildMenu
+           of ClearRallyCommandTooltip: showClearRally
+           of AttackMoveCommandTooltip: showAttackMove
+           of RepeatTrainingCommandTooltip: repeatProducers.len > 0
+           of CancelBuildWorkerCommandTooltip: activeSiteBuilders.len > 0
+           of UnitUpgradeBadgeTooltip, NoCommandTooltip: false)
     if not valid:
       # Changing to another catalog is allowed to inherit warmth, but an
       # orphaned popup cannot retain content or capture covered controls.
@@ -1952,10 +1976,6 @@ proc drawUi*(
       else:
         viewMode = (viewMode + 1) mod (count + 1)
 
-  sk.drawSelectionPanel(window, selectionPanel, viewMode, primaryId, selectedIds,
-    actionCam, teamColors, player, canCommand)
-  hudControlGroupRequest = sk.drawControlGroupButtons(window, selectedIds)
-
   if tooltipShortcuts != currentShortcuts:
     resetHudTooltips()
     tooltipShortcuts = currentShortcuts
@@ -1965,6 +1985,10 @@ proc drawUi*(
     hoveredIcon = ""
     hoveredDetails: DetailTooltip
     hoveredTint = rgbx(255, 255, 255, 255)
+  sk.drawSelectionPanel(window, selectionPanel, viewMode, primaryId, selectedIds,
+    actionCam, teamColors, player, canCommand, tooltipsBlocked,
+    hoveredTarget, hoveredAnchor, hoveredIcon, hoveredDetails)
+  hudControlGroupRequest = sk.drawControlGroupButtons(window, selectedIds)
   let hoverCommands = canCommand and not tooltipsBlocked and
     not commandHover.tooltipContains(sk.mousePos)
   let shiftQueue = window.actionDown(ShiftInput)

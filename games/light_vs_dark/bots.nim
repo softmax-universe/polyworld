@@ -14,7 +14,7 @@ import
   std/[algorithm, math, tables],
   bassy,
   polyworld/[policyhosts, llms, mailboxes, bodies, metrics, profiles],
-  content, maps,
+  content, maps, passiveresearch,
   sim, replays, scriptlines, fortifications, tactics, mappings
 
 when defined(coworld):
@@ -1490,6 +1490,32 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
     if args[0] notin 0'i32 .. ResearchKind.high.ord.int32: return 0
     game.researchLevel(playerId, ResearchKind(args[0]))
   discard result.addFunction("researchLevel", 1, researchLevelProc, 4)
+
+  proc visibleResearchLevel(obs: Observed, kindOrd: int32,
+      allowBuilding: bool): int32 =
+    ## Reads a visible entity's applicable upgrade tier without leaking fogged state.
+    if kindOrd notin 0'i32 .. ResearchKind.high.ord.int32: return 0
+    if obs.owner < 0 or obs.owner >= game.players.len: return 0
+    let kind = ResearchKind(kindOrd)
+    if obs.kind == ObservedUnit:
+      if obs.sub notin 0'i32 .. UnitKind.high.ord.int32: return 0
+      if not unitUpgradeApplies(UnitKind(obs.sub), kind): return 0
+      return game.researchLevel(obs.owner, kind)
+    if allowBuilding and obs.kind == ObservedBuilding and kind == RunedPlating:
+      return min(BuildingArmorLevels, game.researchLevel(obs.owner, RunedPlating))
+    0'i32
+
+  let obsResearchLevelProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Returns the upgrade tier visible on an observed unit or building.
+    visibleResearchLevel(observedAt(args[0]), args[1], allowBuilding = true)
+  discard result.addQuery("obsResearchLevel", 2, obsResearchLevelProc, 4)
+
+  let unitResearchLevelProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Returns the upgrade tier visible on a unit by entity ID.
+    let index = lookupObsIndex(args[0])
+    if index < 0: return 0
+    visibleResearchLevel(observedAt(index), args[1], allowBuilding = false)
+  discard result.addQuery("unitResearchLevel", 2, unitResearchLevelProc, 4)
 
   let manaProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Reads only an owned unit's current caster or summoned magic.

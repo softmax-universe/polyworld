@@ -205,6 +205,7 @@ var
   unitSamples: CharacterSamples
   unitPoseSlots: seq[int]
   woodAxeModels: seq[CharacterModel]
+  soldierSwordModels: seq[array[1 .. MaxResearchLevel.int, CharacterModel]]
   resourceModels: seq[array[ResourcePack, array[bool, CharacterModel]]]
   outlinePose: CharacterPose
   terrainVisionTick = int32.low
@@ -805,6 +806,12 @@ proc renderUnitModel(unit: Unit, ordinary: CharacterModel): CharacterModel =
   if axe and unit.owner >= 0 and
     unit.owner < woodAxeModels.len and woodAxeModels[unit.owner] != nil:
       return woodAxeModels[unit.owner]
+  if unit.kind == SoldierUnit and run != nil and run.world != nil and
+      unit.owner >= 0 and unit.owner < soldierSwordModels.len:
+    let tier = clamp(run.world.researchLevel(unit.owner, TemperedEdges),
+      0'i32, MaxResearchLevel)
+    if tier > 0 and soldierSwordModels[unit.owner][tier] != nil:
+      return soldierSwordModels[unit.owner][tier]
   ordinary
 
 proc renderUnitClip(unit: Unit, model: CharacterModel, ordinary: int): int =
@@ -1498,6 +1505,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     teamColors = newSeq[ColorRGBX](run.world.players.len)
     unitRunStrides = newSeq[array[UnitKind, float32]](run.world.players.len)
     woodAxeModels = newSeq[CharacterModel](run.world.players.len)
+    soldierSwordModels =
+      newSeq[array[1 .. MaxResearchLevel.int, CharacterModel]](run.world.players.len)
     resourceModels = newSeq[array[ResourcePack, array[bool, CharacterModel]]](
       run.world.players.len
     )
@@ -1519,6 +1528,11 @@ proc runGraphics*(network: NetworkMatch = nil,
         woodAxeModels[player] = unitModelCache.loadUnitModel(
           manifest, roster.players[player][PeonUnit.ord], PeonUnit, woodAxe = true
         )
+        for tier in 1'i32 .. MaxResearchLevel:
+          soldierSwordModels[player][tier] = unitModelCache.loadUnitModel(
+            manifest, roster.players[player][SoldierUnit.ord], SoldierUnit,
+            swordTier = tier
+          )
         for pack in WoodPack .. GoldPack:
           for axe in false .. true:
             resourceModels[player][pack][axe] = unitModelCache.loadBackpackModel(
@@ -3859,13 +3873,20 @@ proc runGraphics*(network: NetworkMatch = nil,
         model.clipDuration(model.clipIndex("Fire")),
         model.clipDuration(model.clipIndex("Reload")))
 
+  proc archerArrowEffect(level: int32): ParticleEffectKind =
+    if level >= 2: ArrowWakeTier2
+    elif level == 1: ArrowWakeTier1
+    else: ArrowWake
+
   proc projectileFlights(): seq[ParticleFlight] =
     for shot in run.world.projectiles:
       if shot.impactTick == 0:
         continue
       let kind =
         case shot.kind
-        of UnitArrow, TowerArrow: ArrowWake
+        of UnitArrow:
+          archerArrowEffect(run.world.researchLevel(shot.owner, KeenflightArrows))
+        of TowerArrow: ArrowWake
         of MagicShot: MagicBolt
         of FireShot, CannonShell: Fireball
         of SiegeStone: SiegeFireTrail

@@ -8,11 +8,19 @@ const
   RunToeBones = ["LeftToeBase", "RightToeBase"]
   RunStrideSamples = 64
   RunPlantedShare = 0.15'f
+  SoldierSwordScales*: array[0 .. MaxResearchLevel.int, float32] = [
+    1.0'f, 1.30'f, 1.65'f
+  ]
+
+proc soldierSwordScale*(level: int32): float32 =
+  ## Maps Tempered Edges tier to the Soldier's right-hand sword scale.
+  SoldierSwordScales[clamp(level, 0'i32, MaxResearchLevel)]
 
 type
   UnitAppearance = object
     preset: Preset
     kind: UnitKind
+    swordTier: int32
     skin: array[3, float32]
     model: CharacterModel
   UnitModelCache* = object
@@ -123,10 +131,54 @@ proc unitRunStride*(model: CharacterModel, kind: UnitKind): float32 =
     raise newException(ChargenError, "Run clip has no planted-foot travel.")
   slide / planted * RunStrideSamples.float32
 
+proc scaleRightHandWeapon*(root: Node, inventory: Manifest,
+    weaponScale: float32) =
+  ## Scales rigid right-hand weapon meshes about their grip pivot in bind space.
+  if abs(weaponScale - 1.0'f) < 0.0001'f:
+    return
+  let nodes = partNodes(root)
+  for category in inventory.categories:
+    if category.key != "Right hand":
+      continue
+    for item in category.items:
+      let hasPivot = item.attachmentPivot != [0'f, 0'f, 0'f]
+      for name in item.nodes:
+        if name notin nodes or nodes[name].skin == nil or nodes[name].mesh == nil:
+          continue
+        let node = nodes[name]
+        var socket = -1
+        if item.attachmentBone.len > 0:
+          for i, joint in node.skin.joints:
+            if joint.name == item.attachmentBone:
+              socket = i
+              break
+        if socket < 0:
+          for primitive in node.mesh.primitives:
+            for vertex, weights in primitive.jointWeights:
+              for c in 0 ..< 4:
+                if weights[c] > 0.5'f:
+                  socket = primitive.jointIds[vertex][c].int
+                  break
+              if socket >= 0: break
+            if socket >= 0: break
+        if socket < 0 or socket >= node.skin.inverseBindMatrices.len:
+          continue
+        let
+          pivot =
+            if hasPivot:
+              vec3(item.attachmentPivot[0], item.attachmentPivot[1],
+                item.attachmentPivot[2])
+            else:
+              inverse(node.skin.inverseBindMatrices[socket]).pos
+          offset = translate(pivot) * scale(vec3(weaponScale)) * translate(-pivot)
+        node.skin.inverseBindMatrices[socket] =
+          node.skin.inverseBindMatrices[socket] * offset
+
 proc loadUnitModel*(
   manifest: Manifest,
   entry: UnitPreset,
-  kind: UnitKind
+  kind: UnitKind,
+  swordTier: int32 = 0
 ): CharacterModel =
   ## Loads the approved outfit and sizes its body independently of gear.
   if kind.specialUnit():
@@ -161,6 +213,8 @@ proc loadUnitModel*(
   for name, node in nodes:
     node.visible = visibility[name]
     node.baseVisible = node.visible
+  if kind == SoldierUnit and swordTier > 0:
+    result.file.root.scaleRightHandWeapon(inventory, soldierSwordScale(swordTier))
   discard result.mergeCharacterParts()
 
 proc copyUnitModel(source: CharacterModel): CharacterModel =
@@ -235,14 +289,19 @@ proc loadUnitModel*(
   manifest: Manifest,
   entry: UnitPreset,
   kind: UnitKind,
-  woodAxe = false
+  woodAxe = false,
+  swordTier: int32 = 0
 ): CharacterModel =
   ## Reuses an assembled outfit while keeping variant colors and rigs separate.
   if woodAxe and kind != PeonUnit:
     raise newException(ChargenError, "Wood axe is only available to workers.")
+  if swordTier != 0 and kind != SoldierUnit:
+    raise newException(ChargenError, "Sword scaling is only available to soldiers.")
+  let tier = clamp(swordTier, 0'i32, MaxResearchLevel)
   var
     variant = entry
-    templateModel: CharacterModel
+    sameTemplate: CharacterModel
+    baseTemplate: CharacterModel
   if woodAxe:
     variant.preset = woodAxePreset(entry.preset)
   var preset = variant.preset
@@ -251,12 +310,16 @@ proc loadUnitModel*(
     if appearance.kind != kind or
       (not kind.specialUnit() and appearance.preset != preset):
         continue
-    if appearance.skin == variant.skinRgb:
-      return appearance.model
-    templateModel = appearance.model
+    if appearance.swordTier == tier:
+      if appearance.skin == variant.skinRgb:
+        return appearance.model
+      sameTemplate = appearance.model
+    elif appearance.swordTier == 0:
+      baseTemplate = appearance.model
+  let templateModel = if sameTemplate != nil: sameTemplate else: baseTemplate
   if templateModel == nil or kind in {SkeletonUnit, SpiderUnit}:
     profileBlock "unit outfit":
-      result = loadUnitModel(manifest, variant, kind)
+      result = loadUnitModel(manifest, variant, kind, tier)
   else:
     result = copyUnitModel(templateModel)
     if kind.specialUnit():
@@ -270,7 +333,9 @@ proc loadUnitModel*(
       partNodes(result.file.root).applySkin(
         inventory, color(rgb[0], rgb[1], rgb[2], 1)
       )
+      if sameTemplate == nil and kind == SoldierUnit and tier > 0:
+        result.file.root.scaleRightHandWeapon(inventory, soldierSwordScale(tier))
       discard result.mergeCharacterParts()
   cache.appearances.add UnitAppearance(
-    preset: preset, kind: kind, skin: variant.skinRgb, model: result
+    preset: preset, kind: kind, swordTier: tier, skin: variant.skinRgb, model: result
   )

@@ -47,8 +47,12 @@ type ParticleEffectKind* = enum
     ## Finite wall and roof flames with rising smoke over building dimensions.
   CatapultImpact,
     ## A compact stone strike with a short flash, chips and a fading dust cloud.
-  SiegeFireTrail
+  SiegeFireTrail,
     ## Fire, sparks and soot shed by an airborne catapult stone.
+  ArrowWakeTier1,
+    ## Upgraded tier-1 archer arrow trail (emerald verdant sheen).
+  ArrowWakeTier2
+    ## Upgraded tier-2 archer arrow trail (golden-amber flame).
 
 var
   uParticleViewProjection*: Uniform[Mat4]
@@ -992,14 +996,26 @@ proc evaluateParticle(
     alive = 1.0'f
     return
 
-  if uParticleEffectKind == ArrowWake.ord.int32:
+  if uParticleEffectKind == ArrowWake.ord.int32 or
+      uParticleEffectKind == ArrowWakeTier1.ord.int32 or
+      uParticleEffectKind == ArrowWakeTier2.ord.int32:
+    let
+      tier1 = uParticleEffectKind == ArrowWakeTier1.ord.int32
+      tier2 = uParticleEffectKind == ArrowWakeTier2.ord.int32
     if particleId < 2.0'f:
       if elapsed > travel:
         return
       position = mix(uParticleOrigin, uParticleTarget, progress)
       velocity = pathDirection * max(pathSpeed, 4.0'f)
-      size = 0.032'f
-      color = vec4(0.82'f, 0.93'f, 1.0'f, 0.72'f)
+      if tier2:
+        size = 0.042'f
+        color = vec4(1.0'f, 0.78'f, 0.22'f, 0.96'f)
+      elif tier1:
+        size = 0.036'f
+        color = vec4(0.55'f, 1.0'f, 0.45'f, 0.92'f)
+      else:
+        size = 0.032'f
+        color = vec4(0.82'f, 0.93'f, 1.0'f, 0.72'f)
       life = progress
       alive = 1.0'f
       return
@@ -1016,11 +1032,24 @@ proc evaluateParticle(
     velocity = pathDirection * max(pathSpeed, 4.0'f)
     life = age / lifetime
     size = mix(0.038'f, 0.012'f, life)
-    color = mix(
-      vec4(0.78'f, 0.9'f, 1.0'f, 0.35'f),
-      vec4(0.42'f, 0.58'f, 0.78'f, 0.0'f),
-      life
-    )
+    if tier2:
+      color = mix(
+        vec4(1.0'f, 0.50'f, 0.12'f, 0.60'f),
+        vec4(0.82'f, 0.16'f, 0.05'f, 0.0'f),
+        life
+      )
+    elif tier1:
+      color = mix(
+        vec4(0.32'f, 0.95'f, 0.38'f, 0.52'f),
+        vec4(0.10'f, 0.52'f, 0.16'f, 0.0'f),
+        life
+      )
+    else:
+      color = mix(
+        vec4(0.78'f, 0.9'f, 1.0'f, 0.35'f),
+        vec4(0.42'f, 0.58'f, 0.78'f, 0.0'f),
+        life
+      )
     alive = 1.0'f
 
   if uParticleEffectKind == BladeFlame.ord.int32:
@@ -1205,6 +1234,8 @@ proc gameParticleVertex*(
     lengthScale: float32 = 1.0'f
   if uParticleEffectKind == CombatSparks.ord.int32 or
       uParticleEffectKind == ArrowWake.ord.int32 or
+      uParticleEffectKind == ArrowWakeTier1.ord.int32 or
+      uParticleEffectKind == ArrowWakeTier2.ord.int32 or
       uParticleEffectKind == IceShard.ord.int32 or
       uParticleEffectKind == BlizzardShards.ord.int32 or
       uParticleEffectKind == LightningBolt.ord.int32 or
@@ -1227,7 +1258,9 @@ proc gameParticleVertex*(
       side = uParticleCameraRight
     right = side
     up = along
-    if uParticleEffectKind == ArrowWake.ord.int32:
+    if uParticleEffectKind == ArrowWake.ord.int32 or
+        uParticleEffectKind == ArrowWakeTier1.ord.int32 or
+        uParticleEffectKind == ArrowWakeTier2.ord.int32:
       lengthScale = 7.0'f
     elif uParticleEffectKind == IceShard.ord.int32:
       lengthScale = 1.0'f

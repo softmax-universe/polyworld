@@ -9,12 +9,17 @@ const TemporaryResearchIcons*: array[ResearchKind, string] = [
   "bow", "attack", "armor", "speed_1x", "skull", "vision",
   "lvd_flesh_bind", "bow", "poison", "fire"]
 
-type ResearchCard* = object
-  name*, icon*, reason*: string
-  level*, targetLevel*: int32
-  maxLevel*: int32 = MaxResearchLevel
-  gold*, wood*, ticks*, ticksRemaining*: int32
-  active*, queued*, allowed*: bool
+type
+  ResearchCard* = object
+    name*, icon*, reason*: string
+    level*, targetLevel*: int32
+    maxLevel*: int32 = MaxResearchLevel
+    gold*, wood*, ticks*, ticksRemaining*: int32
+    active*, queued*, allowed*: bool
+  UnitUpgradeBadge* = object
+    kind*: ResearchKind
+    name*, icon*, tierLabel*: string
+    level*, maxLevel*: int32
 
 proc researchIconKey*(kind: ResearchKind, tier: int32): string =
   ## Keeps colored research art distinct from action glyphs in the same atlas.
@@ -293,3 +298,107 @@ proc drawResearchCard*(sk: Silky, panel: GameUiPanel, card: ResearchCard,
       vec2(panel.size.x - 4, 3), rgbx(42, 44, 49, 255))
     sk.drawRect(panel.origin + vec2(2, panel.size.y - 4),
       vec2((panel.size.x - 4) * card.researchProgress, 3), gold)
+
+proc selectedUnitUpgradeBadges*(w: World, player: int32,
+    kind: UnitKind): seq[UnitUpgradeBadge] =
+  ## Lists the upgrade icons and completed tiers visible on a selected unit.
+  for research in unitUpgradeKinds(kind):
+    let
+      maxLevel = researchMaxLevel(research)
+      level = clamp(w.researchLevel(player, research), 0'i32, maxLevel)
+      artTier = if level > 0: level else: 1'i32
+      tierLabel =
+        if maxLevel <= 1:
+          if level > 0: "1" else: ""
+        else:
+          $level
+    result.add UnitUpgradeBadge(
+      kind: research,
+      name: researchName(research),
+      icon: researchIconKey(research, artTier),
+      tierLabel: tierLabel,
+      level: level,
+      maxLevel: maxLevel
+    )
+
+proc unitUpgradeBadgePanels*(origin: Vec2, maxWidth: float32,
+    count: int): seq[GameUiPanel] =
+  ## Lays out compact framed upgrade badges in one horizontal row.
+  if count <= 0 or maxWidth <= 0:
+    return
+  const Gap = 4'f32
+  let
+    available = max(0'f32, maxWidth - Gap * float32(count - 1))
+    side = min(36'f32, max(24'f32, floor(available / float32(count))))
+  result = newSeq[GameUiPanel](count)
+  for i in 0 ..< count:
+    result[i] = GameUiPanel(
+      origin: origin + vec2(float32(i) * (side + Gap), 0'f32),
+      size: vec2(side, side)
+    )
+
+proc unitUpgradeTooltip*(badge: UnitUpgradeBadge, player: int32): DetailTooltip =
+  ## Explains a unit's current upgrade or spell unlock in the selection HUD.
+  var card = ResearchCard(
+    name: badge.name,
+    icon: badge.icon,
+    level: badge.level,
+    targetLevel: max(1'i32, badge.level),
+    maxLevel: badge.maxLevel
+  )
+  result = researchDetails(badge.kind, player, card, temporaryIcon = false)
+  result.title =
+    if badge.maxLevel == 1:
+      badge.name
+    elif badge.level > 0:
+      badge.name & " (Tier " & $badge.level & "/" & $badge.maxLevel & ")"
+    else:
+      badge.name & " (Unupgraded)"
+  result.subtitle =
+    if badge.maxLevel == 1:
+      if badge.level > 0: "Unlocked spell" else: "Spell not researched"
+    else:
+      "Unit upgrade"
+  result.rows = @[
+    ("Level",
+      if badge.maxLevel == 1:
+        (if badge.level > 0: "Learned" else: "Not learned")
+      else:
+        $badge.level & " / " & $badge.maxLevel)
+  ]
+  result.requirements = ""
+  result.production = tooltipBuildingName(researchBuilding(badge.kind), player)
+
+proc drawUnitUpgradeBadges*(sk: Silky, origin: Vec2, maxWidth: float32,
+    badges: openArray[UnitUpgradeBadge]): seq[GameUiPanel] =
+  ## Draws framed upgrade icons with tier badges under a selected unit's stats.
+  result = unitUpgradeBadgePanels(origin, maxWidth, badges.len)
+  for i, badge in badges:
+    let
+      panel = result[i]
+      upgraded = badge.level > 0
+      maxed = badge.level >= badge.maxLevel
+      edge =
+        if maxed: rgbx(255, 214, 102, 255)
+        elif upgraded: rgbx(218, 184, 104, 255)
+        else: rgbx(68, 74, 84, 255)
+      fill =
+        if upgraded: rgbx(30, 32, 38, 255)
+        else: rgbx(22, 24, 29, 255)
+      iconTint =
+        if upgraded: rgbx(255, 255, 255, 255)
+        else: rgbx(92, 98, 108, 255)
+    sk.drawRect(panel.origin, panel.size, edge)
+    sk.drawRect(panel.origin + vec2(1), panel.size - vec2(2), fill)
+    if badge.icon in sk.atlas.entries:
+      sk.drawSprite(badge.icon, panel.origin + vec2(2),
+        panel.size - vec2(4), iconTint)
+    if badge.tierLabel.len > 0:
+      let
+        pill = vec2(14, 14)
+        pillOrigin = panel.origin + panel.size - pill - vec2(1)
+        pillText =
+          if upgraded: rgbx(255, 224, 128, 255)
+          else: rgbx(150, 156, 168, 255)
+      sk.drawRect(pillOrigin, pill, rgbx(14, 16, 20, 235))
+      sk.drawLabel(badge.tierLabel, pillOrigin, pill, pillText, "Small", CenterAlign)

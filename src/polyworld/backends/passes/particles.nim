@@ -127,7 +127,8 @@ proc drawParticles*(
       setUniform(program, "uParticleSmokePass", smoke.int32)
       let blend =
         if smoke or effect.kind in {
-          ArrowWake, LeafBolt, LeafBurst, BloomSeed, BloomPetals, RootLeaves,
+          ArrowWake, ArrowWakeTier1, ArrowWakeTier2,
+          LeafBolt, LeafBurst, BloomSeed, BloomPetals, RootLeaves,
           IceShard, FrostBurst, IceShatter, BlizzardShards, SnowSquall,
           CatapultImpact, SiegeFireTrail
         }:

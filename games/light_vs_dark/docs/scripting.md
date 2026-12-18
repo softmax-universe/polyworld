@@ -463,7 +463,12 @@ ignored = train(hall, 0)
 Research kinds are `0` Keenflight Arrows, `1` Tempered Edges, `2` Runed Plating,
 and `3` Windrunner Training. `research(building, kind)` starts the next tier;
 `canResearch(building, kind)` checks availability, and `researchLevel(kind)`
-reads this player's completed tier.
+reads this player's completed tier. `obsResearchLevel(index, kind)` and
+`unitResearchLevel(unitId, kind)` read the completed tier of an upgrade that
+applies to a currently visible unit (including enemies and allies), returning
+`0` if the entity is unseen, invalid, or unaffected by that upgrade;
+`obsResearchLevel` also reads `Runed Plating` (`2`) on visible non-neutral
+buildings.
 
 `queueResearch(building, kind)` adds unpaid work to an owned research building,
 including a blueprint or unfinished foundation. Use

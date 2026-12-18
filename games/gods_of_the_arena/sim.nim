@@ -5278,7 +5278,11 @@ proc tickHeroCooldowns(world: World, hero: Hero) =
   world.tickDuskStatus(recipient)
   hero.knight.rallyTicks = max(0'i32, hero.knight.rallyTicks - 1)
   hero.knight.mightTicks = max(0'i32, hero.knight.mightTicks - 1)
+  let mightPending=hero.knight.mightDelayTicks>0
   hero.knight.mightDelayTicks = max(0'i32, hero.knight.mightDelayTicks - 1)
+  if mightPending and hero.knight.mightDelayTicks==0 and hero.knight.mightTicks>0:
+    # HY3 reads learned ultimate rank on the delayed activation callback.
+    hero.knight.mightRank=hero.abilityLevels[UltimateAbility]
   hero.frost.armorTicks = max(0'i32, hero.frost.armorTicks - 1)
   hero.frost.slowTicks = max(0'i32, hero.frost.slowTicks - 1)
   if not hero.spellsReady:
@@ -7577,6 +7581,9 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   if hero.class == Ranger:
     hero.refreshRangerAuraValue()
     world.rebuildRangerAuraRecipients()
+  if spell.ability==InfernoAegis:
+    # HW3 chooses the rank-specific rally helper at spell effect.
+    spell.level=hero.abilityLevels[PassiveAbility]
   if spell.ability in {AetherSiphon,VoidPortal}:
     # N44/NV4 snapshot learned rank at spell effect for healing/cohort duration.
     spell.level=hero.abilityLevels[slot]

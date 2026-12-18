@@ -761,9 +761,12 @@ W Sweeping Edge is passive: ordinary melee hits splash 20/35/50/65% damage
 in a 300-radius circle ahead of the attacker, ignoring secondary armor and
 excluding the primary victim, allies and structures. E Rallying Cry grants
 living allies within 925, including self and creeps, 4/8/12/16 armor and 12%
-movement for seven seconds. Mana is 25, cooldown 36/30/24/18s. R Titan's
+movement for seven seconds. Armor captures learned rank when casting finishes.
+Mana is 25, cooldown 36/30/24/18s. R Titan's
 Might adds 100/150/200% rolled base/primary-attribute attack damage for 25s
-from release, with the bonus starting after 0.31s. Mana is 100/150/200 and
+from release, with the bonus starting after 0.31s. Bonus strength captures the
+learned rank when that delay ends; later training cannot change the active bonus.
+Mana is 100/150/200 and
 cooldown 80s. Flat item damage is added afterward; R does not stun.
 Active skills use a 0.3s cast point. Q/W/E rank gates are 1/3/5/7, R 6/11/16.
 Hero levels grant attributes and ordinary damage without automatic spell damage

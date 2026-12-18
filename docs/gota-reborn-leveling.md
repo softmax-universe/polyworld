@@ -122,7 +122,8 @@ follow-up used version 108;
 [Embermaw’s release-time attack budget](gota-reborn-embermaw.md) used version 135;
 [Frost Regent’s real-life sacrifice conversion](gota-reborn-frost-regent.md) used version 136;
 [Frost Regent’s orb release snapshot](gota-reborn-frost-regent.md) used version 137;
-[Veilbinder’s healing/armor release ranks](gota-reborn-veilbinder.md) advances gameplay version to 138;
+[Veilbinder’s healing/armor release ranks](gota-reborn-veilbinder.md) used version 138;
+[Stormbound Knight’s timed buff ranks](gota-reborn-stormbound-knight.md) advances gameplay version to 139;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

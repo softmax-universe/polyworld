@@ -322,13 +322,13 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Cleave radius", tiles(spec.range))
   of InfernoAegis:
     result.subtitle = rankLabel & " / Self cast / Nearby allied units"
-    result.description = "Grants nearby allies armor and movement speed for seven seconds. Includes you and allied creeps."
+    result.description = "Grants nearby allies armor and movement speed for seven seconds. Includes you and allied creeps. Armor uses the rank learned when casting finishes."
     result.rows.add ("Bonus armor", $spec.armorBonus)
     result.rows.add ("Movement speed", "+" & $spec.movePercent & "%")
     result.rows.add ("Ally radius", tiles(spec.range))
   of BlazingBlade:
     result.subtitle = rankLabel & " / Self cast / Damage enhancement"
-    result.description = "Greatly increases base and primary-attribute attack damage for twenty-five seconds, after a brief activation delay. Flat item damage is added afterward."
+    result.description = "Greatly increases base and primary-attribute attack damage for twenty-five seconds, after a brief activation delay. Bonus strength captures the learned rank when that delay ends; later training does not change the active bonus. Flat item damage is added afterward."
     result.rows.add ("Bonus base damage", $spec.bonusPercent & "%")
     result.rows.add ("Activation delay", seconds(millisecondsToTicks(310)))
   of IceSpear:

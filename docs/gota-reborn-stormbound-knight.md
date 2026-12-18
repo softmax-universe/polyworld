@@ -181,3 +181,41 @@ abilities, replays, host, controls, tooltips, observations, attacks and Frost
 Warden (12 modules), plus the native GotA build. Archive SHA-256 and embedded
 guide synchronization were verified. The reference archive and extracted
 source remain ignored and untracked.
+
+
+## Rally/ultimate rank timing follow-up — gameplay 139
+
+HW3 reads learned A2IS rank on spell effect and selects one of four rank-specific
+seven-second helpers for HV3 to apply to nearby allies. Rallying Cry now captures
+that release rank instead of the windup's initial rank.
+
+Titan's Might has a different source rule. HJ3 starts 0.31s and 25s timers at
+release, but does not save the ultimate's rank. HY3 reads current learned A1WH
+rank only when adding the damage helper at the first timer callback. The old
+adapter enabled the rank saved when casting began. When the existing activation
+delay reaches zero, the port now captures the currently learned ultimate rank.
+Learning during windup or the activation delay can improve it; learning after
+activation cannot change the existing helper. The original 25s clock is not
+restarted. Delays retain the existing upward 30ms quantization.
+
+Stats, rank values, eligibility gates, helper duration, damage formula, flat-item
+ordering, purges and death handling are otherwise unchanged. Existing colorful
+original icons are reused. Rally's mana cost and ultimate cooldown are rank-
+independent. Shared cast-start resource specifications remain unchanged; native
+resource selection for training during windup is not runtime-verified. Native
+metamorphosis/death cleanup and event-ordering limits remain as documented.
+Gameplay version 139 excludes older-rule replays; the container remains 9.
+
+Regressions train Rally into ranks 2/3/4 during windup, checking allied heroes
+and creeps exactly at the radius, exclusion just beyond it, and immutable rank
+after later training. Real simulation tests train the ultimate into ranks 2/3
+on the last step before activation, verify no early damage increase, correct
+activation strength, no update after later training, and the unchanged expiry
+clock. Both paths reproduce exact hashes after restore. The new Rally regression
+fails on the old snapshot and passes with this correction.
+
+Timed-buff validation passed: Stormbound Knight, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks, Veilbinder and Grove
+Sentinel (13 modules), plus the native GotA build. Archive SHA-256 and embedded
+guide synchronization were verified. No reference archive or extracted source
+is tracked.

@@ -317,4 +317,68 @@ for rank in 2'i32 .. 4:
     w.advance(travel)
     doAssert Game(world:w).stateHash()==hash
 
+echo "Checking rally captures release rank and Might captures delayed activation rank"
+for rank in 2'i32 .. 4:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.level=7;h.abilityLevels=[0'i32,0,rank-1,0]
+  w.footmen.add Footman(id:1000,team:RedTeam,hp:1000,
+    position:WorldPoint(x:referenceDistance(925)))
+  w.footmen.add Footman(id:1001,team:RedTeam,hp:1000,
+    position:WorldPoint(x:referenceDistance(925)+1))
+  doAssert w.invoke(PassiveAbility)
+  w.advance(millisecondsToTicks(150))
+  let pending=w.clone()
+  doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  doAssert h.knight.rallyRank==rank and h.knight.rallyTicks==ticks(7)
+  doAssert w.heroes[2].knight.rallyRank==rank
+  doAssert w.footmen[0].knight.rallyRank==rank
+  doAssert w.footmen[1].knight.rallyTicks==0
+  doAssert w.heroes[1].knight.rallyTicks==0
+  if rank<4:doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  doAssert w.heroes[2].knight.rallyRank==rank
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  if rank<4:doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  doAssert Game(world:w).stateHash()==hash
+for rank in 2'i32 .. 3:
+  let g=newGame(generateMap(54),100000,10,false,ReplayData(),drafting=false)
+  let w=g.world
+  w.camps.setLen(0);w.spawnTimerTicks=100000;w.heroTurnTicks=100000
+  for unit in w.heroes:
+    unit.hp=0;unit.state=Dying;unit.deathTicks= -100000
+  for building in w.buildings.mitems:building.hp=0
+  let h=w.heroes[0]
+  h.class=VanguardKnight;h.level=16;h.abilityLevels=[0'i32,0,0,rank-1]
+  h.refreshHeroStats();h.hp=h.maxHp;h.state=Marching
+  h.mana=1000;h.maxMana=1000;h.spellsReady=false
+  let base=h.heroAttackDamage
+  doAssert w.applyCastTarget(h.id,UltimateAbility.ord.int32,h.id)
+  w.advance(millisecondsToTicks(300))
+  doAssert h.knight.mightDelayTicks==millisecondsToTicks(310)
+  doAssert h.heroAttackDamage==base
+  let pending=w.clone()
+  for i in 0 ..< millisecondsToTicks(310)-1:g.tickWorld(nil)
+  doAssert h.knight.mightDelayTicks==1 and h.heroAttackDamage==base
+  doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  g.tickWorld(nil)
+  doAssert h.knight.mightDelayTicks==0 and h.knight.mightRank==rank
+  let enhanced=base+base*(50+50*rank) div 100
+  doAssert h.heroAttackDamage==enhanced
+  if rank<3:doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  g.tickWorld(nil)
+  doAssert h.knight.mightRank==rank and h.heroAttackDamage==enhanced
+  doAssert h.knight.mightTicks==ticks(25)-millisecondsToTicks(310)-1
+  let hash=g.stateHash()
+  w.restore(pending)
+  for i in 0 ..< millisecondsToTicks(310)-1:g.tickWorld(nil)
+  doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  g.tickWorld(nil)
+  if rank<3:doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  g.tickWorld(nil)
+  doAssert g.stateHash()==hash
+
 echo "Stormbound Knight checks passed"

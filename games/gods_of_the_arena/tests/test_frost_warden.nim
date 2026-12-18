@@ -282,4 +282,55 @@ for rank in 1'i32 .. 4:
   doAssert enhanced.world.heroes[1].mana-control.world.heroes[1].mana==gain
   doAssert enhanced.world.heroes[0].mana-control.world.heroes[0].mana==gain*2
 
+echo "Checking endcast slow refresh and random sampling without an explosion"
+for interruption in 0 .. 5:
+  let w=fixture()
+  w.heroes[2].position=WorldPoint(z:referenceDistance(200)) # Nearby ally.
+  w.footmen.add Footman(id:1001,team:BlueTeam,hp:10000,
+    position:WorldPoint(z:referenceDistance(711)))
+  w.footmen.add Footman(id:1002,team:BlueTeam,hp:0,
+    position:WorldPoint(z:referenceDistance(200)))
+  w.footmen.add Footman(id:1003,team:BlueTeam,hp:10000,
+    grove:GroveStatus(repelTicks:ticks(10)),position:WorldPoint(z:referenceDistance(200)))
+  w.release(Shatterstorm,3,100)
+  let prediction=w.clone()
+  let cleanupPoint=prediction.winterExplosionPoint(w.heroes[0].position,1)
+  w.heroes[1].position=cleanupPoint # An erroneous cleanup explosion would hit.
+  case interruption
+  of 0:inc w.heroes[0].castSerial
+  of 1:w.heroes[0].controls[StunControl].ends=w.tick+ticks(1)
+  of 2:w.heroes[0].controls[SilenceControl].ends=w.tick+ticks(1)
+  of 3:w.heroes[0].guardian.tauntTicks=1
+  of 4:w.heroes[0].hp=0;w.heroes[0].state=Dying
+  else:w.heroes[0].castPoseUntil=0
+  let snapshot=w.clone()
+  w.advance(1) # Cancel before the first 0.1s explosion callback.
+  doAssert w.casts[0].resolved and w.casts[0].effectStep==0
+  doAssert w.heroes[1].hp==10000 and w.footmen[0].hp==10000
+  doAssert w.heroes[1].winter.fieldTicks==ticks(1)
+  doAssert w.footmen[0].winter.fieldTicks==ticks(1)
+  doAssert w.heroes[2].winter.fieldTicks==0
+  for i in 1 ..< w.footmen.len:doAssert w.footmen[i].winter.fieldTicks==0
+  doAssert w.rng==prediction.rng # Endcast still consumes angle and distance draws.
+  let hash=Game(world:w).stateHash()
+  w.restore(snapshot);w.advance(1)
+  doAssert Game(world:w).stateHash()==hash
+  w.advance(ticks(1))
+  doAssert w.heroes[1].winter.fieldTicks==0 and w.footmen[0].winter.fieldTicks==0
+  doAssert w.rng==prediction.rng # Resolved casts never repeat cleanup.
+block:
+  let w=fixture()
+  w.release(Shatterstorm,3,100)
+  let prediction=w.clone()
+  for step in 1'i32 .. 71:
+    discard prediction.winterExplosionPoint(w.heroes[0].position,step)
+  w.advance(ticks(7))
+  doAssert w.casts[0].resolved and w.casts[0].effectStep==70
+  doAssert w.rng==prediction.rng # Seventy explosions plus one cleanup sample.
+  doAssert w.heroes[1].winter.fieldTicks==ticks(1)
+  let hp=w.heroes[1].hp
+  w.advance(ticks(1))
+  doAssert w.heroes[1].hp==hp and w.heroes[1].winter.fieldTicks==0
+  doAssert w.rng==prediction.rng
+
 echo "Frost Warden tests passed"

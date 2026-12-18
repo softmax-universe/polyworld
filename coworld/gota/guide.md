@@ -744,6 +744,8 @@ in movement and 20% in attacks. Mana 200/400/600, cooldown 150/120/90s.
 Q/W/E gates are 1/3/5/7; R 6/11/16. Active skills use the 0.3s cast point.
 The existing channel field now also reports the ultimate; policies should wait
 or deliberately cancel it with an order. Stun, silence and death interrupt it.
+Ending the channel refreshes the nearby slow for one second without an extra
+damaging explosion, even when interrupted before the first explosion.
 See [the port notes](../../docs/gota-reborn-frost-warden.md) for native aura timing,
 creep categories, root pulse clocks and final channel callback approximations.
 

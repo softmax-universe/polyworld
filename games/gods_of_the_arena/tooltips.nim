@@ -111,7 +111,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Allied mana per second",$(spec.bonusPercent div 100) & (if spec.bonusPercent mod 100>0:".5" else:""))
   of Shatterstorm:
     result.subtitle=rankLabel & " / Self cast / Seven-second channel"
-    result.description="Channels repeated random icy explosions around you. Each explosion damages enemies within 255 reference units. Enemies within 710 are slowed by 30% movement and 20% attack speed. Moving, stopping, recasting, stun, silence or death ends the channel."
+    result.description="Channels repeated random icy explosions around you. Each explosion damages enemies within 255 reference units. Enemies within 710 are slowed by 30% movement and 20% attack speed. Moving, stopping, recasting, stun, silence or death ends the channel. Ending it refreshes the nearby slow once without another explosion."
     result.rows.add ("Damage per explosion",$spec.damage)
   of CircuitSurge:
     result.subtitle=rankLabel & " / Selected enemy / Chained lightning"

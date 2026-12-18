@@ -2,8 +2,10 @@
 
 The approved Crystal Maiden mapping becomes **Frost Warden**, class ID 13,
 with **Glacial Bloom**, **Rime Prison**, **Winterwell** and **Shatterstorm**.
-There are now 14 draft choices / 56 core abilities and ten match seats.
-Existing enum IDs stay unchanged. Gameplay version is 106, container version 9.
+The original port brought the roster to 14 choices / 56 abilities; all fifteen
+approved heroes are now core-ported, with ten match seats. Existing enum IDs
+stay unchanged. The original port used gameplay 106; endcast cleanup uses 112.
+The replay container remains version 9.
 The hero currently shares Polyworld's own Arcanist model and portrait.
 
 ## Authority and source traces
@@ -130,9 +132,9 @@ release timestamp to 30ms steps without accumulated period drift. At the exact
 seven-second boundary, native endcast-versus-timer priority could yield a
 different final callback; this adapter deliberately resolves the scheduled
 seventieth callback before natural completion. Native endcast also runs the slow
-and random-selection preamble without creating an explosion; that final cleanup
-refresh/RNG consumption is not reproduced. Polyworld's deterministic RNG and
-fixed-point angle table do not match Warcraft's random sequence or float math.
+and random-selection preamble without creating an explosion. The follow-up
+now reproduces that cleanup on interruption and natural completion. Polyworld's
+deterministic RNG and fixed-point angle table do not match Warcraft's random sequence or float math.
 
 The channel holds the hero in its casting state. Movement/attack/stop orders,
 recasting, stun, silence, taunt and death end it. Root alone does not silence the
@@ -166,3 +168,36 @@ Validation completed: 42 relevant test modules and the native GotA build pass.
 The tooltip test now permits constant damage across ranks when upgrades change
 duration/cost, with explicit Rime Prison coverage. Scoped art color/dimensions,
 visual review, manifest hashes, unchanged catalog coverage and LFS checks pass.
+
+## Endcast cleanup follow-up — gameplay 112
+
+The authoritative T72 callback enumerates nearby eligible enemies and orders
+the slow helper first, then samples an angle and distance. Only afterward does
+it check `EVENT_UNIT_SPELL_ENDCAST`. The endcast branch destroys its trigger;
+it does not call T52's explosion-damage path. GotA now preserves that ordering:
+ordinary callbacks refresh the slow before explosion damage, and ending the
+channel refreshes it once more and consumes one final two-draw position sample
+without creating damage or another explosion visual.
+
+The cleanup applies even when interrupted before the first 0.1s timer callback,
+including orders, stun, silence, taunt and caster death. It uses the caster's
+current position, filters living enemy nonstructure actors and respects the
+existing immunity adapter. The one-second slow then expires normally. Resolved
+casts do not repeat cleanup. Seventy scheduled explosions plus natural cleanup
+consume 71 position samples; the explosion counter remains 70.
+
+The source's native endcast-versus-final-timer ordering is still not measured.
+GotA keeps its documented choice of resolving the seventieth scheduled explosion
+before natural cleanup. Interruption detection remains quantized to the next
+30ms simulation step. Random sampling uses GotA's deterministic generator and
+is not claimed to match Warcraft's RNG sequence. No new balance values, hero
+identities or artwork are introduced by this follow-up.
+
+Follow-up validation: the endcast regression failed before the implementation
+and passes afterward. Checks cover six interruption paths, excluded allies,
+dead/out-of-range/immune victims, no extra damage at the sampled location,
+normal completion, slow expiry, exactly one cleanup sample, and snapshot/hash
+reproduction. Frost Warden plus content, spells, abilities, replays, host,
+controls, tooltips, observations and Hexcaster passed (10 modules total), as
+did the native GotA build. The authoritative archive hash, T72 branch order,
+existing original card images and embedded guide synchronization were verified.

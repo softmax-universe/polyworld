@@ -7281,6 +7281,16 @@ proc winterExplosionPoint*(world:World,center:WorldPoint,step:int32):WorldPoint 
   result.x+=int32(int64(int32(dir.x))*radius div 65536)
   result.z+=int32(int64(int32(dir.y))*radius div 65536)
 
+proc refreshShatterstormSlow(world:World,hero:Hero) =
+  # T72 applies the nearby slow before both its timer and endcast branches.
+  template refresh(unit:untyped,enemy:bool) =
+    if enemy and unit.hp>0 and unit.state!=Dying and
+        not world.spellBlocked(unit.id,Shatterstorm) and
+        within(hero.position,unit.position,referenceDistance(710)):
+      unit.winter.fieldTicks=ticks(1)
+  for enemy in world.heroes:refresh(enemy,enemy.team!=hero.team)
+  for creep in world.footmen.mitems:refresh(creep,creep.faction!=hero.team.ord.int32)
+
 proc advanceShatterstorm(world:World,spell:var SpellCast) =
   let i=world.heroIndex(spell.heroId)
   if i<0:
@@ -7289,6 +7299,9 @@ proc advanceShatterstorm(world:World,spell:var SpellCast) =
   let hero=world.heroes[i]
   let deadline=spell.effectStarted+ticks(7)
   template finish() =
+    world.refreshShatterstormSlow(hero)
+    # Endcast runs the random-selection preamble but creates no explosion.
+    discard world.winterExplosionPoint(hero.position,spell.effectStep+1)
     spell.resolved=true
     spell.ends=world.tick+12
     if hero.winter.channelEnds==deadline:hero.winter.channelEnds=0
@@ -7300,12 +7313,11 @@ proc advanceShatterstorm(world:World,spell:var SpellCast) =
     return
   while spell.effectStep<70 and world.tick>=spell.effectStarted+millisecondsToTicks((spell.effectStep+1)*100):
     inc spell.effectStep
+    world.refreshShatterstormSlow(hero)
     let point=world.winterExplosionPoint(hero.position,spell.effectStep)
     spell.position=point
     template strike(unit:untyped,enemy:bool) =
       if enemy and unit.hp>0 and unit.state!=Dying and not world.spellBlocked(unit.id,Shatterstorm):
-        if within(hero.position,unit.position,referenceDistance(710)):
-          unit.winter.fieldTicks=ticks(1)
         if within(point,unit.position,referenceDistance(255)):
           world.hitTarget(UnitHit,unit.id,spell.ability.abilitySpec(spell.level).damage,
             hero.id,AbilityEffect,Shatterstorm.ord.int32)

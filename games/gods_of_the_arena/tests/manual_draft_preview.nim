@@ -3,7 +3,7 @@ import
   std/[importutils, os, times],
   opengl, pixie, silky, vmath, windy, windy/internal,
   polyworld/configs,
-  ../[content, drafts, game, graphics, layouts, presets, sim]
+  ../[content, draftcatalog, drafts, game, graphics, layouts, presets, sim]
 
 privateAccess(Window)
 
@@ -75,7 +75,8 @@ ready.writeFile(OutputRoot / "gota-hero-picker-ready.png")
 let
   scale = draftScale(vec2(Width, Height))
   layout = draftPanels(vec2(Width, Height) / scale)
-  pointer = (layout.heroes[2].origin + vec2(60)) * scale
+  # Select by hero identity so presentation reordering cannot pick a taken card.
+  pointer = (layout.heroes[DraftClasses.find(Ranger)].origin + vec2(60)) * scale
 window.state.perFrame = PerFrame()
 window.state.mousePos = ivec2(int32(pointer.x), int32(pointer.y))
 window.handleButtonPress(MouseLeft)

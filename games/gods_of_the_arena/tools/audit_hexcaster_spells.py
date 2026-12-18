@@ -60,8 +60,48 @@ def load_inputs():
     flight = re.findall(r'^call O11\(KCI,OO1,N1I,IV1,([\d.]+),x1,y1,x2,y2,150,null,true,1600\)$', body.group(), re.M)
     if len(matches) != 1 or len(flight) != 1:
         raise ValueError('Unsupported EP4 expression; reconcile the source trace')
-    return (*reference, {'damage': list(map(int, matches[0][::2])),
+    helper = re.search(r'^function IW1 takes .*?^endfunction$', script, re.M | re.S)
+    if not helper or not re.search(r'^local integer LUI=IZ1\(IV1\)$', helper.group(), re.M):
+        raise ValueError('Unsupported landing helper level lookup')
+    raw = re.findall(r'^call UnitAddAbility\(IX1,(\d+)\)$', helper.group(), re.M)
+    if len(raw) != 1:
+        raise ValueError('Unsupported landing helper linkage')
+    alias = int(raw[0]).to_bytes(4, 'big').decode()
+    if not re.search(r'^call SetUnitAbilityLevel\(IX1,' + raw[0] + r',LUI\)$', helper.group(), re.M):
+        raise ValueError('Unsupported landing helper assignment')
+    mapping = re.search(r'^function IZ1 takes real IV1 returns integer\n(.*?)\nendfunction$', script, re.M | re.S)
+    if not mapping:
+        raise ValueError('Missing landing duration mapping')
+    branches = re.findall(r'(?:if|elseif) IV1>=([\d.]+) then\nreturn (\d+)', mapping[1])
+    expected = '\n'.join(('if' if i == 0 else 'elseif') + f' IV1>={duration} then\nreturn {level}'
+                         for i, (duration, level) in enumerate(branches)) + '\nendif\nreturn 1'
+    if not branches or mapping[1] != expected:
+        raise ValueError('Unsupported landing duration mapping expression')
+    return (*reference, {'helper': alias,
+        'mapping': [(Decimal(duration), int(level)) for duration, level in branches],
+        'damage': list(map(int, matches[0][::2])),
         'stun': list(map(Decimal, matches[0][1::2])), 'flight': Decimal(flight[0])})
+
+
+def helper_value(abilities, modifications, alias, field, level):
+    fields = {'HeroDur': ('ahdu', 2, 0), 'Dur': ('adur', 2, 0),
+              'DataA': ('Htb1', 2, 1), 'Cost': ('amcs', 0, 0), 'Cool': ('acdn', 2, 0)}
+    raw, kind, column = fields[field]
+    matches = [m for m in modifications.get(alias, {}).get('mods', [])
+               if m['field'] == raw and m['level'] == level]
+    if len(matches) > 1:
+        raise ValueError(f'Ambiguous {alias} {field} rank {level} overrides')
+    if matches:
+        if (matches[0]['type'], matches[0]['column']) != (kind, column):
+            raise ValueError(f'Unsupported {alias} {field} override metadata')
+        return matches[0]['value']
+    key = f'{field}{level}'
+    if key in abilities[alias]:
+        return abilities[alias][key]
+    if field in ('DataA', 'Cost', 'Cool'):
+        # Established zero-valued blank cells in this AHtb SLK helper.
+        return 0
+    raise ValueError(f'Missing {alias} {field} rank {level}')
 
 
 def validate(compiled, abilities, modifications, weapon, script):
@@ -79,6 +119,7 @@ def validate(compiled, abilities, modifications, weapon, script):
         equal(alias + ' unsupported normal overrides', normal, [])
     if errors:
         raise ValueError('\n'.join(errors))
+    equal('landing helper code', abilities[script['helper']]['code'], 'AHtb')
     for slot, (alias, maximum) in enumerate(zip(CARRIERS, MAXIMUMS)):
         source = abilities[alias]
         ranks = compiled[slot]['ranks']
@@ -97,6 +138,18 @@ def validate(compiled, abilities, modifications, weapon, script):
             if slot == 0:
                 equal(label + ' landing damage', actual['damage'], script['damage'][rank - 1])
                 equal(label + ' landing stun', actual['control'], ticks(script['stun'][rank - 1]))
+                duration = script['stun'][rank - 1]
+                level = next((level for minimum, level in script['mapping'] if duration >= minimum), 1)
+                helper = script['helper']
+                equal(label + ' helper level available', 1 <= level <= abilities[helper]['levels'], True)
+                supported = {'ahdu', 'adur', 'Htb1', 'amcs', 'acdn', 'atar'}
+                unknown = [m for m in modifications.get(helper, {}).get('mods', [])
+                           if m['level'] == level and m['field'] not in supported]
+                equal(label + ' helper unsupported overrides', unknown, [])
+                for field in ['HeroDur', 'Dur']:
+                    equal(label + ' helper ' + field, helper_value(abilities, modifications, helper, field, level), duration)
+                for field in ['DataA', 'Cost', 'Cool']:
+                    equal(label + ' helper zero ' + field, helper_value(abilities, modifications, helper, field, level), 0)
                 equal(label + ' nominal flight', actual['duration'], ticks(script['flight']))
             elif slot == 1:
                 equal(label + ' hex duration', actual['duration'], ticks(source[f'HeroDur{rank}']))
@@ -136,7 +189,7 @@ def audit():
     (scratch / 'compiled.json').write_text(json.dumps(compiled, indent=2) + '\n')
     count = validate(compiled, *reference)
     print(f'Passed {count} Hexcaster object/script/live-transfer checks across all 15 normal ranks.')
-    print('Scope: fields, gates, spike damage/stun/flight, hex duration and first/full mana transfers.')
+    print('Scope: fields, gates, spike damage/stun/flight and landing helpers, hex duration and first/full mana transfers.')
     print('Native hex/siphon behavior, wave/landing phase and extraction provenance remain separate.')
 
 

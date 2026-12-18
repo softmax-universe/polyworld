@@ -418,7 +418,7 @@ The downloaded archive and extracted source remain ignored and untracked.
 
 Run `python3 games/gods_of_the_arena/tools/audit_hexcaster_spells.py`.
 The authoring tool verifies the reference archive SHA-256, compiles current
-GotA content and isolated mana-drain casts, and performs **150 checks across
+GotA content and isolated mana-drain casts, and performs **179 checks across
 15 normal ranks**. It compares A0X5/A0MN/A02N/A095 costs, cooldowns, cast points,
 ranges, rank gates and active flags. Unsupported normal-rank binary overrides
 on those carriers fail for investigation. Unused fourth-rank ultimate fields
@@ -439,9 +439,9 @@ exclude ordinary regeneration, interruption, cap pressure and excess decay.
 Those behaviors retain their dedicated functional tests and existing native
 siphon interpretation rather than being newly proved by this probe.
 
-The tool does not resolve A0X6's landing-helper override table, reproduce wave
-contact/landing phase, prove native transformation/siphon behavior or establish
-full target eligibility and event ordering. It compares nominal flight duration,
+The tool resolves the four normally selected A0X6 landing-helper levels as
+described below. It does not reproduce wave contact/landing phase, prove native
+transformation/siphon behavior or establish full target eligibility and event ordering. It compares nominal flight duration,
 not the composed contact-plus-flight deadline. Selected expression matching is
 not full script execution; extraction provenance and arbitrary override resolution
 remain outside scope. Existing original colorful icons and the procedural critter
@@ -454,3 +454,32 @@ records, gates, missing spells and unsupported overrides. A changed unused
 fourth-rank ultimate field was excluded. Reference files were not modified.
 No gameplay rules, art or replay versions changed. The map, extracts and generated
 audit artifacts remain ignored and untracked.
+
+
+## Landing-helper audit follow-up
+
+The repeatable audit now follows IW1's IZ1 duration lookup and helper assignment.
+IZ1's ordered thresholds map EP4's normal 0.5/1/1.5/2-second stun values to
+A0X6 levels 2/4/8/12. Its narrow parser rejects unsupported branch expressions
+rather than guessing. Exact-level binary ahdu/adur/Htb1/amcs/acdn overrides
+supersede explicit SLK cells, with duplicate or unexpected numerical override
+metadata rejected. The existing zero-valued blank damage/cost/cooldown cells
+in this AHtb helper are interpreted as zero; missing durations fail.
+
+The selected helper levels now verify both hero and nonhero stun duration,
+zero extra damage, zero mana and zero cooldown, alongside the existing compiled
+spell comparisons. Unrelated helper levels and target-category strings are not
+numerically interpreted. This is source reconciliation for the normal kit,
+not execution of Warcraft's native helper projectile or a generic inheritance
+resolver. Wave geometry, composed landing phase, native immunity, overlapping
+pauses and event ordering retain the documented adapters and functional tests.
+
+The audit now passes 179 checks (29 added). Twenty-three in-memory negative
+cases reject changed helper fields, duration mapping, duplicate overrides,
+wrong override columns, unknown fields and wrong helper code. A separate parser
+check rejects a changed comparison operator without touching reference files.
+Positive checks prove binary precedence over a misleading rank-four SLK cell
+and exclusion of an unused helper rank. Hexcaster's functional module and the
+shared 482-check roster audit also pass. Gameplay values, distinct names,
+original colorful icons and replay versions are unchanged; the authoritative
+archive and extracts remain ignored and untracked.

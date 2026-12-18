@@ -149,8 +149,8 @@ hero/creep binding lifetimes and 16 live mana samples. Native root timing,
 channel RNG/endcast priority and extraction provenance remain outside scope.
 
 The [Hexcaster object/script/live-transfer audit](gota-reborn-hexcaster.md#repeatable-object-script-and-live-transfer-audit)
-adds 150 checks of normal spell fields, gates, spike damage/stun/nominal flight,
-hex duration and first/full-channel mana transfers. Native transformation,
+adds 179 checks of normal spell fields, gates, spike damage/stun/nominal flight,
+selected effective landing-helper rows, hex duration and first/full-channel mana transfers. Native transformation,
 siphon behavior, wave/landing phase and extraction provenance remain outside scope.
 
 All fifteen approved core ports now have a repeatable per-hero spell audit in

@@ -28,6 +28,7 @@ import
   test_reborn_items,
   test_hero_kill_gold,
   test_team_kill_gold,
+  test_tower_economy,
   test_human_chat,
   test_human_chat_network,
   test_human_chat_graphics,

@@ -108,7 +108,8 @@ for kind in BuildingKind:
     hero.attackObjectId = world.buildings[0].id
     doAssert world.applyTargetHit(hero.id, 35)
     doAssert hero.totalXp == 200
-    doAssert hero.gold == gold + 75
+    doAssert hero.gold - gold in (if kind == TowerBuilding:
+      world.buildings[0].towerTeamGold()+100..world.buildings[0].towerTeamGold()+200 else: 75..75)
     doAssert world.heroes[1].totalXp == 0
     doAssert world.heroes[2].totalXp == 0
     doAssert world.count(XpGained) == 1
@@ -144,7 +145,7 @@ block:
   doAssert world.last(XpGained).cause == NearbyKill
   doAssert world.last(XpGained).amount == CreepNearbyXp div 2
   doAssert world.events[world.last(XpGained).related].kind == Death
-  doAssert world.count(GoldGained) == 1
+  doAssert world.count(GoldGained) == 3 # Two team grants and one native last-hit bounty.
 
 echo "Testing command validation order, raw arguments and hidden target privacy"
 block:

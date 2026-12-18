@@ -65,13 +65,18 @@ fade/detection and terrain-aware forced movement, with classified dispels.
 These are engine capabilities, not additional hero kits. See the
 [implementation policies and verification limits](gota-reborn-combat-effects.md).
 
+## Tower economy follow-up
+
+Gameplay 177 adds tier-based global tower gold, reduced deny payouts and a
+separate hero last-hit bounty. See the [source trace and wallet rules](gota-reborn-tower-economy.md).
+
 ## Reference and adaptation notes
 
 | System | Implemented behavior and limits |
 | --- | --- |
 | Waves and barracks | One 3 melee + 1 ranged opening wave per lane and team, default interval 30 seconds. Paired halls correspond to melee then ranged in layout order. Enemy hall loss empowers new units of that type. All six losses cap both upgrades. The map's R00C and R00D tables give empowered ranged +18 HP/+3 damage and melee +19 HP/+2 damage per level, capped at 30. |
 | Damage | All eight defense classes and seven attack categories are supported. Five full rows come from map Misc data; inherited Hero/Spells rows retain documented adapters. Siege creeps use fortified defense, the boss uses Heavy/Chaos, and generated ordinary camps use a Heavy archetype pending exact roster identities. See [combat classes](gota-reborn-combat-effects.md). |
-| Economy | 603 starting gold and 1 every 800 ms. Kill and objective rewards feed the reliable balance. Shopping spends unreliable gold first, buyback spends reliable first. Death costs up to 30 per level from unreliable funds. Player hero-kill bounties, shutdowns, first blood and nearby gold follow the traced normal map paths. Lane/tower finishes credit one recent attacker, split among multiple recent attackers, or share across the team. Tower bounty sizes remain GotA values. |
+| Economy | 603 starting gold and 1 every 800 ms. Hero-kill and tower team rewards feed the reliable balance; the native-style tower last-hit bonus is unreliable. Shopping spends unreliable gold first, buyback spends reliable first. Death costs up to 30 per level from unreliable funds. Player hero-kill bounties, shutdowns, first blood and nearby gold follow the traced normal map paths. Lane/tower finishes credit one recent attacker, split among multiple recent attackers, or share across the team. Tower destruction grants 264/312/358/405 to each opposing player by tier, or 100/120/140/160 on a deny; a hero last hit also rolls 98 + 2d51. Barracks bounties remain GotA values. |
 | Items | Recipes, prices and active effects are a limited GotA catalog. There is no full reference shop tree. |
 | Towers and ancient | The map's etol and unpl balance records both give 4250 HP, 15 armor and 3 HP/s. Towers use the audited roll ranges and attack intervals rounded up to simulation ticks. Barracks armor is provisional. |
 | Death and buyback | Four seconds per level, six-minute buyback cooldown and next-50 price buckets from the audit. Special hero and item exceptions remain separate. |

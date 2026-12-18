@@ -6189,6 +6189,13 @@ proc recoverHero(world: World, hero: Hero) =
     world.healHero(hero, health, hero.id, Regeneration, 0)
     world.restoreMana(hero, mana, hero.id, Regeneration, 0)
 
+proc towerTeamGold*(tower: Building, denied = false): int =
+  ## LQI: every opposing player receives the amount for this tower's tier.
+  if tower.kind != TowerBuilding: return 0
+  let tier = if tower.guardsGod: 3 else: tower.tier.ord
+  if denied: [100, 120, 140, 160][tier]
+  else: [264, 312, 358, 405][tier]
+
 proc rewardDeath(world: World, target, source: int32) =
   ## Pays one victim's rewards after simultaneous damage has finished.
   world.clearGrudgesFor(source)
@@ -6213,11 +6220,33 @@ proc rewardDeath(world: World, target, source: int32) =
   let victim = world.heroIndex(target)
   let directKiller = world.heroIndex(source)
   if victim < 0:
-    if directKiller >= 0:
-      let position = world.buildings[world.buildingIndex(target)].position
-      world.heroes[directKiller].reliableGold += TowerGoldReward
-      world.gainRewards(world.heroes[directKiller], TowerXpReward, TowerGoldReward, target, position)
-      world.stats.add(directKiller, GoldMetric, TowerGoldReward)
+    let building = world.buildingIndex(target)
+    if building < 0: return
+    let tower = world.buildings[building]
+    let sourceCreep = world.footmanIndex(source)
+    let sourceBuilding = world.buildingIndex(source)
+    let denied = (directKiller >= 0 and world.heroes[directKiller].team == tower.team) or
+      (sourceCreep >= 0 and world.footmen[sourceCreep].camp == 0 and
+        world.footmen[sourceCreep].team == tower.team) or
+      (sourceBuilding >= 0 and world.buildings[sourceBuilding].team == tower.team)
+    if tower.kind == TowerBuilding:
+      let teamGold = tower.towerTeamGold(denied)
+      for i, hero in world.heroes:
+        if hero.team != tower.team:
+          hero.reliableGold += teamGold
+          world.gainRewards(hero, 0, teamGold, target, tower.position, TeamObjective)
+          world.stats.add(i, GoldMetric, teamGold)
+    if directKiller >= 0 and not denied:
+      # UnitBalance authors 98 + two independent 1..51 dice for all tower tiers.
+      # Barracks retain their old economy pending a separate object-data audit.
+      let gold = if tower.kind == TowerBuilding:
+          98 + world.rng.below(51).int + 1 + world.rng.below(51).int + 1
+        else: TowerGoldReward
+      # LRI updates EB0 for the team grant. The native bounty has no EB0
+      # increment in either tower-death handler, so keep that bonus unreliable.
+      if tower.kind != TowerBuilding: world.heroes[directKiller].reliableGold += gold
+      world.gainRewards(world.heroes[directKiller], TowerXpReward, gold, target, tower.position)
+      world.stats.add(directKiller, GoldMetric, gold)
     return
   let dead = world.heroes[victim]
   var team: Team
@@ -6437,6 +6466,7 @@ proc hitTarget(
       if deny and world.buildings[building].hp <= 0:
         world.denyEffects.add DenyEffect(heroId: source, victimId: target,
           position: world.buildings[building].position)
+        world.rewardDeath(target, source)
       elif world.buildings[building].hp <= 0:
         world.rewardDeath(target, source)
   of GodHit:

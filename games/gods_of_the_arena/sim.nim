@@ -1600,6 +1600,13 @@ proc clearNightLife(hero:Hero) =
   hero.night.attackStarts=0
   # The learned Blur timer and its state survive death in the source script.
 
+proc endUmbralStepOnDeath(world: World, deadId: int32) =
+  # VY4 registers VX4 on both unit deaths; revival cannot undo that event.
+  for hero in world.heroes:
+    if hero.class==DemonHunter and
+        (hero.id==deadId or hero.night.blinkTarget==deadId):
+      hero.night.blinkTicks=0
+
 proc updateNightMechanics*(world:World) =
   for hero in world.heroes:
     if hero.class!=DemonHunter:continue
@@ -1788,6 +1795,7 @@ proc applyDamage[T: Hero | Footman](
   let dealt = int32(scaledDamage div 10000)
   target.damageRemainder = int32(scaledDamage mod 10000)
   target.hp -= dealt
+  if target.hp<=0:world.endUmbralStepOnDeath(target.id)
   if target.veil.graveTicks>0 and target.hp==1:target.damageRemainder=0
   when T is Hero:
     if amount > 0 or fraction > 0:
@@ -5757,6 +5765,7 @@ proc die(world: World, hero: Hero) =
   ## Starts a hero's death once after every attack has been collected.
   world.interruptPortal(hero)
   hero.state = Dying
+  world.endUmbralStepOnDeath(hero.id)
   hero.hasQueuedCast = false
   hero.castPoseUntil = 0
   hero.damageRemainder = 0
@@ -6307,6 +6316,7 @@ proc resolveFrostSpell(world: World, spell: var SpellCast): bool =
     let mana=int32(life*15*spell.level div 1000000)
     # A sacrifice grants no gold or kill XP. It does not use the deny hit path.
     world.footmen[creep].hp = 0
+    world.endUmbralStepOnDeath(spell.targetId)
     world.footmen[creep].state = Dying
     world.footmen[creep].deathTicks = 0
     when defined(replayEvents):

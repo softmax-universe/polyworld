@@ -366,4 +366,103 @@ block:
     if e.hp<10000:break
   doAssert e.hp<10000 and splash.hp<10000
 
+echo "Checking target death ends blink haste before polling or immediate revival"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  let h=w.heroes[0]
+  let enemy=w.heroes[2]
+  h.abilityLevels[SecondaryAbility]=rank
+  doAssert w.applyCastTarget(h.id,SecondaryAbility.ord.int32,enemy.id)
+  w.advance(millisecondsToTicks(300))
+  doAssert h.night.blinkTicks>0
+  let unrelated=w.heroes[1]
+  unrelated.class=DemonHunter
+  unrelated.night.blinkTicks=ticks(3);unrelated.night.blinkTarget=h.id
+  let pending=w.clone()
+  # An already-arrived weapon kills without advancing the polling clock.
+  w.physical(10,enemy.id,20000)
+  doAssert enemy.hp<=0 and h.night.blinkTicks==0
+  doAssert unrelated.night.blinkTicks==ticks(3)
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  w.physical(10,enemy.id,20000)
+  doAssert Game(world:w).stateHash()==hash
+
+block:
+  let g=gameFixture()
+  let w=g.world
+  let h=w.heroes[0]
+  let enemy=w.heroes[5]
+  h.night.blinkTicks=ticks(3);h.night.blinkTarget=enemy.id
+  enemy.hp=1;enemy.gold=100000
+  # Collected damage resolves after updateNightMechanics in the real tick.
+  w.towerShots.add TowerShot(sourceId:10,targetId:enemy.id,team:RedTeam,
+    damage:100,position:WorldPoint(x:enemy.position.x,y:enemy.position.y+WorldScale,
+      z:enemy.position.z),started:w.tick-1)
+  let pending=w.clone()
+  g.tickWorld(nil)
+  doAssert enemy.state==Dying and h.night.blinkTicks==0
+  doAssert w.applyBuyback(enemy.id)
+  doAssert h.night.blinkTicks==0
+  let hash=g.stateHash()
+  w.restore(pending)
+  g.tickWorld(nil)
+  doAssert w.applyBuyback(enemy.id)
+  doAssert g.stateHash()==hash
+
+for sacrifice in [false,true]:
+  let w=fixture()
+  let h=w.heroes[0]
+  let regent=w.heroes[2]
+  regent.class=FrostRegent;regent.abilityLevels=[0'i32,0,4,0]
+  regent.mana=10000;regent.maxMana=20000
+  w.footmen= @[Footman(id:1000,team:BlueTeam,hp:100,
+    position:WorldPoint(z:referenceDistance(200)))]
+  h.night.blinkTicks=ticks(3);h.night.blinkTarget=1000
+  let pending=w.clone()
+  proc finish(w:World) =
+    if sacrifice:
+      doAssert w.applyCastTarget(105,PassiveAbility.ord.int32,1000)
+      w.advance(millisecondsToTicks(400)-1)
+      doAssert w.heroes[0].night.blinkTicks>0
+      w.advance(1) # Soul Tithe kills directly rather than applying damage.
+    else:
+      w.towerShots.add TowerShot(sourceId:10,targetId:1000,team:RedTeam,
+        damage:200,position:WorldPoint(z:referenceDistance(200),y:WorldScale),started:w.tick-1)
+      w.advanceTowerShots()
+    doAssert w.footmen[0].hp<=0 and w.heroes[0].night.blinkTicks==0
+  finish(w)
+  let hash=Game(world:w).stateHash()
+  w.restore(pending);finish(w)
+  doAssert Game(world:w).stateHash()==hash
+
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.night.blinkTicks=ticks(3);h.night.blinkTarget=105
+  h.abilityLevels[PassiveAbility]=0 # Isolate death notification from evasion.
+  w.physical(10,h.id,20000)
+  doAssert h.hp<=0 and h.night.blinkTicks==0
+
+for protection in 0 .. 2:
+  let w=fixture()
+  let h=w.heroes[0]
+  let enemy=w.heroes[2]
+  let other=w.heroes[1]
+  other.class=DemonHunter
+  for caster in [h,other]:
+    caster.night.blinkTicks=ticks(3);caster.night.blinkTarget=enemy.id
+  enemy.hp=10
+  case protection
+  of 0:enemy.veil.graveTicks=ticks(5)
+  of 1:enemy.dusk.reclaimTicks=ticks(5)
+  else:enemy.dusk.shellCaster=enemy.id;enemy.dusk.shellRemaining=10000000
+  w.physical(10,enemy.id,100)
+  doAssert enemy.hp>0
+  doAssert h.night.blinkTicks>0 and other.night.blinkTicks>0
+  enemy.veil.graveTicks=0;enemy.dusk=DuskStatus()
+  w.physical(10,enemy.id,20000)
+  doAssert enemy.hp<=0
+  doAssert h.night.blinkTicks==0 and other.night.blinkTicks==0
+
 echo "Nightveil tests passed"

@@ -197,3 +197,45 @@ Release-rank validation passed: Nightveil, content, base, spells, abilities,
 replays, host, controls, tooltips, observations, attacks and Hexcaster
 (12 modules), plus the native GotA build. Archive SHA-256 and guide mirror
 synchronization were verified. No downloaded map or extracted source is tracked.
+
+
+## Blink haste death-event removal — gameplay 157
+
+VY4 registers VX4 on both the caster's and selected enemy's `EVENT_UNIT_DEATH`,
+as well as the three-second timeout and global attack-start events. VX4's
+first branch removes A1CO and destroys that listener when either unit dies.
+A later revival cannot reverse the already-consumed death event.
+
+GotA previously checked whether the selected target was dead only in the next
+`updateNightMechanics` pass. Lethal damage later in the same simulation step
+left the attack-speed bonus in the resulting snapshot. If the target bought
+back before the next check, the poll saw a living target and incorrectly kept
+that bonus until another termination condition.
+
+Lethal applied damage now removes blink haste from every Nightveil bound to
+that target, and from a dying Nightveil herself. Direct hero death cleanup and
+Soul Tithe's direct creep sacrifice notify the same removal. Nonlethal hits,
+shield absorption, active damage-to-healing and Last Ember's one-HP floor do
+not terminate haste. The existing poll remains a fallback for dead or missing
+actors. Only haste duration is cleared; no new state or artificial counter reset
+is introduced. Unrelated Nightveils keep their own bonuses.
+
+This follows the script's death-event lifetime in GotA's supported collected-hit
+and direct-sacrifice paths. It does not reproduce historical native ordering
+between simultaneous attack starts, damage reactions and death callbacks.
+Existing three-second/fourth-start/retarget boundaries, 100 attack-speed bonus,
+blink range/cost/cooldowns, hero stats, learned-rank gates and original colorful
+icons are unchanged. Gameplay version 157 excludes older-rule replays; the tape
+container remains 9.
+
+The new regression fails with polling alone. It checks every W rank with an
+immediate lethal impact, a real tick's collected damage followed by immediate
+target buyback, creep weapon death and direct Soul Tithe sacrifice, caster
+death, multiple bound Nightveils, unrelated-buff preservation, nonlethal rescue
+and shield interactions, plus exact pending-state snapshot/hash reproduction.
+
+Death-event validation passed: Nightveil, Frost Regent, buybacks, content, base,
+spells, abilities, replays, host, controls, tooltips, observations, attacks and
+creeps (14 modules), plus the native GotA build. The archive SHA-256, VY4/VX4
+death registrations and embedded guide synchronization were verified. No map
+archive or extracted source is tracked.

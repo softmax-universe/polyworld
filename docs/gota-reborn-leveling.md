@@ -140,7 +140,8 @@ follow-up used version 108;
 [Duskwarden’s structure attack-start boon](gota-reborn-duskwarden.md) used version 153;
 [Duskwarden’s independent support-rank ledger](gota-reborn-duskwarden.md) used version 154;
 [Rime Huntress’s item spell-effect bridge](gota-reborn-rime-huntress.md) used version 155;
-[Iron Guardian’s aura-clock lifecycle](gota-reborn-iron-guardian.md) advances gameplay version to 156;
+[Iron Guardian’s aura-clock lifecycle](gota-reborn-iron-guardian.md) used version 156;
+[Nightveil’s blink-haste death listener](gota-reborn-nightveil.md) advances gameplay version to 157;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

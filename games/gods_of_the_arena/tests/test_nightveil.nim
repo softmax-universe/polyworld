@@ -466,3 +466,36 @@ for protection in 0 .. 2:
   doAssert h.night.blinkTicks==0 and other.night.blinkTicks==0
 
 echo "Nightveil tests passed"
+
+
+echo "Checking Mist Shroud's skill-event clock and sixteenth-sample boundary"
+for learnTick in [0'i32,17,200]:
+  for nearby in [false,true]:
+    let w=fixture()
+    let h=w.heroes[0]
+    w.phase=Playing;w.tick=learnTick
+    h.level=25;h.abilityLevels=[0'i32,0,0,0]
+    w.heroes[2].position.z=referenceDistance(if nearby:400 else:2000)
+    doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+    w.updateNightMechanics()
+    doAssert h.night.blurMilliseconds==0 and h.night.blurSteps==0
+    doAssert not h.night.blurReady and not h.hiddenOnMinimap
+    let pending=w.clone()
+    w.advance(3) # 90ms: no first sample yet.
+    doAssert not h.night.blurReady
+    w.advance(1) # 120ms: first sample.
+    doAssert h.night.blurReady and h.hiddenOnMinimap
+    doAssert h.night.blurMilliseconds==20
+    w.advance(48) # 1560ms: fifteen samples, not sixteen.
+    doAssert h.hiddenOnMinimap
+    doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+    w.advance(1) # 1590ms: must still not expose a nearby hero.
+    doAssert h.hiddenOnMinimap
+    w.advance(1) # 1620ms: sixteenth callback, reading the neighborhood now.
+    doAssert h.hiddenOnMinimap==not nearby
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    w.advance(52)
+    doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+    w.advance(2)
+    doAssert Game(world:w).stateHash()==hash

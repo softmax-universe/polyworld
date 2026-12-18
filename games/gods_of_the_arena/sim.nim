@@ -128,6 +128,7 @@ type
   NightStatus* = object
     slowTicks*, blinkTicks*, blinkTarget*, attackStarts*: int32
     critFailures*, evadeFailures*, blurMilliseconds*, blurSteps*: int32
+    blurClockStarts*: int32 # First elapsed-time step after learning Mist Shroud.
     blurNear*, blurReady*: bool
   VeilStatus* = object
     graveTicks*, slowTicks*, slowPercent*, loomArmor*: int32
@@ -1625,7 +1626,8 @@ proc updateNightMechanics*(world:World) =
           (creep>=0 and world.footmen[creep].hp<=0) or (target<0 and creep<0):
         hero.night.blinkTicks=0
     if hero.abilityLevels[PassiveAbility]<=0:continue
-    hero.night.blurMilliseconds+=TickMilliseconds
+    if world.tick >= hero.night.blurClockStarts:
+      hero.night.blurMilliseconds+=TickMilliseconds
     while hero.night.blurMilliseconds>=100:
       hero.night.blurMilliseconds-=100
       inc hero.night.blurSteps
@@ -2121,6 +2123,13 @@ proc applyLevelAbility*(world: World, heroId, slotId: int32): bool =
           elif slot == UltimateAbility:
             hero.ranger.markMilliseconds = 0
             hero.ranger.markClockStarts = world.tick + 1
+        if hero.class == DemonHunter and slot == PassiveAbility:
+          # VS4/VN4 create the detector on the first skill-learning event.
+          hero.night.blurMilliseconds = 0
+          hero.night.blurSteps = 0
+          hero.night.blurNear = false
+          hero.night.blurReady = false
+          hero.night.blurClockStarts = world.tick + 1
         if hero.class == FrostWarden and slot == PassiveAbility:
           # TF2/TE2 start the quarter-second timer on the first skill event.
           hero.winter.selfStarted = true

@@ -239,3 +239,45 @@ spells, abilities, replays, host, controls, tooltips, observations, attacks and
 creeps (14 modules), plus the native GotA build. The archive SHA-256, VY4/VX4
 death registrations and embedded guide synchronization were verified. No map
 archive or extracted source is tracked.
+
+
+## Mist Shroud skill-event clock — gameplay 164
+
+VS4 listens for A03P's first-rank skill-learning event and immediately calls
+VN4. VN4 initializes the near/far state to false, the sample counter to zero,
+and a repeating 0.1-second timer. VL4 increments that counter on each timer
+callback; a live caster changes proximity state only when the opposing state
+has lasted more than fifteen samples. Later ranks do not create another timer.
+These rules come directly from the authoritative normal-map script path.
+
+The adapter previously counted 30ms in the same status step as first learning.
+It now records the first elapsed-time tick on the successful learning command.
+The learning tick contributes no elapsed time. The initial 100ms callback lands at
+120ms on the 30ms simulator grid, and the sixteenth 100ms callback lands at
+1620ms rather than the old premature 1590ms boundary. The clock retains phase
+between callbacks; it does not round each 100ms interval separately.
+Upgrading Mist Shroud does not reset its timer, counter or proximity state.
+
+The detector's saved clock anchor clones and hashes with NightStatus and is
+retained by the existing death/respawn cleanup. Preconfigured authoring/test
+heroes without learning commands retain their old sampled initialization.
+This corrects the learning-event offset; native visibility-category filters,
+alpha/alternate-icon art, historical callback ordering and native RNG remain
+outside this change. Minimap concealment still does not prevent targeting,
+attacking or spell casting. Ordinary fog remains separate.
+
+All hero stats, normal spell ranks, names, 1/3/5/7 ordinary gates, 6/11/16
+ultimate gates and four original colorful icons are unchanged. Gameplay 164
+rejects older-rule replays; the tape container remains 9.
+
+The regression fails on the previous same-tick increment. It covers learning
+at tick zero and later ticks, nearby and distant enemies, no first sample at
+90ms, first minimap state at 120ms, continued concealment at 1560/1590ms, the
+correct near-enemy transition at 1620ms, an upgrade just before that transition
+without a reset, and exact snapshot/hash reproduction.
+
+Validation passed: Nightveil, Rime Huntress, Frost Warden, attribute training,
+leveling, replays, base policies, BASIC host, controls, observations, structures
+and content (12 modules), plus the native client build. The source audit passed
+482 roster/stat/name/unlock checks and authenticated the archive hash. The
+original map and raw reference extracts remain ignored and untracked.

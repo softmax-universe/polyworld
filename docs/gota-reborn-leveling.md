@@ -92,7 +92,8 @@ The shared leveling change used gameplay version 93. The subsequent
 [Stormcaller](gota-reborn-stormcaller.md) used version 105;
 [Frost Warden](gota-reborn-frost-warden.md) used version 106;
 [Hexcaster](gota-reborn-hexcaster.md) used version 107; its release-aim parity
-follow-up advances gameplay version to 108;
+follow-up used version 108;
+[Stormcaller’s homing stun](gota-reborn-stormcaller.md) advances gameplay version to 109;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

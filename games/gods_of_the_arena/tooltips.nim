@@ -119,7 +119,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Maximum targets",$(spec.extraTargets+1))
   of SkyfireBolt:
     result.subtitle=rankLabel & " / Selected enemy / Brief stun"
-    result.description="Calls down magical lightning with a tiny stun. Reveals a fixed 1000-reference-unit area around the target for three seconds. Cannot target the ground."
+    result.description="Calls down delayed magical lightning with a tiny stun carried by a fast homing strike. The strike follows moving targets; the damage lands on its separate quarter-second clock. Reveals a fixed 1000-reference-unit area around the target for three seconds. Cannot target the ground."
   of Stormfield:
     result.subtitle=rankLabel & " / Passive / Current-health damage"
     result.description="Each successful spell release shocks living enemy units within 1025 reference units, including those in fog. Deals a percentage of current life as magical damage. Buildings are excluded."

@@ -799,7 +799,7 @@ const
       damageKind: MagicDamage, damage: 100,
       castTicks: millisecondsToTicks(400), effectDelayTicks: millisecondsToTicks(250),
       manaCost: 75, cooldownTicks: ticks(6), range: referenceDistance(700),
-      controlTicks: millisecondsToTicks(10)
+      projectileSpeed: referenceStep(9999), controlTicks: millisecondsToTicks(10)
     ),
     Stormfield: AbilitySpec(
       slot: PassiveAbility, name: "Stormfield", icon: "stormfield", passive: true,

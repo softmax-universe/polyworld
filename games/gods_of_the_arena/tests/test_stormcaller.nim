@@ -49,6 +49,7 @@ for rank in 1'i32 .. 4:
   doAssert q.manaCost==60+5*rank and q.cooldownTicks==millisecondsToTicks(1750)
   doAssert w.damage==[100'i32,175,275,350][rank-1]
   doAssert w.manaCost==55+20*rank and w.cooldownTicks==ticks(6)
+  doAssert w.projectileSpeed==referenceStep(9999)
   doAssert q.range==referenceDistance(700) and w.range==q.range
   doAssert e.passive and e.bonusPercent==3+2*rank and e.range==referenceDistance(1025)
   for slot in PrimaryAbility .. PassiveAbility:
@@ -231,5 +232,99 @@ block:
   doAssert enemy.hp==8819 and enemy.damageRemainder==2500
   w.restore(snapshot)
   doAssert g.stateHash()==old
+
+echo "Checking the stun missile follows moving targets instead of a launch-distance deadline"
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  let e=w.heroes[1]
+  e.position.z=referenceDistance(600)
+  let step=referenceStep(9999)
+  let originalArrival=(referenceDistance(600)+step-1) div step
+  w.release(SkyfireBolt,4)
+  e.position.z=referenceDistance(1200)
+  w.advance(originalArrival)
+  doAssert e.controls[StunControl].ends==0 and not w.casts[0].carrierHit
+  doAssert e.hp==10000
+  let arrival=(referenceDistance(1200)+step-1) div step
+  w.advance(arrival-originalArrival)
+  doAssert e.controls[StunControl].ends==w.tick+millisecondsToTicks(10)
+  doAssert e.hp==10000 and w.casts[0].carrierHit
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.heroes[1].position.z=referenceDistance(700)
+  w.release(SkyfireBolt,4)
+  w.heroes[1].position.z=referenceDistance(100)
+  w.advance(1)
+  doAssert w.heroes[1].controls[StunControl].ends>w.tick
+  doAssert w.stormSights[0].position.z==referenceDistance(700) # Reveal center does not chase.
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.heroes[0].position=WorldPoint(x:referenceDistance(500),z:referenceDistance(500))
+  w.heroes[1].position=WorldPoint(x:referenceDistance(500),z:referenceDistance(1100))
+  w.release(SkyfireBolt,4)
+  w.advance(1)
+  doAssert w.heroes[1].controls[StunControl].ends==0
+  # Change direction after launch; the invisible carrier must turn as well.
+  w.heroes[1].position=WorldPoint(x:referenceDistance(1700),z:referenceDistance(500))
+  w.advance(1)
+  doAssert w.casts[0].origin.x>referenceDistance(500)
+  doAssert w.casts[0].origin.z<referenceDistance(500)+referenceStep(9999)
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.footmen[0].position.z=referenceDistance(600)
+  w.release(SkyfireBolt,4,1000)
+  w.footmen[0].position.z=referenceDistance(100)
+  w.advance(1)
+  doAssert w.footmen[0].controls[StunControl].ends>w.tick
+  w.advance(millisecondsToTicks(250))
+  doAssert w.footmen[0].hp==9650
+
+echo "Checking delayed damage and the homing stun finish independently after long teleports"
+for immune in [false,true]:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.release(SkyfireBolt,4)
+  w.heroes[1].position.z=referenceDistance(4000)
+  w.advance(millisecondsToTicks(250))
+  doAssert w.heroes[1].hp==9738 and w.heroes[1].damageRemainder==5000
+  doAssert not w.casts[0].resolved and not w.casts[0].carrierHit
+  doAssert w.heroes[1].controls[StunControl].ends==0
+  w.heroes[0].hp=0
+  if immune:w.heroes[1].grove.repelTicks=ticks(5)
+  let step=referenceStep(9999)
+  let arrival=(referenceDistance(4000)+step-1) div step
+  w.advance(arrival-millisecondsToTicks(250))
+  doAssert w.casts[0].resolved and w.casts[0].carrierHit
+  doAssert (w.heroes[1].controls[StunControl].ends>w.tick)==not immune
+  doAssert w.heroes[1].hp==9738 and w.heroes[1].damageRemainder==5000 # No repeated nuke.
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.heroes[1].hp=100
+  w.release(SkyfireBolt,4)
+  w.heroes[1].position.z=referenceDistance(4000)
+  w.advance(millisecondsToTicks(250)+1)
+  doAssert w.heroes[1].hp<=0 and w.casts[0].resolved
+  doAssert w.heroes[1].controls[StunControl].ends==0
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.release(SkyfireBolt,4)
+  w.heroes[1].position.z=referenceDistance(4000)
+  w.advance(4)
+  let snapshot=w.clone()
+  let hash=Game(world:w).stateHash()
+  inc w.casts[0].origin.x
+  doAssert Game(world:w).stateHash()!=hash
+  w.restore(snapshot)
+  w.advance(10)
+  let expected=Game(world:w).stateHash()
+  w.restore(snapshot)
+  w.advance(10)
+  doAssert Game(world:w).stateHash()==expected
 
 echo "Stormcaller tests passed"

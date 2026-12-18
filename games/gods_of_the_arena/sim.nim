@@ -7322,10 +7322,9 @@ proc releaseStormSpell*(world:World,spell:var SpellCast) =
     var target:WorldObject
     if world.spellTarget(spell.targetId,target):
       world.stormSights.add StormSight(team:caster.team,position:target.position,ends:world.tick+ticks(3))
-      # AHtb's blank-art missile still carries the 0.01-second stun.
-      let distance=integerSqrt(distanceSquared(caster.position,target.position))
-      let step=referenceStep(9999)
-      spell.nextBounceTick=world.tick+max(1'i32,int32((distance+step-1) div step))
+      # A0JC's blank-art AHtb missile is separate from the A05S nuke.
+      # Keep its current hidden position in origin; the reveal stays fixed.
+      spell.origin=caster.position
   else:
     for hero in world.heroes:
       if hero.team!=caster.team:
@@ -7340,20 +7339,36 @@ proc advanceStormSpell(world:World,spell:var SpellCast) =
     return
   let team=world.heroes[index].team
   let spec=spell.ability.abilitySpec(spell.level)
-  if spell.ability==SkyfireBolt and not spell.carrierHit and world.tick>=spell.nextBounceTick:
-    world.applyControl(spell.targetId,StunControl,millisecondsToTicks(10),spell.heroId,SkyfireBolt.ord.int32)
-    spell.carrierHit=true
+  if spell.ability==SkyfireBolt:
+    var target:WorldObject
+    if not world.spellTarget(spell.targetId,target) or not target.alive:
+      spell.resolved=true
+      spell.ends=world.tick+12
+      return
+    if not spell.carrierHit and world.tick>spell.effectStarted:
+      if within(spell.origin,target.position,spec.projectileSpeed):
+        spell.origin=target.position
+        spell.carrierHit=true
+        world.applyControl(target.id,StunControl,spec.controlTicks,spell.heroId,SkyfireBolt.ord.int32)
+      else:
+        spell.origin=spell.origin+scaledPlanar(target.position-spell.origin,spec.projectileSpeed)
+    # A long teleport can postpone the stun beyond the independent nuke.
+    # Record damage completion separately so retaining the carrier cannot
+    # deal the nuke again on later simulation steps.
+    if spell.effectStep==0 and world.tick>=spell.impact:
+      spell.effectStep=1
+      world.hitTarget(UnitHit,target.id,spec.damage,spell.heroId,AbilityEffect,SkyfireBolt.ord.int32)
+    if spell.carrierHit and spell.effectStep==1:
+      spell.resolved=true
+      spell.ends=world.tick+12
+    else:spell.ends=world.tick+ticks(1)
+    return
   if world.tick<spell.impact:return
   if spell.ability==TempestReckoning:
     for id in spell.hitIds:
       let h=world.heroIndex(id)
       if h>=0 and world.heroes[h].hp>0:
         world.hitTarget(UnitHit,id,spec.damage,spell.heroId,AbilityEffect,TempestReckoning.ord.int32)
-    spell.resolved=true
-    spell.ends=world.tick+12
-    return
-  if spell.ability==SkyfireBolt:
-    world.hitTarget(UnitHit,spell.targetId,spec.damage,spell.heroId,AbilityEffect,SkyfireBolt.ord.int32)
     spell.resolved=true
     spell.ends=world.tick+12
     return

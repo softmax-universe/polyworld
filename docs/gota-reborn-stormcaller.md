@@ -2,10 +2,10 @@
 
 The approved Zeus mapping becomes **Stormcaller**, class ID 12. Its original
 ability names are **Circuit Surge**, **Skyfire Bolt**, **Stormfield** and
-**Tempest Reckoning**. This adds the thirteenth draft choice and brings the
-roster to 52 core abilities; matches retain ten seats. Gameplay version is
-105; replay container version remains 9. Existing class and ability IDs remain
-unchanged. The hero currently shares Polyworld's own Arcanist model/portrait.
+**Tempest Reckoning**. The initial port added the thirteenth draft choice and
+brought the roster to 52 core abilities; matches retain ten seats. That port
+used gameplay version 105; this homing-stun follow-up uses 109. Replay container
+version remains 9. Existing class and ability IDs remain unchanged. The hero currently shares Polyworld's own Arcanist model/portrait.
 
 ## Authority and source traces
 
@@ -87,9 +87,24 @@ damage does not apply a second stun.
 The e000 helper lasts **three seconds**, with **1000 day/night sight**, flight
 height 1000 and ANtr true sight **900**. GotA creates a fixed flying reveal at
 the cast target's release position for three seconds, independent of caster
-death or subsequent victim movement. Native AHtb missile homing during victim
-movement is represented by an arrival deadline based on launch distance; exact
-missile travel and special immunity transitions remain approximations.
+death or subsequent victim movement.
+
+The stun carrier now advances toward the target's current position on each
+30ms step, using A0JC's **9999 speed / MissileHoming=1 / blank missile art**
+from HumanAbilityFunc. It launches from the caster's actual release position,
+and turns when its victim moves or teleports; it is not a launch-distance
+arrival timer. Arrival applies the authored 0.01s stun, rounded to one step.
+The magical A05S helper keeps its independent quarter-second damage clock.
+A long teleport can therefore postpone the stun until after the damage, and
+the effect remains alive until both components finish. Damage completion is
+recorded separately, preventing repeated nukes while a late carrier travels.
+Caster death does not cancel the released carrier. A dead target removes it;
+immunity at arrival blocks the stun, independently of immunity at damage time.
+
+The existing deterministic planar projectile adapter still quantizes travel to
+30ms steps and does not reproduce native launch-height offsets, substep motion
+or every immunity/invulnerability event priority. Those engine details remain
+unverified; the source's actual homing flag and speed are now represented.
 
 ## Stormfield — A0N5 and M93/MA3/MD3/ME3
 
@@ -162,3 +177,15 @@ accompany the port.
 Validation completed: 41 relevant test modules and the native GotA build pass.
 Scoped new-art dimensions/color, contact-sheet review, manifest hashes, unchanged
 catalog coverage and LFS checks pass.
+
+Homing follow-up regressions reproduce the old premature stun against a moving
+victim, then check moving-away/closer targets, direction changes, displaced
+casters, ordinary creeps, long teleports, separate damage/stun completion,
+source death, immunity at arrival, lethal damage before arrival, no repeated
+damage and mid-flight snapshot/hash restoration. The existing colorful Skyfire
+Bolt artwork is reused. Its ranks, costs, damage and unlock gates retain the
+map's values.
+
+Follow-up validation: 10 affected test modules and the native GotA build pass.
+The moving-target regression fails on the old launch-distance timer and passes
+with the separate homing carrier. Gameplay version 109 protects replay rules.

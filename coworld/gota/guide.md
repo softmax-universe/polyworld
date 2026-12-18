@@ -661,8 +661,10 @@ Stormcaller is class ID 12; `HeroClassCount` is 15 while match seats remain ten.
 Q Circuit Surge chains 85/100/115/145 magical damage through 5/7/9/15 visible
 units, with 500 jump radius and no repeated targets. Cast range 700, mana
 65/70/75/80, cooldown 1.75s. W Skyfire Bolt deals 100/175/275/350 delayed
-magical damage with a tiny separate stun, revealing a fixed 1000-unit area
-for three seconds. Range 700, mana 75/95/115/135, cooldown 6s. Passive E
+magical damage with a tiny separate homing stun, revealing a fixed 1000-unit
+area for three seconds. The stun carrier follows moving targets independently
+of the quarter-second damage clock, including after a teleport. Range 700, mana
+75/95/115/135, cooldown 6s. Passive E
 Stormfield shocks enemies within 1025 units for 5/7/9/11% current life when
 Q/W/R releases, including enemies in fog; buildings are excluded. R Tempest
 Reckoning is self-cast and strikes enemy heroes globally for 225/350/475 magical

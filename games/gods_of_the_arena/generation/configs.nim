@@ -1,7 +1,7 @@
 import std/[math, strutils]
 
 const
-  DefaultMapSize* = 116
+  DefaultMapSize* = 128
   MinimumMapSize* = 64
   MaximumMapSize* = 256
 

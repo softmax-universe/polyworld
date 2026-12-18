@@ -7,7 +7,7 @@ import ../[content, sim, replays, terrains]
 const Size = editorTiles.TileCount
 
 echo "Checking the saved editor preset in the game."
-doAssert editorMaps.defaultConfig().mapSize == 116
+doAssert editorMaps.defaultConfig().mapSize == 128
 doAssert editorMaps.defaultConfig().roadWidth == 52.7'f
 doAssert editorMaps.defaultConfig().campRadius == 36
 doAssert editorMaps.defaultConfig().jungleRoads == 32
@@ -16,9 +16,9 @@ let
   preview = editorMaps.generateMap(editorMaps.defaultConfig())
   tiles = editorTiles.buildTiles(preview)
   map = gameMaps.generateMap(54)
-doAssert map.resolution == 116
+doAssert map.resolution == 128
 for layer in layers:
-  doAssert layer.width == 116 and layer.depth == 116
+  doAssert layer.width == 128 and layer.depth == 128
 doAssert map.layout.camps.len == 14
 doAssert map.layout.barracks.len == 12
 doAssert map.seed == 54

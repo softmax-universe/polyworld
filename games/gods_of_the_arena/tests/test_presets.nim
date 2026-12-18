@@ -28,7 +28,7 @@ for mode in DraftMode:
   let config = parseConfig("{\"draftMode\": \"" & $mode & "\"}")
   doAssert config.draftMode == mode
   doAssert parseConfig(config.toJson()) == config
-doAssert saved.mapPreset.mapSize == 116
+doAssert saved.mapPreset.mapSize == 128
 doAssert custom.seed == 1988
 doAssert custom.maxTicks == 100
 doAssert custom.mapPreset.seed == 55

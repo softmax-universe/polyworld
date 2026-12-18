@@ -467,3 +467,87 @@ for rank in 1'i32 .. 4:
     doAssert g.stateHash()==respawned
 
 echo "Iron Guardian tests passed"
+
+
+echo "Checking Searing Grudge ends on victim death before polling or revival"
+proc strike(w:World,target:int32,damage:int32) =
+  let hi=w.heroIndex(target)
+  var ci = -1
+  for i,c in w.footmen:
+    if c.id==target:ci=i
+  var point=if hi>=0:w.heroes[hi].position else:w.footmen[ci].position
+  point.y+=WorldScale
+  w.towerShots.add TowerShot(sourceId:100,targetId:target,team:RedTeam,
+    damage:damage,position:point,started:w.tick-1)
+  w.advanceTowerShots()
+
+for rank in 1'i32 .. 4:
+  for creep in [false,true]:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.abilityLevels=[0'i32,rank,0,0]
+    let id=if creep:1000'i32 else:105'i32
+    doAssert w.applyCastTarget(h.id,SecondaryAbility.ord.int32,id)
+    w.advance(millisecondsToTicks(300))
+    doAssert w.grudges.len==1
+    # Mark a second unrelated unit; victim cleanup must not remove its timer.
+    let other=if creep:105'i32 else:1000'i32
+    w.grudges.add GrudgeTimer(source:h.id,target:other,rank:rank,
+      started:w.tick,next:w.tick+ticks(1),limit:10+3*(rank-1))
+    if creep:w.footmen[0].hp=100;w.footmen[0].veil.graveTicks=ticks(2)
+    else:w.heroes[2].hp=100;w.heroes[2].veil.graveTicks=ticks(2)
+    if creep:
+      w.footmen[0].dusk=DuskStatus(shellCaster:100,shellRemaining:1000000000)
+    else:
+      w.heroes[2].dusk=DuskStatus(shellCaster:100,shellRemaining:1000000000)
+    w.strike(id,20000)
+    doAssert w.grudges.len==2 # Full shield absorption is not a death.
+    if creep:
+      doAssert w.footmen[0].hp==100
+      w.footmen[0].dusk=DuskStatus()
+    else:
+      doAssert w.heroes[2].hp==100
+      w.heroes[2].dusk=DuskStatus()
+    w.strike(id,20000)
+    doAssert w.grudges.len==2 # Last Ember prevents the death event.
+    if creep:
+      doAssert w.footmen[0].hp==1
+      w.footmen[0].veil.graveTicks=0
+    else:
+      doAssert w.heroes[2].hp==1
+      w.heroes[2].veil.graveTicks=0
+    let pending=w.clone()
+    w.strike(id,20000)
+    doAssert w.grudges.len==1 and w.grudges[0].target==other
+    if creep:doAssert w.footmen[0].guardian.hungerTicks==0
+    else:doAssert w.heroes[2].guardian.hungerTicks==0
+    # Revive the same handle before updateGuardianMechanics can poll it.
+    if creep:w.footmen[0].hp=10000;w.footmen[0].state=Marching
+    else:w.heroes[2].hp=10000;w.heroes[2].state=Marching
+    w.advance(ticks(2))
+    if creep:doAssert w.footmen[0].hp==10000
+    else:doAssert w.heroes[2].hp==10000
+    let hash=Game(world:w).stateHash()
+    w.restore(pending);w.strike(id,20000)
+    if creep:w.footmen[0].hp=10000;w.footmen[0].state=Marching
+    else:w.heroes[2].hp=10000;w.heroes[2].state=Marching
+    w.advance(ticks(2))
+    doAssert Game(world:w).stateHash()==hash
+
+
+block:
+  let w=fixture()
+  let h=w.heroes[1]
+  h.class=FrostRegent;h.level=25;h.mana=1000;h.abilityLevels=[0'i32,0,1,0]
+  w.footmen[0].team=RedTeam
+  w.grudges.add GrudgeTimer(source:105,target:1000,rank:1,
+    started:w.tick,next:w.tick+ticks(1),limit:10)
+  w.footmen[0].guardian.hungerTicks=ticks(10)
+  doAssert w.applyCastTarget(h.id,PassiveAbility.ord.int32,1000)
+  let pending=w.clone()
+  w.advance(BoneMarionette.abilitySpec(1).castTicks)
+  doAssert w.footmen[0].hp==0 and w.grudges.len==0
+  doAssert w.footmen[0].guardian.hungerTicks==0
+  let hash=Game(world:w).stateHash()
+  w.restore(pending);w.advance(BoneMarionette.abilitySpec(1).castTicks)
+  doAssert Game(world:w).stateHash()==hash

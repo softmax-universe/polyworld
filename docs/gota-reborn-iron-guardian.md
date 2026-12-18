@@ -266,3 +266,45 @@ spells, abilities, replays, host, controls, tooltips, observations, attacks and
 Rime Huntress (14 modules), plus the native GotA build. The archive SHA-256,
 N73/N53/N83 timer lifetime and embedded guide mirror were verified. The map
 archive and extracted source remain ignored and untracked.
+
+
+## Searing Grudge victim-death cancellation — gameplay 165
+
+N33 registers each normal Searing Grudge timer for global unit-death events.
+N23 cancels the timer when either the dead unit is its saved victim or the
+killing unit is that victim, removing the slow helper in both cases. The
+source therefore does not allow a dead victim's curse timer to survive until
+a later revival. Caster death alone does not cancel a curse on another unit.
+
+GotA already handled cancellation when the cursed unit killed or denied a
+unit. It previously removed a dead victim's timer only on the next Guardian
+status update. Reviving that same handle before the update allowed the timer
+to survive and damage the revived unit. Applied lethal damage now removes
+all curses on that victim immediately, using the same compacting helper as
+kill cancellation. Direct hero death cleanup and Soul Tithe's direct creep
+sacrifice also notify the victim-death path. Other victims' timers remain.
+
+Cancellation occurs after supported mitigation, shields, conversion and the
+Last Ember floor: nonlethal or fully absorbed hits and prevented deaths do not
+cancel the curse. This changes no bounty, deny or kill-credit rules. The
+existing pending-hit/compaction ordering is preserved, rather than modifying
+the simulator's simultaneous-turn model to reproduce arbitrary historical
+Warcraft event reentrancy. The existing dead/missing-victim poll remains a
+fallback for authoring/test worlds that bypass death handling.
+
+Hero stats, spell numbers, distinct names, normal 1/3/5/7 and ultimate 6/11/16
+unlock gates, and all four original colorful icons are unchanged. Gameplay 165
+rejects older-rule replays; tape container remains 9. No new persistent fields
+or reference assets are introduced.
+
+The regression fails on the old retained timer. It covers all four ranks,
+hero and creep victims, shield absorption, Last Ember preventing death,
+immediate cancellation without a status update, unrelated victim retention,
+revival before polling without renewed poison, direct creep sacrifice and
+exact snapshot/hash reproduction.
+
+Validation passed: Iron Guardian, Nightveil, Frost Regent, Duskwarden,
+Veilbinder, buybacks, replays, base policies, BASIC host, controls, observations,
+attacks, content and spells (14 modules), plus the native client build. The
+source audit authenticated the archive hash and passed all 482 roster/stat/
+name/unlock checks. The map archive and raw extracts remain ignored and untracked.

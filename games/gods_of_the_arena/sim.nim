@@ -1609,6 +1609,20 @@ proc clearNightLife(hero:Hero) =
   hero.night.attackStarts=0
   # The learned Blur timer and its state survive death in the source script.
 
+proc clearGrudgesFor(world:World,unitId:int32) =
+  # N23 ends every curse when its victim dies or kills another unit.
+  var kept=0
+  for timer in world.grudges:
+    if timer.target==unitId:
+      let h=world.heroIndex(unitId)
+      let c=world.footmanIndex(unitId)
+      if h>=0:world.heroes[h].guardian.hungerTicks=0
+      elif c>=0:world.footmen[c].guardian.hungerTicks=0
+    else:
+      world.grudges[kept]=timer
+      inc kept
+  world.grudges.setLen(kept)
+
 proc endUmbralStepOnDeath(world: World, deadId: int32) =
   # VY4 registers VX4 on both unit deaths; revival cannot undo that event.
   for hero in world.heroes:
@@ -1805,7 +1819,9 @@ proc applyDamage[T: Hero | Footman](
   let dealt = int32(scaledDamage div 10000)
   target.damageRemainder = int32(scaledDamage mod 10000)
   target.hp -= dealt
-  if target.hp<=0:world.endUmbralStepOnDeath(target.id)
+  if target.hp<=0:
+    world.endUmbralStepOnDeath(target.id)
+    world.clearGrudgesFor(target.id)
   if target.veil.graveTicks>0 and target.hp==1:target.damageRemainder=0
   when T is Hero:
     if amount > 0 or fraction > 0:
@@ -5498,22 +5514,9 @@ proc recoverHero(world: World, hero: Hero) =
     world.healHero(hero, health, hero.id, Regeneration, 0)
     world.restoreMana(hero, mana, hero.id, Regeneration, 0)
 
-proc clearGrudgeOnKill(world:World,source:int32) =
-  var kept=0
-  for timer in world.grudges:
-    if timer.target==source:
-      let h=world.heroIndex(source)
-      let c=world.footmanIndex(source)
-      if h>=0:world.heroes[h].guardian.hungerTicks=0
-      elif c>=0:world.footmen[c].guardian.hungerTicks=0
-    else:
-      world.grudges[kept]=timer
-      inc kept
-  world.grudges.setLen(kept)
-
 proc rewardDeath(world: World, target, source: int32) =
   ## Pays one victim's rewards after simultaneous damage has finished.
-  world.clearGrudgeOnKill(source)
+  world.clearGrudgesFor(source)
   if world.resolvingHits:
     world.rewards.add DeathReward(target: target, source: source)
     return
@@ -5637,7 +5640,7 @@ proc hitTarget(
         world.winterImpact(world.footmen[creep], source, cause)
         let bonus=if cause==BasicAttack:world.scarDamage(source,target) else:0
         world.applyDamage(world.footmen[creep], damage+bonus, source, cause, detail, fraction)
-        if world.footmen[creep].hp<=0:world.clearGrudgeOnKill(source)
+        if world.footmen[creep].hp<=0:world.clearGrudgesFor(source)
         if deny and world.footmen[creep].hp <= 0:
           world.denyEffects.add DenyEffect(
             heroId: source,
@@ -5665,7 +5668,7 @@ proc hitTarget(
     let killed = world.heroes[victim].hp <= 0
     world.stats.hitHero(if deny: -1 else:killer, victim, world.tick, TickRateNumerator, killed, TickRateDenominator)
     if killed:
-      world.clearGrudgeOnKill(source)
+      world.clearGrudgesFor(source)
       # Every accepted hit is hostile, including tower and creep hits.
       let victimTeam = world.heroes[victim].team
       let sourceCreep = world.footmanIndex(source)
@@ -5814,6 +5817,7 @@ proc die(world: World, hero: Hero) =
   world.interruptPortal(hero)
   hero.state = Dying
   world.endUmbralStepOnDeath(hero.id)
+  world.clearGrudgesFor(hero.id)
   hero.hasQueuedCast = false
   hero.castPoseUntil = 0
   hero.damageRemainder = 0
@@ -6371,6 +6375,7 @@ proc resolveFrostSpell(world: World, spell: var SpellCast): bool =
     # A sacrifice grants no gold or kill XP. It does not use the deny hit path.
     world.footmen[creep].hp = 0
     world.endUmbralStepOnDeath(spell.targetId)
+    world.clearGrudgesFor(spell.targetId)
     world.footmen[creep].state = Dying
     world.footmen[creep].deathTicks = 0
     when defined(replayEvents):

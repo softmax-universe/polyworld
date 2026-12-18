@@ -348,4 +348,70 @@ block:
   w.advance(1)
   doAssert w.grudges.len==0 # The dead victim's timer is pruned too.
 
+echo "Checking active abilities capture trained rank at release"
+for slot in [PrimaryAbility,SecondaryAbility]:
+  for rank in 2'i32 .. 4:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.level=7;h.abilityLevels=[0'i32,0,0,0]
+    h.abilityLevels[slot]=rank-1
+    let target=if slot==PrimaryAbility:h.id else:105'i32
+    doAssert w.applyCastTarget(h.id,slot.ord.int32,target)
+    w.advance(millisecondsToTicks(150))
+    let pending=w.clone()
+    doAssert w.applyLevelAbility(h.id,slot.ord.int32)
+    w.advance(millisecondsToTicks(150))
+    let spec=heroAbility(h.class,slot).abilitySpec(rank)
+    if slot==PrimaryAbility:
+      doAssert h.guardian.callTicks==spec.durationTicks
+      doAssert w.heroes[2].guardian.tauntTicks==spec.durationTicks
+    else:
+      doAssert w.grudges.len==1 and w.grudges[0].rank==rank
+      doAssert w.heroes[2].hp==10000
+    if rank<4:doAssert w.applyLevelAbility(h.id,slot.ord.int32)
+    w.advance(spec.durationTicks-1)
+    if slot==PrimaryAbility:
+      doAssert h.guardian.callTicks==1 and w.heroes[2].guardian.tauntTicks==1
+    else:doAssert w.grudges.len==1
+    w.advance(1)
+    if slot==PrimaryAbility:
+      doAssert h.guardian.callTicks==0 and w.heroes[2].guardian.tauntTicks==0
+    else:
+      doAssert w.grudges.len==0 and w.heroes[2].guardian.hungerTicks==0
+      doAssert w.heroes[2].hp==10000-spec.damage*(7+3*rank)*75 div 100
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    doAssert w.applyLevelAbility(h.id,slot.ord.int32)
+    w.advance(millisecondsToTicks(150))
+    if rank<4:doAssert w.applyLevelAbility(h.id,slot.ord.int32)
+    w.advance(spec.durationTicks)
+    doAssert Game(world:w).stateHash()==hash
+for rank in 2'i32 .. 3:
+  for execute in [false,true]:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.level=16;h.abilityLevels=[0'i32,0,0,rank-1]
+    let spec=SeveringVerdict.abilitySpec(rank)
+    w.heroes[2].hp=if execute:spec.bonusPercent else:10000
+    doAssert w.applyCastTarget(h.id,UltimateAbility.ord.int32,105)
+    w.advance(millisecondsToTicks(150))
+    let pending=w.clone()
+    doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+    w.advance(millisecondsToTicks(150))
+    if execute:
+      doAssert w.heroes[2].hp<=0 and h.guardian.victoryTicks==ticks(6)
+    else:
+      doAssert w.heroes[2].hp==10000 and w.casts[0].level==rank
+      doAssert h.guardian.victoryTicks==0
+    if rank<3:doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+    w.advance(spec.effectDelayTicks)
+    if not execute:doAssert w.heroes[2].hp==10000-spec.damage*75 div 100
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+    w.advance(millisecondsToTicks(150))
+    if rank<3:doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+    w.advance(spec.effectDelayTicks)
+    doAssert Game(world:w).stateHash()==hash
+
 echo "Iron Guardian tests passed"

@@ -149,12 +149,12 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Initial movement and attack slow",$spec.slowPercent & "%")
   of IronChallenge:
     result.subtitle=rankLabel & " / Self cast / Forced attacks"
-    result.description="Forces enemy units within 300 reference units to attack you and grants 40 armor. Affects spell-immune enemies. Leaving the radius does not end the forced attack."
+    result.description="Forces enemy units within 300 reference units to attack you and grants 40 armor. Affects spell-immune enemies. Leaving the radius does not end the forced attack. Duration uses the rank learned when casting finishes."
     result.rows.add ("Duration",seconds(spec.durationTicks))
     result.rows.add ("Bonus armor","40")
   of SearingGrudge:
     result.subtitle=rankLabel & " / Selected enemy / Killing curse"
-    result.description="Deals magical damage once per second and slows movement by 8%. The curse ends when its victim kills any unit, including a deny. You gain 8% movement speed per affected enemy, up to six enemies. The final pulse still deals damage when the slow ends."
+    result.description="Deals magical damage once per second and slows movement by 8%. The curse ends when its victim kills any unit, including a deny. You gain 8% movement speed per affected enemy, up to six enemies. The final pulse still deals damage when the slow ends. Damage and duration capture the rank learned at release; later upgrades do not change that curse."
     result.rows.add ("Damage per second",$spec.damage)
     result.rows.add ("Duration",seconds(spec.durationTicks))
   of ReprisalWhirl:
@@ -163,7 +163,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Internal cooldown",seconds(spec.cooldownTicks))
   of SeveringVerdict:
     result.subtitle=rankLabel & " / Selected enemy / Execution"
-    result.description="Executes a unit at or below the health threshold, bypassing spell immunity and ordinary death prevention. Otherwise deals delayed magical damage. A threshold execution grants nearby allied heroes 25% movement speed for six seconds. Does not reset its cooldown."
+    result.description="Executes a unit at or below the health threshold, bypassing spell immunity and ordinary death prevention. Otherwise deals delayed magical damage. A threshold execution grants nearby allied heroes 25% movement speed for six seconds. Uses the rank learned when casting finishes. Does not reset its cooldown."
     result.rows.add ("Execution threshold",$spec.bonusPercent & " HP")
   of MoltenFist:
     result.subtitle = rankLabel & " / Self cast / Ground shock"

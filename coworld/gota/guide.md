@@ -870,7 +870,10 @@ deal 100/135/170/205 physical damage within 300 units, with a 0.55/0.5/0.45/0.4s
 internal cooldown. R Severing Verdict executes at or below 300/450/625 HP,
 otherwise deals 150/250/300 delayed magical damage. A threshold execution
 hastes allied heroes within 625 by 25% for six seconds; cooldown does not reset.
-Q/W/E rank gates are 1/3/5/7 and R 6/11/16. Forced orders report ActionTaunted.
+All three active abilities capture effect rank when casting finishes. Training
+during windup affects that cast; later training does not change an existing
+taunt, curse or delayed Verdict. Q/W/E rank gates are 1/3/5/7 and R 6/11/16.
+Forced orders report ActionTaunted.
 See [the port notes](../../docs/gota-reborn-iron-guardian.md) for costs and limits.
 
 ## Venom Archer poison kit

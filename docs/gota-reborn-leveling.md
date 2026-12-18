@@ -114,7 +114,8 @@ follow-up used version 108;
 [Nightveil’s release-rank snapshot](gota-reborn-nightveil.md) used version 127;
 [Hexcaster’s release-rank snapshot](gota-reborn-hexcaster.md) used version 128;
 [Frost Warden’s release-rank snapshots](gota-reborn-frost-warden.md) used version 129;
-[Stormbound Knight’s release-state snapshot](gota-reborn-stormbound-knight.md) advances gameplay version to 130;
+[Stormbound Knight’s release-state snapshot](gota-reborn-stormbound-knight.md) used version 130;
+[Iron Guardian’s release-rank snapshots](gota-reborn-iron-guardian.md) advances gameplay version to 131;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

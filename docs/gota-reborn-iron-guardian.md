@@ -191,3 +191,39 @@ tooltips, observations, attacks and structures passed (12 modules total), plus
 the native GotA build. Archive identity, N23's removal-before-damage path,
 Opgh's source attributes and 2 HP/s regeneration, existing original card images
 and embedded guide synchronization were verified.
+
+
+## Active release-rank follow-up — gameplay 131
+
+NF3 reads the learned A0I6 rank at spell effect and saves it with the forced
+cohort. N33 reads A0S1 rank then stores it for N23's fixed damage and duration.
+NY3 reads the current learned A0E2 rank when checking the execution threshold.
+The old adapter instead froze all three active effect ranks at order start.
+
+Iron Challenge, Searing Grudge and Severing Verdict now snapshot their effect
+rank when casting finishes. A legal upgrade during windup changes the taunt
+duration, curse damage/duration, or execution threshold for that cast. Later
+training cannot extend the existing taunt, strengthen the curse, or upgrade a
+pending ordinary Verdict hit. The existing native-delay damage adapter uses
+the saved release rank. Fixed cohorts, pulse clocks, kill cancellation, armor,
+reactive spins and execution protections remain unchanged. Stats, normal rank
+values and skill gates are retained, with existing colorful original icons.
+
+This establishes the scripted effect-rank selection. Mana payment and cooldown
+still use the shared cast-start specification; native carrier cost/cooldown
+selection after mid-windup training has not been runtime-verified. Ordinary
+Verdict damage and delay retain the existing native-engine adapter described
+above. Gameplay version 131 excludes older-rule replays; the container remains 9.
+
+Regressions train Q/W into ranks 2/3/4 during casting, then train again after
+release when possible. They check full taunt duration, curse rank, full curse
+damage through final expiry, and immutable released effects. R tests train into
+ranks 2/3 and verify execution exactly at the newly available threshold and
+ordinary delayed damage above it. Every scenario reproduces its hash after
+pending-cast restore. The new taunt regression fails before the fix and passes
+afterward; existing tests retain source stats, rank tables and unlock coverage.
+
+Release-rank validation passed: Iron Guardian, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks and Stormbound Knight
+(12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
+synchronization were verified. No reference archive or extracted source is tracked.

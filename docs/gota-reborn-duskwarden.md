@@ -31,8 +31,8 @@ tracked in Git.
 | Base HP / mana regeneration | 0.25 / 0.01 per second, plus attribute regeneration |
 
 The attack-roll path now supports the authored number of dice rather than
-assuming one die. Other already-ported heroes retain their existing one-die
-rolls. Coordinates still use one terrain tile per 128 Warcraft units and the
+assuming one die. That change originally left other heroes on their prior attack
+rolls; their subsequent individual ports supply their own authored dice. Coordinates still use one terrain tile per 128 Warcraft units and the
 existing Q16.16 tile simulation adapter.
 
 All normal skill ranks become eligible at hero levels **1/3/5/7**. The ultimate
@@ -144,17 +144,40 @@ progression, base bot, both previously ported heroes, replays, tooltips, shared
 leveling, drafts and item/ability integration, plus a native client build.
 The dedicated test includes real melee attacks, real ally attack-start buffs,
 and real creep shield expiry across the planning/publishing boundary.
-Gameplay replay version is **95**; the tape container remains version 9.
+The original port used gameplay replay version **95**; the tape container
+remains version 9. The fractional-threshold follow-up below uses version 111.
 
 ## Limits of the current engine
 
 This is the normal kit within GotA's present unit/item model, not a bit-exact
 Warcraft runtime. Durations use the 30ms clock; HP fractions use 1/10000 HP;
-cast/turn animation timing uses GotA's renderer and steering. Only current
-status effects are dispelled. Spell immunity, spell block, illusions, special
-Warcraft target categories, exact native callback ordering across overlapping
-damage reactions, upgraded-item variants and sub-one-HP engine death quirks
-remain separate migrations. Attribute Bonus training and reference items are
-still unresolved/shared work. Seven unported heroes and existing creeps retain
-their current GotA stats; this hero port does not claim those systems match
-6.78c yet.
+cast/turn animation timing uses GotA's renderer and steering. Only supported
+status effects are dispelled. Exact spell-immunity exceptions, spell block,
+illusions, special Warcraft target categories, native callback ordering across
+overlapping damage reactions, upgraded-item variants and sub-one-HP engine
+death quirks remain shared engine limits. Attribute Bonus training and reference
+items remain separate work. All fifteen approved hero core kits have since
+been ported; this does not establish overall match-balance or creep parity.
+
+## Fractional threshold follow-up — gameplay 111
+
+The normal MU3 damage-event branch compares `UNIT_STATE_LIFE < 400` before
+subtracting the triggering hit. It uses real current life, rather than a whole
+HP display value. GotA stores this as `hp - damageRemainder / 10000`.
+The automatic threshold now includes that remainder: 400.0000 does not
+activate, while 399.9999 does. A hit that first crosses below the threshold
+still waits for a later damage event; cooldown and the triggering-hit behavior
+are unchanged. This corrects an adapter precision bug, without new numbers.
+
+The public hero card and BASIC guide now show the current Duskwarden name,
+original colorful icons, stat progression, spell ranks, costs and unlock gates.
+The obsolete guide claim that Grave Coil roots its target has been removed.
+Reference archives and extracted data remain ignored and untracked.
+
+Validation: the new threshold regression failed before the fix and now passes
+for all three ultimate ranks, strict boundary samples, subsequent healing,
+cooldown blocking, fractional damage crossing the threshold, and snapshot/hash
+reproduction. The dedicated Duskwarden checks plus content, base, spells,
+abilities, replays, leveling, attacks, host, controls and tooltips all passed
+(11 modules total), as did the native GotA build. The archive hash, four card
+icon paths and embedded guide synchronization were verified.

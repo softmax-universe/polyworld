@@ -308,7 +308,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Bonus movement", $spec.movePercent & "%")
   of DarkEclipse:
     result.subtitle = rankLabel & " / Self cast / Automatic below 400 HP on a hit"
-    result.description = "Dispels negative effects and converts subsequent damage into healing. Automatic activation checks health before the hit; that activation hit still lands."
+    result.description = "Dispels negative effects and converts subsequent damage into healing. Automatic activation checks current health, including fractions, before the hit; that activation hit still lands."
     result.rows.add ("Duration", seconds(spec.durationTicks))
     result.rows.add ("Automatic threshold", "Below 400 HP")
   of FirebrandSword:

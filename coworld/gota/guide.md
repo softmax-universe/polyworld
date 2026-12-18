@@ -595,6 +595,33 @@ if selfRespawnTicks > 0 then
 end if
 ```
 
+## Duskwarden protective melee kit
+
+Duskwarden uses stable class token `DeathKnight` (ID 5). Primary strength is
+23 + 2.7/level, agility 17 + 1.5 and intelligence 21 + 2. At levels 1/25,
+HP is 587/1803, mana 273/897 and average ordinary attack damage 60/124.
+Movement is 310 reference units/s and melee attack range 128 reference units.
+
+Q Grave Coil heals a selected ally or deals magical damage to an enemy for
+100/150/200/250, with a separate 50/75/100/125 self hit. It excludes self as
+the selected target. Mana is 75, cooldown 5s, range 800. W Umbral Shell
+cleanses modeled negative effects and absorbs 110/140/170/200 damage after
+mitigation, bursting for the full original capacity on overflow, expiry or
+replacement. Exact exhaustion waits for the next positive hit or expiry.
+Its explosion searches visible enemy units within 700, excluding structures.
+Mana is 100/105/110/115, cooldown 12/10/8/6s, range 500, lifetime 15s.
+Q/W use a 0.452s cast point. E Winterbrand is passive: hits mark enemies for
+2.5s, slowing attacks and movement by 5/10/15/20%. Attack starts against a
+marked enemy grant the attacker 10/20/30/40% attack speed and 15% movement
+for 4.5s. R Reclaimed Time instantly cleanses modeled negative effects and
+converts later damage into healing for 3/4/5s. It costs no mana and has a
+60/50/40s cooldown. Off cooldown, a damage event auto-activates it strictly
+below 400 pre-hit HP, including fractions; the triggering hit still lands.
+It does not predict damage from at least 400 HP. Q/W/E rank gates are
+1/3/5/7, R 6/11/16. Spell strength depends on learned rank, not hero level.
+Q does not root and W does not silence. Timings round up to 30ms ticks.
+See [the port notes](../../docs/gota-reborn-duskwarden.md) for source traces.
+
 ## Cinderweaver fire caster kit
 
 Cinderweaver uses stable class token `Arcanist` (ID 2). Strength is 18 + 1.5,
@@ -748,7 +775,6 @@ pause, transformation, mana overflow, visibility and unit-category limitations.
 | --- | --- | --- | --- |
 | Vanguard | Q: Firebrand Sword | Stun for 0.5 seconds | 37 |
 | Vanguard | R: Blazing Blade | Stun for 1 second | 204 |
-| Death Knight | Q: Afterlight Sickle | Root for 0.5 seconds | 37 |
 | Warlock | W: Dread Pact | Silence for 2 seconds | 84 |
 | Druid | R: Golem Seed | Root for 2 seconds | 49 |
 | Lich | W: Bone Marionette | Root for 1.5 seconds | 49 |

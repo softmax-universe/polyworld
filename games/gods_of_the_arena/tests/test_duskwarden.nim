@@ -303,4 +303,48 @@ block:
   game.tickWorld(nil)
   doAssert ally.dusk.winterBoonRank==4 and ally.dusk.winterBoonTicks>0
 
+echo "Checking fractional pre-hit life at the strict automatic threshold"
+for rank in 1'i32 .. 3:
+  for sample in [(401'i32,9999'i32,false),(400'i32,0'i32,false),
+      (400'i32,1'i32,true),(400'i32,5000'i32,true),(399'i32,9999'i32,true)]:
+    let w=fixture()
+    let hero=w.heroes[0]
+    hero.level=1
+    hero.abilityLevels[UltimateAbility]=rank
+    hero.veil.loomArmor= -DeathKnight.heroArmorHundredths(1)
+    hero.hp=sample[0];hero.damageRemainder=sample[1]
+    let before=int64(hero.hp)*10000-hero.damageRemainder
+    let snapshot=w.clone()
+    w.hit(1)
+    doAssert (hero.dusk.reclaimTicks>0)==sample[2]
+    doAssert int64(hero.hp)*10000-hero.damageRemainder==before-10000
+    if sample[2]:
+      doAssert hero.dusk.reclaimTicks==DarkEclipse.abilitySpec(rank).durationTicks
+      doAssert hero.cooldowns[UltimateAbility]==DarkEclipse.abilitySpec(rank).cooldownTicks
+      # Later hits heal, preserving the existing fractional health deficit.
+      w.hit(1)
+      doAssert int64(hero.hp)*10000-hero.damageRemainder==before
+    let expected=Game(world:w).stateHash()
+    w.restore(snapshot)
+    w.hit(1)
+    if sample[2]:w.hit(1)
+    doAssert Game(world:w).stateHash()==expected
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  hero.level=1;hero.veil.loomArmor= -DeathKnight.heroArmorHundredths(1)
+  inc hero.veil.loomArmor # Small positive armor makes the first hit fractional.
+  hero.hp=400
+  w.hit(1)
+  doAssert hero.hp==400 and hero.damageRemainder==9994
+  doAssert hero.dusk.reclaimTicks==0 # Crossing below 400 is not predictive.
+  w.hit(1)
+  doAssert hero.dusk.reclaimTicks>0 and hero.hp==399 and hero.damageRemainder==9988
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  hero.hp=400;hero.damageRemainder=1;hero.cooldowns[UltimateAbility]=1
+  w.hit(1)
+  doAssert hero.dusk.reclaimTicks==0 # Fractions do not bypass cooldown.
+
 echo "Duskwarden checks passed"

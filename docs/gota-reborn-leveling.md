@@ -94,7 +94,8 @@ The shared leveling change used gameplay version 93. The subsequent
 [Hexcaster](gota-reborn-hexcaster.md) used version 107; its release-aim parity
 follow-up used version 108;
 [Stormcaller’s homing stun](gota-reborn-stormcaller.md) used version 109;
-[Cinderweaver’s wave budget](gota-reborn-cinderweaver.md) advances gameplay version to 110;
+[Cinderweaver’s wave budget](gota-reborn-cinderweaver.md) used version 110;
+[Duskwarden’s fractional threshold](gota-reborn-duskwarden.md) advances gameplay version to 111;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

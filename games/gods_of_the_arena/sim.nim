@@ -1716,8 +1716,8 @@ proc applyDamage[T: Hero | Footman](
       world.healHero(target, int32(healing div 10000), target.id,
         AbilityEffect, DarkEclipse.ord.int32)
       return
-    if target.hp < 400:
-      # EVENT_UNIT_DAMAGED sees pre-hit life; the activation hit still lands.
+    if int64(target.hp) * 10000 - target.damageRemainder < 400 * 10000:
+      # EVENT_UNIT_DAMAGED sees fractional pre-hit life; this hit still lands.
       discard world.activateReclaim(target)
   if target.dusk.shellCaster != 0 and target.dusk.reclaimTicks == 0:
     let absorbed = min(scaledDamage, target.dusk.shellRemaining)

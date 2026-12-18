@@ -28,7 +28,11 @@ proc view(match: NetworkMatch, p: int): JsonNode =
     var info = %*{"index":index, "name":card.name, "cost":game.playCost(p, card),
       "rules":card.ruleText, "playable":playable}
     if playable and card.needsChoice():
-      info["choices"] = %game.availableChoices(index).toReplay
+      let choices = game.previewCardChoices(index)
+      info["choices"] = %choices.toReplay
+      for i, choice in choices:
+        if card.targetCount(@[choice]) > 1:
+          info["choices"][i]["next"] = %game.previewCardChoices(index, @[choice]).toReplay
     result["hand"].add info
   if not canAct: return
   if game.waitingToss:
@@ -85,7 +89,7 @@ proc attach*(client: RoomClient, slot: int, sources: seq[string]): AgentMatch =
   seat.observe = proc(): JsonNode = match.view(p)
   seat.act = proc(order: JsonNode): bool = match.issue(p, order)
   result = seat.bindRoom(client, slot)
-  result.start = proc(event: RoomMessage) = match.start(event)
+  result.startGame = proc(event: RoomMessage) = match.start(event)
   result.step = proc(packet: RoomMessage) = match.applyPacket(packet)
   result.resume = proc() = match.pumpBots()
   result.finished = proc(): bool = match.finished

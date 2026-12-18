@@ -26,10 +26,11 @@ proc view(game: Game, p: int32): JsonNode =
       "idle":(obj.flags and FlagIdle) != 0, "underConstruction":(obj.flags and FlagUnderConstruction) != 0,
       "failed":(obj.flags and FlagOrderFailed) != 0, "carrying":(obj.flags and FlagCarrying) != 0}
   var chat = newJArray()
-  let tape = game.recorder.data.actions
+  template tape: untyped = game.recorder.data.actions
   for i in countdown(tape.high, max(0, tape.len - 512)):
     let action = tape[i]
-    if action.kind == ActionChat and (action.target in [-2'i32, p] or action.playerId == p):
+    if action.kind == ActionChat and (action.target in [-2'i32, p] or action.playerId == p) and
+        validateUtf8(action.text) == -1:
       chat.add %*{"from":action.playerId, "to":action.target,
         "tick":action.tick, "text":action.text}
       if chat.len == 16: break
@@ -136,7 +137,7 @@ proc attach*(client: RoomClient, slot: int, sources: seq[string]): AgentMatch =
     result = issueOrder(order)
     if result: match.flushSubmissions()
   result = seat.bindRoom(client, slot)
-  result.start = proc(event: RoomMessage) = match.start(event)
+  result.startGame = proc(event: RoomMessage) = match.start(event)
   result.step = proc(packet: RoomMessage) = match.applyPacket(packet)
   result.resume = proc() = match.resumeControllers()
   result.finished = proc(): bool = match.finished

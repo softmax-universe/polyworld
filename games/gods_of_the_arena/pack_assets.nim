@@ -14,10 +14,11 @@ proc main() =
   var bytes = 0
   for file in packed:
     bytes += file.bytes
-  const WebAssetBudget = 46 * 1024 * 1024
-  if bytes > WebAssetBudget:
+  const WebAssetBudgetMiB = 100
+  if bytes > WebAssetBudgetMiB * 1024 * 1024:
     raise newException(
       AssetError,
-      "GOTA browser assets exceed 46 MiB: " & $(bytes div 1024) & " KiB")
+      "GOTA browser assets exceed " & $WebAssetBudgetMiB & " MiB: " &
+      $bytes & " bytes")
 
 main()

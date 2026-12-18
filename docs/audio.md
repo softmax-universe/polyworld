@@ -37,8 +37,7 @@ The effects selection contains 42 mono OGG Vorbis files at 44.1 kHz, from
 twelve sources, encoded at quality 6 and occupying 523 KiB. Source recordings
 remain untouched in the download library. Per-file provenance records the
 crop, normalization, edge fades and encoding used for the imported clips.
-Gota's browser asset budget is 46 MiB, including the additional 10 MiB
-allowed for audio.
+GotA's 100 MiB browser asset budget includes audio.
 
 `sounds.nim` owns cue selection, gain, distance attenuation, stereo pan and
 burst limits. Variation selection uses a presentation-only counter, so it

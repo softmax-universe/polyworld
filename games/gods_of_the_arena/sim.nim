@@ -87,6 +87,12 @@ type
     startLayer, startX, startZ, finishLayer, finishX, finishZ: int
     tieOrder: PathTieOrder
 
+  DuskStatus* = object
+    shellRemaining*: int64 # Ten-thousandths of one HP, after damage mitigation.
+    shellCaster*, shellRank*, shellTicks*: int32
+    winterMarkRank*, winterMarkTicks*, winterMarkSource*, winterPoisonMilliseconds*: int32
+    winterBoonRank*, winterBoonTicks*: int32
+    reclaimTicks*, healingRemainder*: int32
   KnightStatus* = object
     rallyRank*, rallyTicks*, mightRank*, mightTicks*, mightDelayTicks*: int32
   FrostStatus* = object
@@ -130,6 +136,7 @@ type
     damageRemainder*: int32
     frost*: FrostStatus
     knight*: KnightStatus
+    dusk*: DuskStatus
     controls*: array[ControlEffect, ControlTimer]
 
   HeroOrder* = object
@@ -210,6 +217,7 @@ type
     damageRemainder*: int32
     frost*: FrostStatus
     knight*: KnightStatus
+    dusk*: DuskStatus
     controls*: array[ControlEffect, ControlTimer]
     lastActionError*: ActionError
 
@@ -309,7 +317,7 @@ type
   HitKey = tuple[kind, class, x, y, z, spawnX, spawnY, spawnZ: int32]
   CombatHit = object
     kind: HitKind
-    target, source, damage: int32
+    target, source, damage, fraction: int32
     cause: EventCause
     detail: int32
     priority: uint32
@@ -1131,21 +1139,54 @@ proc hitKey(world: World, id: int32): HitKey =
 
 proc hitTarget(
     world: World, kind: HitKind, target, damage, source: int32,
-    cause = BasicAttack, detail = 0'i32
+    cause = BasicAttack, detail = 0'i32, fraction = 0'i32
 )
   ## Collects a hit during the tick or resolves an isolated command directly.
+
+proc healHero(world: World, target: Hero, amount, source: int32,
+    cause: EventCause, detail: int32)
+proc burstShell*(world: World, targetId: int32)
+
+proc dispelDuskDebuffs[T: Hero | Footman](target: var T) =
+  ## The map removes negative engine buffs and its custom disable abilities.
+  target.controls = default(typeof(target.controls))
+  target.frost.slowTicks = 0
+  target.dusk.winterMarkTicks = 0
+
+proc activateReclaim*(world: World, hero: Hero, automatic = true): bool =
+  if hero.class != DeathKnight or hero.abilityLevels[UltimateAbility] <= 0 or
+      hero.hp <= 0 or hero.state == Dying or hero.dusk.reclaimTicks > 0:
+    return false
+  let spec = DarkEclipse.abilitySpec(hero.abilityLevels[UltimateAbility])
+  if automatic:
+    if hero.cooldowns[UltimateAbility] > 0: return false
+    hero.charges[UltimateAbility] = 0
+    hero.cooldowns[UltimateAbility] = spec.cooldownTicks
+    hero.recharges[UltimateAbility] = spec.rechargeTicks
+    hero.castSerial = hero.castSerial +% 1
+    hero.castPoseUntil = 0
+    hero.hasQueuedCast = false
+    when defined(replayEvents):
+      world.emit GameEvent(kind: SpellReleased, actor: world.eventEntity(hero.id),
+        target: world.eventEntity(hero.id), cause: AbilityEffect,
+        detail: DarkEclipse.ord.int32, slot: UltimateAbility.ord.int32, related: -1)
+  var recipient = hero
+  recipient.dispelDuskDebuffs()
+  hero.dusk.reclaimTicks = spec.durationTicks
+  hero.dusk.healingRemainder = 0
+  true
 
 proc applyDamage[T: Hero | Footman](
     world: World,
     target: var T,
     amount, source: int32,
     cause = BasicAttack,
-    detail = 0'i32
+    detail = 0'i32, fraction = 0'i32
 ) =
   ## Applies a unit hit and records its actual health change.
   when T is Footman or defined(replayEvents):
     let before = target.hp
-  var scaledDamage = int64(amount) * 10000
+  var scaledDamage = int64(amount) * 10000 + fraction
   if cause == BasicAttack:
     var armor = 0'i32
     when T is Hero:
@@ -1166,15 +1207,38 @@ proc applyDamage[T: Hero | Footman](
   when T is Hero:
     if cause == AbilityEffect and detail in 0'i32 .. Ability.high.ord.int32 and
       BaseAbilitySpecs[Ability(detail)].damageKind == MagicDamage and
-      target.class.heroSpec.reference.enabled:
+      target.class.heroSpec.reference.enabled and
+      not (Ability(detail) == AfterlightSickle and source == target.id):
         # Hero column of the map's active Magic/Spells damage row is 0.75.
         scaledDamage = scaledDamage * 75 div 100
+  if cause == AbilityEffect and detail == SanguineChalice.ord.int32:
+    # Native poison does not finish a victim; retain its tiny authored damage.
+    scaledDamage = min(scaledDamage, max(0'i64,
+      int64(target.hp - 2) * 10000 - target.damageRemainder))
+  when T is Hero:
+    if target.dusk.reclaimTicks > 0:
+      # The active map trigger offsets the hit twice: damage becomes healing.
+      let healing = scaledDamage + target.dusk.healingRemainder
+      target.dusk.healingRemainder = int32(healing mod 10000)
+      world.healHero(target, int32(healing div 10000), target.id,
+        AbilityEffect, DarkEclipse.ord.int32)
+      return
+    if target.hp < 400:
+      # EVENT_UNIT_DAMAGED sees pre-hit life; the activation hit still lands.
+      discard world.activateReclaim(target)
+  if target.dusk.shellCaster != 0 and target.dusk.reclaimTicks == 0:
+    let absorbed = min(scaledDamage, target.dusk.shellRemaining)
+    target.dusk.shellRemaining -= absorbed
+    scaledDamage -= absorbed
+    # Strict comparison in the map: exact exhaustion waits for the next hit.
+    if scaledDamage > 0:
+      world.burstShell(target.id)
   scaledDamage += target.damageRemainder
   let dealt = int32(scaledDamage div 10000)
   target.damageRemainder = int32(scaledDamage mod 10000)
   target.hp -= dealt
   when T is Hero:
-    if amount > 0:
+    if amount > 0 or fraction > 0:
       for kind in RecoveryKind:
         let item = target.recoveryItems[kind]
         if item != NoItem:
@@ -1195,6 +1259,21 @@ proc applyDamage[T: Hero | Footman](
   when T is Footman:
     if before > 0 and target.hp <= 0:
       world.rewardDeath(target.id, source)
+
+proc tickDuskStatus*[T: Hero | Footman](world: World, target: var T) =
+  if target.dusk.winterMarkTicks > 0:
+    target.dusk.winterPoisonMilliseconds += TickMilliseconds
+    if target.dusk.winterPoisonMilliseconds >= 1000:
+      target.dusk.winterPoisonMilliseconds -= 1000
+      if target.hp > 0 and target.state != Dying:
+        world.hitTarget(UnitHit, target.id, 0, target.dusk.winterMarkSource,
+          AbilityEffect, SanguineChalice.ord.int32, 100)
+    dec target.dusk.winterMarkTicks
+  target.dusk.winterBoonTicks = max(0'i32, target.dusk.winterBoonTicks - 1)
+  target.dusk.reclaimTicks = max(0'i32, target.dusk.reclaimTicks - 1)
+  if target.dusk.shellTicks > 0:
+    dec target.dusk.shellTicks
+    if target.dusk.shellTicks == 0: world.burstShell(target.id)
 
 proc healHero(
     world: World,
@@ -1454,21 +1533,30 @@ proc applyLevelAbility*(world: World, heroId, slotId: int32): bool =
         )
   world.finishAction(heroId, ActionLevelAbility, slotId, 0, 0, error)
 
+proc duskAttackSpeed(status: DuskStatus): int32 =
+  (if status.winterBoonTicks > 0: status.winterBoonRank * 1000 else: 0'i32) -
+    (if status.winterMarkTicks > 0: status.winterMarkRank * 500 else: 0'i32)
+
+proc duskMovePercent(status: DuskStatus): int32 =
+  (if status.winterBoonTicks > 0: 15'i32 else: 0'i32) -
+    (if status.winterMarkTicks > 0: status.winterMarkRank * 5 else: 0'i32)
+
 proc heroAttackTicks*(world: World, hero: Hero): int32 =
   ## Returns the hero class's current basic-attack cadence.
   let base = heroAttackTicks(hero.class)
   let slow = if hero.frost.slowTicks > 0: 2000'i32 else: 0'i32
   if hero.class.heroSpec.reference.enabled:
     let milliseconds = hero.class.heroSpec.reference.baseAttackMilliseconds
-    let speed = max(2000'i32, 10000 + hero.class.heroAgility(hero.level) - slow)
+    let speed = max(2000'i32, 10000 + hero.class.heroAgility(hero.level) + hero.dusk.duskAttackSpeed - slow)
     return millisecondsToTicks((int64(milliseconds) * 10000 + speed - 1) div speed)
-  if slow > 0: (base * 10000 + 7999) div 8000 else: base
+  let speed = max(2000'i32, 10000 + hero.dusk.duskAttackSpeed - slow)
+  (base * 10000 + speed - 1) div speed
 
 proc heroHitTicks*(world: World, hero: Hero): int32 =
   ## Returns the basic-attack impact tick shared with its visual animation.
   if hero.class.heroSpec.reference.enabled:
     let slow = if hero.frost.slowTicks > 0: 2000'i32 else: 0'i32
-    let speed = max(2000'i32, 10000 + hero.class.heroAgility(hero.level) - slow)
+    let speed = max(2000'i32, 10000 + hero.class.heroAgility(hero.level) + hero.dusk.duskAttackSpeed - slow)
     return millisecondsToTicks((int64(hero.class.heroSpec.reference.attackPointMilliseconds) *
       10000 + speed - 1) div speed)
   world.heroAttackTicks(hero) * 45 div 100
@@ -1489,7 +1577,7 @@ proc heroAttackCooldown*(world: World, hero: Hero): int32 =
 proc heroMoveSpeed*(hero: Hero): int32 =
   ## Returns movement distance including held equipment.
   result = heroMovePerTick(hero.class, hero.level) + hero.heroItemBonus().movePerTick
-  let speedPercent = 100'i32 + (if hero.knight.rallyTicks > 0: 12 else: 0) -
+  let speedPercent = 100'i32 + hero.dusk.duskMovePercent + (if hero.knight.rallyTicks > 0: 12 else: 0) -
     (if hero.frost.slowTicks > 0: 30 else: 0)
   result = result * speedPercent div 100
 
@@ -1991,7 +2079,7 @@ proc tryMove(
     footman.body,
     toPlanar(direction),
     worldToTiles(FootmanMovePerTick *
-      (100'i32 + (if footman.knight.rallyTicks > 0: 12 else: 0) -
+      (100'i32 + footman.dusk.duskMovePercent + (if footman.knight.rallyTicks > 0: 12 else: 0) -
        (if footman.frost.slowTicks > 0: 30 else: 0)) div 100, WorldScale),
     BodyTurnRate,
     tilesWalkable
@@ -3556,7 +3644,9 @@ proc footmanAttackRange*(kind: CreepKind): int32 =
 
 proc footmanAttackTicks(unit: Footman): int32 =
   let base = footmanAttackTicks(unit.swingClip)
-  if unit.frost.slowTicks > 0: (base * 100 + 79) div 80 else: base
+  let speed = max(2000'i32, 10000 + unit.dusk.duskAttackSpeed -
+    (if unit.frost.slowTicks > 0: 2000'i32 else: 0'i32))
+  (base * 10000 + speed - 1) div speed
 
 proc footmanHitTicks(unit: Footman): int32 =
   unit.footmanAttackTicks * 45 div 100
@@ -3565,14 +3655,51 @@ proc footmanHitTicks*(clip: int): int32 =
   ## Returns the impact tick shared by creep combat and its visual swing.
   footmanAttackTicks(clip) * 45 div 100
 
+proc winterAttackRank(world: World, attackerId, targetId: int32): int32 =
+  let attackerHero = world.heroIndex(attackerId)
+  let attackerCreep = world.footmanIndex(attackerId)
+  let victimHero = world.heroIndex(targetId)
+  let victimCreep = world.footmanIndex(targetId)
+  if attackerHero < 0 and attackerCreep < 0: return
+  let faction = if attackerHero >= 0: world.heroes[attackerHero].team.ord.int32
+    else: world.footmen[attackerCreep].faction
+  var rank = 0'i32
+  if attackerHero >= 0 and world.heroes[attackerHero].class == DeathKnight:
+    rank = world.heroes[attackerHero].abilityLevels[PassiveAbility]
+  if victimHero >= 0:
+    if world.heroes[victimHero].team.ord.int32 == faction: return
+    if rank == 0 and world.heroes[victimHero].dusk.winterMarkTicks > 0:
+      rank = world.heroes[victimHero].dusk.winterMarkRank
+  elif victimCreep >= 0:
+    if world.footmen[victimCreep].faction == faction: return
+    if rank == 0 and world.footmen[victimCreep].dusk.winterMarkTicks > 0:
+      rank = world.footmen[victimCreep].dusk.winterMarkRank
+  else: return
+  rank
+
+proc winterBoon(status: var DuskStatus, rank: int32) =
+  if rank > 0:
+    status.winterBoonRank = rank
+    status.winterBoonTicks = millisecondsToTicks(4500)
+
+proc winterAttackBoon*(world: World, attackerId, targetId: int32) =
+  let rank = world.winterAttackRank(attackerId,targetId)
+  let hero = world.heroIndex(attackerId)
+  let creep = world.footmanIndex(attackerId)
+  if hero >= 0: world.heroes[hero].dusk.winterBoon(rank)
+  elif creep >= 0: world.footmen[creep].dusk.winterBoon(rank)
+
 proc startSwing(world: World, footman: var Footman) =
   ## Begins a randomly selected attack animation and damage cycle.
+  footman.dusk.winterBoon(world.winterAttackRank(footman.id,
+    if footman.targetHeroId != 0: footman.targetHeroId else: footman.targetId))
   footman.swingClip = attackClips[world.rng.below(2)]
   footman.swingTicks = 0
   footman.damageLanded = false
 
 proc startSwing(world: World, hero: Hero) =
   ## Begins a randomly selected hero melee animation and damage cycle.
+  hero.dusk.winterBoon(world.winterAttackRank(hero.id, hero.attackObjectId))
   hero.swingClip = heroAttackClips[world.rng.below(2)]
   hero.swingTicks = 0
   hero.damageLanded = false
@@ -4290,6 +4417,7 @@ proc respawn(world: World, hero: Hero) =
   hero.damageRemainder = 0
   hero.frost = FrostStatus()
   hero.knight = KnightStatus()
+  hero.dusk = DuskStatus()
   hero.controls = default(typeof(hero.controls))
   hero.recoveryItems = default(typeof(hero.recoveryItems))
   hero.recoverySources = default(typeof(hero.recoverySources))
@@ -4481,6 +4609,8 @@ proc applyDraft*(
 
 proc tickHeroCooldowns(world: World, hero: Hero) =
   ## Advances spell cooldowns and restores spent charges one at a time.
+  var recipient = hero
+  world.tickDuskStatus(recipient)
   hero.knight.rallyTicks = max(0'i32, hero.knight.rallyTicks - 1)
   hero.knight.mightTicks = max(0'i32, hero.knight.mightTicks - 1)
   hero.knight.mightDelayTicks = max(0'i32, hero.knight.mightDelayTicks - 1)
@@ -4601,12 +4731,29 @@ proc rewardDeath(world: World, target, source: int32) =
   world.gainRewards(world.heroes[killer], xp, gold, target, position)
   world.stats.add(killer, GoldMetric, gold)
 
+proc winterImpact[T: Hero | Footman](world: World, target: var T, source: int32,
+    cause: EventCause) =
+  if cause != BasicAttack: return
+  let attacker = world.heroIndex(source)
+  if attacker < 0: return
+  let hero = world.heroes[attacker]
+  if hero.class != DeathKnight or hero.abilityLevels[PassiveAbility] <= 0: return
+  when T is Hero:
+    if target.team == hero.team: return
+  else:
+    if target.faction == hero.team.ord.int32: return
+  if target.dusk.winterMarkTicks == 0 or target.dusk.winterMarkSource != source:
+    target.dusk.winterPoisonMilliseconds = 0
+  target.dusk.winterMarkRank = hero.abilityLevels[PassiveAbility]
+  target.dusk.winterMarkTicks = millisecondsToTicks(2500)
+  target.dusk.winterMarkSource = source
+
 proc hitTarget(
     world: World, kind: HitKind, target, damage, source: int32,
-    cause = BasicAttack, detail = 0'i32
+    cause = BasicAttack, detail = 0'i32, fraction = 0'i32
 ) =
   ## Collects damage without removing another unit's turn in this tick.
-  if damage <= 0:
+  if damage <= 0 and fraction <= 0:
     return
   if world.collectingHits:
     let
@@ -4624,7 +4771,7 @@ proc hitTarget(
     priority = (priority xor (priority shr 13)) * 0xc2b2ae35'u32
     priority = priority xor (priority shr 16)
     world.hits.add CombatHit(kind: kind, target: target, source: source,
-      damage: damage, cause: cause, detail: detail, priority: priority,
+      damage: damage, fraction: fraction, cause: cause, detail: detail, priority: priority,
       sourceKey: sourceKey)
     return
   case kind
@@ -4650,7 +4797,8 @@ proc hitTarget(
           world.camps[camp - 1].state = FightingCamp
           world.camps[camp - 1].targetId = source
           world.camps[camp - 1].lastSeenTick = world.tick
-        world.applyDamage(world.footmen[creep], damage, source, cause, detail)
+        world.winterImpact(world.footmen[creep], source, cause)
+        world.applyDamage(world.footmen[creep], damage, source, cause, detail, fraction)
         if deny and world.footmen[creep].hp <= 0:
           world.denyEffects.add DenyEffect(
             heroId: source,
@@ -4665,8 +4813,10 @@ proc hitTarget(
     let victim = world.heroIndex(target)
     if victim < 0 or world.heroes[victim].hp <= 0:
       return
-    let killer = world.heroIndex(source)
-    world.applyDamage(world.heroes[victim], damage, source, cause, detail)
+    let killer = if source == target: -1 else: world.heroIndex(source)
+    var recipient = world.heroes[victim]
+    world.winterImpact(recipient, source, cause)
+    world.applyDamage(world.heroes[victim], damage, source, cause, detail, fraction)
     if cause == AbilityEffect:
       let spec = BaseAbilitySpecs[Ability(detail)]
       world.applyControl(target, spec.control, spec.controlTicks, source, detail)
@@ -4676,7 +4826,7 @@ proc hitTarget(
       # Every accepted hit is hostile, including tower and creep hits.
       let victimTeam = world.heroes[victim].team
       let sourceCreep = world.footmanIndex(source)
-      if sourceCreep >= 0 and world.footmen[sourceCreep].camp > 0:
+      if source == target or (sourceCreep >= 0 and world.footmen[sourceCreep].camp > 0):
         inc world.teamHeroDeaths[victimTeam.ord]
       else:
         world.recordHeroKill(Team(1 - victimTeam.ord), victimTeam)
@@ -4701,11 +4851,12 @@ proc applyKnightCleave*(world: World, hero: Hero, damage, targetId: int32,
     return
   let spec = LionGuard.abilitySpec(hero.abilityLevels[SecondaryAbility])
   let center = hero.position + scaledPlanar(targetPosition - hero.position, spec.range)
-  let splash = damage * spec.bonusPercent div 100
+  let splash = int64(damage) * spec.bonusPercent * 100
   template cleave(victimId: int32, position: WorldPoint, radius: int32,
       enemy, alive: bool) =
     if victimId != targetId and enemy and alive and within(center, position, spec.range + radius):
-      world.hitTarget(UnitHit, victimId, splash, hero.id, AbilityEffect, LionGuard.ord.int32)
+      world.hitTarget(UnitHit, victimId, int32(splash div 10000), hero.id, AbilityEffect,
+        LionGuard.ord.int32, int32(splash mod 10000))
   for other in world.heroes:
     cleave(other.id, other.position, referenceDistance(24), other.team != hero.team,
       other.hp > 0 and other.state != Dying)
@@ -4786,6 +4937,7 @@ proc die(world: World, hero: Hero) =
   hero.damageRemainder = 0
   hero.frost = FrostStatus()
   hero.knight = KnightStatus()
+  hero.dusk = DuskStatus()
   hero.controls = default(typeof(hero.controls))
   inc hero.deaths
   hero.deathTicks = 0
@@ -4809,9 +4961,9 @@ proc resolveCombat(world: World) =
   world.hits.sort(proc(first, second: CombatHit): int =
     ## Gives simultaneous hit attribution a reproducible total ordering.
     cmp((first.target, first.priority, first.sourceKey, first.source,
-      first.cause, first.detail, first.damage),
+      first.cause, first.detail, first.damage, first.fraction),
       (second.target, second.priority, second.sourceKey, second.source,
-      second.cause, second.detail, second.damage))
+      second.cause, second.detail, second.damage, second.fraction))
   )
   # All same-tick contributors count for assists, even after a lethal hit.
   for hit in world.hits:
@@ -4822,7 +4974,7 @@ proc resolveCombat(world: World) =
       world.stats.hitHero(killer, victim, world.tick, TickRateNumerator, false, TickRateDenominator)
   for hit in world.hits:
     world.hitTarget(hit.kind, hit.target, hit.damage, hit.source,
-      hit.cause, hit.detail)
+      hit.cause, hit.detail, hit.fraction)
   world.hits.setLen(0)
   world.resolvingHits = false
   for creep in world.footmen.mitems:
@@ -5344,6 +5496,84 @@ proc advanceWinterChain(world: World, spell: var SpellCast) =
   dec spell.bouncesLeft
   spell.nextBounceTick = world.tick + millisecondsToTicks(200)
 
+proc burstShell*(world: World, targetId: int32) =
+  ## Consume the shell before emitting any damage, including replacement bursts.
+  let victim = world.heroIndex(targetId)
+  let creep = world.footmanIndex(targetId)
+  var status: DuskStatus
+  var point: WorldPoint
+  if victim >= 0:
+    status = world.heroes[victim].dusk
+    point = world.heroes[victim].position
+    world.heroes[victim].dusk.shellCaster = 0
+    world.heroes[victim].dusk.shellRemaining = 0
+    world.heroes[victim].dusk.shellTicks = 0
+  elif creep >= 0:
+    status = world.footmen[creep].dusk
+    point = world.footmen[creep].position
+    world.footmen[creep].dusk.shellCaster = 0
+    world.footmen[creep].dusk.shellRemaining = 0
+    world.footmen[creep].dusk.shellTicks = 0
+  if status.shellCaster == 0: return
+  let caster = world.heroIndex(status.shellCaster)
+  if caster < 0: return
+  let team = world.heroes[caster].team
+  let damage = WitheringIdol.abilitySpec(status.shellRank).damage
+  template blast(victimId: int32, position: WorldPoint, enemy, alive: bool) =
+    if enemy and alive and within(point, position, referenceDistance(700)) and
+        world.visible(team, position):
+      world.hitTarget(UnitHit, victimId, damage, status.shellCaster,
+        AbilityEffect, WitheringIdol.ord.int32)
+  for other in world.heroes:
+    blast(other.id, other.position, other.team != team, other.hp > 0 and other.state != Dying)
+  for other in world.footmen:
+    blast(other.id, other.position, other.faction != team.ord.int32,
+      other.hp > 0 and other.state != Dying and not world.returning(other))
+
+proc resolveDuskSpell(world: World, spell: var SpellCast): bool =
+  if spell.ability notin {AfterlightSickle, WitheringIdol, DarkEclipse}: return false
+  result = true
+  let index = world.heroIndex(spell.heroId)
+  if index < 0: return
+  let hero = world.heroes[index]
+  if spell.ability == DarkEclipse:
+    discard world.activateReclaim(hero, automatic = false)
+    return
+  var target: WorldObject
+  if not world.spellTarget(spell.targetId, target) or not target.alive: return
+  let spec = spell.ability.abilitySpec(spell.level)
+  let victim = world.heroIndex(spell.targetId)
+  let creep = world.footmanIndex(spell.targetId)
+  if victim < 0 and creep < 0: return
+  let ally = target.faction == hero.team.ord.int32
+  if spell.ability == AfterlightSickle:
+    if spell.targetId == hero.id: return
+    if ally:
+      if victim >= 0:
+        world.healHero(world.heroes[victim], spec.heal, hero.id,
+          AbilityEffect, AfterlightSickle.ord.int32)
+      else:
+        world.footmen[creep].hp = min(world.footmen[creep].unitMaxHp,
+          world.footmen[creep].hp + spec.heal)
+    else:
+      world.hitTarget(UnitHit, spell.targetId, spec.damage, hero.id,
+        AbilityEffect, AfterlightSickle.ord.int32)
+    # Self cost is a separate, armor/resistance-ignoring hit and can deny the caster.
+    world.hitTarget(UnitHit, hero.id, spec.selfDamage, hero.id,
+      AbilityEffect, AfterlightSickle.ord.int32)
+  elif ally:
+    world.burstShell(spell.targetId)
+    template shield(unit: untyped) =
+      unit.dispelDuskDebuffs()
+      unit.dusk.shellCaster = hero.id
+      unit.dusk.shellRank = spell.level
+      unit.dusk.shellRemaining = int64(spec.damage) * 10000
+      unit.dusk.shellTicks = spec.durationTicks
+    if victim >= 0:
+      var recipient = world.heroes[victim]
+      shield(recipient)
+    else: shield(world.footmen[creep])
+
 proc resolveKnightSpell(world: World, spell: var SpellCast): bool =
   if spell.ability notin {FirebrandSword, InfernoAegis, BlazingBlade}: return false
   result = true
@@ -5401,6 +5631,7 @@ proc resolveSpell(world: World, spell: var SpellCast) =
   spell.resolved = true
   if world.resolveFrostSpell(spell): return
   if world.resolveKnightSpell(spell): return
+  if world.resolveDuskSpell(spell): return
   let spec = spell.ability.abilitySpec(spell.level, spell.heroLevel)
   if spec.casting == SelfCast:
     world.hitSpellTarget(spell, spell.heroId)
@@ -5614,6 +5845,8 @@ proc aimAbility*(
     outOfRange = false
   if spec.targetKind == SelfSpellTarget:
     selected = hero.id
+  if spec.targetKind == OtherUnitSpellTarget and selected == hero.id:
+    return ActionTargetUnavailable
   if spec.targetKind != LegacySpellTarget:
     var target: WorldObject
     if selected == 0 or not world.spellTarget(selected, target) or not target.alive:
@@ -5746,6 +5979,8 @@ proc castAbility(
   snapFacing(hero.body, hero.facing,
     WorldPoint(x: spell.direction.x, z: spell.direction.z))
   if spell.impact <= world.tick and not world.collectingHits:
+    if not spell.released and not world.releaseWindup(spell):
+      return ActionTargetUnavailable
     world.resolveSpell(spell)
   world.casts.add spell
   NoActionError
@@ -6373,8 +6608,10 @@ proc updateHero(world: World, hero: Hero) =
         var damage = hero.heroAttackDamage
         if hero.class.heroSpec.reference.enabled:
           let r = hero.class.heroSpec.reference
-          damage = hero.knightAttackDamage(r.baseDamage + world.rng.below(r.damageSides) + 1 +
-            hero.class.heroPrimaryAttribute(hero.level))
+          var rolled = r.baseDamage + hero.class.heroPrimaryAttribute(hero.level)
+          for die in 0 ..< max(1'i32, r.damageDice):
+            rolled += world.rng.below(r.damageSides) + 1
+          damage = hero.knightAttackDamage(rolled)
         if damage > 0:
           inc hero.attacksLanded
         applyHeroHit(
@@ -6574,6 +6811,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.damageRemainder)
     hash.addHashy(hero.frost)
     hash.addHashy(hero.knight)
+    hash.addHashy(hero.dusk)
     hash.addHashy(hero.mana)
     hash.addHashy(hero.maxMana)
     hash.addHashy(hero.level)
@@ -6684,6 +6922,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.damageRemainder)
     hash.addHashy(footman.frost)
     hash.addHashy(footman.knight)
+    hash.addHashy(footman.dusk)
     hash.addHashy(footman.hp)
     hash.addHashy(footman.state.ord)
     hash.addHashy(footman.waypointIndex)
@@ -6833,6 +7072,8 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
 
   world.tick = world.tick +% 1
   world.collectingHits = true
+  for footman in world.footmen.mitems:
+    world.tickDuskStatus(footman)
   for hero in world.heroes:
     if (hero.hp > 0 and hero.state != Dying) or hero.class.heroSpec.reference.enabled:
       world.tickHeroCooldowns(hero)

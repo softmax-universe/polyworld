@@ -99,8 +99,8 @@ compared against HEAD and is unchanged by the new assets.
 
 This ports the normal kit within GotA's current unit and item model, rather
 than claiming a bit-exact Warcraft runtime. Durations/projectile travel use
-GotA's 30ms clock (a two-second stun lasts 67 ticks). Percentage cleave damage
-is quantized to whole HP before the existing fractional mitigation pipeline.
+GotA's 30ms clock (a two-second stun lasts 67 ticks). The subsequent [Duskwarden damage integration](gota-reborn-duskwarden.md)
+preserves fractional cleave damage at 1/10000 HP precision.
 The turn-rate scalar uses GotA steering. Native transformation visual timing,
 dispels, spell block, illusions, spell immunity and special Warcraft target
 categories are not fully modeled. Attribute Bonus training and reference item

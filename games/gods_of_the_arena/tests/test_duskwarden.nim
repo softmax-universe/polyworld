@@ -1,0 +1,305 @@
+## Functional checks against the normal, unupgraded local 6.78c script paths.
+import polyworld/[metrics, pathing, rngs]
+import ../[content, maps, replays, sim, controls]
+
+proc fixture(): World =
+  result = World(stats: newCombatStats(4), rng: initRng(54), heroes: @[
+    Hero(id:100, class:DeathKnight, team:RedTeam, level:25,
+      hp:3000,maxHp:5000,mana:5000,maxMana:5000,abilityLevels:[4'i32,4,4,3]),
+    Hero(id:105, class:FrostRegent, team:BlueTeam, level:1,
+      hp:10000,maxHp:10000,position:WorldPoint(x:referenceDistance(128))),
+    Hero(id:101, class:Ranger, team:RedTeam, level:1,
+      hp:3000,maxHp:5000,position:WorldPoint(x:referenceDistance(100))),
+    Hero(id:106, class:Ranger, team:BlueTeam, level:1,
+      hp:10000,maxHp:10000,position:WorldPoint(x:referenceDistance(700)))])
+  for i,hero in result.heroes: result.stats.teams[i] = hero.team.ord
+  for team in Team:
+    result.teamVisible[team.ord] = newSeq[uint8](GridTiles * GridTiles)
+    for cell in result.teamVisible[team.ord].mitems: cell = 255
+
+proc advance(w:World, duration:int32) =
+  for tick in 0 ..< duration:
+    inc w.tick
+    for hero in w.heroes:
+      var recipient = hero
+      w.tickDuskStatus(recipient)
+    for creep in w.footmen.mitems: w.tickDuskStatus(creep)
+    w.advanceSpells()
+
+proc invoke(w:World, slot:HeroAbilitySlot, target=100'i32):bool =
+  w.applyCastTarget(100,slot.ord.int32,target)
+
+proc reset(w:World, slot:HeroAbilitySlot) =
+  w.heroes[0].cooldowns[slot] = 0
+  w.heroes[0].recharges[slot] = 0
+  w.heroes[0].charges[slot] = 1
+
+proc hit(w:World, amount:int32, target=100'i32) =
+  inc w.tick
+  let index = if target==100:0 else:2
+  w.towerShots.add TowerShot(sourceId:106,targetId:target,team:BlueTeam,damage:amount,
+    position:w.heroes[index].position,started:w.tick-1)
+  w.advanceTowerShots()
+
+echo "Checking attributes, multiple attack dice, growth, rank tables and unlock gates"
+doAssert DeathKnight.heroSpec.name == "Duskwarden"
+doAssert DeathKnight.heroMaxHp(1)==587 and DeathKnight.heroMaxHp(25)==1803
+doAssert DeathKnight.heroMaxMana(1)==273 and DeathKnight.heroMaxMana(25)==897
+doAssert DeathKnight.heroDamage(1)==60
+doAssert DeathKnight.heroSpec.reference.damageDice==2
+doAssert DeathKnight.heroArmorHundredths(1)==238
+doAssert DeathKnight.heroMovePerTick(25)==referenceStep(310)
+doAssert DeathKnight.heroAttackRange==referenceDistance(128)
+for rank in 1'i32 .. 4:
+  let q=AfterlightSickle.abilitySpec(rank)
+  let w=WitheringIdol.abilitySpec(rank)
+  doAssert q.damage==50+rank*50 and q.heal==q.damage
+  doAssert q.selfDamage==25+rank*25 and q.manaCost==75
+  doAssert q.cooldownTicks==ticks(5) and q.castTicks==millisecondsToTicks(452)
+  doAssert w.damage==80+rank*30 and w.manaCost==95+rank*5
+  doAssert w.cooldownTicks==ticks(14-rank*2) and w.durationTicks==ticks(15)
+  doAssert SanguineChalice.abilitySpec(rank).bonusPercent==rank*10
+  doAssert q==AfterlightSickle.abilitySpec(rank,25)
+  for slot in PrimaryAbility .. PassiveAbility:
+    doAssert slot.abilityRequiredLevel(rank)==rank*2-1
+for rank in 1'i32 .. 3:
+  doAssert DarkEclipse.abilitySpec(rank).durationTicks==ticks(2+rank)
+  doAssert DarkEclipse.abilitySpec(rank).cooldownTicks==ticks(70-rank*10)
+  doAssert UltimateAbility.abilityRequiredLevel(rank)==6+(rank-1)*5
+
+block:
+  let w=fixture()
+  doAssert not w.invoke(PassiveAbility)
+  doAssert not activatePlayerAbility(w,100,PassiveAbility.ord)
+  doAssert not w.invoke(PrimaryAbility) # No self targeting.
+  doAssert not w.invoke(SecondaryAbility,105)
+  doAssert not w.applyCastPoint(100,PrimaryAbility.ord,64,64)
+
+echo "Checking heal-or-damage targeting, interruption, health cost and friendly creeps"
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  doAssert w.invoke(PrimaryAbility,105)
+  doAssert w.applyStop(100)
+  w.advance(millisecondsToTicks(452))
+  doAssert hero.mana==5000 and hero.hp==3000 and w.heroes[1].hp==10000
+  doAssert w.invoke(PrimaryAbility,105)
+  w.advance(millisecondsToTicks(452))
+  doAssert hero.mana==4925 and hero.hp==2875
+  doAssert w.heroes[1].hp==10000-187 and w.heroes[1].damageRemainder==5000
+  w.reset(PrimaryAbility)
+  doAssert w.invoke(PrimaryAbility,101)
+  w.advance(millisecondsToTicks(452))
+  doAssert w.heroes[2].hp==3250 and hero.hp==2750
+  w.footmen.add Footman(id:1000,team:RedTeam,hp:20,position:hero.position)
+  w.reset(PrimaryAbility)
+  doAssert w.invoke(PrimaryAbility,1000)
+  w.advance(millisecondsToTicks(452))
+  doAssert w.footmen[0].hp==FootmanHp
+
+block:
+  let w=fixture()
+  w.heroes[0].hp=100
+  w.heroes[0].abilityLevels[UltimateAbility]=0
+  let gold=w.heroes[1].gold
+  doAssert w.invoke(PrimaryAbility,101)
+  w.advance(millisecondsToTicks(452))
+  doAssert w.heroes[0].hp<=0
+  doAssert w.teamHeroKills[BlueTeam.ord]==0
+  doAssert w.teamHeroDeaths[RedTeam.ord]==1
+  doAssert w.heroes[1].gold==gold
+
+echo "Checking shield cleanse, exact exhaustion, overflow, full burst and replacement"
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  hero.frost.slowTicks=ticks(4)
+  hero.knight.rallyTicks=ticks(7)
+  w.applyControl(101,StunControl,ticks(10))
+  w.heroes[2].frost.slowTicks=ticks(4)
+  doAssert w.invoke(SecondaryAbility,101)
+  w.advance(millisecondsToTicks(452))
+  doAssert w.heroes[2].controls[StunControl].ends==0
+  doAssert w.heroes[2].frost.slowTicks==0
+  doAssert hero.knight.rallyTicks>0 # Positive effects survive the dispel.
+  doAssert w.heroes[2].dusk.shellRemaining==2000000
+  let hp=w.heroes[2].hp
+  w.hit(200,101)
+  doAssert w.heroes[2].hp==hp
+  doAssert w.heroes[2].dusk.shellCaster==100 and w.heroes[2].dusk.shellRemaining==0
+  doAssert w.heroes[1].hp==10000
+  w.hit(1,101)
+  doAssert w.heroes[2].hp==hp-1 and w.heroes[2].dusk.shellCaster==0
+  doAssert w.heroes[1].hp==9850
+  doAssert w.heroes[3].hp==9800 # 700 search range, not 200 forked-lightning UI area.
+  w.reset(SecondaryAbility)
+  doAssert w.invoke(SecondaryAbility,101)
+  w.advance(millisecondsToTicks(452))
+  w.reset(SecondaryAbility)
+  doAssert w.invoke(SecondaryAbility,101)
+  w.advance(millisecondsToTicks(452))
+  doAssert w.heroes[1].hp==9700 # Replacing a live shell bursts the old one.
+  doAssert w.heroes[2].dusk.shellRemaining==2000000
+
+block:
+  let w=fixture()
+  doAssert w.invoke(SecondaryAbility)
+  w.advance(millisecondsToTicks(452))
+  doAssert w.invoke(PrimaryAbility,101)
+  w.advance(millisecondsToTicks(452))
+  doAssert w.heroes[0].hp==3000 # A shell can absorb the coil's self damage.
+  doAssert w.heroes[0].dusk.shellRemaining==750000
+
+block:
+  let w=fixture()
+  doAssert w.invoke(SecondaryAbility,101)
+  w.advance(millisecondsToTicks(452))
+  w.advance(ticks(15)-1)
+  doAssert w.heroes[1].hp==10000
+  w.advance(1)
+  doAssert w.heroes[1].hp==9850 and w.heroes[2].dusk.shellCaster==0
+
+echo "Checking manual instant ultimate, damage becoming healing and shield priority"
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  doAssert w.invoke(SecondaryAbility)
+  w.advance(millisecondsToTicks(452))
+  hero.frost.slowTicks=ticks(4)
+  doAssert w.invoke(UltimateAbility)
+  doAssert hero.cooldowns[UltimateAbility]==ticks(40)
+  doAssert hero.charges[UltimateAbility]==0 and hero.dusk.reclaimTicks==ticks(5)
+  doAssert hero.frost.slowTicks==0
+  let shield=hero.dusk.shellRemaining
+  let hp=hero.hp
+  let armor=DeathKnight.heroArmorHundredths(25)
+  w.hit(100)
+  let restored=1000000'i64*10000 div (10000+6*armor) div 10000
+  doAssert hero.hp==hp+restored.int32
+  doAssert hero.dusk.shellRemaining==shield
+  w.reset(PrimaryAbility)
+  let before=hero.hp
+  doAssert w.invoke(PrimaryAbility,101)
+  w.advance(millisecondsToTicks(452))
+  doAssert hero.hp==before+125 # Coil's pure self hit is healing during the ultimate.
+  w.advance(hero.dusk.reclaimTicks)
+  doAssert hero.dusk.reclaimTicks==0
+
+echo "Checking strict pre-hit automatic threshold, activation damage, dispel and cooldown"
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  hero.level=1
+  hero.hp=400
+  w.hit(1)
+  doAssert hero.dusk.reclaimTicks==0 # Strictly below, not at 400.
+  hero.hp=399
+  w.applyControl(hero.id,StunControl,ticks(10))
+  hero.frost.slowTicks=ticks(4)
+  w.hit(10)
+  doAssert hero.dusk.reclaimTicks==ticks(5)
+  doAssert hero.hp<399 # The event that activates the ultimate still damages him.
+  doAssert hero.controls[StunControl].ends==0 and hero.frost.slowTicks==0
+  let hp=hero.hp
+  w.hit(10000)
+  doAssert hero.hp>hp and hero.hp>0 # Already active: even a lethal-sized hit heals.
+  hero.hp=1000
+  hero.dusk.reclaimTicks=0
+  hero.cooldowns[UltimateAbility]=0
+  w.hit(2000)
+  doAssert hero.hp<=0 and hero.dusk.reclaimTicks==0 # No predictive modern trigger.
+
+block:
+  let w=fixture()
+  w.heroes[0].hp=399
+  w.heroes[0].cooldowns[UltimateAbility]=1
+  w.hit(10)
+  doAssert w.heroes[0].dusk.reclaimTicks==0
+
+echo "Checking Winterbrand mark, ally attack-start boon, fractions, clone and replay hash"
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  w.heroes[1].dusk.winterMarkRank=4
+  w.heroes[1].dusk.winterMarkTicks=millisecondsToTicks(2500)
+  w.heroes[1].dusk.winterMarkSource=hero.id
+  w.winterAttackBoon(101,105)
+  doAssert w.heroes[2].dusk.winterBoonRank==4
+  doAssert w.heroes[2].dusk.winterBoonTicks==millisecondsToTicks(4500)
+  let speed=Ranger.heroMovePerTick(1)
+  doAssert w.heroes[2].heroMoveSpeed==speed*115 div 100
+  doAssert w.heroes[1].heroMoveSpeed==FrostRegent.heroMovePerTick(1)*80 div 100
+  w.advance(10)
+  doAssert w.heroes[1].damageRemainder==0 # No damage before the native poison pulse.
+  w.advance(millisecondsToTicks(1000)-10)
+  doAssert w.heroes[1].damageRemainder==75 # 0.01 HP pulse, then 25% hero resistance.
+  let hash=Game(world:w).stateHash()
+  let clone=w.clone()
+  doAssert Game(world:clone).stateHash()==hash
+  inc clone.heroes[1].dusk.winterMarkTicks
+  doAssert Game(world:clone).stateHash()!=hash
+  dec clone.heroes[1].dusk.winterMarkTicks
+  inc clone.heroes[0].dusk.shellRemaining
+  doAssert Game(world:clone).stateHash()!=hash
+
+echo "Checking real melee dice rolls and passive mark/boon without casting"
+block:
+  let game=newGame(generateMap(54),100000,10,false,ReplayData(),drafting=false)
+  let w=game.world
+  w.camps.setLen(0)
+  w.spawnTimerTicks=100000
+  w.heroTurnTicks=100000
+  for hero in w.heroes:
+    hero.hp=0
+    hero.state=Dying
+    hero.deathTicks= -100000
+  let hero=w.heroes[0]
+  hero.class=DeathKnight
+  hero.level=7
+  hero.hp=5000
+  hero.maxHp=5000
+  hero.state=Marching
+  hero.abilityLevels=[0'i32,0,4,0]
+  let middle=lanePathPoints[1][lanePathPoints[1].len div 2]
+  const Unit=WorldScale div PathUnitsPerTile
+  hero.place(WorldPoint(x:middle.x*Unit,y:middle.y*Unit,z:middle.z*Unit))
+  for building in w.buildings.mitems: building.hp=0
+  let enemy=w.heroes[5]
+  enemy.class=Ranger
+  enemy.hp=10000
+  enemy.maxHp=10000
+  enemy.state=Marching
+  var point=hero.position
+  point.z+=referenceDistance(100)
+  enemy.place(point)
+  for team in Team:
+    for cell in w.teamVisible[team.ord].mitems: cell=255
+  w.applyControl(enemy.id,StunControl,ticks(10))
+  doAssert w.applyAttackTarget(hero.id,enemy.id)
+  for i in 0 ..< 40:
+    game.tickWorld(nil)
+    if enemy.hp<10000: break
+  doAssert 10000-enemy.hp in 71'i32 .. 81'i32
+  doAssert enemy.dusk.winterMarkRank==4 and enemy.dusk.winterMarkTicks>0
+  doAssert hero.dusk.winterBoonRank==4 and hero.dusk.winterBoonTicks>0
+  doAssert w.casts.len==0
+  var creep=Footman(id:9000,team:RedTeam,hp:FootmanHp,
+    dusk:DuskStatus(shellCaster:hero.id,shellRank:4,shellTicks:1,shellRemaining:2000000))
+  creep.place(hero.position)
+  w.footmen.add creep
+  let before=enemy.hp
+  game.tickWorld(nil)
+  doAssert w.footmen[0].dusk.shellCaster==0 # Expiry survives plan/publish.
+  doAssert enemy.hp==before-200
+  let ally=w.heroes[6]
+  ally.class=Ranger
+  ally.team=RedTeam
+  ally.hp=5000
+  ally.maxHp=5000
+  ally.state=Marching
+  ally.place(hero.position)
+  doAssert w.applyAttackTarget(ally.id,enemy.id)
+  game.tickWorld(nil)
+  doAssert ally.dusk.winterBoonRank==4 and ally.dusk.winterBoonTicks>0
+
+echo "Duskwarden checks passed"

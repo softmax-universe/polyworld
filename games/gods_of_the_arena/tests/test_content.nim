@@ -82,7 +82,7 @@ block:
     icons.add spec.icon
     case spec.kind
     of Strike:
-      doAssert spec.damage > 0 or spec.bonusPercent > 0 or spec.armorBonus > 0, $ability & " strike has no damage"
+      doAssert spec.damage > 0 or spec.bonusPercent > 0 or spec.armorBonus > 0 or spec.durationTicks > 0, $ability & " strike has no damage"
       doAssert spec.range > 0 or spec.casting == SelfCast, $ability & " strike has no range"
     of Heal:
       doAssert spec.heal > 0, $ability & " heal has no heal"
@@ -121,12 +121,6 @@ block:
       let gain = class.heroMaxHp(level) - class.heroMaxHp(level - 1)
       doAssert gain > previousGain
       previousGain = gain
-  for class in [DeathKnight]:
-    doAssert class.heroMaxHp(1) >= 425
-    doAssert class.heroMaxHp(20) >= 4400
-    for level in 1 .. HeroMaxLevel:
-      doAssert class.heroMaxHp(level) > Ranger.heroMaxHp(level)
-      doAssert class.heroMaxHp(level) > Crossbowman.heroMaxHp(level)
 
 echo "Testing carry spells delay damage without losing their final power"
 block:

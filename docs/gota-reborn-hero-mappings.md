@@ -11,7 +11,7 @@ and pushing. Preserve existing hero enum ordinals where possible.
 | Existing GotA identity | Reference | Port status | Important mechanics |
 | --- | --- | --- | --- |
 | Stormbound Knight (formerly Vanguard Knight) | Sven | Core kit ported | Stun, cleave, team armor/movement buff, damage ultimate |
-| Death Knight | Abaddon | Pending | Ally healing, shield absorption and explosion, dispels, damage converted to healing |
+| Duskwarden (formerly Death Knight) | Abaddon | Core kit ported | Ally healing, shield absorption and explosion, dispels, damage converted to healing |
 | Ranger | Drow Ranger | Pending | Slowing arrows, silence, ranged-team synergy, proximity-dependent ultimate |
 | Crossbowman | Sniper | Pending | Long attacks, persistent ground damage, cast-time finishing shot |
 | Arcanist | Lina | Pending | Line damage, delayed area stun, targeted nuke, temporary attack/movement bonuses |
@@ -43,3 +43,6 @@ not existing implemented heroes.
 
 Stormbound Knight source traces, validation and remaining engine limits are in
 [its port notes](gota-reborn-stormbound-knight.md).
+
+Duskwarden source traces, validation and remaining engine limits are in
+[its port notes](gota-reborn-duskwarden.md).

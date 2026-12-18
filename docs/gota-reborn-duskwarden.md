@@ -1,0 +1,159 @@
+# Duskwarden: normal 6.78c protective melee kit
+
+The existing Death Knight is now displayed as **Duskwarden**, using the approved
+Abaddon mapping. The hero enum remains ordinal 5; existing own character and
+portrait assets remain in use. Its four ability IDs retain their ordinals,
+with new player-facing names and original icons.
+
+## Authority and stats
+
+The local 6.78c archive identified by `AGENTS.md` remains the direct source.
+The inspected unit is `Udea`; the normal abilities are A0I3, A0MF, A0MG and
+A0NS. Object SLK data, binary ability modifications and the normal script paths
+were reconciled. No reference archive, extracted source, terrain or art is
+tracked in Git.
+
+| Property | Source-derived implementation |
+| --- | --- |
+| Primary attribute | Strength |
+| Strength / growth | 23 / 2.7 per level |
+| Agility / growth | 17 / 1.5 per level |
+| Intelligence / growth | 21 / 2.0 per level |
+| Level-one HP / mana | 587 / 273 |
+| Level-25 HP / mana, without items or training | 1803 / 897 |
+| Level-one attack | 30 + 2d6 + 23 strength = 55–65, average 60 |
+| Base attack time / attack point | 1.7 / 0.56 seconds, modified by attack speed |
+| Base movement | 310 Warcraft units/second |
+| Attack range / collision | 128 / 24 Warcraft units |
+| Cast point / turn-rate scalar | 0.452 seconds / 0.5 |
+| Base armor field / derived level-one armor | 1 / 2.38 |
+| Day / night sight | 1800 / 800 Warcraft units |
+| Base HP / mana regeneration | 0.25 / 0.01 per second, plus attribute regeneration |
+
+The attack-roll path now supports the authored number of dice rather than
+assuming one die. Other already-ported heroes retain their existing one-die
+rolls. Coordinates still use one terrain tile per 128 Warcraft units and the
+existing Q16.16 tile simulation adapter.
+
+All normal skill ranks become eligible at hero levels **1/3/5/7**. The ultimate
+becomes eligible at **6/11/16**. Players spend banked skill points; unlocks are
+not automatic upgrades. Hero levels increase attributes and ordinary attack
+damage, without generic spell amplification. The shared level cap remains 25.
+
+## Ability rules
+
+| Slot / new name | Normal ranks and costs |
+| --- | --- |
+| Q / Grave Coil | 100/150/200/250 healing to allies or magical damage to enemies; 50/75/100/125 separate self damage; 75 mana; 5-second cooldown; 800 range; cannot target self |
+| W / Umbral Shell | 110/140/170/200 damage absorption and full-capacity explosion damage; 100/105/110/115 mana; 12/10/8/6-second cooldown; 500 cast range; 15-second lifetime; 700 explosion search radius |
+| E / Winterbrand | Passive; victim movement and attack slow of 5/10/15/20% for 2.5 seconds; attackers receive 10/20/30/40% attack speed and 15% movement for 4.5 seconds |
+| R / Reclaimed Time | Dispels negative effects and converts subsequent damage into healing for 3/4/5 seconds; no mana cost; 60/50/40-second cooldown; instant manual activation, plus the scripted automatic trigger |
+
+### Grave Coil
+
+A0I3 targets both sides but excludes the caster. Its script computes the self
+hit as `25 + 25 * rank` and doubles that amount for healing or enemy damage.
+Healing can affect friendly creeps as well as heroes. The self hit uses the
+script's distinct armor/resistance-ignoring damage combination. It can consume
+an existing shell, become healing during Reclaimed Time, or kill the caster.
+A self kill does not award an opposing hero a kill or killer gold in GotA.
+Cast interruption before the release point spends no mana and starts no
+cooldown. The source applies the target effect without a travelling projectile.
+
+### Umbral Shell
+
+A0MF supplies targeting, lifetime, costs and cooldowns. The normal script sets
+absorption to 110/140/170/200. Damage absorption occurs after armor/resistance.
+The script's overflow comparison is strict: damage equal to the remaining
+capacity exhausts it without immediately bursting; the next positive hit or
+lifetime expiry bursts it. Applying another shell first bursts the old one.
+
+The explosion always uses the original full rank capacity, even after partial
+absorption. The script searches **700** units and filters for visible enemies;
+A0MJ supplies 110/140/170/200 damage. Its separate forked-lightning UI area of
+200 is not the scripted search radius. Allies and structures are excluded.
+Application dispels the currently modeled negative effects: stuns, roots,
+silences, frost slow and Winterbrand's victim mark. Positive buffs remain.
+
+### Winterbrand
+
+A0MG inherits native Apoi behavior: the actual attack impact applies the victim
+mark. A0MH supplies the attacker's bloodlust-style bonus and 4.5-second duration.
+The script grants that bonus at attack start, including to allies attacking an
+already marked enemy. A canceled attack can therefore grant the attacker buff
+without applying a fresh victim mark. Structures and friendly denies do not
+provide these effects.
+
+The map also authors **0.01 damage/second** in the native poison field. That
+small amount is retained through fractional damage rather than discarded.
+The native one-second pulse and same-source phase preservation are inheritance,
+with [engine behavior notes](https://saschb2b.github.io/open-work-work/docs/games/warcraft-3/poison-attacks/)
+and [Blizzard's poison description](https://classic.hiveworkshop.com/war3/basics/spellbasics.shtml)
+as supporting context. Poison is nonlethal. Millisecond phase is advanced on
+GotA ticks; refreshing the same source preserves it. Attack-speed modifiers
+combine with agility and frost slow; movement percentages combine additively
+with rally, frost and Winterbrand effects.
+
+### Reclaimed Time
+
+A0NS and its normal script path supply these older **3/4/5-second** durations;
+this does not substitute a later game's 4/5/6-second table. The upgraded A1DA
+variant is outside this normal-kit port. The active trigger offsets incoming
+damage twice, giving net healing. An active ultimate bypasses shell absorption,
+so the shell is preserved until its own expiry or replacement.
+
+Automatic activation uses a strict current-life check **below 400**, with a
+separate cooldown flag. It does not predict post-hit life. Warcraft's
+EVENT_UNIT_DAMAGED exposes post-mitigation damage before subtracting life;
+see [the engine event discussion](https://www.hiveworkshop.com/threads/geteventdamage-and-getwidgetlife-attempt-at-fix.296718/).
+The activation branch sets the active flag without offsetting that triggering
+hit. Accordingly, the first hit still lands; later hits heal. A large lethal
+hit from above the threshold does not trigger a modern predictive save.
+The automatic path cleanses modeled disables, interrupts pending spell windup,
+and starts the same rank cooldown even if no manual command was possible.
+
+## Integration and validation
+
+The unit planner works on copies. Attack-start bonuses update the planned
+attacker; victim marks apply to the published unit during actual hit resolution.
+Creep shield timers run before planning, so an expired shell cannot be restored
+by publishing an old copy. Damage reactions and shell explosions run through
+the deterministic combat path. Sub-HP damage is carried in queued hits; the
+same support also preserves fractional cleave damage for Stormbound Knight.
+New buff state clones independently and participates in replay hashes.
+Hero death/respawn clears these buffs, while reference cooldowns remain intact.
+
+The base bot uses Coil on an injured ally or enemy, shields itself in combat,
+and saves manual Reclaimed Time for injury. It skips the passive. Human input
+cannot arm the passive. Hover cards describe health cost, shield capacity,
+passive bonuses, duration, eligibility and the automatic threshold. The hosted
+base policy mirror matches the game policy source.
+
+Four original 128x128 grayscale RGBA icons and their descriptions/provenance
+are published in `polyworld_art` commit `a64d78f`. The individual built-in
+imagegen prompts are recorded in `abilities/duskwarden_provenance.md`. The
+icons pass alpha, dimensions, centering, grayscale and matching-description
+checks. All nine new asset records and four LFS pointers were verified;
+`git lfs fsck` passed. The broader art checkout still has its pre-existing
+inventory discrepancies, oversized ignored temporary GLBs and missing Pillow
+for CharGen checks. The inventory discrepancy is unchanged against HEAD.
+
+Validation covers Duskwarden, content, spell input/resources, controls,
+progression, base bot, both previously ported heroes, replays, tooltips, shared
+leveling, drafts and item/ability integration, plus a native client build.
+The dedicated test includes real melee attacks, real ally attack-start buffs,
+and real creep shield expiry across the planning/publishing boundary.
+Gameplay replay version is **95**; the tape container remains version 9.
+
+## Limits of the current engine
+
+This is the normal kit within GotA's present unit/item model, not a bit-exact
+Warcraft runtime. Durations use the 30ms clock; HP fractions use 1/10000 HP;
+cast/turn animation timing uses GotA's renderer and steering. Only current
+status effects are dispelled. Spell immunity, spell block, illusions, special
+Warcraft target categories, exact native callback ordering across overlapping
+damage reactions, upgraded-item variants and sub-one-HP engine death quirks
+remain separate migrations. Attribute Bonus training and reference items are
+still unresolved/shared work. Seven unported heroes and existing creeps retain
+their current GotA stats; this hero port does not claim those systems match
+6.78c yet.

@@ -150,11 +150,13 @@ for hp in [0'i32, -10'i32]:
   doAssert hero.hp == hp and hero.itemCounts[0] == 3
   doAssert hero.gold == gold and hero.inventory[1] == NoItem
 
-echo "Testing Vanguard attack cadence"
+echo "Testing reference melee attack cadences"
 block:
   let
     world = itemWorld()
     hero = world.heroes[1]
-  doAssert world.heroAttackTicks(hero) == legacyTicks(27)
+  doAssert world.heroAttackTicks(hero) == millisecondsToTicks(1405)
+  doAssert world.heroAttackTicks(world.heroes[2]) == millisecondsToTicks(1453)
+  doAssert world.heroHitTicks(world.heroes[2]) == millisecondsToTicks(479)
 
 echo "test_abilities: all checks passed"

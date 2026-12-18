@@ -123,6 +123,8 @@ for team in Team:
         spec = ability.abilitySpec(hero.abilityLevels[slot], hero.level)
       if spec.passive: continue # Automatic effects are covered by the hero tests.
       hero.hp = hero.maxHp
+      if class == DeathKnight and slot == UltimateAbility:
+        hero.hp = hero.maxHp div 2
       hero.mana = hero.maxMana
       if spec.kind == Heal:
         # Make the heal worthwhile under the policy's half-effect threshold.
@@ -145,7 +147,7 @@ for team in Team:
       doAssert spell.ability == ability
       doAssert actions.hasAction(ActionCastTarget) or
         actions.hasAction(ActionCastPoint)
-      if spec.targetKind != LegacySpellTarget:
+      if spec.targetKind != LegacySpellTarget and spec.castTicks > 0:
         doAssert hero.charges[slot] == spec.charges # Windup reserves no charge.
         game.world.tick += spec.castTicks
         game.world.advanceSpells()
@@ -156,7 +158,7 @@ for team in Team:
       else:
         let target =
           if spec.targetKind == AlliedCreepSpellTarget: 9000'i32
-          elif spec.casting == SelfCast: hero.id
+          elif spec.casting == SelfCast or spec.targetKind == AlliedUnitSpellTarget: hero.id
           elif spec.kind == Strike: enemy.id
           else: hero.id
         doAssert spell.targetId == target, $team & " " & $ability
@@ -352,7 +354,7 @@ block:
   enemy.state = Marching
   discard game.decide()
   doAssert game.world.casts.len == 0
-  enemy.place(WorldPoint(x: point.x + WorldScale, y: point.y, z: point.z))
+  hero.hp = hero.maxHp div 2
   discard game.decide()
   doAssert game.world.casts.len == 1
   doAssert game.world.casts[0].ability == DarkEclipse

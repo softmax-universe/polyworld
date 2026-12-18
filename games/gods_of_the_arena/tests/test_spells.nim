@@ -69,10 +69,10 @@ proc ground(game: Game, slot: HeroAbilitySlot, tiles = 0'i32): bool =
 echo "Testing self casts and explicit aimed confirmation"
 block:
   let
-    game = spellGame(DeathKnight)
+    game = spellGame(DemonHunter)
     hero = game.world.heroes[0]
     x = mapCoordinate(hero.position.x)
-    y = mapCoordinate(hero.position.z) + 1
+    y = mapCoordinate(hero.position.z)
   game.step()
   hero.hp -= 50
   let hp = hero.hp
@@ -91,7 +91,7 @@ block:
   queueCastPoint(hero.id, PrimaryAbility.ord.int32, x, y)
   flushPlayerCommands(game)
   doAssert game.world.casts.len == 2
-  doAssert game.world.casts[^1].ability == AfterlightSickle
+  doAssert game.world.casts[^1].ability == VoidBlade
   doAssert hero.charges[PrimaryAbility] == 2
 
 echo "Testing existing combat targets never consume aimed hotkeys"
@@ -259,7 +259,7 @@ doAssert GaleSlash.abilitySpec.area.shape == SectorFootprint
 echo "Testing three charges, two-second cooldown, serial twelve-second recharge"
 block:
   let
-    game = spellGame(DeathKnight)
+    game = spellGame(DemonHunter)
     hero = game.world.heroes[0]
     slot = PrimaryAbility
   doAssert game.ground(slot)
@@ -338,7 +338,7 @@ block:
   doAssert second.hp == 10_000
 
 echo "Testing empty-ground melee and projectile casts produce effects"
-for class in [DeathKnight, Ranger]:
+for class in [DemonHunter, Ranger]:
   let game = spellGame(class)
   doAssert game.ground(PrimaryAbility)
   doAssert game.world.casts.len == 1
@@ -585,14 +585,14 @@ for class in HeroClass:
     hero.mana = 1000
     game.step()
     let mana = hero.mana
-    var targetId = if spec.casting == SelfCast: hero.id else: other.id
+    var targetId = if spec.casting == SelfCast or spec.targetKind == AlliedUnitSpellTarget: hero.id else: other.id
     if spec.targetKind == AlliedCreepSpellTarget:
       targetId = 9000
       game.world.footmen.add Footman(id: targetId, hp: 60, team: hero.team,
         position: hero.position)
     doAssert game.world.applyCastTarget(hero.id, int32(slot), targetId),
       $class & " " & $slot
-    if spec.targetKind != LegacySpellTarget:
+    if spec.targetKind != LegacySpellTarget and spec.castTicks > 0:
       doAssert hero.charges[slot] == spec.charges
       doAssert hero.cooldowns[slot] == 0 and hero.recharges[slot] == 0
       doAssert hero.mana == mana

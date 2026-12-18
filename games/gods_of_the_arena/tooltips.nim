@@ -82,6 +82,26 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of AfterlightSickle:
+    result.subtitle = rankLabel & " / Selected ally or enemy; not yourself"
+    result.description = "Heals an ally or damages an enemy, then damages you. The health cost ignores armor and resistance, can be shielded, and can kill you."
+    result.rows.add ("Self damage", $spec.selfDamage)
+  of WitheringIdol:
+    result.subtitle = rankLabel & " / Selected ally"
+    result.description = "Dispels negative effects and absorbs incoming damage for fifteen seconds. Bursts for its full capacity on overflow, expiry or replacement, damaging nearby visible enemies."
+    result.rows.add ("Damage absorbed", $spec.damage)
+    result.rows.add ("Burst radius", tiles(referenceDistance(700)))
+  of SanguineChalice:
+    result.subtitle = rankLabel & " / Passive / Basic attacks"
+    result.description = "Your attacks slow the victim's movement and attacks for 2.5 seconds. Attacking a marked enemy grants you or your allies movement and attack speed for 4.5 seconds."
+    result.rows.add ("Victim slow", $(5 * max(0'i32, rank)) & "%")
+    result.rows.add ("Bonus attack speed", $spec.bonusPercent & "%")
+    result.rows.add ("Bonus movement", $spec.movePercent & "%")
+  of DarkEclipse:
+    result.subtitle = rankLabel & " / Self cast / Automatic below 400 HP on a hit"
+    result.description = "Dispels negative effects and converts subsequent damage into healing. Automatic activation checks health before the hit; that activation hit still lands."
+    result.rows.add ("Duration", seconds(spec.durationTicks))
+    result.rows.add ("Automatic threshold", "Below 400 HP")
   of FirebrandSword:
     result.subtitle = rankLabel & " / Selected enemy"
     result.description = "Throws a homing hammer. On impact it damages and stuns enemies around its target. Does not hit structures."

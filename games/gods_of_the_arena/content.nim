@@ -78,7 +78,7 @@ type
     strength*, agility*, intelligence*: int32
       ## Hundredths, including growth: never round each level separately.
     strengthGrowth*, agilityGrowth*, intelligenceGrowth*: int32
-    baseDamage*, damageSides*: int32
+    baseDamage*, damageSides*, damageDice*: int32
     baseAttackMilliseconds*, attackPointMilliseconds*, turnRateHundredths*: int32
   HeroSpec* = object
     name*: string
@@ -101,7 +101,7 @@ type
   DamageKind* = enum LegacyDamage, PhysicalDamage, MagicDamage, PureDamage
   SpellTargetKind* = enum
     LegacySpellTarget, EnemyUnitSpellTarget, AlliedUnitSpellTarget,
-    AlliedCreepSpellTarget, SelfSpellTarget
+    AlliedCreepSpellTarget, SelfSpellTarget, OtherUnitSpellTarget
   AbilitySpec* = object
     slot*: HeroAbilitySlot
     targetKind*: SpellTargetKind
@@ -121,6 +121,7 @@ type
     manaCost*: int32
     range*: int32
     damage*: int32
+    selfDamage*: int32
     passive*: bool
     bonusPercent*, armorBonus*, movePercent*, durationTicks*: int32
     damageRanks*: array[4, int32]
@@ -293,22 +294,23 @@ const
       ]
     ),
     HeroSpec(
-      name: "Death Knight",
-      role: "Sustaining bruiser",
+      name: "Duskwarden",
+      reference: ReferenceAttributes(
+        enabled: true, primary: StrengthAttribute, daySight: 1800, nightSight: 800,
+        strength: 2300, agility: 1700, intelligence: 2100,
+        strengthGrowth: 270, agilityGrowth: 150, intelligenceGrowth: 200,
+        baseDamage: 30, damageSides: 6, damageDice: 2, baseArmorHundredths: 100,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 560,
+        turnRateHundredths: 50
+      ),
+      role: "Shielding melee support",
       attackStyle: MeleeAttack,
-      baseHitPoints: 425,
-      hitPointsPerLevel: 210,
-      baseMana: 93,
-      maxLevelMana: 405,
-      baseDamage: 36,
-      damagePerLevel: 12,
-      baseMovePerTick: legacyStep(6_722),
-      movePerLevel: legacyStep(38),
-      attackRange: 76_000,
-      attackTicks: legacyTicks(28),
-      abilities: [
-        AfterlightSickle, WitheringIdol, SanguineChalice, DarkEclipse
-      ]
+      baseHitPoints: 587, hitPointsPerLevel: 51,
+      baseMana: 273, maxLevelMana: 897,
+      baseDamage: 60, damagePerLevel: 3,
+      baseMovePerTick: referenceStep(310),
+      attackRange: referenceDistance(128), attackTicks: millisecondsToTicks(1700),
+      abilities: [AfterlightSickle, WitheringIdol, SanguineChalice, DarkEclipse]
     ),
     HeroSpec(
       name: "Crossbowman",
@@ -514,28 +516,30 @@ const
       range: 300_000, damage: 177
     ),
     SanguineChalice: AbilitySpec(
-      slot: PassiveAbility,
-      name: "Sanguine Chalice", icon: "sanguine_chalice",
-      kind: Heal, cooldownTicks: legacyTicks(192), heal: 83
+      slot: PassiveAbility, passive: true,
+      name: "Winterbrand", icon: "winterbrand",
+      kind: Strike, damageKind: MagicDamage,
+      bonusPercent: 10, movePercent: 15, durationTicks: millisecondsToTicks(4500)
     ),
     AfterlightSickle: AbilitySpec(
-      slot: PrimaryAbility,
-      name: "Afterlight Sickle", icon: "afterlight_sickle",
-      kind: Strike, cooldownTicks: legacyTicks(108), manaCost: 18,
-      range: 120_000, damage: 37,
-      control: RootControl, controlTicks: millisecondsToTicks(500)
+      slot: PrimaryAbility, targetKind: OtherUnitSpellTarget,
+      name: "Grave Coil", icon: "grave_coil",
+      kind: Strike, casting: MeleeCast, damageKind: MagicDamage,
+      cooldownTicks: ticks(5), castTicks: millisecondsToTicks(452), manaCost: 75,
+      range: referenceDistance(800), damage: 100, heal: 100, selfDamage: 50
     ),
     WitheringIdol: AbilitySpec(
-      slot: SecondaryAbility,
-      name: "Withering Idol", icon: "withering_idol",
-      kind: Strike, cooldownTicks: legacyTicks(216), manaCost: 36,
-      range: 160_000, damage: 59
+      slot: SecondaryAbility, targetKind: AlliedUnitSpellTarget,
+      name: "Umbral Shell", icon: "umbral_shell",
+      kind: Strike, casting: MeleeCast, damageKind: MagicDamage,
+      cooldownTicks: ticks(12), castTicks: millisecondsToTicks(452), manaCost: 100,
+      range: referenceDistance(500), damage: 110, durationTicks: ticks(15)
     ),
     DarkEclipse: AbilitySpec(
-      slot: UltimateAbility,
-      name: "Dark Eclipse", icon: "dark_eclipse",
-      kind: Strike, cooldownTicks: legacyTicks(624), manaCost: 80,
-      range: 140_000, damage: 121
+      slot: UltimateAbility, targetKind: SelfSpellTarget,
+      name: "Reclaimed Time", icon: "reclaimed_time",
+      kind: Strike, casting: SelfCast,
+      cooldownTicks: ticks(60), durationTicks: ticks(3)
     ),
     FinalMeasure: AbilitySpec(
       slot: PassiveAbility,
@@ -783,6 +787,13 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {SanguineChalice, AfterlightSickle, WitheringIdol, DarkEclipse}:
+    result.charges = if result.passive: 0 else: 1
+    result.rechargeTicks = result.cooldownTicks
+    let radius = if ability == WitheringIdol: 700'i32 elif ability == AfterlightSickle: 40'i32 else: 128'i32
+    result.area = FxArea(shape: CircleFootprint, radius: referenceDistance(radius), height: 120000)
+    result.effect = if ability == AfterlightSickle: SphereShape else: AoeCircleShape
+    return
   if ability in {LionGuard, FirebrandSword, InfernoAegis, BlazingBlade}:
     result.charges = if result.passive: 0 else: 1
     result.rechargeTicks = result.cooldownTicks
@@ -920,8 +931,9 @@ proc heroAbility*(class: HeroClass, slot: HeroAbilitySlot): Ability =
 
 proc canTarget*(spec: AbilitySpec, allied: bool): bool {.raises: [].} =
   ## Returns whether a spell can affect an ally or an enemy.
+  if spec.targetKind == OtherUnitSpellTarget: return true
   if spec.targetKind != LegacySpellTarget:
-    return allied == (spec.targetKind in {AlliedUnitSpellTarget, AlliedCreepSpellTarget, SelfSpellTarget})
+    return allied == (spec.targetKind in {AlliedUnitSpellTarget, AlliedCreepSpellTarget, SelfSpellTarget, OtherUnitSpellTarget})
   if allied:
     spec.heal > 0 or spec.restore > 0
   else:
@@ -943,6 +955,30 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {SanguineChalice, AfterlightSickle, WitheringIdol, DarkEclipse}:
+    let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
+    case ability
+    of SanguineChalice: result.bonusPercent = (r + 1) * 10
+    of AfterlightSickle:
+      result.damage = 100 + r * 50
+      result.heal = result.damage
+      result.selfDamage = 50 + r * 25
+    of WitheringIdol:
+      result.damage = 110 + r * 30
+      result.manaCost = 100 + r * 5
+      result.cooldownTicks = ticks(12 - r * 2)
+    of DarkEclipse:
+      result.durationTicks = ticks(3 + r)
+      result.cooldownTicks = ticks(60 - r * 10)
+    else: discard
+    result.rechargeTicks = result.cooldownTicks
+    if rank <= 0:
+      result.damage = 0
+      result.heal = 0
+      result.selfDamage = 0
+      result.bonusPercent = 0
+      result.charges = 0
+    return
   if ability in {LionGuard, FirebrandSword, InfernoAegis, BlazingBlade}:
     let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
     case ability
@@ -1085,7 +1121,7 @@ proc heroDamage*(class: HeroClass, level: int): int32 =
   ## Returns class basic-attack damage at one level.
   let spec = class.heroSpec
   if spec.reference.enabled:
-    return spec.reference.baseDamage + (spec.reference.damageSides + 1) div 2 +
+    return spec.reference.baseDamage + max(1'i32, spec.reference.damageDice) * (spec.reference.damageSides + 1) div 2 +
       class.heroPrimaryAttribute(level)
   spec.baseDamage + int32(clamp(level, 1, HeroMaxLevel) - 1) * spec.damagePerLevel
 

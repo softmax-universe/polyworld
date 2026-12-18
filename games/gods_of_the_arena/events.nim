@@ -29,7 +29,7 @@ type
   EventCause* {.size: sizeof(int32).} = enum
     Initialization, Wave, BasicAttack, AbilityEffect, ItemEffect, KillReward,
     EquipmentChange, LevelUp, Regeneration, Respawn, Command, GodDestroyed,
-    TimeLimit, CorpseExpired, Buyback, NearbyKill, CampReset, Proximity, Execution, TeamObjective
+    TimeLimit, CorpseExpired, Buyback, NearbyKill, CampReset, Proximity, Execution, TeamObjective, NeutralAbility
 
   EventEntity* = object
     id*, kind*, team*, class*, player*: int32

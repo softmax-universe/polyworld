@@ -1,5 +1,8 @@
 # Ordinary neutral passives — gameplay 188
 
+Update: [gameplay 189](gota-reborn-neutral-spells.md) adds two close-range
+neutral spells with mana, windup, recovery and cooldowns.
+
 The ordinary camp compositions now have a first source-based passive layer:
 permanent spell immunity, critical strikes, and four friendly auras. These
 change jungle clearing and pulling substantially beyond the preceding base

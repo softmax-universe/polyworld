@@ -14,10 +14,10 @@ import
   polyworld/[bodies, hashes, metrics, noises, pathing, profiles, rngs, tapes,
     visions, mailboxes],
   chats, combat, content, events, motions, progression, statuses, targets,
-  maps, neutralprofiles,
+  maps, neutralprofiles, neutralspells,
   replays
 
-export combat, events, statuses, neutralprofiles, HeroMaxLevel, progression
+export combat, events, statuses, neutralprofiles, neutralspells, HeroMaxLevel, progression
 
 ## Deterministic animation slots shared by every backend.
 
@@ -185,6 +185,7 @@ type
     ward*: bool
     neutral*: NeutralKind
     neutralAura*: NeutralAura
+    neutralCast*: NeutralCast
     echoEnds*, echoDamage*, echoHp*: int32
     siege*: bool
     upgrades*: int32
@@ -236,6 +237,7 @@ type
     venom*: VenomStatus
     winter*: WinterStatus
     effects*: UnitEffects
+    neutralClapTicks*: int32
     forcedMotion*: ForcedMotion
     combat*: CombatProfile
     hexState*: HexState
@@ -341,6 +343,7 @@ type
     venom*: VenomStatus
     winter*: WinterStatus
     effects*: UnitEffects
+    neutralClapTicks*: int32
     forcedMotion*: ForcedMotion
     combat*: CombatProfile
     hexState*: HexState
@@ -1833,6 +1836,7 @@ proc healHero(world: World, target: Hero, amount, source: int32,
 proc burstShell*(world: World, targetId: int32)
 
 proc dispelDuskDebuffs[T: Hero | Footman](target: var T) =
+  target.neutralClapTicks = 0
   ## The map removes negative engine buffs and its custom disable abilities.
   target.hexState.ticks=0
   target.hexState.ends=0
@@ -1901,7 +1905,7 @@ proc dispelEffects*(world: World, target: int32, strength: DispelStrength,
       if strength == StrongDispel:
         if unit.hexState.ticks > 0: inc result
         unit.hexState.ticks = 0; unit.hexState.ends = 0
-      for remaining in [unit.winter.novaTicks, unit.winter.fieldTicks, unit.winter.bindTicks,
+      for remaining in [unit.neutralClapTicks, unit.winter.novaTicks, unit.winter.fieldTicks, unit.winter.bindTicks,
           unit.frost.slowTicks, unit.dusk.winterMarkTicks, unit.ranger.slowTicks,
           unit.ranger.splinterTicks, unit.veil.slowTicks, unit.night.slowTicks, unit.ember.shockTicks]:
         if remaining > 0: inc result
@@ -2162,7 +2166,7 @@ proc applyDamage[T: Hero | Footman](
 ) =
   ## Applies a unit hit and records its actual health change.
   when T is Footman:
-    if target.ward and cause == AbilityEffect: return
+    if target.ward and cause in {AbilityEffect, NeutralAbility}: return
   when T is Footman or defined(replayEvents):
     let before = target.hp
   if target.effects.untargetable(world.tick) or
@@ -2205,9 +2209,9 @@ proc applyDamage[T: Hero | Footman](
     if target.guardian.callTicks>0:armor+=4000
     if target.grove.guardTicks > 0: armor += 100000
     scaledDamage = mitigateArmor(scaledDamage, armor)
-  if cause == AbilityEffect and detail in 0'i32 .. Ability.high.ord.int32 and
+  if cause == NeutralAbility or (cause == AbilityEffect and detail in 0'i32 .. Ability.high.ord.int32 and
       BaseAbilitySpecs[Ability(detail)].damageKind == MagicDamage and
-      not (Ability(detail) == AfterlightSickle and source == target.id):
+      not (Ability(detail) == AfterlightSickle and source == target.id)):
     scaledDamage = scaledDamage * AttackPercent[SpellsWeapon][target.defenseClass] div 100
     if target.effects.active(EtherealEffect, world.tick): scaledDamage = scaledDamage * 140 div 100
     when T is Footman:
@@ -2698,7 +2702,7 @@ proc attackSpeedFactor(hero: Hero): int32 =
   ## Share the same speed modifier between impact and the full swing.
   let gear = hero.heroItemBonus
   var speed = 10000 + (gear.agility + gear.attackSpeed + hero.trainedAttributes) * 100 +
-    hero.dusk.duskAttackSpeed - (hero.grove.groveSlow + hero.venom.attackSlow) * 100
+    hero.dusk.duskAttackSpeed - (if hero.neutralClapTicks>0:2500 else:0) - (hero.grove.groveSlow + hero.venom.attackSlow) * 100
   if hero.frost.slowTicks > 0 or hero.winter.novaTicks > 0 or hero.winter.fieldTicks > 0:
     speed -= 2000
   if hero.class.heroSpec.reference.enabled:
@@ -2739,7 +2743,7 @@ proc heroMoveSpeed*(hero: Hero): int32 =
   ## Returns movement distance including held equipment.
   if hero.hasRuneBuff(Haste) and hero.hexState.ticks == 0: return referenceStep(522)
   result = (if hero.hexState.ticks>0:referenceStep(100) else:heroMovePerTick(hero.class, hero.level)) + hero.heroItemBonus().movePerTick
-  let speedPercent = 100'i32 - hero.ranger.rangerMovePenalty + hero.dusk.duskMovePercent + hero.cinderMovePercent - hero.grove.groveSlow - hero.venom.moveSlow -
+  let speedPercent = 100'i32 - (if hero.neutralClapTicks>0:25 else:0) - hero.ranger.rangerMovePenalty + hero.dusk.duskMovePercent + hero.cinderMovePercent - hero.grove.groveSlow - hero.venom.moveSlow -
     (if hero.veil.slowTicks > 0: hero.veil.slowPercent else:0) -
     (if hero.night.slowTicks>0:50 else:0) -
     (if hero.ember.shockTicks>0:hero.ember.shockPercent else:0) +
@@ -3399,7 +3403,7 @@ proc tryMove(
     footman.body,
     toPlanar(direction),
     worldToTiles(clamp(footman.unitMovePerTick *
-      (100'i32 - footman.ranger.rangerMovePenalty - footman.grove.groveSlow - footman.venom.moveSlow -
+      (100'i32 - (if footman.neutralClapTicks>0:25 else:0) - footman.ranger.rangerMovePenalty - footman.grove.groveSlow - footman.venom.moveSlow -
         (if footman.veil.slowTicks > 0: footman.veil.slowPercent else:0) -
         (if footman.night.slowTicks>0:50 else:0) -
         (if footman.ember.shockTicks>0:footman.ember.shockPercent else:0) -
@@ -5096,7 +5100,8 @@ proc footmanAttackRange*(kind: CreepKind): int32 =
     FootmanRangedRange
 
 proc footmanAttackSpeed(unit: Footman): int32 =
-  max(2000'i32, 10000 + unit.neutralAura.attackSpeed + unit.dusk.duskAttackSpeed - unit.grove.groveSlow * 100 - unit.venom.attackSlow * 100 -
+  max(2000'i32, 10000 + unit.neutralAura.attackSpeed + unit.dusk.duskAttackSpeed -
+    (if unit.neutralClapTicks>0:2500 else:0) - unit.grove.groveSlow * 100 - unit.venom.attackSlow * 100 -
     (if unit.frost.slowTicks>0 or unit.winter.novaTicks>0 or unit.winter.fieldTicks>0:2000'i32 else:0'i32))
 
 proc footmanAttackRange*(unit: Footman): int32 =
@@ -5490,6 +5495,7 @@ proc spawnCamp(world: World, index: int, targets: TargetSpace) =
         defense: spec.defense, armorHundredths: spec.armorHundredths)
       unit.body.radius = worldToTiles(referenceDistance(24), WorldScale)
     unit.hp = unit.unitMaxHp
+    unit.neutralCast.mana = species.neutralSpell.spellSpec.mana
     unit.damageRemainder = 0
     group.add unit
   world.nextFootmanId += camp.count.int32
@@ -5702,6 +5708,68 @@ proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
     elif camp.state == RestingCamp:
       world.provokeCamp(index, targets)
 
+proc updateNeutralSpells*(world: World) =
+  ## Native numbers; the one-visible-enemy cast policy is a GotA AI adapter.
+  for i in 0..<world.footmen.len:
+    let caster = world.footmen[i]
+    let spell = caster.neutral.neutralSpell
+    if spell == NoNeutralSpell or caster.camp <= 0 or caster.camp > world.camps.len: continue
+    let spec = spell.spellSpec
+    let busy = caster.hp <= 0 or caster.state == Dying or
+      world.camps[caster.camp-1].state != FightingCamp or
+      caster.controls[StunControl].ends > world.tick or
+      caster.controls[SilenceControl].ends > world.tick or
+      caster.effects.disabled(world.tick) or caster.hexState.ticks > 0 or
+      caster.forcedMotion.ends > world.tick
+    if busy:
+      world.footmen[i].neutralCast.release = 0
+      world.footmen[i].neutralCast.recoverUntil = 0
+      continue
+    if caster.neutralCast.release > 0 and world.tick >= caster.neutralCast.release:
+      world.footmen[i].neutralCast.release = 0
+      if caster.neutralCast.mana < spec.cost: continue
+      world.footmen[i].neutralCast.mana -= spec.cost
+      world.footmen[i].neutralCast.nextCast = world.tick + millisecondsToTicks(spec.cooldownMs)
+      world.footmen[i].neutralCast.flashUntil = world.tick + millisecondsToTicks(300)
+      world.footmen[i].neutralCast.recoverUntil = world.tick + millisecondsToTicks(spec.castBackswingMs)
+      when defined(replayEvents):
+        world.valueEvent(ManaChanged,caster.id,caster.id,NeutralAbility,spell.ord.int32,
+          caster.neutralCast.mana,world.footmen[i].neutralCast.mana,-spec.cost)
+        world.emit GameEvent(kind:SpellReleased,actor:world.eventEntity(caster.id),
+          cause:NeutralAbility,detail:spell.ord.int32,related: -1)
+      template impact(target:untyped,heroTarget:static bool) =
+        let organic = when heroTarget: true else: not target.siege
+        if (spell != SeismicCrash or organic) and target.hp > 0 and target.state != Dying and target.hexState.airTicks == 0 and
+            not world.untargetable(target.id) and not world.spellImmune(target.id) and
+            within(caster.position,target.position,referenceDistance(spec.radius)):
+          world.hitTarget(UnitHit,target.id,spec.damage,caster.id,NeutralAbility,spell.ord.int32)
+          if spec.slowMs > 0:
+            target.neutralClapTicks = max(target.neutralClapTicks,millisecondsToTicks(spec.slowMs))
+          let stun = when heroTarget: spec.heroStunMs else: spec.unitStunMs
+          if stun > 0: world.applyControl(target.id,StunControl,millisecondsToTicks(stun),caster.id)
+      for hero in world.heroes: impact(hero,true)
+      for target in world.footmen.mitems:
+        if target.camp == 0 and not target.ward: impact(target,false)
+      continue
+    if caster.neutralCast.release > 0 or world.tick < caster.neutralCast.recoverUntil or
+        world.tick < caster.neutralCast.nextCast or
+        caster.neutralCast.mana < spec.cost: continue
+    var nearby = false
+    template consider(target:untyped,heroTarget:static bool) =
+      let organic = when heroTarget: true else: not target.siege
+      if (spell != SeismicCrash or organic) and target.hp > 0 and target.state != Dying and target.hexState.airTicks == 0 and
+          not world.untargetable(target.id) and not world.spellImmune(target.id) and
+          within(caster.position,target.position,referenceDistance(spec.radius)) and
+          caster.campCanSee(target.position,(spec.radius+127) div 128): nearby = true
+    for hero in world.heroes:
+      if not hero.effects.invisible(world.tick) and not hero.hasRuneBuff(Concealment): consider(hero,true)
+    for target in world.footmen:
+      if target.camp == 0 and not target.ward and not target.effects.invisible(world.tick): consider(target,false)
+    if nearby:
+      world.footmen[i].neutralCast.started = world.tick
+      world.footmen[i].neutralCast.release = world.tick + millisecondsToTicks(spec.castPointMs)
+      world.footmen[i].swingTicks = -1
+
 proc updateNeutral(world: World, unit: var Footman,
     targets: TargetSpace) {.measure.} =
   ## Runs camp melee combat or the ordinary cached path back home.
@@ -5816,6 +5884,11 @@ proc updateFootman(world: World, footman: var Footman,
     footman.deathTicks = 0
     return
 
+  if footman.neutralCast.release > world.tick or footman.neutralCast.recoverUntil > world.tick:
+    footman.swingTicks = -1
+    footman.animClip = footman.swingClip
+    footman.animTicks = world.tick - footman.neutralCast.started
+    return
   if footman.effects.disabled(world.tick) or footman.forcedMotion.ends > world.tick:
     footman.swingTicks = -1
     footman.animClip = idleClip
@@ -6092,6 +6165,7 @@ proc respawn(world: World, hero: Hero) =
   hero.clearRangerLifeState()
   hero.cinder = CinderStatus()
   hero.grove = GroveStatus()
+  hero.neutralClapTicks = 0
   hero.veil.clearVeilBuffs()
   hero.clearNightLife()
   hero.ember=EmberStatus()
@@ -6572,6 +6646,7 @@ proc hitTarget(
   if damage <= 0 and fraction <= 0:
     return
   if world.untargetable(target): return
+  if cause == NeutralAbility and world.spellImmune(target): return
   if world.collectingHits:
     let
       sourceKey = world.hitKey(source)
@@ -6864,6 +6939,7 @@ proc die(world: World, hero: Hero) =
   hero.clearRangerLifeState()
   hero.cinder = CinderStatus()
   hero.grove = GroveStatus()
+  hero.neutralClapTicks = 0
   hero.veil.clearVeilBuffs()
   hero.clearNightLife()
   hero.ember=EmberStatus()
@@ -10334,6 +10410,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.vitalFailures)
     hash.addHashy(hero.cinder)
     hash.addHashy(hero.grove)
+    hash.addHashy(hero.neutralClapTicks)
     hash.addHashy(hero.veil)
     hash.addHashy(hero.night)
     hash.addHashy(hero.ember)
@@ -10458,6 +10535,8 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.ward)
     hash.addHashy(footman.neutral.ord)
     hash.addHashy(footman.neutralAura)
+    hash.addHashy(footman.neutralCast)
+    hash.addHashy(footman.neutralClapTicks)
     hash.addHashy(footman.echoEnds)
     hash.addHashy(footman.echoDamage)
     hash.addHashy(footman.echoHp)
@@ -10696,11 +10775,13 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
       let period = if footman.kind == MeleeCreep: 2000 else: 500
       if (world.battleTick mod period) * TickMilliseconds mod period < TickMilliseconds:
         if footman.hp < footman.unitMaxHp: inc footman.hp
+    footman.neutralClapTicks = max(0'i32, footman.neutralClapTicks-1)
     world.tickGroveStatus(footman)
     footman.ranger.splinterTicks = max(0'i32,footman.ranger.splinterTicks - 1)
     footman.ranger.slowTicks = max(0'i32,footman.ranger.slowTicks - 1)
     world.tickDuskStatus(footman)
   for hero in world.heroes:
+    hero.neutralClapTicks = max(0'i32, hero.neutralClapTicks-1)
     if (hero.hp > 0 and hero.state != Dying) or hero.class.heroSpec.reference.enabled:
       world.tickHeroCooldowns(hero)
   world.updateRangerMechanics()
@@ -10750,6 +10831,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
 
   if world.preparationTicksLeft() == 0:
     world.updateCamps(game.targetSpace)
+    world.updateNeutralSpells()
 
   # Plan every unit against the same actor state, then publish together.
   game.nextFootmen.setLen(world.footmen.len)

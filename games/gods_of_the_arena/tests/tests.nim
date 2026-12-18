@@ -18,6 +18,7 @@ import
   test_small_camps,
   test_large_camps,
   test_neutral_passives,
+  test_neutral_spells,
   test_neutral_guards,
   test_boss_progression,
   test_boss_combat,

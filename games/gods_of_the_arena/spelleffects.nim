@@ -24,7 +24,7 @@ type
     glow: SpellMesh
     trail: SpellMesh
     fireball: SpellMesh
-    portalRing, portalTube: SpellMesh
+    portalRing, portalTube, neutralRing: SpellMesh
 
 proc initSpellRenderer*(): SpellRenderer =
   ## Creates the shared spell mesh shader and reusable geometry buffer.
@@ -349,6 +349,36 @@ proc drawTowerShots(
     )
     effects.drawGlow(viewProjection, base, vec3(1.0, 0.5, 0.04), age, fade)
 
+proc drawNeutralCasts(effects: var SpellRenderer, world: World,
+    viewProjection: Mat4, alpha: float32, viewMode: int32) =
+  var ring = defaultFxSettings()
+  ring.shape = RingShape
+  ring.radius = 1
+  ring.innerRadius = 0.88
+  ring.radialSegments = 48
+  ring.texture = StreakTexture
+  ring.blendMode = AdditiveBlend
+  ring.fadeIn = 0
+  ring.fadeOut = 0
+  for unit in world.footmen:
+    let casting = unit.neutralCast
+    if unit.hp <= 0 or (casting.release <= world.tick and casting.flashUntil <= world.tick): continue
+    let spell = unit.neutral.neutralSpell
+    if spell == NoNeutralSpell: continue
+    var point = unit.position.spellPoint()
+    if not world.effectVisible(viewMode,point): continue
+    point.y = mapHeight(point) + 0.08
+    let flashing = casting.flashUntil > world.tick
+    let opacity = if flashing: 0.95'f else: 0.45'f
+    ring.startColor = if spell == GroundRupture: vec4(1,0.65,0.1,opacity)
+                      else: vec4(1,0.2,0.08,opacity)
+    ring.endColor = ring.startColor
+    if effects.neutralRing.vertices.len == 0: effects.neutralRing = buildFxMesh(ring)
+    effects.renderer.uploadFxMesh(effects.neutralRing)
+    effects.renderer.drawFxMesh(ring,viewProjection,translate(point),
+      (world.tick.float32+alpha)/TickRate.float32,0.5,
+      sizeScale=referenceDistance(spell.spellSpec.radius).float32/WorldScale.float32)
+
 proc drawSpells*(
     effects: var SpellRenderer,
     world: World,
@@ -361,6 +391,7 @@ proc drawSpells*(
     time = world.tick.float32 + alpha
     seconds = time / TickRate.float32
   effects.drawTowerShots(world, viewProjection, alpha, viewMode)
+  effects.drawNeutralCasts(world, viewProjection, alpha, viewMode)
   var write = 0
   for area in effects.areas:
     for spell in world.casts:
@@ -892,3 +923,4 @@ proc closeSpellRenderer*(effects: var SpellRenderer) =
   effects.fireball = default(SpellMesh)
   effects.portalRing = default(SpellMesh)
   effects.portalTube = default(SpellMesh)
+  effects.neutralRing = default(SpellMesh)

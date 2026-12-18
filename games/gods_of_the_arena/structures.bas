@@ -82,6 +82,7 @@ TYPE AbilityState
   manaCost AS INTEGER
   charges AS INTEGER
   cooldownTicks AS INTEGER
+  toggled AS INTEGER
   rechargeTicks AS INTEGER
   casting AS INTEGER
   effectKind AS INTEGER

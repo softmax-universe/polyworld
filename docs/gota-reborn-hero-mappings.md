@@ -12,7 +12,7 @@ and pushing. Preserve existing hero enum ordinals where possible.
 | --- | --- | --- | --- |
 | Stormbound Knight (formerly Vanguard Knight) | Sven | Core kit ported | Stun, cleave, team armor/movement buff, damage ultimate |
 | Duskwarden (formerly Death Knight) | Abaddon | Core kit ported | Ally healing, shield absorption and explosion, dispels, damage converted to healing |
-| Ranger | Drow Ranger | Pending | Slowing arrows, silence, ranged-team synergy, proximity-dependent ultimate |
+| Rime Huntress (formerly Ranger) | Drow Ranger | Core kit ported | Slowing arrows, silence, ranged-team synergy, proximity-dependent ultimate |
 | Crossbowman | Sniper | Pending | Long attacks, persistent ground damage, cast-time finishing shot |
 | Arcanist | Lina | Pending | Line damage, delayed area stun, targeted nuke, temporary attack/movement bonuses |
 | Frost Regent (formerly Lich) | Lich | Core kit ported | Burst, defensive armor, creep sacrifice, bouncing ultimate |
@@ -46,3 +46,6 @@ Stormbound Knight source traces, validation and remaining engine limits are in
 
 Duskwarden source traces, validation and remaining engine limits are in
 [its port notes](gota-reborn-duskwarden.md).
+
+Rime Huntress source traces, controls and remaining engine limits are in
+[its port notes](gota-reborn-rime-huntress.md).

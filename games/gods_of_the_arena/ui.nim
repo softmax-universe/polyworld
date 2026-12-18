@@ -71,6 +71,7 @@ type
     cooldowns: array[HeroAbilitySlot, int32]
     charges: array[HeroAbilitySlot, int32]
     recharges: array[HeroAbilitySlot, int32]
+    toggled: array[HeroAbilitySlot, bool]
 
 proc ribbonCounts(): array[Team, int] =
   ## Occupancy is independent of stable lobby slots and packed hero indices.
@@ -527,6 +528,8 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
         abilityPoints: hero.abilityPoints,
         charges: hero.charges,
         recharges: hero.recharges,
+        toggled: [hero.abilityToggled(PrimaryAbility),hero.abilityToggled(SecondaryAbility),
+          hero.abilityToggled(PassiveAbility),hero.abilityToggled(UltimateAbility)],
         cooldowns: hero.cooldowns
       )
   for footman in run.world.footmen:
@@ -1430,6 +1433,11 @@ proc drawUi*(
               (hero.abilityLevelError(slot) == NoActionError or
                 (selection.abilityLevels[slot] > 0 and remaining <= 0 and
                   selection.mana >= spec.manaCost.float32)))
+            if hoverEnabled and spec.autocast and well.contains(sk.mousePos) and
+                window.actionPressed(OrderInput):
+              queueCastTarget(selection.id,slot.ord.int32,selection.id)
+              sk.mouseConsumed = true
+              playSound(SelectSound)
             if window.hudClicked(sk, well):
               armedItem = -1
               armedAbility = -1
@@ -1669,7 +1677,9 @@ proc drawUi*(
           )
         else:
           sk.drawRect(badge + vec2(0, 22), vec2(28, 20), rgbx(0, 0, 0, 190))
-          if spec.passive:
+          if spec.autocast or spec.toggle:
+            hudScratch = if selection.toggled[slot]: "On" else: "Off"
+          elif spec.passive:
             hudScratch = "Auto"
           else:
             writeInt(hudScratch, selection.charges[slot].int)

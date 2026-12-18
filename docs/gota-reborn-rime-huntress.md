@@ -1,0 +1,151 @@
+# Rime Huntress: normal 6.78c ranged agility kit
+
+The existing Ranger is now displayed as **Rime Huntress**, using the approved
+Drow Ranger mapping. The hero stays at enum ordinal 1 and keeps its own
+existing character and portrait assets. The four stable ability IDs now show
+Rime Arrows, Hushfield, Sureflight Chorus and Solitary Aim.
+
+## Source and stats
+
+The authoritative local archive and SHA-256 are identified in `AGENTS.md`.
+Source records inspected: Nbrn, A026, A0QB, A029 and A0VC, plus their normal
+script paths and hidden helpers A2NX, A2NY and A2O3. Extended aura levels were
+reconciled against the binary ability modifications rather than relying on
+the first four SLK columns. No downloaded source or reference art is tracked.
+
+| Property | Source-derived implementation |
+| --- | --- |
+| Primary attribute | Agility |
+| Strength / growth | 17 / 1.9 per level |
+| Agility / growth | 26 / 1.9 per level |
+| Intelligence / growth | 15 / 1.4 per level |
+| Level-one HP / mana | 473 / 195 |
+| Level-25 HP / mana, without training or items | 1328 / 624 |
+| Level-one ordinary attack, before aura | 17 + 1d12 + 26 = 44–55 |
+| Base armor field / derived level-one armor | -2 / 0.64 |
+| Movement | 300 Warcraft units/second |
+| Attack range / projectile speed | 625 / 1250 Warcraft units/second |
+| Base attack time / attack point | 1.7 / 0.7 seconds, modified by agility |
+| Cast point / turn-rate scalar | 0.4 seconds / 0.6 |
+| Day / night sight | 1800 / 1700 Warcraft units |
+| Collision | 24 Warcraft units |
+| Base HP / mana regeneration | 0.25 / 0.01 per second, plus attribute regeneration |
+
+Normal ranks become eligible at **1/3/5/7**; the ultimate at **6/11/16**.
+Players spend skill points, with the shared level-25 cap and XP table.
+Ordinary spells are not amplified automatically by hero level. This kit's
+attack damage, armor, attack speed and aura do change with agility.
+
+## Four ability rules
+
+| Slot / new name | Normal source rules |
+| --- | --- |
+| Q / Rime Arrows | Normal physical attacks with 11/24/37/60% movement slow; 12 mana per enchanted arrow; 1.5-second hero slow or seven-second creep slow; no bonus spell damage |
+| W / Hushfield | Ground-targeted 300-radius silence for 3/4/5/6 seconds; 900 range; 90 mana; 13-second cooldown; no damage |
+| E / Sureflight Chorus | Flat attack damage derived from 16/20/24/28% of the caster's current agility, rounded to a two-damage step; global allied ranged heroes, with toggleable nearby ranged-creep support within 900 |
+| R / Solitary Aim | Passive 40/60/80 agility while no living enemy hero is within 400; checks every 0.1 seconds, including unseen enemies |
+
+### Arrows use attacks, not independent damage casts
+
+A026 is a native cold-arrow attack modifier. The normal attack's roll, cadence,
+windup, armor mitigation and homing projectile remain authoritative. Mana is
+spent at arrow release. The projectile retains its learned slow rank even if
+the caster dies or changes rank before impact. The effect slows movement only;
+it does not inherit the attack-speed penalty of the separate frost status.
+Autocast without enough mana falls back to an ordinary arrow. Structures and
+friendly denies do not consume enchantment mana or receive the slow.
+
+A manual Q target order arms the next eligible attack against that unit. It
+does not create a separate SpellCast, consume a charge or reset the current
+attack cadence. Stop and explicit movement cancel the pending manual arrow.
+Repeated orders cannot turn it into a faster independent nuke. Autocast remains
+an independent persistent toggle and is preserved through death and buyback.
+
+### Silence is an area control spell
+
+A0QB's DataA=8 disables spells. The source does not deal damage. The area is
+fixed at the chosen ground point; enemies occupying it at release are silenced,
+while allied units and structures are excluded. It can be cast into fog.
+The copied cast point uses the shared interruptible windup, so cancellation
+before release spends no mana and starts no cooldown. A ground-target category
+now supports that windup without requiring a living unit target.
+
+### Aura damage comes from hidden flat-damage levels
+
+A029 itself is the visible carrier. The script computes the caster's total
+whole agility, multiplies by `0.12 + 0.04 * rank`, rounds half the result to the
+nearest integer, then selects a hidden aura level. A2NY and A2O3 have 46 levels
+of flat damage, 2 through 92 in steps of two; binary overrides establish the
+extended levels and flat-damage flag. The implementation follows that table
+and clamps the selected level to the authored range.
+
+A2NY reaches allied ranged heroes across the map. A2O3 reaches nearby allied
+ranged units within 900. Their shared buff does not double the same bonus on
+a hero in both areas; the receiver keeps the strongest applicable amount.
+The source's mode starts with creep support enabled. E switches that component
+on or off; global hero support remains active. Dead providers supply no aura.
+These bonuses add flat attack damage, including to ranged creep attacks, and
+do not amplify spells.
+
+For example, at level 25 with rank-three Solitary Aim and no nearby enemy hero,
+whole agility is 71 + 80 = 151. Rank-four Chorus converts 42.28 damage to a
+42-point aura bonus. The average attack helper then reports 216 damage, with
+actual rolls still using the source's one twelve-sided die.
+
+### Ultimate proximity uses the script, not later patch descriptions
+
+A0VC is the visible passive. A2NX supplies **40/60/80 agility**. The script
+searches `375 + 25`, so the radius is **400**, and its hero filter does not
+require vision. Enemy creeps do not disable the bonus. A hidden enemy hero can
+disable it. The bonus affects primary-attribute damage, armor, attack speed and
+the agility-fed aura; it does not increase movement, HP or mana.
+
+The two scripted checks use separate 0.1-second phases. GotA carries elapsed
+milliseconds across its 30ms ticks rather than substituting a later patch's
+behavior. Buff/provider updates occur before copying unit plans so the state
+survives publication. The map also supplies MinUnitSpeed=100 and
+MaxUnitSpeed=522: reference heroes now respect those limits when movement
+modifiers combine, avoiding backward movement under stacked slows.
+
+## Controls, scripting, art and verification
+
+Q or a left-click on its button arms manual targeting. The configured right-
+click action over the Q button toggles autocast. E toggles creep support.
+The HUD displays On/Off for these modes and marks the ultimate automatic.
+`castTarget(Q, self)` and `castTarget(E, self)` encode the toggles without new
+replay command kinds. Structured policies read `abilities(slot).toggled`;
+legacy policies can query `abilityInfo(slot, 4)`. Hushfield's zero-damage
+warnings are classified as hostile control rather than support.
+
+The base policy enables arrow autocast once and uses Hushfield on enemy groups.
+Its hosted source mirror is identical. Tests cover the live BASIC toggle read,
+so numeric host booleans do not cause repeated on/off toggling.
+
+All four icons are original full-color 128x128 fantasy illustrations in
+`polyworld_art` commit `8e45952`. That commit also replaces the earlier neutral
+Stormbound Knight and Duskwarden icons. Prompts, descriptions, CC0 provenance,
+hashes and LFS pointers are recorded in the art repository. The ability-art
+validator checks color and square dimensions separately from transparent UI
+glyph rules. The twelve-image contact sheet was reviewed at icon size.
+Broader art checks retain the pre-existing inventory discrepancies, oversized
+ignored temporary GLBs and missing Pillow dependency; the new records and
+LFS pointers pass scoped validation.
+
+Validation covers Rime Huntress, content, spells, base policy, controls,
+progression, the previous three ports, replay state, tooltips, shared leveling,
+drafts, items, structured fields and observations, plus a native client build.
+Dedicated real-combat tests check mana at firing, dry autocast, ordinary damage,
+manual-order cadence, travelling slow ranks and toggle persistence through
+buyback. Gameplay replay version is **96**; tape format remains 9.
+
+## Remaining engine parity limits
+
+This is the normal kit in GotA's current unit and item model, not a bit-exact
+Warcraft runtime. Native orb aggro exceptions, acquisition/weapon range buffers,
+exact aura pulse/linger behavior, special unit target categories, illusions,
+spell immunity, full disable interactions and native callback order remain
+separate work. Aura receivers currently refresh on GotA ticks while scripted
+provider values use 0.1-second phases. Native death/sub-one-HP quirks and the
+renderer's turn/animation timing are not reproduced exactly. Attribute Bonus
+training and reference items remain separate migrations. The other six existing
+heroes and existing creeps retain their current GotA tuning until ported.

@@ -87,3 +87,12 @@ or `0` to reset to 100%. These shortcuts work in menus and matches, switch
 to Custom, and save the choice locally. Choose Auto to resume automatic
 scaling. The shortcuts can also shrink the UI if a custom scale is too large
 for the window.
+
+## Rime Huntress ability modes
+
+Q or a left-click on Rime Arrows selects a target for a manually enchanted
+attack. Use the configured right-click action over its HUD button to toggle
+autocast. Enchanted arrows use normal attack timing and spend mana when fired.
+E toggles Sureflight Chorus support for nearby ranged creeps; its global ranged
+hero aura remains active. The HUD shows On/Off for both modes. Solitary Aim is
+a passive ultimate and requires no activation command.

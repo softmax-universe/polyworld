@@ -538,6 +538,13 @@ sub castAbilities()
   if self.controls.silenceTicks > 0 then
     exit sub
   end if
+  if self.class = Ranger and abilities(0).level > 0 then
+    if abilities(0).toggled = 0 then
+      castTarget(0, self.id)
+      castIssued = 1
+      exit sub
+    end if
+  end if
   ' Try recovery first, followed by the two combat spells and ultimate.
   for castStep = 0 to 3
     spellSlot = castStep - 1
@@ -581,6 +588,10 @@ sub castAbilities()
         elseif self.class = VanguardKnight and (spellSlot = 2 or spellSlot = 3) then
           if bestId <> 0 then
             castId = self.id
+          end if
+        elseif self.class = Ranger then
+          if spellSlot = 1 and bestId <> 0 then
+            castId = bestId
           end if
         elseif self.class = DeathKnight then
           if spellSlot = 0 and self.hp > 150 then
@@ -732,6 +743,9 @@ if initialized = 0 then
     castGround(2) = 0
     castGround(3) = 0
     castDelay(0) = 10
+  elseif self.class = Ranger then
+    castGround(0) = 0
+    castDelay(1) = 14
   elseif self.class = Arcanist then
     castDelay(1) = 33
     castDelay(3) = 50

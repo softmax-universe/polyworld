@@ -1,0 +1,265 @@
+## Source-derived ranged attack modifiers, silence, aura and proximity agility.
+import polyworld/[metrics,pathing,rngs]
+import ../[content,controls,maps,replays,sim]
+
+proc fixture():World =
+  result=World(stats:newCombatStats(4),rng:initRng(54),heroes: @[
+    Hero(id:100,class:Ranger,team:RedTeam,level:25,hp:3000,maxHp:5000,
+      mana:5000,maxMana:5000,abilityLevels:[4'i32,4,4,3]),
+    Hero(id:105,class:Crossbowman,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+      position:WorldPoint(x:referenceDistance(625))),
+    Hero(id:101,class:FrostRegent,team:RedTeam,level:1,hp:5000,maxHp:5000,
+      position:WorldPoint(x:referenceDistance(2000))),
+    Hero(id:102,class:VanguardKnight,team:RedTeam,level:1,hp:5000,maxHp:5000,
+      position:WorldPoint(x:referenceDistance(1000)))])
+  for i,hero in result.heroes: result.stats.teams[i]=hero.team.ord
+  for team in Team:
+    result.teamVisible[team.ord]=newSeq[uint8](GridTiles*GridTiles)
+    for cell in result.teamVisible[team.ord].mitems: cell=255
+
+proc advance(w:World,count:int32) =
+  for i in 0 ..< count:
+    inc w.tick
+    w.updateRangerMechanics()
+    w.advanceSpells()
+    w.advanceTowerShots()
+
+proc gameFixture():Game =
+  result=newGame(generateMap(54),100000,10,false,ReplayData(),drafting=false)
+  let w=result.world
+  w.camps.setLen(0)
+  w.spawnTimerTicks=100000
+  w.heroTurnTicks=100000
+  for hero in w.heroes:
+    hero.hp=0
+    hero.state=Dying
+    hero.deathTicks= -100000
+  for building in w.buildings.mitems: building.hp=0
+  let hero=w.heroes[0]
+  hero.class=Ranger
+  hero.level=1
+  hero.abilityLevels=[4'i32,0,0,0]
+  hero.refreshHeroStats()
+  hero.hp=hero.maxHp
+  hero.mana=5000
+  hero.maxMana=5000
+  hero.state=Marching
+  let mid=lanePathPoints[1][lanePathPoints[1].len div 2]
+  const Unit=WorldScale div PathUnitsPerTile
+  hero.place(WorldPoint(x:mid.x*Unit,y:mid.y*Unit,z:mid.z*Unit))
+  let enemy=w.heroes[5]
+  enemy.class=Crossbowman
+  enemy.hp=10000
+  enemy.maxHp=10000
+  enemy.state=Marching
+  var point=hero.position
+  point.z+=referenceDistance(256)
+  enemy.place(point)
+  w.applyControl(enemy.id,StunControl,ticks(100))
+  for team in Team:
+    for cell in w.teamVisible[team.ord].mitems: cell=255
+
+echo "Checking source stats, rank tables and eligibility gates"
+doAssert Ranger.heroSpec.name=="Rime Huntress"
+doAssert Ranger.heroMaxHp(1)==473 and Ranger.heroMaxHp(25)==1328
+doAssert Ranger.heroMaxMana(1)==195 and Ranger.heroMaxMana(25)==624
+doAssert Ranger.heroDamage(1)==49 and Ranger.heroDamage(25)==94
+doAssert Ranger.heroArmorHundredths(1)==64
+doAssert Ranger.heroMovePerTick(25)==referenceStep(300)
+doAssert Ranger.heroAttackRange==referenceDistance(625)
+doAssert Ranger.heroSpec.reference.nightSight==1700
+for rank in 1'i32 .. 4:
+  doAssert VerdantArrow.abilitySpec(rank).slowPercent==[11'i32,24,37,60][rank-1]
+  doAssert VerdantArrow.abilitySpec(rank).manaCost==12
+  doAssert VerdantArrow.abilitySpec(rank).damage==0
+  doAssert RicochetDisc.abilitySpec(rank).controlTicks==ticks(rank+2)
+  doAssert RicochetDisc.abilitySpec(rank).manaCost==90
+  doAssert RicochetDisc.abilitySpec(rank).cooldownTicks==ticks(13)
+  doAssert DragonSight.abilitySpec(rank).bonusPercent==12+4*rank
+  for slot in PrimaryAbility .. PassiveAbility:
+    doAssert slot.abilityRequiredLevel(rank)==rank*2-1
+for rank in 1'i32 .. 3:
+  doAssert StormEagle.abilitySpec(rank).agilityBonus==20+20*rank
+  doAssert UltimateAbility.abilityRequiredLevel(rank)==6+5*(rank-1)
+
+echo "Checking 0.1s proximity updates, unseen enemies, flat aura rounding and recipients"
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  w.footmen= @[
+    Footman(id:1000,kind:RangedCreep,team:RedTeam,hp:60,position:WorldPoint(x:referenceDistance(900))),
+    Footman(id:1001,kind:RangedCreep,team:RedTeam,hp:60,position:WorldPoint(x:referenceDistance(900)+1)),
+    Footman(id:1002,kind:MeleeCreep,team:RedTeam,hp:60),
+    Footman(id:1003,kind:RangedCreep,team:BlueTeam,hp:60)]
+  w.advance(3)
+  doAssert hero.ranger.bonusAgility==0
+  w.advance(1)
+  doAssert hero.ranger.bonusAgility==80
+  doAssert hero.rangerAgility==15100
+  doAssert hero.ranger.auraOutput==42
+  doAssert hero.heroAttackDamage==216
+  doAssert w.heroes[2].ranger.auraDamage==42 # Global, well beyond the creep radius.
+  doAssert w.heroes[3].ranger.auraDamage==0
+  doAssert w.footmen[0].ranger.auraDamage==42
+  for i in 1 .. 3: doAssert w.footmen[i].ranger.auraDamage==0
+  w.heroes[1].position.x=referenceDistance(400)
+  for cell in w.teamVisible[RedTeam.ord].mitems: cell=0
+  w.advance(3)
+  doAssert hero.ranger.bonusAgility==0 # Hidden enemy still suppresses the passive.
+  doAssert hero.ranger.auraOutput==20 # 71 * .28 -> 19.88 -> nearest two damage.
+  w.heroes[1].position.x=referenceDistance(400)+1
+  w.advance(3)
+  doAssert hero.ranger.bonusAgility==80
+  for cell in w.teamVisible[RedTeam.ord].mitems: cell=255
+  hero.attackObjectId=105
+  hero.swingTicks=9
+  let mana=hero.mana
+  doAssert w.applyCastTarget(100,PassiveAbility.ord,100)
+  doAssert hero.ranger.creepsDisabled and hero.attackObjectId==105 and hero.swingTicks==9
+  doAssert hero.mana==mana and w.casts.len==0
+  doAssert w.footmen[0].ranger.auraDamage==0
+  doAssert w.heroes[2].ranger.auraDamage==42
+  doAssert w.applyCastTarget(100,PrimaryAbility.ord,100)
+  doAssert hero.abilityToggled(PrimaryAbility)
+  doAssert not w.applyCastTarget(100,UltimateAbility.ord,100)
+  doAssert not activatePlayerAbility(w,100,UltimateAbility.ord)
+
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  w.advance(4)
+  let fast=w.heroAttackTicks(hero)
+  hero.ranger.bonusAgility=0
+  doAssert w.heroAttackTicks(hero)>fast
+  hero.ranger.bonusAgility=80
+  inc w.tick
+  w.towerShots.add TowerShot(sourceId:105,targetId:100,damage:100,team:BlueTeam,
+    position:hero.position,started:w.tick-1)
+  w.advanceTowerShots()
+  doAssert hero.hp==3000-47 # 18.14 armor with the agility bonus.
+  let cadence=w.heroAttackTicks(hero)
+  hero.ranger.slowRank=4
+  hero.ranger.slowTicks=ticks(7)
+  doAssert w.heroAttackTicks(hero)==cadence # Arrows reduce movement only.
+  doAssert hero.heroMoveSpeed==referenceStep(300)*40 div 100
+  hero.frost.slowTicks=ticks(4)
+  hero.dusk.winterMarkRank=4
+  hero.dusk.winterMarkTicks=ticks(4)
+  doAssert hero.heroMoveSpeed==referenceStep(100)
+
+echo "Checking silence into fog, exact area boundary, allied exclusion and cancellation"
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  hero.abilityLevels=[0'i32,4,0,0]
+  let center=WorldPoint(x:WorldScale div 2,z:WorldScale div 2)
+  w.heroes[1].position=center
+  w.heroes[2].position=center
+  w.footmen= @[
+    Footman(id:1000,team:BlueTeam,hp:60,position:WorldPoint(x:center.x+referenceDistance(300),z:center.z)),
+    Footman(id:1001,team:BlueTeam,hp:60,position:WorldPoint(x:center.x+referenceDistance(300)+1,z:center.z)),
+    Footman(id:1002,team:RedTeam,hp:60,position:center)]
+  for cell in w.teamVisible[RedTeam.ord].mitems: cell=0
+  doAssert w.applyCastPoint(100,SecondaryAbility.ord,mapCoordinate(center.x),mapCoordinate(center.z))
+  doAssert w.applyStop(100)
+  w.advance(millisecondsToTicks(400))
+  doAssert hero.mana==5000 and hero.cooldowns[SecondaryAbility]==0
+  doAssert w.applyCastPoint(100,SecondaryAbility.ord,mapCoordinate(center.x),mapCoordinate(center.z))
+  w.advance(millisecondsToTicks(400))
+  doAssert hero.mana==4910 and hero.cooldowns[SecondaryAbility]==ticks(13)
+  doAssert w.heroes[1].controls[SilenceControl].ends==w.tick+ticks(6)
+  doAssert w.footmen[0].controls[SilenceControl].ends==w.tick+ticks(6)
+  doAssert w.footmen[1].controls[SilenceControl].ends==0
+  doAssert w.footmen[2].controls[SilenceControl].ends==0
+  doAssert w.heroes[2].controls[SilenceControl].ends==0
+  doAssert w.heroes[1].hp==10000
+
+echo "Checking travelling arrows retain their learned rank after release and caster death"
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  hero.abilityLevels=[4'i32,0,0,0]
+  w.towerShots.add TowerShot(sourceId:100,targetId:105,damage:100,rimeRank:4,
+    team:RedTeam,position:hero.position,started:0)
+  w.advance(1)
+  doAssert w.heroes[1].hp==10000 and w.heroes[1].ranger.slowTicks==0
+  hero.hp=0
+  hero.state=Dying
+  hero.abilityLevels[PrimaryAbility]=1
+  w.advance(ticks(1))
+  doAssert w.heroes[1].hp==9900
+  doAssert w.heroes[1].ranger.slowRank==4
+  doAssert w.heroes[1].ranger.slowTicks==millisecondsToTicks(1500)
+  w.footmen.add Footman(id:1000,team:BlueTeam,hp:60,position:WorldPoint())
+  w.towerShots.add TowerShot(sourceId:100,targetId:1000,damage:1,rimeRank:2,
+    team:RedTeam,position:WorldPoint(),started:w.tick-1)
+  w.advanceTowerShots()
+  doAssert w.footmen[0].ranger.slowTicks==ticks(7)
+  let copy=w.clone()
+  let hash=Game(world:w).stateHash()
+  inc copy.towerShots[0].rimeRank
+  doAssert Game(world:copy).stateHash()!=hash
+  doAssert Game(world:w).stateHash()==hash
+  copy.towerShots[0].rimeRank=w.towerShots[0].rimeRank
+  copy.heroes[0].ranger.arrowsAuto=not hero.ranger.arrowsAuto
+  doAssert Game(world:copy).stateHash()!=hash
+
+echo "Checking real attack timing, manual orb orders, dry autocast and no bonus spell damage"
+for mode in 0 .. 2:
+  let game=gameFixture()
+  let w=game.world
+  let hero=w.heroes[0]
+  let enemy=w.heroes[5]
+  if mode==0:
+    hero.mana=12
+    doAssert w.applyCastTarget(hero.id,PrimaryAbility.ord,hero.id)
+    doAssert w.applyAttackTarget(hero.id,enemy.id)
+  elif mode==1:
+    doAssert w.applyCastTarget(hero.id,PrimaryAbility.ord,enemy.id)
+    doAssert hero.mana==5000 and w.casts.len==0
+  else:
+    hero.mana=0
+    doAssert not w.applyCastTarget(hero.id,PrimaryAbility.ord,enemy.id)
+    doAssert w.applyCastTarget(hero.id,PrimaryAbility.ord,hero.id)
+    doAssert w.applyAttackTarget(hero.id,enemy.id)
+  var rime,plain,total=0'i32
+  for i in 0 ..< 180:
+    if mode==1 and i<10:
+      doAssert w.applyCastTarget(hero.id,PrimaryAbility.ord,enemy.id)
+    game.tickWorld(nil)
+    for shot in w.towerShots:
+      if shot.sourceId==hero.id and shot.started==w.tick:
+        if shot.rimeRank>0: inc rime
+        else: inc plain
+        doAssert shot.damage in 44'i32 .. 55'i32
+        total+=shot.damage
+  doAssert plain>0
+  doAssert rime==(if mode==2:0'i32 else:1'i32)
+  doAssert enemy.hp==10000-total
+  doAssert enemy.ranger.slowTicks==0 # Ordinary follow-up shots never refresh the slow.
+  doAssert w.casts.len==0
+
+block:
+  let game=gameFixture()
+  let w=game.world
+  let hero=w.heroes[0]
+  doAssert w.applyCastTarget(hero.id,PrimaryAbility.ord,w.heroes[5].id)
+  doAssert w.applyAttackMove(hero.id,mapCoordinate(hero.position.x),mapCoordinate(hero.position.z))
+  doAssert hero.ranger.manualArrowTarget==0
+  doAssert w.applyCastTarget(hero.id,PrimaryAbility.ord,w.heroes[5].id)
+  doAssert w.applyStop(hero.id)
+  doAssert hero.ranger.manualArrowTarget==0 and hero.mana==5000
+  hero.ranger.arrowsAuto=true
+  hero.ranger.creepsDisabled=true
+  hero.ranger.slowTicks=ticks(7)
+  hero.ranger.manualArrowTarget=w.heroes[5].id
+  hero.hp=0
+  hero.gold=1000
+  game.tickWorld(nil)
+  doAssert hero.state==Dying and hero.ranger.slowTicks==0
+  doAssert hero.ranger.arrowsAuto and hero.ranger.creepsDisabled
+  doAssert hero.ranger.manualArrowTarget==0
+  doAssert w.applyBuyback(hero.id)
+  doAssert hero.ranger.arrowsAuto and hero.ranger.creepsDisabled
+
+echo "Rime Huntress checks passed"

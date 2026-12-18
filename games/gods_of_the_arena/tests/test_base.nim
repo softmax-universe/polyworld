@@ -98,7 +98,7 @@ for class in HeroClass:
         doAssert level >= heroAbility(class, slot).abilityRequiredLevel(expected[slot])
   doAssert hero.abilityLevels == [4'i32, 4, 4, 3]
 
-echo "Testing all forty abilities are explicitly cast at suitable targets"
+echo "Testing every active cast-time ability at suitable targets"
 for team in Team:
   for class in HeroClass:
     let
@@ -121,8 +121,9 @@ for team in Team:
       let
         ability = class.heroAbility(slot)
         spec = ability.abilitySpec(hero.abilityLevels[slot], hero.level)
-      if spec.passive: continue # Automatic effects are covered by the hero tests.
+      if spec.passive or spec.toggle or spec.autocast: continue # Automatic effects are covered by the hero tests.
       hero.hp = hero.maxHp
+      if class == Ranger: hero.ranger.arrowsAuto = true
       if class == DeathKnight and slot == UltimateAbility:
         hero.hp = hero.maxHp div 2
       hero.mana = hero.maxMana
@@ -162,6 +163,29 @@ for team in Team:
           elif spec.kind == Strike: enemy.id
           else: hero.id
         doAssert spell.targetId == target, $team & " " & $ability
+
+echo "Testing Rime Huntress enables autocast once and keeps normal attack orders"
+block:
+  let game=policyGame()
+  let hero=game.world.heroes[0]
+  let enemy=game.world.heroes[5]
+  hero.class=Ranger
+  hero.level=1
+  hero.abilityLevels=[1'i32,0,0,0]
+  hero.refreshHeroStats()
+  hero.hp=hero.maxHp
+  hero.mana=hero.maxMana
+  hero.place(game.middle())
+  var point=hero.position
+  point.z+=WorldScale
+  enemy.place(point)
+  enemy.hp=enemy.maxHp
+  enemy.state=Marching
+  let first=game.decide()
+  doAssert first.hasAction(ActionCastTarget) and hero.ranger.arrowsAuto
+  doAssert game.world.casts.len==0
+  let second=game.decide()
+  doAssert hero.ranger.arrowsAuto and not second.hasAction(ActionCastTarget)
 
 echo "Testing base shopping, safe portals, channels, and shared cooldowns"
 for team in Team:
@@ -335,7 +359,7 @@ for reason in [ActionNoCharges, ActionCooldown, ActionInsufficientMana,
     doAssert not actions.hasAction(ActionCastPoint)
     doAssert game.world.casts.len == 0
 
-echo "Testing Death Knight keeps enemies outside the ring's empty center"
+echo "Testing Duskwarden saves the manual ultimate for injury"
 block:
   let
     game = policyGame()

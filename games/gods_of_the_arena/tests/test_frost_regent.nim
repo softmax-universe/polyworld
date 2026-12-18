@@ -9,7 +9,7 @@ proc fixture(): World =
       abilityLevels: [4'i32, 4, 4, 3]),
     Hero(id: 105, class: Berserker, team: BlueTeam, level: 1,
       hp: 10000, maxHp: 10000, position: WorldPoint(x: 120000)),
-    Hero(id: 101, class: Ranger, team: RedTeam, level: 1,
+    Hero(id: 101, class: Crossbowman, team: RedTeam, level: 1,
       hp: 5000, maxHp: 5000, position: WorldPoint(x: 60000))
   ])
   for i, hero in result.heroes: result.stats.teams[i] = hero.team.ord
@@ -35,7 +35,7 @@ doAssert FrostRegent.heroMaxMana(1) == 234
 doAssert FrostRegent.heroMaxMana(25) == 1248
 doAssert FrostRegent.heroMovePerTick(1) == FrostRegent.heroMovePerTick(25)
 doAssert FrostRegent.heroLevelCap == 25
-doAssert Ranger.heroLevelCap == 25
+doAssert Crossbowman.heroLevelCap == 25
 block:
   let w = fixture()
   doAssert w.heroSightRange(w.heroes[0]) == referenceDistance(1800)

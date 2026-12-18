@@ -42,7 +42,7 @@ proc step(game: Game, ticks = 1) =
 proc target(game: Game, index: int, offset: int32, ally = false): Hero =
   ## Places a stationary target in sight of the caster.
   result = game.world.heroes[index]
-  result.class = Ranger
+  result.class = Crossbowman
   result.state = Marching
   result.hp = 10_000
   result.maxHp = 20_000
@@ -95,7 +95,7 @@ block:
   doAssert hero.charges[PrimaryAbility] == 2
 
 echo "Testing existing combat targets never consume aimed hotkeys"
-for class in [VanguardKnight, Ranger, DruidWarden]:
+for class in [VanguardKnight, Crossbowman, DruidWarden]:
   let
     game = spellGame(class)
     hero = game.world.heroes[0]
@@ -140,6 +140,8 @@ for class in HeroClass:
   hero.hp -= 100
   hero.mana -= 100
   for slot in HeroAbilitySlot:
+    let tuning = heroAbility(class,slot).abilitySpec
+    if tuning.toggle or tuning.autocast or tuning.passive: continue
     let
       x = mapCoordinate(hero.position.x)
       y = mapCoordinate(hero.position.z) + 1
@@ -210,7 +212,7 @@ for team in Team:
 echo "Testing missing or dead targets leave ranged abilities armed"
 block:
   let
-    game = spellGame(Ranger)
+    game = spellGame(Crossbowman)
     hero = game.world.heroes[0]
     enemy = game.target(5, 60_000)
   game.step()
@@ -289,7 +291,7 @@ block:
 
 block:
   let
-    game = spellGame(Ranger)
+    game = spellGame(Crossbowman)
     hero = game.world.heroes[0]
   doAssert game.ground(PrimaryAbility)
   game.step(ticks(12))
@@ -326,7 +328,7 @@ block:
 echo "Testing targeted projectiles only hit their selected object"
 block:
   let
-    game = spellGame(Ranger)
+    game = spellGame(Crossbowman)
     hero = game.world.heroes[0]
     first = game.target(5, 90_000)
     second = game.target(6, 120_000)
@@ -334,11 +336,11 @@ block:
   doAssert game.world.applyCastTarget(hero.id, int32(PrimaryAbility), first.id)
   doAssert first.hp == 10_000
   game.step(12)
-  doAssert first.hp == 10_000 - VerdantArrow.abilitySpec.damage
+  doAssert first.hp == 10_000 - SiegeScarab.abilitySpec.damage
   doAssert second.hp == 10_000
 
 echo "Testing empty-ground melee and projectile casts produce effects"
-for class in [DemonHunter, Ranger]:
+for class in [DemonHunter, Crossbowman]:
   let game = spellGame(class)
   doAssert game.ground(PrimaryAbility)
   doAssert game.world.casts.len == 1
@@ -348,14 +350,14 @@ for class in [DemonHunter, Ranger]:
 echo "Testing ground projectiles stop at the first enemy during travel"
 block:
   let
-    game = spellGame(Ranger)
+    game = spellGame(Crossbowman)
     near = game.target(5, 75_000)
     far = game.target(6, 210_000)
   game.step()
   doAssert game.ground(PrimaryAbility, 5)
   # Rounded flight time and the tile-center aim need three ticks here.
   game.step(3)
-  doAssert near.hp == 10_000 - VerdantArrow.abilitySpec.damage
+  doAssert near.hp == 10_000 - SiegeScarab.abilitySpec.damage
   doAssert far.hp == 10_000
   doAssert game.world.casts[0].resolved
   game.step(10)
@@ -363,7 +365,7 @@ block:
 
 echo "Testing a projectile cannot hit an already traversed part of its path"
 block:
-  let game = spellGame(Ranger)
+  let game = spellGame(Crossbowman)
   doAssert game.ground(PrimaryAbility, 5)
   game.step(4)
   let behind = game.target(5, 60_000)
@@ -372,7 +374,7 @@ block:
 
 echo "Testing lines and cones hit multiple enemies and exclude their sides"
 for (class, slot) in [
-  (DemonHunter, SecondaryAbility), (Ranger, UltimateAbility)
+  (DemonHunter, SecondaryAbility), (Crossbowman, UltimateAbility)
 ]:
   let
     game = spellGame(class)
@@ -580,7 +582,7 @@ for class in HeroClass:
       hero = game.world.heroes[0]
       spec = heroAbility(class, slot).abilitySpec
       other = game.target(5, 60_000, spec.kind != Strike)
-    if spec.passive: continue
+    if spec.passive or spec.toggle or spec.autocast: continue
     hero.hp = max(1'i32, hero.hp - 50)
     hero.mana = 1000
     game.step()
@@ -591,7 +593,7 @@ for class in HeroClass:
       game.world.footmen.add Footman(id: targetId, hp: 60, team: hero.team,
         position: hero.position)
     doAssert game.world.applyCastTarget(hero.id, int32(slot), targetId),
-      $class & " " & $slot
+      $class & " " & $slot & " " & $hero.lastActionError
     if spec.targetKind != LegacySpellTarget and spec.castTicks > 0:
       doAssert hero.charges[slot] == spec.charges
       doAssert hero.cooldowns[slot] == 0 and hero.recharges[slot] == 0

@@ -8,9 +8,9 @@ proc fixture(): World =
       hp:3000,maxHp:5000,mana:5000,maxMana:5000,abilityLevels:[4'i32,4,4,3]),
     Hero(id:105, class:FrostRegent, team:BlueTeam, level:1,
       hp:10000,maxHp:10000,position:WorldPoint(x:referenceDistance(128))),
-    Hero(id:101, class:Ranger, team:RedTeam, level:1,
+    Hero(id:101, class:Crossbowman, team:RedTeam, level:1,
       hp:3000,maxHp:5000,position:WorldPoint(x:referenceDistance(100))),
-    Hero(id:106, class:Ranger, team:BlueTeam, level:1,
+    Hero(id:106, class:Crossbowman, team:BlueTeam, level:1,
       hp:10000,maxHp:10000,position:WorldPoint(x:referenceDistance(700)))])
   for i,hero in result.heroes: result.stats.teams[i] = hero.team.ord
   for team in Team:
@@ -226,7 +226,7 @@ block:
   w.winterAttackBoon(101,105)
   doAssert w.heroes[2].dusk.winterBoonRank==4
   doAssert w.heroes[2].dusk.winterBoonTicks==millisecondsToTicks(4500)
-  let speed=Ranger.heroMovePerTick(1)
+  let speed=Crossbowman.heroMovePerTick(1)
   doAssert w.heroes[2].heroMoveSpeed==speed*115 div 100
   doAssert w.heroes[1].heroMoveSpeed==FrostRegent.heroMovePerTick(1)*80 div 100
   w.advance(10)
@@ -265,7 +265,7 @@ block:
   hero.place(WorldPoint(x:middle.x*Unit,y:middle.y*Unit,z:middle.z*Unit))
   for building in w.buildings.mitems: building.hp=0
   let enemy=w.heroes[5]
-  enemy.class=Ranger
+  enemy.class=Crossbowman
   enemy.hp=10000
   enemy.maxHp=10000
   enemy.state=Marching
@@ -292,7 +292,7 @@ block:
   doAssert w.footmen[0].dusk.shellCaster==0 # Expiry survives plan/publish.
   doAssert enemy.hp==before-200
   let ally=w.heroes[6]
-  ally.class=Ranger
+  ally.class=Crossbowman
   ally.team=RedTeam
   ally.hp=5000
   ally.maxHp=5000

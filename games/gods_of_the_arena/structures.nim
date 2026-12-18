@@ -149,7 +149,8 @@ const
     "players.team",
     "players.class",
     "heroChoices.role",
-    "heroChoices.available"
+    "heroChoices.available",
+    "abilities.toggled"
   ]
 
 type
@@ -325,7 +326,7 @@ proc loadSpells(view: ArrayView, state: StructureLoader, field: int) =
       of arrayField("spells.hostile"):
         scalar(world.heroById(spell.heroId).team != team)
       of arrayField("spells.support"):
-        scalar(spell.ability.abilitySpec.damage == 0)
+        scalar(spell.ability.abilitySpec.canTarget(true) and not spell.ability.abilitySpec.canTarget(false))
       else:
         raise newException(BasicError, "Unknown structured spell field")
     inc count
@@ -385,6 +386,7 @@ proc loadOwn(view: ArrayView, state: StructureLoader, field: int) =
         of arrayField("abilities.canLevel"):
           scalar(world.phase != Drafting and
             hero.abilityLevelError(slot) == NoActionError)
+        of arrayField("abilities.toggled"): scalar(hero.abilityToggled(slot))
         of arrayField("abilities.charges"): scalar(hero.charges[slot])
         of arrayField("abilities.cooldownTicks"): scalar(hero.cooldowns[slot])
         of arrayField("abilities.rechargeTicks"): scalar(hero.recharges[slot])

@@ -44,6 +44,7 @@ for slot = 0 to 3
   sameAbilities = sameAbilities and abilities(slot).level = abilityLevel(slot)
   sameAbilities = sameAbilities and abilities(slot).range = abilityInfo(slot, 0)
   sameAbilities = sameAbilities and abilities(slot).charges = abilityCharges(slot)
+  sameAbilities = sameAbilities and abilities(slot).toggled = abilityInfo(slot, 4)
 next slot
 readTile(floor(self.position.x + .5), floor(self.position.y + .5), self.layer)
 sameTile = tile.walkable = terrainWalkableAt(tile.x, tile.y, tile.layer)

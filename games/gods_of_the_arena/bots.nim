@@ -396,6 +396,7 @@ proc infoFunctions(host: var Host, heroId: int32) =
     of 1: toValue(spec.casting.ord)
     of 2: toValue(worldToTiles(spec.area.radius, WorldScale))
     of 3: toValue(spec.kind.ord)
+    of 4: toValue(hero.abilityToggled(HeroAbilitySlot(slot)))
     else: toValue(0)
   let spellInfo: NumericHostProc = proc(args: openArray[Value]): Value =
     ## Adds precise position and public effect facts to visible warnings.
@@ -410,7 +411,7 @@ proc infoFunctions(host: var Host, heroId: int32) =
       let caster = world.heroIndex(spell.heroId)
       toValue(caster < 0 or
         world.heroes[caster].team != world.heroById(heroId).team)
-    of 3: toValue(spell.ability.abilitySpec.damage == 0)
+    of 3: toValue(spell.ability.abilitySpec.canTarget(true) and not spell.ability.abilitySpec.canTarget(false))
     else: toValue(0)
   let matchInfo: HostProc = proc(args: openArray[int32]): int32 =
     ## Reads match timing and public structure counts even under fog.

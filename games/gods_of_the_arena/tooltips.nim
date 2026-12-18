@@ -82,6 +82,25 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of VerdantArrow:
+    result.subtitle = rankLabel & " / Attack modifier / Autocast"
+    result.description = "Fires an ordinary physical attack with a movement slow. Mana is spent when the arrow is fired, not when ordered. Left-click or Q selects a target; right-click the button toggles autocast."
+    result.rows.add ("Movement slow", $spec.slowPercent & "%")
+    result.rows.add ("Hero duration", seconds(millisecondsToTicks(1500)))
+    result.rows.add ("Creep duration", seconds(ticks(7)))
+  of RicochetDisc:
+    result.subtitle = rankLabel & " / Ground-targeted silence"
+    result.description = "Silences enemies in the selected area without dealing damage. It can be cast into fog; affected enemies cannot use abilities."
+  of DragonSight:
+    result.subtitle = rankLabel & " / Hero aura / Creep support toggle"
+    result.description = "Grants flat damage to allied ranged heroes across the map, based on your agility and rounded to a two-damage step. Toggle to include or exclude nearby ranged creeps; the hero aura remains active."
+    result.rows.add ("Agility converted", $spec.bonusPercent & "%")
+    result.rows.add ("Creep radius", tiles(referenceDistance(900)))
+  of StormEagle:
+    result.subtitle = rankLabel & " / Passive / Enemy proximity"
+    result.description = "Grants agility while no enemy hero is within range. Unseen enemy heroes also suppress the bonus. Checks occur every tenth of a second."
+    result.rows.add ("Bonus agility", $spec.agilityBonus)
+    result.rows.add ("Enemy radius", tiles(referenceDistance(400)))
   of AfterlightSickle:
     result.subtitle = rankLabel & " / Selected ally or enemy; not yourself"
     result.description = "Heals an ally or damages an enemy, then damages you. The health cost ignores armor and resistance, can be shielded, and can kill you."
@@ -151,6 +170,15 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("First rank unlocks", "Hero level " &
       $ability.abilityRequiredLevel(1))
   if spec.passive: return
+  if spec.autocast or spec.toggle:
+    result.rows.add ("Mana cost",$spec.manaCost)
+    if spec.autocast:
+      result.rows.add ("Attack range",tiles(spec.range))
+      result.description.add " Uses ordinary attack windup and cadence."
+    else:
+      result.rows.add ("Hero support","Always active")
+      result.rows.add ("Creep support","Toggle on or off")
+    return
   var
     cooldown = spec.cooldownTicks
     recharge = spec.rechargeTicks

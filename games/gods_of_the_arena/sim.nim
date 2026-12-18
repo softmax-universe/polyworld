@@ -87,6 +87,10 @@ type
     startLayer, startX, startZ, finishLayer, finishX, finishZ: int
     tieOrder: PathTieOrder
 
+  RangerStatus* = object
+    arrowsAuto*, creepsDisabled*, auraInitialized*: bool
+    manualArrowTarget*, slowRank*, slowTicks*: int32
+    bonusAgility*, auraDamage*, auraOutput*, markMilliseconds*, auraMilliseconds*: int32
   DuskStatus* = object
     shellRemaining*: int64 # Ten-thousandths of one HP, after damage mitigation.
     shellCaster*, shellRank*, shellTicks*: int32
@@ -137,6 +141,7 @@ type
     frost*: FrostStatus
     knight*: KnightStatus
     dusk*: DuskStatus
+    ranger*: RangerStatus
     controls*: array[ControlEffect, ControlTimer]
 
   HeroOrder* = object
@@ -218,6 +223,7 @@ type
     frost*: FrostStatus
     knight*: KnightStatus
     dusk*: DuskStatus
+    ranger*: RangerStatus
     controls*: array[ControlEffect, ControlTimer]
     lastActionError*: ActionError
 
@@ -308,7 +314,7 @@ type
     position*: WorldPoint
 
   TowerShot* = object
-    sourceId*, targetId*, damage*: int32
+    sourceId*, targetId*, damage*, rimeRank*: int32
     team*: Team
     previous*, position*: WorldPoint
     started*, impact*: int32
@@ -1143,6 +1149,93 @@ proc hitTarget(
 )
   ## Collects a hit during the tick or resolves an isolated command directly.
 
+proc abilityToggled*(hero: Hero, slot: HeroAbilitySlot): bool =
+  if hero.class != Ranger or hero.abilityLevels[slot] <= 0: return false
+  if slot == PrimaryAbility: hero.ranger.arrowsAuto
+  elif slot == PassiveAbility: not hero.ranger.creepsDisabled
+  else: false
+
+proc rangerAgility*(hero: Hero): int32 =
+  hero.class.heroAgility(hero.level) + hero.ranger.bonusAgility * 100
+
+proc clearRangerLifeState(hero: Hero) =
+  ## Toggles and periodic phases survive death; temporary combat state does not.
+  hero.ranger.manualArrowTarget = 0
+  hero.ranger.slowTicks = 0
+  hero.ranger.bonusAgility = 0
+  hero.ranger.auraDamage = 0
+  hero.ranger.auraOutput = 0
+
+proc rebuildRangerAuraRecipients*(world: World) =
+  for hero in world.heroes: hero.ranger.auraDamage = 0
+  for creep in world.footmen.mitems: creep.ranger.auraDamage = 0
+  for source in world.heroes:
+    if source.class != Ranger or source.hp <= 0 or source.state == Dying or
+        source.abilityLevels[PassiveAbility] <= 0: continue
+    let damage = source.ranger.auraOutput
+    for hero in world.heroes:
+      if hero.team == source.team and hero.hp > 0 and hero.state != Dying and
+          hero.class.heroSpec.attackStyle != MeleeAttack:
+        hero.ranger.auraDamage = max(hero.ranger.auraDamage,damage)
+    if not source.ranger.creepsDisabled:
+      for creep in world.footmen.mitems:
+        if creep.faction == source.team.ord.int32 and creep.hp > 0 and
+            creep.state != Dying and creep.kind == RangedCreep and
+            within(source.position,creep.position,referenceDistance(900)):
+          creep.ranger.auraDamage = max(creep.ranger.auraDamage,damage)
+
+proc updateRangerMechanics*(world: World) =
+  ## Scripted 0.1s checks precede planning; receiver state is then published once.
+  for hero in world.heroes:
+    if hero.class != Ranger: continue
+    let alive = hero.hp > 0 and hero.state != Dying
+    let ultimate = hero.abilityLevels[UltimateAbility]
+    if ultimate > 0:
+      hero.ranger.markMilliseconds += TickMilliseconds
+      if hero.ranger.markMilliseconds >= 100:
+        hero.ranger.markMilliseconds -= 100
+        var clear = alive
+        for other in world.heroes:
+          if other.team != hero.team and other.hp > 0 and other.state != Dying and
+              within(hero.position,other.position,referenceDistance(400)):
+            clear = false
+        hero.ranger.bonusAgility = if clear: StormEagle.abilitySpec(ultimate).agilityBonus else: 0'i32
+    else: hero.ranger.bonusAgility = 0
+    let aura = hero.abilityLevels[PassiveAbility]
+    if aura > 0:
+      if not hero.ranger.auraInitialized:
+        hero.ranger.auraInitialized = true
+        hero.ranger.auraOutput = if alive: 2'i32 else: 0'i32
+      hero.ranger.auraMilliseconds += TickMilliseconds
+      if hero.ranger.auraMilliseconds >= 100:
+        hero.ranger.auraMilliseconds -= 100
+        let agility = hero.rangerAgility div 100
+        let percent = DragonSight.abilitySpec(aura).bonusPercent
+        hero.ranger.auraOutput = if alive:
+          clamp((agility * percent + 100) div 200,1'i32,46'i32) * 2 else: 0'i32
+    else: hero.ranger.auraOutput = 0
+    if not alive:
+      hero.ranger.bonusAgility = 0
+      hero.ranger.auraOutput = 0
+  world.rebuildRangerAuraRecipients()
+
+proc applyRimeSlow(world: World, targetId, rank: int32) =
+  if rank <= 0: return
+  let hero = world.heroIndex(targetId)
+  let creep = world.footmanIndex(targetId)
+  if hero >= 0 and world.heroes[hero].hp > 0 and world.heroes[hero].state != Dying:
+    world.heroes[hero].ranger.slowRank = rank
+    world.heroes[hero].ranger.slowTicks = millisecondsToTicks(1500)
+  elif creep >= 0 and world.footmen[creep].hp > 0 and world.footmen[creep].state != Dying and
+      not world.returning(world.footmen[creep]):
+    world.footmen[creep].ranger.slowRank = rank
+    world.footmen[creep].ranger.slowTicks = ticks(7)
+
+proc rangerMovePenalty(status: RangerStatus): int32 =
+  if status.slowTicks > 0:
+    VerdantArrow.abilitySpec(status.slowRank).slowPercent
+  else: 0
+
 proc healHero(world: World, target: Hero, amount, source: int32,
     cause: EventCause, detail: int32)
 proc burstShell*(world: World, targetId: int32)
@@ -1152,6 +1245,7 @@ proc dispelDuskDebuffs[T: Hero | Footman](target: var T) =
   target.controls = default(typeof(target.controls))
   target.frost.slowTicks = 0
   target.dusk.winterMarkTicks = 0
+  target.ranger.slowTicks = 0
 
 proc activateReclaim*(world: World, hero: Hero, automatic = true): bool =
   if hero.class != DeathKnight or hero.abilityLevels[UltimateAbility] <= 0 or
@@ -1190,7 +1284,7 @@ proc applyDamage[T: Hero | Footman](
   if cause == BasicAttack:
     var armor = 0'i32
     when T is Hero:
-      armor = target.class.heroArmorHundredths(target.level)
+      armor = target.class.heroArmorHundredths(target.level) + target.ranger.bonusAgility * 14
     if target.frost.armorTicks > 0:
       armor += (1 + 2 * target.frost.armorRank) * 100
       let attacker = world.heroIndex(source)
@@ -1475,10 +1569,10 @@ proc refreshHeroStats*(
 
 proc knightAttackDamage(hero: Hero, base: int32): int32 =
   ## Percent damage affects base/attribute damage, not flat equipment damage.
-  var damage = base
+  var damage = base + hero.ranger.bonusAgility
   if hero.knight.mightTicks > 0 and hero.knight.mightDelayTicks == 0:
-    damage += base * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
-  damage + hero.heroItemBonus().damage
+    damage += (base + hero.ranger.bonusAgility) * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
+  damage + hero.heroItemBonus().damage + hero.ranger.auraDamage
 
 proc heroAttackDamage*(hero: Hero): int32 =
   ## Returns basic-attack damage including current buffs and held equipment.
@@ -1547,7 +1641,7 @@ proc heroAttackTicks*(world: World, hero: Hero): int32 =
   let slow = if hero.frost.slowTicks > 0: 2000'i32 else: 0'i32
   if hero.class.heroSpec.reference.enabled:
     let milliseconds = hero.class.heroSpec.reference.baseAttackMilliseconds
-    let speed = max(2000'i32, 10000 + hero.class.heroAgility(hero.level) + hero.dusk.duskAttackSpeed - slow)
+    let speed = max(2000'i32, 10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed - slow)
     return millisecondsToTicks((int64(milliseconds) * 10000 + speed - 1) div speed)
   let speed = max(2000'i32, 10000 + hero.dusk.duskAttackSpeed - slow)
   (base * 10000 + speed - 1) div speed
@@ -1556,7 +1650,7 @@ proc heroHitTicks*(world: World, hero: Hero): int32 =
   ## Returns the basic-attack impact tick shared with its visual animation.
   if hero.class.heroSpec.reference.enabled:
     let slow = if hero.frost.slowTicks > 0: 2000'i32 else: 0'i32
-    let speed = max(2000'i32, 10000 + hero.class.heroAgility(hero.level) + hero.dusk.duskAttackSpeed - slow)
+    let speed = max(2000'i32, 10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed - slow)
     return millisecondsToTicks((int64(hero.class.heroSpec.reference.attackPointMilliseconds) *
       10000 + speed - 1) div speed)
   world.heroAttackTicks(hero) * 45 div 100
@@ -1577,9 +1671,12 @@ proc heroAttackCooldown*(world: World, hero: Hero): int32 =
 proc heroMoveSpeed*(hero: Hero): int32 =
   ## Returns movement distance including held equipment.
   result = heroMovePerTick(hero.class, hero.level) + hero.heroItemBonus().movePerTick
-  let speedPercent = 100'i32 + hero.dusk.duskMovePercent + (if hero.knight.rallyTicks > 0: 12 else: 0) -
+  let speedPercent = 100'i32 - hero.ranger.rangerMovePenalty + hero.dusk.duskMovePercent + (if hero.knight.rallyTicks > 0: 12 else: 0) -
     (if hero.frost.slowTicks > 0: 30 else: 0)
   result = result * speedPercent div 100
+  if hero.class.heroSpec.reference.enabled:
+    result = clamp(result,referenceStep(100),referenceStep(522))
+  else: result = max(1'i32,result)
 
 proc addRewardEffect(
     world: World, heroId, victimId: int32,
@@ -2078,9 +2175,10 @@ proc tryMove(
   motions.steer(
     footman.body,
     toPlanar(direction),
-    worldToTiles(FootmanMovePerTick *
-      (100'i32 + footman.dusk.duskMovePercent + (if footman.knight.rallyTicks > 0: 12 else: 0) -
-       (if footman.frost.slowTicks > 0: 30 else: 0)) div 100, WorldScale),
+    worldToTiles(clamp(FootmanMovePerTick *
+      (100'i32 - footman.ranger.rangerMovePenalty + footman.dusk.duskMovePercent + (if footman.knight.rallyTicks > 0: 12 else: 0) -
+       (if footman.frost.slowTicks > 0: 30 else: 0)) div 100,
+       referenceStep(100),referenceStep(522)), WorldScale),
     BodyTurnRate,
     tilesWalkable
   )
@@ -2939,6 +3037,7 @@ proc stopHeroPath(hero: Hero) =
 proc clearHeroOrders(hero: Hero) =
   ## Cancels the explicit order and its bounded sequence of follow-up commands.
   hero.hasOrder = false
+  hero.ranger.manualArrowTarget = 0
   hero.queuedOrders.setLen(0)
 
 proc followHeroPath(hero: Hero): bool =
@@ -3177,6 +3276,7 @@ proc applyWalkTo*(world: World, heroId, mapX, mapY: int32,
     offset
   )
   if accepted:
+    world.heroes[index].ranger.manualArrowTarget = 0
     world.heroes[index].hasQueuedCast = false
     world.heroes[index].castPoseUntil = 0
     world.heroes[index].queuedOrders.setLen(0)
@@ -3234,6 +3334,7 @@ proc applyAttackMove*(world: World, heroId, mapX, mapY: int32,
     offset
   )
   if accepted:
+    world.heroes[index].ranger.manualArrowTarget = 0
     world.heroes[index].hasQueuedCast = false
     world.heroes[index].castPoseUntil = 0
     world.heroes[index].queuedOrders.setLen(0)
@@ -3308,6 +3409,7 @@ proc applyAttackTarget*(world: World, heroId, targetId: int32): bool =
   if error != NoActionError:
     return world.finishAction(heroId, ActionAttackTarget, 0, targetId, 0, error)
   if targetId == 0:
+    world.heroes[index].ranger.manualArrowTarget = 0
     world.heroes[index].queuedOrders.setLen(0)
     world.heroes[index].hasOrder = false
     world.heroes[index].hasQueuedCast = false
@@ -3331,6 +3433,7 @@ proc applyAttackTarget*(world: World, heroId, targetId: int32): bool =
       0,
       ActionTargetUnavailable
     )
+  world.heroes[index].ranger.manualArrowTarget = 0
   world.heroes[index].hasQueuedCast = false
   world.heroes[index].castPoseUntil = 0
   world.heroes[index].attackMoving = false
@@ -3349,6 +3452,7 @@ proc executeHeroOrder(world: World, hero: Hero, order: HeroOrder): bool =
     hero, movement = order.kind != ActionAttackTarget)
   if hero.lastActionError != NoActionError:
     return false
+  hero.ranger.manualArrowTarget = 0
   if order.kind == ActionAttackTarget:
     if not world.isAttackTarget(hero, order.first):
       hero.lastActionError = ActionTargetUnavailable
@@ -3833,6 +3937,7 @@ proc advanceTowerShots*(world: World) =
         shot.position = target
         shot.impact = world.tick
         world.hitTarget(hitKind, shot.targetId, shot.damage, shot.sourceId)
+        if hitKind == UnitHit: world.applyRimeSlow(shot.targetId,shot.rimeRank)
       else:
         let
           offset = target - shot.position
@@ -4162,7 +4267,7 @@ proc updateNeutral(world: World, unit: var Footman,
         origin: unit.position,
         position: point
       )
-    world.hitTarget(UnitHit, targetId, unit.unitDamage, unit.id)
+    world.hitTarget(UnitHit, targetId, unit.unitDamage + unit.ranger.auraDamage, unit.id)
   if unit.swingTicks >= unit.footmanAttackTicks:
     world.startSwing(unit)
   unit.animClip = unit.swingClip
@@ -4352,16 +4457,16 @@ proc updateFootman(world: World, footman: var Footman,
           )
         if targetFootman >= 0:
           world.hitTarget(UnitHit, world.footmen[targetFootman].id,
-            FootmanDamage, footman.id)
+            FootmanDamage + footman.ranger.auraDamage, footman.id)
         elif targetHero >= 0:
           world.hitTarget(UnitHit, world.heroes[targetHero].id,
-            FootmanDamage, footman.id)
+            FootmanDamage + footman.ranger.auraDamage, footman.id)
         elif targetBuilding >= 0:
           world.hitTarget(StructureHit, world.buildings[targetBuilding].id,
-            FootmanDamage, footman.id)
+            FootmanDamage + footman.ranger.auraDamage, footman.id)
         else:
           world.hitTarget(GodHit, world.forts[fortIndex].id,
-            FootmanDamage, footman.id)
+            FootmanDamage + footman.ranger.auraDamage, footman.id)
       if footman.swingTicks >= duration:
         startSwing(world, footman)
       footman.animClip = footman.swingClip
@@ -4418,6 +4523,7 @@ proc respawn(world: World, hero: Hero) =
   hero.frost = FrostStatus()
   hero.knight = KnightStatus()
   hero.dusk = DuskStatus()
+  hero.clearRangerLifeState()
   hero.controls = default(typeof(hero.controls))
   hero.recoveryItems = default(typeof(hero.recoveryItems))
   hero.recoverySources = default(typeof(hero.recoverySources))
@@ -4609,6 +4715,7 @@ proc applyDraft*(
 
 proc tickHeroCooldowns(world: World, hero: Hero) =
   ## Advances spell cooldowns and restores spent charges one at a time.
+  hero.ranger.slowTicks = max(0'i32,hero.ranger.slowTicks - 1)
   var recipient = hero
   world.tickDuskStatus(recipient)
   hero.knight.rallyTicks = max(0'i32, hero.knight.rallyTicks - 1)
@@ -4897,8 +5004,25 @@ proc applyHeroHit(
       elif fortIndex >= 0: world.forts[fortIndex].id
       else: 0'i32
     if target != 0:
+      var rime = 0'i32
+      if hero.class == Ranger and hero.abilityLevels[PrimaryAbility] > 0 and
+          (hero.ranger.arrowsAuto or hero.ranger.manualArrowTarget == target) and
+          hero.mana >= 12 and hero.controls[SilenceControl].ends <= world.tick and
+          ((targetHero >= 0 and world.heroes[targetHero].team != hero.team) or
+           (targetFootman >= 0 and world.footmen[targetFootman].faction != hero.team.ord.int32)):
+        rime = hero.abilityLevels[PrimaryAbility]
+        when defined(replayEvents):
+          let beforeMana = hero.mana
+          world.emit GameEvent(kind: SpellReleased, actor: world.eventEntity(hero.id),
+            target: world.eventEntity(target),cause:AbilityEffect,
+            detail:VerdantArrow.ord.int32,slot:PrimaryAbility.ord.int32,related: -1)
+        hero.mana -= 12
+        when defined(replayEvents):
+          world.valueEvent(ManaChanged,hero.id,hero.id,AbilityEffect,
+            VerdantArrow.ord.int32,beforeMana,hero.mana,-12)
+      if hero.class == Ranger: hero.ranger.manualArrowTarget = 0
       world.towerShots.add TowerShot(sourceId: hero.id, targetId: target,
-        team: hero.team, damage: damage, previous: hero.position,
+        team: hero.team, damage: damage, rimeRank:rime, previous: hero.position,
         position: hero.position, started: world.tick)
     return
   if cause == BasicAttack and hero.class == VanguardKnight:
@@ -4938,6 +5062,7 @@ proc die(world: World, hero: Hero) =
   hero.frost = FrostStatus()
   hero.knight = KnightStatus()
   hero.dusk = DuskStatus()
+  hero.clearRangerLifeState()
   hero.controls = default(typeof(hero.controls))
   inc hero.deaths
   hero.deathTicks = 0
@@ -5626,9 +5751,27 @@ proc advanceThunderbrand(world: World, spell: var SpellCast) =
   else:
     spell.position = spell.position + scaledPlanar(target.position - spell.position, step)
 
+proc resolveHushfield(world: World, spell: SpellCast) =
+  let caster = world.heroIndex(spell.heroId)
+  if caster < 0: return
+  let team = world.heroes[caster].team
+  let spec = RicochetDisc.abilitySpec(spell.level)
+  template hush(victimId:int32,point:WorldPoint,enemy,alive:bool) =
+    if enemy and alive and within(spell.position,point,referenceDistance(300)):
+      world.applyControl(victimId,SilenceControl,spec.controlTicks,
+        spell.heroId,RicochetDisc.ord.int32)
+  for hero in world.heroes:
+    hush(hero.id,hero.position,hero.team != team,hero.hp > 0 and hero.state != Dying)
+  for creep in world.footmen:
+    hush(creep.id,creep.position,creep.faction != team.ord.int32,
+      creep.hp > 0 and creep.state != Dying and not world.returning(creep))
+
 proc resolveSpell(world: World, spell: var SpellCast) =
   ## Resolves one area or single-target impact exactly once.
   spell.resolved = true
+  if spell.ability == RicochetDisc:
+    world.resolveHushfield(spell)
+    return
   if world.resolveFrostSpell(spell): return
   if world.resolveKnightSpell(spell): return
   if world.resolveDuskSpell(spell): return
@@ -5773,9 +5916,15 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
       if hero.castSerial == spell.serial: hero.castPoseUntil = 0
       return false
   if world.tick < spell.started + spec.castTicks: return false
-  var target: WorldObject
-  if not world.spellTarget(spell.targetId, target) or not target.alive or
-    not world.visible(hero.team, target.position) or hero.mana < spec.manaCost:
+  if spec.targetKind == PointSpellTarget:
+    if hero.mana < spec.manaCost:
+      spell.resolved = true
+      hero.castPoseUntil = 0
+      return false
+  else:
+    var target: WorldObject
+    if not world.spellTarget(spell.targetId,target) or not target.alive or
+        not world.visible(hero.team,target.position) or hero.mana < spec.manaCost:
       spell.resolved = true
       hero.castPoseUntil = 0
       return false
@@ -5847,7 +5996,7 @@ proc aimAbility*(
     selected = hero.id
   if spec.targetKind == OtherUnitSpellTarget and selected == hero.id:
     return ActionTargetUnavailable
-  if spec.targetKind != LegacySpellTarget:
+  if spec.targetKind notin {LegacySpellTarget,PointSpellTarget}:
     var target: WorldObject
     if selected == 0 or not world.spellTarget(selected, target) or not target.alive:
       return ActionTargetUnavailable
@@ -5876,7 +6025,7 @@ proc aimAbility*(
         return ActionTargetUnavailable
       point = target.position
     outOfRange = not within(hero.position, point, spec.range)
-    if not outOfRange and not world.visible(hero.team, point):
+    if spec.targetKind != PointSpellTarget and not outOfRange and not world.visible(hero.team, point):
       return ActionTargetUnavailable
   var direction = scaledPlanar(point - hero.position, WorldScale)
   if direction.x == 0 and direction.z == 0:
@@ -5933,6 +6082,24 @@ proc castAbility(
   let
     ability = heroAbility(hero.class, slot)
     spec = ability.abilitySpec(hero.abilityLevels[slot], hero.level)
+  if spec.toggle or (spec.autocast and targetId == hero.id):
+    if spec.toggle: hero.ranger.creepsDisabled = not hero.ranger.creepsDisabled
+    else: hero.ranger.arrowsAuto = not hero.ranger.arrowsAuto
+    when defined(replayEvents):
+      world.emit GameEvent(kind:SpellReleased,actor:world.eventEntity(hero.id),
+        target:world.eventEntity(hero.id),cause:AbilityEffect,
+        detail:ability.ord.int32,slot:slot.ord.int32,related: -1)
+    world.rebuildRangerAuraRecipients()
+    return NoActionError
+  if spec.autocast:
+    if hero.mana < spec.manaCost: return ActionInsufficientMana
+    let victim = world.heroIndex(targetId)
+    let creep = world.footmanIndex(targetId)
+    if (victim < 0 and creep < 0) or not world.isEnemyTarget(hero,targetId):
+      return ActionTargetUnavailable
+    if not world.applyAttackTarget(hero.id,targetId): return hero.lastActionError
+    hero.ranger.manualArrowTarget = targetId
+    return NoActionError
   if spec.passive: return ActionNoCharges
   if hero.cooldowns[slot] > 0:
     return ActionCooldown
@@ -6005,6 +6172,8 @@ proc requestCast(
 ): ActionError =
   ## Casts immediately or retains one valid spell order while approaching.
   result = world.castAbility(hero, slot, targetId, aim)
+  let special = heroAbility(hero.class,slot).abilitySpec
+  if special.toggle or special.autocast: return
   if result != ActionOutOfRange:
     if result == NoActionError:
       hero.clearHeroOrders()
@@ -6812,6 +6981,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.frost)
     hash.addHashy(hero.knight)
     hash.addHashy(hero.dusk)
+    hash.addHashy(hero.ranger)
     hash.addHashy(hero.mana)
     hash.addHashy(hero.maxMana)
     hash.addHashy(hero.level)
@@ -6923,6 +7093,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.frost)
     hash.addHashy(footman.knight)
     hash.addHashy(footman.dusk)
+    hash.addHashy(footman.ranger)
     hash.addHashy(footman.hp)
     hash.addHashy(footman.state.ord)
     hash.addHashy(footman.waypointIndex)
@@ -6970,6 +7141,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(shot.sourceId)
     hash.addHashy(shot.targetId)
     hash.addHashy(shot.damage)
+    hash.addHashy(shot.rimeRank)
     hash.addHashy(shot.team.ord)
     hash.addHashy(shot.previous)
     hash.addHashy(shot.position)
@@ -7073,10 +7245,12 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   world.tick = world.tick +% 1
   world.collectingHits = true
   for footman in world.footmen.mitems:
+    footman.ranger.slowTicks = max(0'i32,footman.ranger.slowTicks - 1)
     world.tickDuskStatus(footman)
   for hero in world.heroes:
     if (hero.hp > 0 and hero.state != Dying) or hero.class.heroSpec.reference.enabled:
       world.tickHeroCooldowns(hero)
+  world.updateRangerMechanics()
   profileBlock "vision":
     rebuildVision(world)
   block:

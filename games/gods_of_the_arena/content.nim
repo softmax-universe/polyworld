@@ -101,7 +101,7 @@ type
   DamageKind* = enum LegacyDamage, PhysicalDamage, MagicDamage, PureDamage
   SpellTargetKind* = enum
     LegacySpellTarget, EnemyUnitSpellTarget, AlliedUnitSpellTarget,
-    AlliedCreepSpellTarget, SelfSpellTarget, OtherUnitSpellTarget
+    AlliedCreepSpellTarget, SelfSpellTarget, OtherUnitSpellTarget, PointSpellTarget
   AbilitySpec* = object
     slot*: HeroAbilitySlot
     targetKind*: SpellTargetKind
@@ -122,7 +122,8 @@ type
     range*: int32
     damage*: int32
     selfDamage*: int32
-    passive*: bool
+    passive*, toggle*, autocast*: bool
+    slowPercent*, agilityBonus*: int32
     bonusPercent*, armorBonus*, movePercent*, durationTicks*: int32
     damageRanks*: array[4, int32]
     heal*: int32
@@ -221,23 +222,23 @@ const
       abilities: [FirebrandSword, LionGuard, InfernoAegis, BlazingBlade]
     ),
     HeroSpec(
-      name: "Ranger",
-      role: "Mobile ranged carry",
+      name: "Rime Huntress",
+      reference: ReferenceAttributes(
+        enabled: true, primary: AgilityAttribute, daySight: 1800, nightSight: 1700,
+        projectileSpeed: 1250, strength: 1700, agility: 2600, intelligence: 1500,
+        strengthGrowth: 190, agilityGrowth: 190, intelligenceGrowth: 140,
+        baseDamage: 17, damageSides: 12, damageDice: 1, baseArmorHundredths: -200,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 700,
+        turnRateHundredths: 60
+      ),
+      role: "Ranged agility carry",
       attackStyle: RangedAttack,
-      baseHitPoints: 218,
-      hitPointsPerLevel: 180,
-      healthGrowth: DelayedGrowth,
-      baseMana: 52,
-      maxLevelMana: 670,
-      baseDamage: 21,
-      damagePerLevel: 24,
-      baseMovePerTick: legacyStep(7_069),
-      movePerLevel: legacyStep(174),
-      attackRange: 360_000,
-      attackTicks: legacyTicks(30),
-      abilities: [
-        VerdantArrow, RicochetDisc, DragonSight, StormEagle
-      ]
+      baseHitPoints: 473, hitPointsPerLevel: 36,
+      baseMana: 195, maxLevelMana: 624,
+      baseDamage: 49, damagePerLevel: 2,
+      baseMovePerTick: referenceStep(300),
+      attackRange: referenceDistance(625), attackTicks: millisecondsToTicks(1700),
+      abilities: [VerdantArrow, RicochetDisc, DragonSight, StormEagle]
     ),
     HeroSpec(
       name: "Arcanist",
@@ -419,32 +420,30 @@ const
       bonusPercent: 100, durationTicks: ticks(25)
     ),
     DragonSight: AbilitySpec(
-      slot: PassiveAbility,
-      name: "Dragon Sight", icon: "dragon_sight",
-      kind: Strike, cooldownTicks: legacyTicks(216),
-      range: 420_000, damage: 10,
-      damageRanks: [10, 19, 33, 47]
+      slot: PassiveAbility, targetKind: SelfSpellTarget, toggle: true,
+      name: "Sureflight Chorus", icon: "sureflight_chorus",
+      kind: Strike, casting: SelfCast, bonusPercent: 16,
+      range: referenceDistance(900)
     ),
     VerdantArrow: AbilitySpec(
-      slot: PrimaryAbility,
-      name: "Verdant Arrow", icon: "verdant_arrow",
-      kind: Strike, cooldownTicks: legacyTicks(72), manaCost: 18,
-      range: 360_000, damage: 25,
-      damageRanks: [25, 49, 85, 122]
+      slot: PrimaryAbility, targetKind: EnemyUnitSpellTarget, autocast: true,
+      name: "Rime Arrows", icon: "rime_arrows",
+      kind: Strike, casting: ProjectileCast, manaCost: 12,
+      projectileSpeed: referenceStep(1250), range: referenceDistance(625),
+      slowPercent: 11, durationTicks: millisecondsToTicks(1500)
     ),
     RicochetDisc: AbilitySpec(
-      slot: SecondaryAbility,
-      name: "Ricochet Disc", icon: "ricochet_disc",
-      kind: Strike, cooldownTicks: legacyTicks(192), manaCost: 32,
-      range: 390_000, damage: 35,
-      damageRanks: [35, 66, 115, 165]
+      slot: SecondaryAbility, targetKind: PointSpellTarget,
+      name: "Hushfield", icon: "hushfield",
+      kind: Strike, casting: AreaCast, castTicks: millisecondsToTicks(400),
+      cooldownTicks: ticks(13), manaCost: 90, range: referenceDistance(900),
+      control: SilenceControl, controlTicks: ticks(3), durationTicks: ticks(3)
     ),
     StormEagle: AbilitySpec(
-      slot: UltimateAbility,
-      name: "Storm Eagle", icon: "storm_eagle",
-      kind: Strike, cooldownTicks: legacyTicks(576), manaCost: 80,
-      range: 480_000, damage: 110,
-      damageRanks: [110, 250, 442, 0]
+      slot: UltimateAbility, passive: true,
+      name: "Solitary Aim", icon: "solitary_aim",
+      kind: Strike, casting: SelfCast, agilityBonus: 40,
+      range: referenceDistance(400)
     ),
     ManaCrystal: AbilitySpec(
       slot: PassiveAbility,
@@ -787,6 +786,12 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {DragonSight, VerdantArrow, RicochetDisc, StormEagle}:
+    result.charges = if result.passive: 0 else: 1
+    result.rechargeTicks = result.cooldownTicks
+    result.area = FxArea(shape: CircleFootprint, radius: referenceDistance(300), height: 120000)
+    result.effect = AoeCircleShape
+    return
   if ability in {SanguineChalice, AfterlightSickle, WitheringIdol, DarkEclipse}:
     result.charges = if result.passive: 0 else: 1
     result.rechargeTicks = result.cooldownTicks
@@ -933,7 +938,7 @@ proc canTarget*(spec: AbilitySpec, allied: bool): bool {.raises: [].} =
   ## Returns whether a spell can affect an ally or an enemy.
   if spec.targetKind == OtherUnitSpellTarget: return true
   if spec.targetKind != LegacySpellTarget:
-    return allied == (spec.targetKind in {AlliedUnitSpellTarget, AlliedCreepSpellTarget, SelfSpellTarget, OtherUnitSpellTarget})
+    return allied == (spec.targetKind in {AlliedUnitSpellTarget, AlliedCreepSpellTarget, SelfSpellTarget})
   if allied:
     spec.heal > 0 or spec.restore > 0
   else:
@@ -955,6 +960,23 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {DragonSight, VerdantArrow, RicochetDisc, StormEagle}:
+    let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
+    case ability
+    of DragonSight: result.bonusPercent = 16 + r * 4
+    of VerdantArrow: result.slowPercent = [11'i32, 24, 37, 60][r]
+    of RicochetDisc:
+      result.controlTicks = ticks(3 + r)
+      result.durationTicks = result.controlTicks
+    of StormEagle: result.agilityBonus = 40 + r * 20
+    else: discard
+    if rank <= 0:
+      result.charges = 0
+      result.slowPercent = 0
+      result.controlTicks = 0
+      result.bonusPercent = 0
+      result.agilityBonus = 0
+    return
   if ability in {SanguineChalice, AfterlightSickle, WitheringIdol, DarkEclipse}:
     let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
     case ability

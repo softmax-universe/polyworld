@@ -144,6 +144,9 @@ block flask:
 
 block hiddenTarget:
   let w = arena().world
+  # Isolate temporary detectors from the spawn fountain's permanent true sight.
+  for building in w.buildings.mitems:
+    if building.fountain: building.hp = 0
   let h = w.heroes[0]
   let enemy = w.heroes[5]
   enemy.place(h.position)

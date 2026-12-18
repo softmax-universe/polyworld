@@ -88,6 +88,7 @@ import
   test_targets,
   test_terrains,
   test_towers,
+  test_fountains,
   test_walls,
   test_multiplayer,
   test_live_slots,

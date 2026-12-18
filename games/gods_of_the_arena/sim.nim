@@ -356,6 +356,7 @@ type
     kind*: BuildingKind
     rangedHall*: bool
     guardsGod*: bool
+    fountain*: bool
     spawn*: WorldPoint
     footprint*: seq[PathTile]
     occupied*: bool
@@ -597,6 +598,10 @@ const
   WorldScale* = ReferenceWorldUnitsPerTile
   FirstTowerId = 10'i32
   FirstBarracksId = 40'i32
+  FirstFountainId* = 60'i32
+  FountainHp* = 50000'i32
+  FountainRange* = referenceDistance(800)
+  FountainInterval* = millisecondsToTicks(150)
   WaypointRadius* = 6 * WorldScale
   WaypointSpacing = 10 * WorldScale
   PathPointRadius = WorldScale div 3
@@ -761,6 +766,7 @@ const
   TowerObjectKind = 4'i32
   BarracksObjectKind = 5'i32
   NeutralObjectKind* = 6'i32
+  FountainObjectKind* = 7'i32
   NeutralAggroTiles* = 2'i32
   NeutralLeash* = referenceDistance(600) # war3mapMisc MaxGuardDistance
   BossLeash* = 12 * WorldScale # Existing scripted boss-region adapter.
@@ -1028,6 +1034,7 @@ proc fillVisionKeys(world: World, dest: var seq[int32]) =
     dest.add tower.id
     dest.add int32(tower.team.ord)
     dest.add int32(tower.hp > 0)
+    dest.add int32(tower.fountain)
     dest.add sightBounds(tower.position)
   dest.add int32(world.forts.len)
   for fort in world.forts:
@@ -1047,6 +1054,9 @@ proc stormTrueSight*(world:World,team:Team,position:WorldPoint):bool =
 
 proc detects*(world: World, team: Team, point: WorldPoint): bool =
   if world.stormTrueSight(team, point): return true
+  for building in world.buildings:
+    if building.fountain and building.team == team and building.hp > 0 and
+        within(point, building.position, referenceDistance(900)): return true
   for ward in world.wards:
     if ward.team == team and ward.detecting and ward.expires > world.tick and
         within(point, ward.position, referenceDistance(950)): return true
@@ -1167,7 +1177,7 @@ proc rebuildVision*(world: World) {.measure.} =
     for towerSlot in 0 ..< world.buildings.len:
       let tower {.cursor.} = world.buildings[towerSlot]
       if tower.team == team and tower.hp > 0:
-        let range = TowerAttackRanges[tower.tier]
+        let range = if tower.fountain: referenceDistance(1300) else: TowerAttackRanges[tower.tier]
         for tile in sightTiles(tower.position):
           visionSources.add VisionSource(
             x: tile.x, z: tile.z,
@@ -1344,7 +1354,8 @@ when defined(replayEvents):
       elif building >= 0:
         let value {.cursor.} = world.buildings[building]
         result.kind =
-          if value.kind == TowerBuilding: TowerObjectKind
+          if value.fountain: FountainObjectKind
+          elif value.kind == TowerBuilding: TowerObjectKind
           else: BarracksObjectKind
         result.team = value.team.ord.int32
         position = value.position
@@ -1408,7 +1419,7 @@ when defined(replayEvents):
                 kind: Assist, actor: world.eventEntity(world.heroes[slot].id),
                 target: victim, cause: KillReward, related: death, amount: 1
               )
-      if victim.kind in [TowerObjectKind, BarracksObjectKind]:
+      if victim.kind in [TowerObjectKind, BarracksObjectKind, FountainObjectKind]:
         world.emit GameEvent(
           kind: EntityRemoved, actor: actor, target: victim,
           cause: cause, related: death
@@ -1478,7 +1489,7 @@ proc hitKey(world: World, id: int32): HitKey =
       let building = world.buildingIndex(id)
       if building >= 0:
         let actor {.cursor.} = world.buildings[building]
-        result.kind = TowerObjectKind
+        result.kind = if actor.fountain: FountainObjectKind else: TowerObjectKind
         result.class = actor.kind.ord.int32 * 3 + actor.tier.ord.int32
         position = actor.position
         spawn = position
@@ -2043,7 +2054,8 @@ proc defenseClass*(hero: Hero): Defense =
   if hero.combat.enabled: hero.combat.defense else: HeroDefense
 
 proc weapon(world: World, source: int32): Weapon =
-  if world.buildingIndex(source) >= 0: return SiegeWeapon
+  let building = world.buildingIndex(source)
+  if building >= 0: return (if world.buildings[building].fountain: ChaosWeapon else: SiegeWeapon)
   let i = world.footmanIndex(source)
   if i < 0:
     let hero = world.heroIndex(source)
@@ -2281,6 +2293,7 @@ proc buildingExposed*(world: World, tower: Building): bool =
   ## Exposes lane structures in order and god guards after any lane falls.
   if tower.id == 0 or tower.hp <= 0:
     return false
+  if tower.fountain: return true
   if tower.guardsGod:
     return world.laneCleared(tower.team)
   for otherSlot in 0 ..< world.buildings.len:
@@ -2953,6 +2966,8 @@ proc navigationOpen*(layer, x, z: int): bool =
 proc buildingFootprint(building: Building): seq[PathTile] =
   ## Rasterizes shared, fixed-point foundation sizes onto the occupied layer.
   const TowerRadii = [63_000'i32, 75_000'i32, 99_000'i32]
+  if building.fountain: return @[]
+
   let
     layer = int(bindNavLayer(building.position, building.team))
     floor = layers[layer]
@@ -3065,6 +3080,7 @@ proc buildingAim*(building: Building, fromPoint: WorldPoint): WorldPoint =
         result = point
 
 proc buildingArmor*(building: Building): int32 =
+  if building.fountain: return 0
   if building.kind == BarracksBuilding:
     return if building.rangedHall: 5'i32 else: 15'i32
   if building.guardsGod: 30'i32
@@ -3096,7 +3112,7 @@ proc damageBuilding(
     tower = world.buildings[index]
     armor = tower.buildingArmor
     base = world.structureDamage(damage, source, armor, cause)
-  if world.fortifiedUntil[tower.team] > world.tick: return
+  if not tower.fountain and world.fortifiedUntil[tower.team] > world.tick: return
   let damage = if tower.kind == BarracksBuilding or tower.tier != OuterTower:
       world.backdoorHit(tower.team, tower.backdoorOpen,
         world.buildings[index].backdoorDamage, base, source, tower.maxHp)
@@ -3668,7 +3684,8 @@ proc rawWorldObjectAt(world: World, index: int, value: var WorldObject): bool =
     let tower {.cursor.} = world.buildings[buildingIndex]
     value = WorldObject(
       id: tower.id,
-      kind: (if tower.kind == TowerBuilding: TowerObjectKind
+      kind: (if tower.fountain: FountainObjectKind
+        elif tower.kind == TowerBuilding: TowerObjectKind
         else: BarracksObjectKind),
       class: -1,
       team: tower.team,
@@ -3811,7 +3828,7 @@ proc scriptObjectKey(value: WorldObject, observer: Team):
     group =
       case value.kind
       of FortObjectKind: 0
-      of TowerObjectKind, BarracksObjectKind: 1
+      of TowerObjectKind, BarracksObjectKind, FountainObjectKind: 1
       of HeroObjectKind: 2
       else: 3
     direction = if observer == RedTeam: 1'i32 else: -1'i32
@@ -3841,7 +3858,7 @@ proc ensureScriptObjects(world: World, heroId: int32): Team =
     elif not rawWorldObjectAt(world, i, value):
       continue
     if not objectVisibleTo(world, team, value) or
-        (value.kind in [TowerObjectKind, BarracksObjectKind] and value.hp <= 0):
+        (value.kind in [TowerObjectKind, BarracksObjectKind, FountainObjectKind] and value.hp <= 0):
       continue
     if world.scriptObjectCount[team] == world.scriptObjects[team].len:
       world.scriptObjects[team].add value
@@ -5125,15 +5142,16 @@ proc updateTower*(world: World, tower: var Building,
     tower.targetId = 0
     tower.attackTicks = 0
     return
-  let interval = if tower.tier == OuterTower: TowerAttackTicks else: millisecondsToTicks(950)
+  let interval = if tower.fountain: FountainInterval
+    elif tower.tier == OuterTower: TowerAttackTicks else: millisecondsToTicks(950)
   tower.attackTicks = min(interval, tower.attackTicks + 1)
-  let attackRange = TowerAttackRanges[tower.tier]
+  let attackRange = if tower.fountain: FountainRange else: TowerAttackRanges[tower.tier]
   var
     targetFootman = footmanIndex(world, tower.targetId)
     targetHero = heroIndex(world, tower.targetId)
   if targetFootman >= 0:
     let footman {.cursor.} = world.footmen[targetFootman]
-    if not world.hostile(footman, tower.team) or
+    if not world.hostile(footman, tower.team, engageResting = tower.fountain) or
         footman.state == Dying or footman.hp <= 0 or
         not within(tower.position, footman.position, attackRange) or
         not visible(world, tower.team, footman.position):
@@ -5157,12 +5175,12 @@ proc updateTower*(world: World, tower: var Building,
       world.footmen.len
     ):
       let footman {.cursor.} = world.footmen[i]
-      if not world.hostile(footman, tower.team) or footman.state == Dying or
+      if not world.hostile(footman, tower.team, engageResting = tower.fountain) or footman.state == Dying or
           footman.hp <= 0 or
           not visible(world, tower.team, footman.position):
         continue
       let distance = distanceSquared(tower.position, footman.position)
-      if distance < bestSquared or
+      if (tower.fountain and bestId == 0 and distance == bestSquared) or distance < bestSquared or
           (distance == bestSquared and targetBefore(footman.position,
             footman.id, bestPosition, bestId, tower.team)):
           bestSquared = distance
@@ -5179,7 +5197,7 @@ proc updateTower*(world: World, tower: var Building,
         if not world.revealed(tower.team, hero):
           continue
         let distance = distanceSquared(tower.position, hero.position)
-        if distance < bestSquared or
+        if (tower.fountain and bestId == 0 and distance == bestSquared) or distance < bestSquared or
             (distance == bestSquared and targetBefore(hero.position,
               hero.id, bestPosition, bestId, tower.team)):
             bestSquared = distance
@@ -5195,10 +5213,11 @@ proc updateTower*(world: World, tower: var Building,
     return
   tower.attackTicks = 0
   var origin = tower.position
-  origin.y += 2 * WorldScale
+  origin.y += (if tower.fountain: referenceDistance(60) else: 2 * WorldScale)
   world.towerShots.add TowerShot(
     sourceId: tower.id, targetId: targetId, team: tower.team,
-    damage: TowerDamages[tower.tier] + world.rng.below(if tower.tier == GateTower: 61 else: 21),
+    damage: (if tower.fountain: 190 + world.rng.below(10)
+      else: TowerDamages[tower.tier] + world.rng.below(if tower.tier == GateTower: 61 else: 21)),
     previous: origin, position: origin,
     started: world.tick
   )
@@ -5215,9 +5234,11 @@ proc advanceTowerShots*(world: World) =
       var target: WorldPoint
       var hitKind = UnitHit
       let
+        sourceBuilding = world.buildingIndex(shot.sourceId)
         sourceHero = world.heroIndex(shot.sourceId)
         step = if sourceHero >= 0 and world.heroes[sourceHero].class.heroSpec.reference.enabled:
           referenceStep(world.heroes[sourceHero].class.heroSpec.reference.projectileSpeed)
+        elif sourceBuilding >= 0 and world.buildings[sourceBuilding].fountain: referenceStep(1500)
         elif shot.laneShot: referenceStep(900)
         else: TowerShotStep
         hero = world.heroIndex(shot.targetId)
@@ -6264,7 +6285,7 @@ proc recoverHero(world: World, hero: Hero) =
 
 proc towerTeamGold*(tower: Building, denied = false): int =
   ## LQI: every opposing player receives the amount for this tower's tier.
-  if tower.kind != TowerBuilding: return 0
+  if tower.kind != TowerBuilding or tower.fountain: return 0
   let tier = if tower.guardsGod: 3 else: tower.tier.ord
   if denied: [100, 120, 140, 160][tier]
   else: [264, 312, 358, 405][tier]
@@ -6296,6 +6317,7 @@ proc rewardDeath(world: World, target, source: int32) =
     let building = world.buildingIndex(target)
     if building < 0: return
     let tower = world.buildings[building]
+    if tower.fountain: return # No invented tower reward for a fountain.
     let sourceCreep = world.footmanIndex(source)
     let sourceBuilding = world.buildingIndex(source)
     let denied = (directKiller >= 0 and world.heroes[directKiller].team == tower.team) or
@@ -10106,6 +10128,7 @@ proc stateHash*(game: Game): uint64 =
     let tower {.cursor.} = world.buildings[towerSlot]
     hash.addHashy(tower.kind.ord)
     hash.addHashy(tower.guardsGod)
+    hash.addHashy(tower.fountain)
     hash.addHashy(tower.knownAlive)
     hash.addHashy(tower.id)
     hash.addHashy(tower.team.ord)
@@ -10805,6 +10828,7 @@ proc newGame*(
     var point = worldPoint(map.layout.spawns[team.ord])
     point.y = fixedSurfaceHeight(point, team)
     world.heroSpawns[team.ord] = point
+
   var hallSeen: array[Team, array[3, bool]]
   for i, site in map.layout.barracks:
     var
@@ -10841,6 +10865,11 @@ proc newGame*(
         hp: TowerHitPoints[GateTower],
         maxHp: TowerHitPoints[GateTower]
       )
+  for team in Team:
+    world.buildings.add Building(kind: TowerBuilding, fountain: true,
+      id: FirstFountainId + team.ord.int32, team: team, lane: -1,
+      position: world.heroSpawns[team.ord], hp: FountainHp, maxHp: FountainHp,
+      facing: heading(0, if team == RedTeam: WorldScale else: -WorldScale))
   world.initOccupancy()
   world.initCamps(map)
   sightTerrain = buildSightTerrain()

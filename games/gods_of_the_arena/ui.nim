@@ -433,7 +433,7 @@ const HeroCallsigns = block:
 proc remainingTowers(team: Team): int =
   ## Counts the towers still standing for one team.
   for tower in run.world.buildings:
-    if tower.kind == TowerBuilding and tower.team == team and tower.hp > 0:
+    if tower.kind == TowerBuilding and not tower.fountain and tower.team == team and tower.hp > 0:
       inc result
 
 proc clockHour*(): float32 =
@@ -596,9 +596,11 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
         kind: (if tower.kind == BarracksBuilding: SelectedBarracks
           else: SelectedTower),
         team: tower.team,
-        callsign: (if tower.kind == BarracksBuilding: "BARRACKS"
+        callsign: (if tower.fountain: "WELLSPRING"
+          elif tower.kind == BarracksBuilding: "BARRACKS"
           elif tower.guardsGod: "GOD GUARD" else: role),
-        classLabel: (if tower.kind == BarracksBuilding: "BARRACKS" else: "TOWER"),
+        classLabel: (if tower.fountain: "FOUNTAIN"
+          elif tower.kind == BarracksBuilding: "BARRACKS" else: "TOWER"),
         status:
           if tower.hp <= 0:
             "Destroyed"
@@ -609,8 +611,10 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
         hp: max(tower.hp, 0'i32).float32,
         maxHp: tower.maxHp.float32,
         level: tower.tier.ord + 1,
-        damage: (if tower.kind == TowerBuilding: TowerDamages[tower.tier] else: 0),
-        attackRange: (if tower.kind == TowerBuilding: attackRange else: 0)
+        damage: (if tower.fountain: 190
+          elif tower.kind == TowerBuilding: TowerDamages[tower.tier] else: 0),
+        attackRange: (if tower.fountain: FountainRange.float32 / WorldScale.float32
+          elif tower.kind == TowerBuilding: attackRange else: 0)
       )
   for fort in run.world.forts:
     if fort.id == id:

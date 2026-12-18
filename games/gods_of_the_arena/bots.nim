@@ -443,7 +443,7 @@ proc infoFunctions(host: var Host, heroId: int32) =
         all = (field mod 2) == 1
       var count = 0'i32
       for building in world.buildings:
-        if (building.team != team) == enemy and
+        if not building.fountain and (building.team != team) == enemy and
           (building.kind == BarracksBuilding) == barracks and
           (all or (if enemy: building.knownAlive[team] else: building.hp > 0)):
             inc count

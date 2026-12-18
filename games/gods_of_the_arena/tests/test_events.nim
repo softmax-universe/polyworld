@@ -421,7 +421,7 @@ end if
   game.recorder = initReplayRecorder(game.currentSetup(900), game.map.preset)
   let initial = world.clone()
   doAssert initial.events.len == 0
-  doAssert world.events.len == 46
+  doAssert world.events.len == 48 # Includes the two generated spawn defenders.
   for event in world.events:
     doAssert event.kind == EntitySpawned and event.tick == 0
   var

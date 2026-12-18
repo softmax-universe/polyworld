@@ -555,6 +555,7 @@ proc refreshStructureCounts*(game: Game) =
   ## Counts public building survival once for the common decision frame.
   game.structureCounts = default(typeof(game.structureCounts))
   for building in game.world.buildings:
+    if building.fountain: continue
     for team in Team:
       let first = (if building.team == team: 0 else: 4) +
         (if building.kind == BarracksBuilding: 2 else: 0)

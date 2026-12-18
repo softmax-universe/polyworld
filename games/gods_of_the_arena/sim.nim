@@ -7409,6 +7409,16 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
       return false
   if world.tick < spell.started + spec.castTicks: return false
   if spec.targetKind == PointSpellTarget:
+    if spell.ability==Riftspikes and spell.targetId!=0:
+      # A0X5 accepts unit orders as well as points. EP4 reads the selected
+      # unit's current location at spell effect, before fixing the wave ray.
+      var target:WorldObject
+      if not world.spellTarget(spell.targetId,target) or not target.alive or
+          not world.visible(hero.team,target.position):
+        spell.resolved=true
+        hero.castPoseUntil=0
+        return false
+      spell.position=target.position
     if hero.mana < spec.manaCost:
       spell.resolved = true
       hero.castPoseUntil = 0
@@ -7438,6 +7448,11 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   world.releaseStormSpell(spell)
   if spell.ability==Riftspikes:
     spell.origin=hero.position
+    let offset=scaledPlanar(spell.position-spell.origin,WorldScale)
+    # EP4's atan2(0,0) ray uses the positive x axis for a coincident aim.
+    spell.direction=if offset.x==0 and offset.z==0:heading(WorldScale,0)
+      else:heading(offset.x,offset.z)
+    spell.targetId=0 # The released wave never homes on its direction target.
   if spell.ability==AetherLeech:
     hero.hexState.drainEnds=world.tick+ticks(4)
     hero.castPoseUntil=hero.hexState.drainEnds
@@ -7668,7 +7683,8 @@ proc aimAbility*(
     started: world.tick, impact: world.tick + spec.castTicks + spec.effectDelayTicks
   )
   if spec.casting == AreaCast:
-    spell.targetId = 0
+    # Preserve Riftspikes' unit-order identity only through its windup.
+    spell.targetId = if ability==Riftspikes:selected else:0
     if spec.fromCaster:
       spell.position = hero.position
     elif selected != 0 and spec.area.innerRadius > 0:

@@ -290,4 +290,85 @@ block:
   doAssert w.footmen[0].hp<=0 and w.heroes[1].totalXp==0
   doAssert w.heroes[1].gold==gold+15 # Existing GotA lane-creep gold reward.
 
+echo "Checking unit orders track until release, then launch a fixed wave"
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  let target=w.heroes[1]
+  let mana=h.mana
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,target.id)
+  target.position=WorldPoint(x:referenceDistance(200))
+  w.tick+=Riftspikes.abilitySpec(4).castTicks
+  w.advanceSpells()
+  doAssert w.casts[0].released
+  doAssert w.casts[0].direction.x==WorldScale and w.casts[0].direction.z==0
+  doAssert w.casts[0].position==target.position
+  doAssert h.mana==mana-170 and h.cooldowns[PrimaryAbility]==ticks(12)
+  target.position=WorldPoint(z:referenceDistance(500))
+  w.advance(3)
+  doAssert w.casts[0].direction.x==WorldScale and w.casts[0].direction.z==0
+  doAssert w.spikeImpacts.len==0 # The target evades the already released eastward wave.
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  let ally=w.heroes[2]
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,ally.id)
+  ally.position=WorldPoint(x:referenceDistance(200))
+  w.heroes[1].position=ally.position
+  let snapshot=w.clone()
+  let hash=Game(world:w).stateHash()
+  w.casts[0].targetId=0
+  doAssert Game(world:w).stateHash()!=hash
+  w.restore(snapshot)
+  w.tick+=Riftspikes.abilitySpec(4).castTicks
+  w.advanceSpells()
+  w.advance(3)
+  doAssert w.spikeImpacts.len==1 and w.spikeImpacts[0].target==101
+  doAssert ally.hp==10000 and ally.hexState.airTicks==0
+  let expected=Game(world:w).stateHash()
+  w.restore(snapshot)
+  w.tick+=Riftspikes.abilitySpec(4).castTicks
+  w.advanceSpells()
+  w.advance(3)
+  doAssert Game(world:w).stateHash()==expected
+
+echo "Checking point orders stay fixed and use the caster's release position"
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  doAssert w.applyCastPoint(h.id,PrimaryAbility.ord.int32,
+    mapCoordinate(referenceDistance(300)),mapCoordinate(0))
+  let point=w.casts[0].position
+  doAssert w.casts[0].targetId==0
+  h.place(WorldPoint(x:point.x,z:point.z-referenceDistance(300)))
+  w.heroes[1].position=WorldPoint(z:referenceDistance(-300))
+  w.tick+=Riftspikes.abilitySpec(4).castTicks
+  w.advanceSpells()
+  doAssert w.casts[0].position==point and w.casts[0].origin==h.position
+  doAssert w.casts[0].direction.x==0 and w.casts[0].direction.z==WorldScale
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,h.id)
+  w.tick+=Riftspikes.abilitySpec(4).castTicks
+  w.advanceSpells()
+  doAssert w.casts[0].direction.x==WorldScale and w.casts[0].direction.z==0
+
+echo "Checking invalid unit-target windups cancel without spending resources"
+for lost in 0 .. 1:
+  let w=fixture()
+  let h=w.heroes[0]
+  let target=w.heroes[1]
+  let mana=h.mana
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,target.id)
+  if lost==0:target.hp=0
+  else:
+    for cell in w.teamVisible[RedTeam.ord].mitems:cell=0
+  w.tick+=Riftspikes.abilitySpec(4).castTicks
+  w.advanceSpells()
+  doAssert w.casts.len==0
+  doAssert h.mana==mana and h.cooldowns[PrimaryAbility]==0
+  doAssert h.charges[PrimaryAbility]==1 and h.castPoseUntil==0
+  doAssert w.spikeImpacts.len==0
+
 echo "Hexcaster tests passed"

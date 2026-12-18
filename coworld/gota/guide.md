@@ -701,7 +701,9 @@ Hexcaster is class ID 14; `HeroClassCount` is 15 with ten match seats.
 Q Riftspikes sends a 700-unit directional wave through seven sampled circles
 of radius 150, dealing 60/130/200/260 magical damage on landing after a 0.52s
 lift, followed by 0.5/1/1.5/2s stun. Point-order range 500, mana 100/120/145/170,
-cooldown 12s. W Critter Curse disables attacks, spells, items and evasion,
+cooldown 12s. Unit orders track the direction target until release, while ground
+orders keep their chosen point. The released wave does not follow that target.
+W Critter Curse disables attacks, spells, items and evasion,
 replacing base movement speed with 100 while preserving supported auras and
 resistances. Duration 1.75/2.5/3.25/4s, range 500, mana 125/150/175/200,
 cooldown 15s. E Aether Leech is ACTIVE despite using slot 2: channels four

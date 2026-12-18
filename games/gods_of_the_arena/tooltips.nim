@@ -84,7 +84,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
   case ability
   of Riftspikes:
     result.subtitle=rankLabel & " / Ground direction / Airborne wave"
-    result.description="Sends spikes 700 reference units in a fixed direction, sampling 150-radius circles every 100 units. Each enemy is lifted for 0.52s, takes magical damage on landing, then is stunned. May be cast into fog."
+    result.description="Sends spikes 700 reference units in a fixed direction, sampling 150-radius circles every 100 units. Each enemy is lifted for 0.52s, takes magical damage on landing, then is stunned. Unit orders follow the direction target until release; ground orders keep their chosen point. The released wave keeps its direction. May be cast into fog."
     result.rows.add ("Landing stun",seconds(spec.controlTicks))
   of CritterCurse:
     result.subtitle=rankLabel & " / Selected enemy / Transformation"

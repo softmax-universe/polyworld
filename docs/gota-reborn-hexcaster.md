@@ -4,7 +4,7 @@ The approved Lion mapping becomes **Hexcaster**, class ID 14, with **Riftspikes*
 **Critter Curse**, **Aether Leech** and **Soul Rupture**. This completes the
 approved fifteen reference identities: 15 draft choices / 60 core abilities,
 with ten match seats. This describes core ports, not full native-engine parity.
-Gameplay version is 107; replay container remains 9. Existing IDs are preserved.
+The original core port used gameplay version 107; release-aim parity uses 108; replay container remains 9. Existing IDs are preserved.
 The hero currently reuses Polyworld's own Warlock model and portrait.
 
 ## Authority and source traces
@@ -61,6 +61,19 @@ A per-cast hit group prevents repeated lifts by the same wave. UWI/IN1 exclude
 allies, buildings, most ancients, dummy categories and magic-immune victims.
 Fog visibility is not required for the ground wave.
 
+EP4 reads the caster and selected unit locations at spell effect. Pending unit
+orders now retain their selected actor through the windup and resolve its live
+position at release; ground orders retain their fixed point. Both recompute the
+ray from the caster's actual release position, so non-order displacement during
+the windup does not leave a stale ray. A coincident aim uses positive x, matching
+the zero-angle convention for the source's `Atan2(0,0)` expression. After release,
+the selected actor is no longer tracked: moving out of the ray can evade it.
+The existing targeted-windup adapter cancels dead/unavailable or no-longer-visible
+unit targets without spending mana, charge or cooldown. Native visibility and
+target-loss event priority has not been measured in a live 1.26 client; the source
+script defines release geometry, while this validation uses GotA's shared
+unit-target casting rule.
+
 IK1 pauses each victim and schedules 26 callbacks over 0.52s. IY1 unpauses on
 the final callback, deals magical damage through MQI type 1, and issues the
 zero-damage A0X6 stun helper. Rank mapping is 2/4/8/12; binary overrides confirm
@@ -74,8 +87,7 @@ reported through existing stun observation fields, followed by a normal stun.
 Ordinary dispels cannot free the airborne phase. The separate phases round up
 to existing 30ms ticks. Full vertical flight rendering, native PauseUnit freezing
 of other buff timers, exact landing-helper missile priority, overlapping native
-pauses, unit-target tracking during windup, special invulnerability/group-preseed
-rules and ancient categories are
+pauses, special invulnerability/group-preseed rules and ancient categories are
 not fully reproduced. The status model does not pretend that every stun is a
 native unit pause.
 
@@ -181,3 +193,14 @@ Validation completed: 43 relevant test modules and the native GotA build pass.
 Scoped art dimensions/color, contact-sheet inspection, manifest hashes, unchanged
 catalog coverage and LFS checks pass. The reference archive hash is unchanged
 and no map/archive/raw extract is tracked.
+
+The release-aim follow-up reproduces a moving-target miss before the fix and
+adds regressions for unit tracking, allied direction targets, fixed ground aims,
+caster displacement, coincident aims, no homing after release, target-loss
+cancellation without resource spending, and pending-cast snapshot/hash replay.
+It reuses the existing colorful Riftspikes icon and preserves the map's ranks,
+damage, range, timing and costs.
+
+Follow-up validation: 10 affected test modules and the native GotA build pass.
+The new moving-unit regression fails on the original implementation and passes
+with release-time geometry. Gameplay version 108 excludes older-rule replays.

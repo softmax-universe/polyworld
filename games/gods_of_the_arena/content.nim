@@ -40,7 +40,8 @@ type
     IronGuardian,
     VenomArcher,
     Stormcaller,
-    FrostWarden
+    FrostWarden,
+    Hexcaster
   HeroAttackStyle* = enum
     MeleeAttack,
     RangedAttack,
@@ -66,7 +67,8 @@ type
     IronChallenge, SearingGrudge, ReprisalWhirl, SeveringVerdict,
     CausticBolts, WitheringVenom, BarbedScales, VirulentSting,
     CircuitSurge, SkyfireBolt, Stormfield, TempestReckoning,
-    GlacialBloom, RimePrison, Winterwell, Shatterstorm
+    GlacialBloom, RimePrison, Winterwell, Shatterstorm,
+    Riftspikes, CritterCurse, AetherLeech, SoulRupture
   AbilityKind* = enum
     Strike, Heal, Restore
   ControlEffect* = enum
@@ -461,6 +463,20 @@ const
       baseDamage: 41, damagePerLevel: 3, baseMovePerTick: referenceStep(280),
       attackRange: referenceDistance(600), attackTicks: millisecondsToTicks(1700),
       abilities: [GlacialBloom,RimePrison,Winterwell,Shatterstorm]
+    ),
+    HeroSpec(
+      name: "Hexcaster", role: "Transformation control mage", attackStyle: RangedAttack,
+      reference: ReferenceAttributes(
+        enabled: true, primary: IntellectAttribute, daySight: 1800, nightSight: 800,
+        projectileSpeed: 900, strength: 1600, agility: 1500, intelligence: 2200,
+        strengthGrowth: 170, agilityGrowth: 150, intelligenceGrowth: 300,
+        baseDamage: 19, damageDice: 1, damageSides: 7,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 430, turnRateHundredths: 50
+      ),
+      baseHitPoints: 454, hitPointsPerLevel: 32, baseMana: 286, maxLevelMana: 1222,
+      baseDamage: 45, damagePerLevel: 3, baseMovePerTick: referenceStep(290),
+      attackRange: referenceDistance(600), attackTicks: millisecondsToTicks(1700),
+      abilities: [Riftspikes,CritterCurse,AetherLeech,SoulRupture]
     )
   ]
   BaseAbilitySpecs*: array[Ability, AbilitySpec] = [
@@ -822,6 +838,32 @@ const
       damageKind: MagicDamage, damage: 105, slowPercent: 30,
       castTicks: millisecondsToTicks(300), manaCost: 200, cooldownTicks: ticks(150),
       range: referenceDistance(710), durationTicks: ticks(7)
+    ),
+    Riftspikes: AbilitySpec(
+      slot: PrimaryAbility, name: "Riftspikes", icon: "riftspikes",
+      targetKind: PointSpellTarget, kind: Strike, casting: AreaCast,
+      damageKind: MagicDamage, damage: 60, castTicks: millisecondsToTicks(300),
+      manaCost: 100, cooldownTicks: ticks(12), range: referenceDistance(500),
+      controlTicks: millisecondsToTicks(500), durationTicks: millisecondsToTicks(520)
+    ),
+    CritterCurse: AbilitySpec(
+      slot: SecondaryAbility, name: "Critter Curse", icon: "critter_curse",
+      targetKind: EnemyUnitSpellTarget, kind: Strike, casting: MeleeCast,
+      castTicks: millisecondsToTicks(300), manaCost: 125, cooldownTicks: ticks(15),
+      range: referenceDistance(500), durationTicks: millisecondsToTicks(1750)
+    ),
+    AetherLeech: AbilitySpec(
+      slot: PassiveAbility, name: "Aether Leech", icon: "aether_leech",
+      targetKind: EnemyUnitSpellTarget, kind: Strike, casting: MeleeCast,
+      castTicks: millisecondsToTicks(300), manaCost: 10, cooldownTicks: ticks(20),
+      range: referenceDistance(850), durationTicks: ticks(4), bonusPercent: 20
+    ),
+    SoulRupture: AbilitySpec(
+      slot: UltimateAbility, name: "Soul Rupture", icon: "soul_rupture",
+      targetKind: EnemyUnitSpellTarget, kind: Strike, casting: MeleeCast,
+      damageKind: MagicDamage, damage: 600, castTicks: millisecondsToTicks(300),
+      effectDelayTicks: millisecondsToTicks(250), manaCost: 200,
+      cooldownTicks: ticks(160), range: referenceDistance(900)
     )
   ]
   ItemSpecs*: array[Item, ItemSpec] = [
@@ -960,13 +1002,19 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
   case class
   of VanguardKnight, DeathKnight, IronGuardian: Frontline
   of Ranger, Crossbowman, VenomArcher: Carry
-  of Arcanist, FrostRegent, Stormcaller: Mage
+  of Arcanist, FrostRegent, Stormcaller, Hexcaster: Mage
   of DruidWarden, Warlock, FrostWarden: Support
   of DemonHunter, Berserker: Fighter
 
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {Riftspikes,CritterCurse,AetherLeech,SoulRupture}:
+    result.charges=1
+    result.rechargeTicks=result.cooldownTicks
+    result.area=FxArea(shape:CircleFootprint,radius:referenceDistance(150),height:120000)
+    result.effect=SphereShape
+    return
   if ability in {GlacialBloom,RimePrison,Winterwell,Shatterstorm}:
     result.charges=if result.passive:0 else:1
     result.rechargeTicks=result.cooldownTicks
@@ -1203,6 +1251,30 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {Riftspikes,CritterCurse,AetherLeech,SoulRupture}:
+    let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
+    case ability
+    of Riftspikes:
+      result.damage=[60'i32,130,200,260][r]
+      result.manaCost=[100'i32,120,145,170][r]
+      result.controlTicks=millisecondsToTicks(500+500*r)
+    of CritterCurse:
+      result.manaCost=125+25*r
+      result.durationTicks=millisecondsToTicks(1750+750*r)
+    of AetherLeech:
+      result.bonusPercent=[20'i32,40,60,120][r] # Mana per second, not a percentage.
+      result.cooldownTicks=ticks(20-5*r)
+    of SoulRupture:
+      result.damage=600+125*r
+      result.manaCost=[200'i32,420,650][r]
+      result.cooldownTicks=ticks(160-60*r)
+    else:discard
+    result.rechargeTicks=result.cooldownTicks
+    if rank<=0:
+      result.charges=0
+      result.damage=0
+      result.bonusPercent=0
+    return
   if ability in {GlacialBloom,RimePrison,Winterwell,Shatterstorm}:
     let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
     case ability

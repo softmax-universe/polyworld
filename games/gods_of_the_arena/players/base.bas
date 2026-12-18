@@ -8,7 +8,7 @@
 dim owned(25)
 dim inventorySlot(25)
 dim allyIds(9)
-dim seenMaxHp(13)
+dim seenMaxHp(14)
 dim castRange(3)
 dim castDelay(3)
 dim castGround(3)
@@ -613,6 +613,24 @@ sub castAbilities()
               castId = bestId
             end if
           end if
+        elseif self.class = Hexcaster then
+          if spellSlot = 2 then
+            drainMana = 0
+            for candidate = 0 to match.objectCount - 1
+              if objects(candidate).kind = 2 and objects(candidate).team <> self.team and objects(candidate).alive then
+                dx = objects(candidate).position.x - self.position.x
+                dy = objects(candidate).position.y - self.position.y
+                if dx * dx + dy * dy <= castRange(spellSlot) * castRange(spellSlot) then
+                  if objects(candidate).mana > drainMana then
+                    drainMana = objects(candidate).mana
+                    castId = objects(candidate).id
+                  end if
+                end if
+              end if
+            next candidate
+          elseif bestId <> 0 then
+            castId = bestId
+          end if
         elseif self.class = FrostWarden and spellSlot = 3 then
           if bestId <> 0 and bestDistance <= castRange(spellSlot) * castRange(spellSlot) then
             castId = self.id
@@ -824,6 +842,15 @@ if initialized = 0 then
     castGround(2) = 0
     castGround(3) = 1
     castDelay(3) = 10
+  elseif self.class = Hexcaster then
+    castGround(0) = 1
+    castGround(1) = 0
+    castGround(2) = 0
+    castGround(3) = 0
+    castDelay(0) = 45
+    castDelay(1) = 10
+    castDelay(2) = 10
+    castDelay(3) = 19
   elseif self.class = FrostWarden then
     castGround(0) = 1
     castGround(1) = 0

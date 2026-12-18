@@ -1,0 +1,183 @@
+# Hexcaster: normal 6.78c transformation caster
+
+The approved Lion mapping becomes **Hexcaster**, class ID 14, with **Riftspikes**,
+**Critter Curse**, **Aether Leech** and **Soul Rupture**. This completes the
+approved fifteen reference identities: 15 draft choices / 60 core abilities,
+with ten match seats. This describes core ports, not full native-engine parity.
+Gameplay version is 107; replay container remains 9. Existing IDs are preserved.
+The hero currently reuses Polyworld's own Warlock model and portrait.
+
+## Authority and source traces
+
+All authored numbers come from the ignored `tmp/dota-6.78c/DotA v6.78c.w3x`,
+SHA-256 `ecff987f7df6cbb3c5b1cc82c8eab32b3f96ac2e95b86789d02e6b5fbdd7b087`.
+Raw map/script/object exports, terrain and reference assets remain outside git.
+Functional rules are independently implemented with our generator and own art.
+This covers normal ranks; Scepter, extended ranks and later-patch kill stacks
+are excluded.
+
+The active hero is **UC18**, with A0X5, A0MN, A02N and A095. UnitBalance,
+UnitWeapons, UnitData, UnitAbilities and CampaignUnitFunc supply its stats.
+EP4/O11/IS1/IN1/IK1/IY1/IW1 supply the scripted spike wave and landing path.
+A0X6's binary overrides supply the zero-damage landing stun helper.
+
+| Property | Reference value |
+| --- | --- |
+| Strength | 16 + 1.7 per level |
+| Agility | 15 + 1.5 per level |
+| Intelligence, primary | 22 + 3 per level |
+| Base HP / HP regeneration | 150 / 0.25 per second, before strength |
+| Base attack | 19 + 1d7, plus intelligence; level-one 42–48 |
+| Attack interval / point / backswing | 1.7 / 0.43 / 0.74 seconds |
+| Cast point / backswing | 0.3 / 0.51 seconds |
+| Range / projectile speed | 600 / 900 Warcraft units per second |
+| Movement / turn rate / collision | 290 units per second / 0.5 / 24 |
+| Day / night sight | 1800 / 800 |
+| Level-one / level-25 HP | 454 / 1214 |
+| Level-one / level-25 mana | 286 / 1222 |
+| Level-one / level-25 average attack | 45 / 117 |
+| Level-one armor | 1.10, from agility and the shared offset |
+
+All three ordinary skills train at **1/3/5/7**; ultimate at **6/11/16**.
+E uses the existing third-slot enum named PassiveAbility but is an **active**
+channel, with mana cost and cooldown. Hero levels grant attributes/attack damage,
+not generic spell amplification. Native turn/backswing timing remains shared
+engine work, rather than a new native animation implementation.
+
+## Riftspikes — Impale, A0X5 and scripted O11 path
+
+A0X5 supplies **500 cast range**, **12s cooldown**, and mana
+**100/120/145/170**. It accepts point and unit orders; a visible allied unit
+may supply a direction without being an enemy victim. Its ANcl target type is
+unit-or-point. EP4 fixes the endpoint **700** Warcraft units from the caster,
+regardless of how close the selected point was, and supplies damage
+**60/130/200/260**, post-landing stun **0.5/1/1.5/2s**, airborne interval **0.52s**,
+radius **150**, and wave speed **1600**.
+
+O11's repeating callback is **0.0625s**. IS1 advances exactly 100 units per
+callback, sampling circles centered at 100, 200, …, 700 units. It is not a swept
+capsule and has no circle at the origin. The last circle can reach 850 units.
+A per-cast hit group prevents repeated lifts by the same wave. UWI/IN1 exclude
+allies, buildings, most ancients, dummy categories and magic-immune victims.
+Fog visibility is not required for the ground wave.
+
+IK1 pauses each victim and schedules 26 callbacks over 0.52s. IY1 unpauses on
+the final callback, deals magical damage through MQI type 1, and issues the
+zero-damage A0X6 stun helper. Rank mapping is 2/4/8/12; binary overrides confirm
+0.5/1/1.5/2s stun. Damage therefore happens **on landing**, not on contact.
+Released waves and landing effects survive caster death. Gaining immunity during
+flight blocks landing damage and the subsequent stun, but does not undo the
+already-started airborne pause.
+
+GotA adapts that pause as an independent airborne action/movement disable,
+reported through existing stun observation fields, followed by a normal stun.
+Ordinary dispels cannot free the airborne phase. The separate phases round up
+to existing 30ms ticks. Full vertical flight rendering, native PauseUnit freezing
+of other buff timers, exact landing-helper missile priority, overlapping native
+pauses, unit-target tracking during windup, special invulnerability/group-preseed
+rules and ancient categories are
+not fully reproduced. The status model does not pretend that every stun is a
+native unit pause.
+
+## Critter Curse — Voodoo, A0MN / AOhx
+
+The row supplies **500 range**, **15s cooldown**, mana **125/150/175/200**,
+and duration **1.75/2.5/3.25/4s**. DataA=99 is the native level limit, not its
+movement speed. Its critter lists include nech/nalb/nvul/nsno/nsha/npng/nshw/npnw;
+the map's UnitBalance rows give these critters **100 base movement speed**.
+The target retains its own HP, armor, mana and supported resistance/aura effects.
+`PolymorphedUnitsBestowAuras=1` is explicit in the map's gameplay constants.
+
+The supported transformation disables ordinary attacks, spells, item use and
+Nightveil's evasion, cancels channels, and replaces base movement with 100 before
+existing bonuses/slows and movement limits. Victims can still walk. It preserves
+reactive skills and auras instead of introducing a blanket modern passive break.
+Magic immunity blocks/removes the curse; supported dispels remove it. Combat XP
+is suppressed for transformed heroes while gold still pays. GotA's explicit
+end-of-game god XP award remains a separate game rule.
+
+Supporting native interpretation: [legacy Hex behavior](https://dotasecrets.wordpress.com/2009/03/26/hexvoodoo-the-critters/).
+That supports behavior categories, not replacement numeric values. The adapter
+uses the longest supported overlapping curse deadline; native morph priority,
+illusion destruction, passive/item-specific exceptions, exact XP-pausing rules,
+buff-timer freezing and model/sight replacement are not fully reproduced.
+The visible unit still uses its own project model; this does not yet add a
+three-dimensional critter transformation. Transformed lane creeps continue their
+lane navigation; transformed neutrals move home using GotA's existing paths.
+
+## Aether Leech — Mana Drain, A02N / AHdr
+
+A02N supplies **850 cast range**, **1200 tether range**, **four seconds**,
+**10 mana cost**, and cooldown **20/15/10/5s**. DataB and DataE are
+**5/10/15/30 mana per transfer**; DataC is **0.25s**, yielding
+**20/40/60/120 mana per second**. The map's own ability tooltips confirm that
+interpretation. Normal full-duration transfers total 80/160/240/480 mana, limited
+by the target's mana and receiving capacity. These are sixteen quarter-second
+pulses, rather than the later 0.1-second cadence.
+
+The native row also authors DataH=1 and DataI=3. The inherited siphon interpretation
+used here permits **one extra maximum-mana pool** (2× normal total capacity),
+then decays excess at **3 mana/s** after channeling. Normal restoration preserves
+existing excess instead of silently clamping it. The implementation transfers
+only what the recipient can accept, so a capped recipient does not destroy
+additional enemy mana. It keeps normal maximum mana unchanged. The HUD's bar
+already clamps its fill while displaying the actual mana amount.
+
+This is an explicit native-engine interpretation, with supporting
+[original Blood Mage siphon documentation](https://classic.battle.net/war3/human/units/bloodmage.shtml)
+and [drain lifecycle/field analysis](https://saschb2b.github.io/open-work-work/docs/games/warcraft-3/drain-channel-pulses/).
+Exact 1.26-era excess-cap/decay/event parity has not been measured against a live
+reference client and remains unverified. Field values come from A02N; the
+interpretation is not represented as a newly extracted JASS formula.
+
+Orders, stun, silence, transformation, airborne pause, taunt and caster death
+interrupt the channel; target death, immunity and exceeding the tether range
+also end it. Cast release spends the cost once, without refunds on interruption.
+The existing channel field serves both bot interfaces. Current GotA creeps have
+no mana pools, so they cannot be selected for the siphon; mana-bearing neutral
+casters and illusions remain part of the creep/unit-category migration. Native
+illusion destruction, ethereal amplification (`DrainUsesEtheralBonus=1`), initial
+pulse priority and visibility-update behavior remain outside this adapter.
+
+## Soul Rupture — Finger of Death, A095 / AOcl
+
+A095 supplies **600/725/850 magical damage**, range **900**, mana
+**200/420/650** and cooldown **160/100/40s**. DataB=1 means one target; its chain
+area/reduction fields do not turn it into an area spell. EU4 rejects immune
+targets at cast start. It has no normal-kit kill counter or permanent damage gain.
+No binary override replaces these normal ranks.
+
+The native chain base adds a quarter-second initial effect delay after the
+hero's 0.3s cast point. The adapter uses that inherited delay, supported by
+[native chain damage-delay tests](https://www.hiveworkshop.com/threads/non-projectile-unit-targeted-damaging-ability-with-no-side-effects.346689/).
+The source values are not replaced with modern damage/costs. Immunity still
+blocks impact damage, and caster death after release does not cancel it.
+Native spell-block, special invulnerability and exact timer ordering remain
+shared engine limits. Scepter's separate ability is excluded.
+
+## Original art and validation
+
+Four original colorful 128×128 RGBA ability paintings, descriptions, prompt
+provenance, CC0 notices and manifest hashes are stored in `polyworld_art/abilities/`
+(art commit `715924a`).
+The character model/portrait remain shared project assets pending bespoke art.
+
+`test_hexcaster.nim` covers source stats, draft selection, all skill gates,
+sampled-circle timing/range, landing damage, immunity before/during flight,
+ordinary dispel of the helper stun, caster death, transformation duration,
+attack/spell/item rejection, movement, evasion and retained aura/resistance,
+all quarter-second transfer ranks, tether breaks, interruption, empty targets,
+excess capacity/decay, delayed burst, world snapshots/hashes, real cast costs,
+walking while transformed, channel stop and actual excess regeneration behavior.
+It also checks that a transformed hero receives gold but no combat XP from an
+already released killing spell.
+
+Both reference policies explicitly handle the zero-damage curse and siphon.
+The siphon selects visible enemy heroes with mana rather than a manaless creep;
+team-relative puller coordinates are converted before range comparison. Roster,
+policy, combat, replay, networking and native frontend checks accompany the port.
+
+Validation completed: 43 relevant test modules and the native GotA build pass.
+Scoped art dimensions/color, contact-sheet inspection, manifest hashes, unchanged
+catalog coverage and LFS checks pass. The reference archive hash is unchanged
+and no map/archive/raw extract is tracked.

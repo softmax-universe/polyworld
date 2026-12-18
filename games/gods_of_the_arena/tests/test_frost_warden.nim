@@ -35,8 +35,8 @@ proc release(w:World,ability:Ability,rank:int32,target=101'i32,point=WorldPoint(
   w.advanceSpells()
 
 let arena=generateMap(54)
-echo "Checking source attributes, fourteen choices, ten seats and all rank gates"
-doAssert HeroClassCount==14 and MatchPlayerCount==10
+echo "Checking source attributes, at least fourteen choices, ten seats and all rank gates"
+doAssert HeroClassCount>=14 and MatchPlayerCount==10
 doAssert FrostWarden.heroSpec.name=="Frost Warden"
 doAssert FrostWarden.heroMaxHp(1)==454 and FrostWarden.heroMaxHp(25)==1214
 doAssert FrostWarden.heroMaxMana(1)==273 and FrostWarden.heroMaxMana(25)==1170

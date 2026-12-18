@@ -33,11 +33,12 @@ core mechanics and remaining limitations are documented in
 | Venom Archer — core kit ported | Viper | Poison effects, missing-health damage |
 | Stormcaller — core kit ported | Zeus | Chain lightning, global damage and visibility |
 | Frost Warden — core kit ported | Crystal Maiden | Mana support, root, area slowing, interruptible stationary ultimate |
-| Hexcaster | Lion | Line stun, hex, interruptible mana drain, targeted burst |
+| Hexcaster — core kit ported | Lion | Line stun, hex, interruptible mana drain, targeted burst |
 
 Popularity is a secondary roster consideration; these choices primarily match
 GotA identities and keep implementation manageable. This table does not claim
-historical pick-rate rankings. Iron Guardian, Venom Archer, Stormcaller and Frost Warden are implemented; Hexcaster remains planned.
+historical pick-rate rankings. All five expansion core kits are implemented, bringing the approved roster to
+15 heroes / 60 core abilities. Native-engine limitations remain documented per hero.
 
 Stormbound Knight source traces, validation and remaining engine limits are in
 [its port notes](gota-reborn-stormbound-knight.md).
@@ -67,3 +68,5 @@ Venom Archer details, source traces and native poison limits: [port notes](gota-
 Stormcaller details, source traces and native vision limits: [port notes](gota-reborn-stormcaller.md).
 
 Frost Warden details, source traces and native channel/aura limits: [port notes](gota-reborn-frost-warden.md).
+
+Hexcaster details, source traces and native transformation/drain limits: [port notes](gota-reborn-hexcaster.md).

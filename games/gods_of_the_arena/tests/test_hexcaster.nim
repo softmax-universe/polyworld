@@ -1,0 +1,293 @@
+## Normal 6.78c control caster; active E, sampled wave, landing damage, hex.
+import polyworld/[metrics,pathing,rngs]
+import ../[content,maps,replays,sim]
+
+proc fixture():World =
+  result=World(tick:1,phase:Playing,stats:newCombatStats(3),rng:initRng(81),heroes: @[
+    Hero(id:100,class:Hexcaster,team:RedTeam,level:25,hp:10000,maxHp:10000,
+      mana:10000,maxMana:10000,abilityLevels:[4'i32,4,4,3]),
+    Hero(id:101,class:Ranger,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+      mana:1000,maxMana:1000,position:WorldPoint(z:referenceDistance(200))),
+    Hero(id:105,class:Ranger,team:RedTeam,level:1,hp:10000,maxHp:10000,
+      position:WorldPoint(z:referenceDistance(400)))])
+  for i,h in result.heroes:result.stats.teams[i]=h.team.ord
+  result.footmen= @[Footman(id:1000,team:BlueTeam,hp:10000,
+    position:WorldPoint(z:referenceDistance(850)))]
+  for team in Team:
+    result.teamVisible[team.ord]=newSeq[uint8](GridTiles*GridTiles)
+    result.teamExplored[team.ord]=newSeq[uint8](GridTiles*GridTiles)
+    for cell in result.teamVisible[team.ord].mitems:cell=255
+
+proc advance(w:World,n:int32) =
+  for i in 0 ..< n:
+    inc w.tick
+    w.updateHexMechanics()
+    w.advanceSpells()
+
+proc release(w:World,ability:Ability,rank:int32,target=101'i32) =
+  var spell=SpellCast(ability:ability,level:rank,heroId:100,targetId:target,
+    released:true,position:w.heroes[1].position,impact:w.tick,ends:w.tick+12,
+    effectStarted:w.tick,direction:heading(0,WorldScale))
+  if ability==AetherLeech:
+    w.heroes[0].hexState.drainEnds=w.tick+ticks(4)
+    w.heroes[0].castPoseUntil=w.heroes[0].hexState.drainEnds
+    spell.ends=w.heroes[0].castPoseUntil+12
+  elif ability==SoulRupture:
+    spell.impact=w.tick+millisecondsToTicks(250)
+    spell.ends=spell.impact+12
+  w.casts.add spell
+  w.advanceSpells()
+
+let arena=generateMap(54)
+echo "Checking fifteen choices, ten seats, source stats and all rank gates"
+doAssert HeroClassCount==15 and MatchPlayerCount==10
+doAssert Hexcaster.heroSpec.name=="Hexcaster"
+doAssert Hexcaster.heroMaxHp(1)==454 and Hexcaster.heroMaxHp(25)==1214
+doAssert Hexcaster.heroMaxMana(1)==286 and Hexcaster.heroMaxMana(25)==1222
+doAssert Hexcaster.heroDamage(1)==45 and Hexcaster.heroDamage(25)==117
+doAssert Hexcaster.heroArmorHundredths(1)==110
+doAssert Hexcaster.heroMovePerTick(25)==referenceStep(290)
+doAssert Hexcaster.heroAttackRange==referenceDistance(600)
+doAssert Hexcaster.heroSpec.reference.projectileSpeed==900
+for rank in 1'i32 .. 4:
+  let q=Riftspikes.abilitySpec(rank)
+  let w=CritterCurse.abilitySpec(rank)
+  let e=AetherLeech.abilitySpec(rank)
+  doAssert q.damage==[60'i32,130,200,260][rank-1]
+  doAssert q.manaCost==[100'i32,120,145,170][rank-1]
+  doAssert q.controlTicks==millisecondsToTicks(500*rank)
+  doAssert q.durationTicks==millisecondsToTicks(520) and q.range==referenceDistance(500)
+  doAssert w.manaCost==100+25*rank and w.cooldownTicks==ticks(15)
+  doAssert w.durationTicks==millisecondsToTicks(1000+750*rank)
+  doAssert not e.passive and e.slot==PassiveAbility and e.manaCost==10
+  doAssert e.bonusPercent==[20'i32,40,60,120][rank-1]
+  doAssert e.cooldownTicks==ticks(25-5*rank) and e.range==referenceDistance(850)
+  doAssert e.durationTicks==ticks(4)
+  for slot in PrimaryAbility .. PassiveAbility:
+    doAssert slot.abilityRequiredLevel(rank)==2*rank-1
+for rank in 1'i32 .. 3:
+  let r=SoulRupture.abilitySpec(rank)
+  doAssert r.damage==475+125*rank and r.manaCost==[200'i32,420,650][rank-1]
+  doAssert r.cooldownTicks==ticks(220-60*rank) and r.range==referenceDistance(900)
+  doAssert r.effectDelayTicks==millisecondsToTicks(250)
+  doAssert UltimateAbility.abilityRequiredLevel(rank)==6+5*(rank-1)
+  doAssert r==SoulRupture.abilitySpec(rank,25)
+block:
+  let g=newGame(arena,100000,10,false,ReplayData())
+  let h=g.world.heroes[g.world.draftOrder[g.world.draftTurn]]
+  doAssert g.world.applyDraft(h.id,Hexcaster.ord.int32)
+  doAssert h.class==Hexcaster and h.maxHp==454 and g.world.heroes.len==10
+
+echo "Checking seven sampled circles, edge reach, delayed landing damage and one hit per wave"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  w.release(Riftspikes,rank)
+  w.advance(2)
+  doAssert w.heroes[1].hexState.airTicks==0
+  w.advance(1)
+  doAssert w.heroes[1].hexState.airTicks==millisecondsToTicks(520)
+  doAssert w.heroes[1].hp==10000 and w.spikeImpacts.len==1
+  let land=w.spikeImpacts[0].lands
+  w.advance(land-w.tick-1)
+  doAssert w.heroes[1].hp==10000
+  w.advance(1)
+  doAssert w.heroes[1].hp==10000-Riftspikes.abilitySpec(rank).damage*75 div 100
+  doAssert w.heroes[1].hexState.airTicks==0
+  doAssert w.heroes[1].controls[StunControl].ends-w.tick==Riftspikes.abilitySpec(rank).controlTicks
+  w.advance(ticks(1))
+  doAssert w.footmen[0].hp==10000-Riftspikes.abilitySpec(rank).damage
+  doAssert w.heroes[2].hp==10000 and w.spikeImpacts.len==0
+block:
+  let w=fixture()
+  w.heroes[1].grove.repelTicks=ticks(5)
+  w.footmen[0].position.z+=1
+  w.release(Riftspikes,4)
+  w.advance(ticks(2))
+  doAssert w.heroes[1].hp==10000 and w.footmen[0].hp==10000
+block:
+  let w=fixture()
+  w.release(Riftspikes,4)
+  w.advance(3)
+  w.heroes[0].hp=0 # Released impacts survive caster death.
+  w.heroes[1].controls[StunControl]=ControlTimer() # Ordinary dispel cannot unpause flight.
+  w.advance(1)
+  doAssert w.heroes[1].hexState.airTicks>0
+  doAssert not w.applyCastTarget(101,0,100)
+  doAssert w.heroes[1].lastActionError==ActionStunned
+  w.advance(ticks(1))
+  doAssert w.heroes[1].hp==9805
+
+block:
+  let w=fixture()
+  w.release(Riftspikes,4)
+  w.advance(3)
+  let landing=w.spikeImpacts[0].lands
+  w.heroes[1].grove.repelTicks=ticks(5)
+  w.advance(landing-w.tick)
+  doAssert w.heroes[1].hp==10000 and w.heroes[1].hexState.airTicks==0
+  doAssert w.heroes[1].controls[StunControl].ends<=w.tick
+
+echo "Checking critter duration, items/spells/attacks, movement, evasion and retained aura"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  let e=w.heroes[1]
+  let hp=e.hp
+  w.applyCritterCurse(e.id,100,rank)
+  doAssert e.hexState.ticks==CritterCurse.abilitySpec(rank).durationTicks
+  doAssert e.heroMoveSpeed()==referenceStep(100) and e.hp==hp
+  doAssert not w.applyAttackTarget(e.id,100) and e.lastActionError==ActionSilenced
+  doAssert not w.applyCastTarget(e.id,0,100) and e.lastActionError==ActionSilenced
+  doAssert not w.applyUseItem(e.id,0) and e.lastActionError==ActionSilenced
+  w.advance(e.hexState.ticks)
+  doAssert e.hexState.ticks==0 and e.controls[SilenceControl].ends==0
+block:
+  let w=fixture()
+  let e=w.heroes[1]
+  e.class=DemonHunter;e.abilityLevels[PassiveAbility]=4;e.night.evadeFailures=100
+  w.applyCritterCurse(e.id,100,4)
+  doAssert not w.rollNightEvade(e) and e.night.evadeFailures==100
+  e.grove.repelTicks=ticks(4)
+  w.advance(1)
+  doAssert e.hexState.ticks==0
+block:
+  let w=fixture()
+  let e=w.heroes[1]
+  e.class=FrostWarden;e.abilityLevels[PassiveAbility]=2
+  w.applyCritterCurse(e.id,100,4)
+  w.updateWinterMechanics()
+  doAssert e.winter.auraRank==2
+block:
+  let w=fixture()
+  let e=w.heroes[1]
+  e.class=VenomArcher;e.abilityLevels[PassiveAbility]=4
+  w.applyCritterCurse(e.id,100,4)
+  w.release(SoulRupture,1)
+  w.advance(millisecondsToTicks(250))
+  doAssert e.hp==9663 and e.damageRemainder==5000 # Native resistance remains active.
+
+echo "Checking quarter-second transfers, sixteen pulses, tether, cancellation and immunity"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  w.heroes[0].mana=0
+  w.release(AetherLeech,rank)
+  w.advance(millisecondsToTicks(250)-1)
+  doAssert w.heroes[0].mana==0
+  w.advance(1)
+  doAssert w.heroes[0].mana==AetherLeech.abilitySpec(rank).bonusPercent div 4
+  w.advance(ticks(4))
+  let amount=AetherLeech.abilitySpec(rank).bonusPercent*4
+  doAssert w.heroes[0].mana==amount and w.heroes[1].mana==1000-amount
+  doAssert w.heroChannelTicks(w.heroes[0])==0
+for cancelled in 0 .. 3:
+  let w=fixture()
+  w.heroes[0].mana=0
+  w.release(AetherLeech,4)
+  case cancelled
+  of 0:w.heroes[1].position.z=referenceDistance(1200)+1
+  of 1:w.heroes[1].grove.repelTicks=ticks(5)
+  of 2:w.heroes[0].controls[SilenceControl].ends=w.tick+ticks(5)
+  else:w.heroes[0].castPoseUntil=0
+  w.advance(ticks(1))
+  doAssert w.heroes[0].mana==0 and w.heroChannelTicks(w.heroes[0])==0
+block:
+  let w=fixture()
+  w.heroes[0].maxMana=100;w.heroes[0].mana=195
+  w.release(AetherLeech,4)
+  w.advance(ticks(4))
+  doAssert w.heroes[0].mana==200 and w.heroes[1].mana==995
+  doAssert w.heroes[0].hexState.excessMana
+  w.advance(ticks(3)-1) # Exactly three seconds after the channel's quantized end.
+  doAssert w.heroes[0].mana==191
+block:
+  let w=fixture()
+  w.heroes[0].mana=0;w.heroes[1].mana=12
+  w.release(AetherLeech,4)
+  w.advance(ticks(4))
+  doAssert w.heroes[0].mana==12 and w.heroes[1].mana==0
+
+echo "Checking ultimate delay, no kill stacks, immunity and deterministic state"
+for rank in 1'i32 .. 3:
+  let w=fixture()
+  w.release(SoulRupture,rank)
+  w.advance(millisecondsToTicks(250)-1)
+  doAssert w.heroes[1].hp==10000
+  w.advance(1)
+  doAssert w.heroes[1].hp==10000-SoulRupture.abilitySpec(rank).damage*75 div 100
+  let snapshot=w.clone()
+  let hash=Game(world:w).stateHash()
+  w.heroes[0].hexState.excessMana=true
+  doAssert Game(world:w).stateHash()!=hash
+  w.restore(snapshot)
+  doAssert Game(world:w).stateHash()==hash
+block:
+  let w=fixture()
+  w.heroes[1].grove.repelTicks=ticks(4)
+  w.release(SoulRupture,3)
+  w.advance(ticks(1))
+  doAssert w.heroes[1].hp==10000
+
+echo "Checking real cast costs, walking while transformed, and channel release/stop"
+block:
+  let g=newGame(arena,100000,10,false,ReplayData(),drafting=false)
+  let w=g.world
+  w.camps.setLen(0);w.footmen.setLen(0);w.spawnTimerTicks=100000;w.heroTurnTicks=100000
+  for h in w.heroes:
+    h.hp=0;h.state=Dying;h.deathTicks= -100000
+  for b in w.buildings.mitems:b.hp=0
+  let h=w.heroes[0]
+  let e=w.heroes[5]
+  h.class=Hexcaster;h.level=25;h.abilityLevels=[4'i32,4,4,3]
+  h.refreshHeroStats();h.hp=10000;h.maxHp=10000;h.mana=1000;h.maxMana=1000
+  h.state=Marching;h.spellsReady=false
+  e.class=Ranger;e.level=25;e.abilityLevels=[0'i32,0,0,0]
+  e.refreshHeroStats();e.hp=10000;e.maxHp=10000;e.mana=1000;e.maxMana=1000
+  e.state=Marching
+  let mid=lanePathPoints[1][lanePathPoints[1].len div 2]
+  const Unit=WorldScale div PathUnitsPerTile
+  h.place(WorldPoint(x:mid.x*Unit,y:mid.y*Unit,z:mid.z*Unit))
+  var point=h.position;point.z+=referenceDistance(200);e.place(point)
+  for team in Team:
+    for cell in w.teamVisible[team.ord].mitems:cell=255
+  var aimed:SpellCast
+  doAssert w.aimAbility(h,PrimaryAbility,h.id,h.position,aimed)==NoActionError # Ally point orders are valid.
+  doAssert w.applyCastTarget(h.id,SecondaryAbility.ord.int32,e.id)
+  doAssert h.mana==1000
+  w.tick+=CritterCurse.abilitySpec(4).castTicks
+  w.advanceSpells()
+  doAssert h.mana==800 and h.cooldowns[SecondaryAbility]==ticks(15)
+  doAssert e.hexState.ticks==CritterCurse.abilitySpec(4).durationTicks
+  let before=e.position
+  doAssert w.applyWalkTo(e.id,mapCoordinate(h.position.x),mapCoordinate(h.position.z))
+  for tick in 0 ..< 20:g.tickWorld(nil)
+  doAssert e.position!=before and e.attacksLanded==0
+  doAssert w.applyCastTarget(h.id,PassiveAbility.ord.int32,e.id)
+  let mana=h.mana
+  w.tick+=AetherLeech.abilitySpec(4).castTicks
+  w.advanceSpells()
+  doAssert h.mana==mana-10 and h.cooldowns[PassiveAbility]==ticks(5)
+  doAssert w.heroChannelTicks(h)==ticks(4)
+  doAssert w.applyStop(h.id)
+  w.advance(1)
+  doAssert w.heroChannelTicks(h)==0
+  h.maxMana=Hexcaster.heroMaxMana(25)
+  h.mana=h.maxMana+50;h.hexState.excessMana=true
+  h.refreshHeroStats()
+  doAssert h.mana==h.maxMana+50
+  for tick in 0 ..< 30:g.tickWorld(nil)
+  doAssert h.mana>h.maxMana and h.mana<h.maxMana+50 # Ordinary regen does not clamp excess.
+
+echo "Checking transformed heroes cannot receive nearby combat XP, while gold still pays"
+block:
+  let w=fixture()
+  w.heroes[1].level=1
+  w.footmen[0].team=RedTeam;w.footmen[0].hp=1
+  w.footmen[0].position=w.heroes[1].position
+  w.applyCritterCurse(101,100,4)
+  w.casts.add SpellCast(ability:SoulRupture,level:1,heroId:101,targetId:1000,
+    released:true,impact:w.tick,ends:w.tick+12)
+  let gold=w.heroes[1].gold
+  w.advanceSpells()
+  doAssert w.footmen[0].hp<=0 and w.heroes[1].totalXp==0
+  doAssert w.heroes[1].gold==gold+15 # Existing GotA lane-creep gold reward.
+
+echo "Hexcaster tests passed"

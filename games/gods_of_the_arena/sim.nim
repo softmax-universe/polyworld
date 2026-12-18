@@ -87,6 +87,11 @@ type
     startLayer, startX, startZ, finishLayer, finishX, finishZ: int
     tieOrder: PathTieOrder
 
+  HexState* = object
+    ticks*, ends*, airTicks*, drainEnds*: int32
+    excessMana*: bool
+  SpikeImpact* = object
+    source*, target*, rank*, lands*: int32
   WinterStatus* = object
     novaTicks*, fieldTicks*, bindTicks*, auraRank*, auraTicks*: int32
     selfMilliseconds*, selfRemainder*, channelEnds*: int32
@@ -189,6 +194,7 @@ type
     guardian*: GuardianStatus
     venom*: VenomStatus
     winter*: WinterStatus
+    hexState*: HexState
     controls*: array[ControlEffect, ControlTimer]
 
   HeroOrder* = object
@@ -278,6 +284,7 @@ type
     guardian*: GuardianStatus
     venom*: VenomStatus
     winter*: WinterStatus
+    hexState*: HexState
     vitalFailures*: int32
     cinder*: CinderStatus
     controls*: array[ControlEffect, ControlTimer]
@@ -410,6 +417,7 @@ type
     grudges*: seq[GrudgeTimer]
     guardianStarts*: seq[AttackStart]
     venomPoisons*: seq[VenomPoison]
+    spikeImpacts*: seq[SpikeImpact]
     winterBinds*: seq[WinterBind]
     stormSights*: seq[StormSight]
     stormVisionActive: bool
@@ -1456,6 +1464,8 @@ proc heroChannelTicks*(world:World,hero:Hero):int32 =
   result=max(0'i32,hero.portalEnds-world.tick)
   if hero.winter.channelEnds==hero.castPoseUntil:
     result=max(result,hero.winter.channelEnds-world.tick)
+  if hero.hexState.drainEnds==hero.castPoseUntil:
+    result=max(result,hero.hexState.drainEnds-world.tick)
 
 proc heroCastTicks*(world: World, hero: Hero): int32 =
   ## The due release is processed after bot decisions and unit planning.
@@ -1474,6 +1484,8 @@ proc burstShell*(world: World, targetId: int32)
 
 proc dispelDuskDebuffs[T: Hero | Footman](target: var T) =
   ## The map removes negative engine buffs and its custom disable abilities.
+  target.hexState.ticks=0
+  target.hexState.ends=0
   target.winter.novaTicks=0
   target.winter.fieldTicks=0
   target.winter.bindTicks=0
@@ -1524,7 +1536,7 @@ proc rollNightCrit*(world:World,hero:Hero):bool =
 
 proc rollNightEvade*(world:World,hero:Hero):bool =
   let rank=hero.abilityLevels[PassiveAbility]
-  if hero.class!=DemonHunter or rank<=0:return false
+  if hero.class!=DemonHunter or rank<=0 or hero.hexState.ticks>0:return false
   inc hero.night.evadeFailures
   let c=NightEvasionCoefficients[clamp(rank-1,0'i32,3'i32)]
   result=world.rng.below(1000000)<min(1000000'i32,c*hero.night.evadeFailures)
@@ -1785,7 +1797,7 @@ proc restoreMana(
   ## Restores mana up to the hero's maximum and records the resource change.
   when defined(replayEvents):
     let before = target.mana
-  target.mana = min(target.maxMana, target.mana + amount)
+  target.mana = max(target.mana,min(target.maxMana, target.mana + amount))
   when defined(replayEvents):
     world.valueEvent(ManaChanged, source, target.id, cause, detail,
       before, target.mana, amount)
@@ -1948,8 +1960,9 @@ proc refreshHeroStats*(
     hero.mana = max(0'i32, hero.mana + hero.maxMana - previousMaxMana)
   if hero.hp > hero.maxHp:
     hero.hp = hero.maxHp
-  if hero.mana > hero.maxMana:
-    hero.mana = hero.maxMana
+  let manaCap=hero.maxMana*(if hero.hexState.excessMana:2 else:1)
+  if hero.mana > manaCap:
+    hero.mana = manaCap
   when defined(replayEvents):
     if world != nil:
       world.valueEvent(ManaChanged, hero.id, hero.id, cause, detail,
@@ -2080,7 +2093,7 @@ proc heroAttackCooldown*(world: World, hero: Hero): int32 =
 
 proc heroMoveSpeed*(hero: Hero): int32 =
   ## Returns movement distance including held equipment.
-  result = heroMovePerTick(hero.class, hero.level) + hero.heroItemBonus().movePerTick
+  result = (if hero.hexState.ticks>0:referenceStep(100) else:heroMovePerTick(hero.class, hero.level)) + hero.heroItemBonus().movePerTick
   let speedPercent = 100'i32 - hero.ranger.rangerMovePenalty + hero.dusk.duskMovePercent + hero.cinderMovePercent - hero.grove.groveSlow - hero.venom.moveSlow -
     (if hero.veil.slowTicks > 0: hero.veil.slowPercent else:0) -
     (if hero.night.slowTicks>0:50 else:0) -
@@ -2115,7 +2128,7 @@ proc gainRewards(
     cause = KillReward
 ) =
   ## Grants rewards and links them to their lethal event.
-  let grantedXp = if hero.level in 1 ..< HeroMaxLevel:
+  let grantedXp = if hero.level in 1 ..< HeroMaxLevel and (hero.hexState.ticks==0 or cause==GodDestroyed):
     min(max(0, xp), max(0, xpToReachLevel(HeroMaxLevel) -
       xpToReachLevel(hero.level) - hero.xp))
   else: 0
@@ -2176,7 +2189,7 @@ proc gainCreepRewards(world: World, creep: Footman, source: int32) =
         hero.hp > 0 and hero.state != Dying
     let eligible = if creep.camp > 0: hero.team.ord.int32 == killerTeam
       else: hero.team != creep.team
-    if eligible and alive and
+    if eligible and alive and hero.hexState.ticks==0 and
       hero.navLayer == creep.navLayer and
       within(hero.position, creep.position, CreepXpRange):
         nearby.add(i)
@@ -2590,7 +2603,7 @@ proc tryMove(
   motions.steer(
     footman.body,
     toPlanar(direction),
-    worldToTiles(clamp(FootmanMovePerTick *
+    worldToTiles(clamp((if footman.hexState.ticks>0:referenceStep(100) else:FootmanMovePerTick) *
       (100'i32 - footman.ranger.rangerMovePenalty - footman.grove.groveSlow - footman.venom.moveSlow -
         (if footman.veil.slowTicks > 0: footman.veil.slowPercent else:0) -
         (if footman.night.slowTicks>0:50 else:0) -
@@ -2989,7 +3002,7 @@ proc rawWorldObjectAt(world: World, index: int, value: var WorldObject): bool =
     if value.alive:
       for effect in ControlEffect:
         value.controlTicks[effect] =
-          max(0'i32, hero.controls[effect].ends - world.tick)
+          max(if effect==StunControl:hero.hexState.airTicks else:0'i32,hero.controls[effect].ends-world.tick)
     return true
   let footmanIndex = heroIndex - world.heroes.len
   if footmanIndex < world.footmen.len:
@@ -3018,7 +3031,7 @@ proc rawWorldObjectAt(world: World, index: int, value: var WorldObject): bool =
     if value.alive:
       for effect in ControlEffect:
         value.controlTicks[effect] =
-          max(0'i32, footman.controls[effect].ends - world.tick)
+          max(if effect==StunControl:footman.hexState.airTicks else:0'i32,footman.controls[effect].ends-world.tick)
     return true
   false
 
@@ -3569,6 +3582,8 @@ proc heroActionError(world: World, hero: Hero, movement = false): ActionError =
   ## Rejects commands that a channel or active control effect prevents.
   if hero.hp <= 0 or hero.state == Dying:
     return ActionNotAlive
+  if hero.hexState.airTicks>0:return ActionStunned
+  if hero.hexState.ticks>0 and not movement:return ActionSilenced
   if hero.guardian.tauntTicks>0:return ActionTaunted
   if hero.portalEnds > 0:
     return ActionChanneling
@@ -4760,7 +4775,15 @@ proc updateFootman(world: World, footman: var Footman,
 
   if footman.camp == 0:
     footman.advanceWaypoints()
-  if footman.controls[StunControl].ends > world.tick or footman.winter.bindTicks>0:
+  if footman.hexState.ticks>0 and footman.hexState.airTicks==0 and footman.controls[StunControl].ends<=world.tick:
+    footman.swingTicks= -1
+    footman.targetId=0
+    footman.targetHeroId=0
+    footman.animClip=runClip
+    let destination=if footman.camp>0:footman.home else:footman.waypointAt(footman.waypointIndex)
+    world.followCreepPath(footman,destination)
+    return
+  if footman.controls[StunControl].ends > world.tick or footman.winter.bindTicks>0 or footman.hexState.airTicks>0:
     footman.animClip = idleClip
     inc footman.animTicks
     return
@@ -5001,6 +5024,7 @@ proc respawn(world: World, hero: Hero) =
   hero.clearNightLife()
   hero.ember=EmberStatus()
   hero.guardian=GuardianStatus()
+  hero.hexState=HexState()
   hero.venom=VenomStatus()
   world.clearVenomTarget(hero.id)
   hero.controls = default(typeof(hero.controls))
@@ -5654,6 +5678,7 @@ proc die(world: World, hero: Hero) =
   hero.clearNightLife()
   hero.ember=EmberStatus()
   hero.guardian=GuardianStatus()
+  hero.hexState=HexState()
   hero.venom=VenomStatus()
   world.clearVenomTarget(hero.id)
   hero.controls = default(typeof(hero.controls))
@@ -6804,6 +6829,7 @@ proc advanceSeveringVerdict(world:World,spell:var SpellCast) =
       world.hitTarget(UnitHit,target.id,spec.damage,hero.id,AbilityEffect,SeveringVerdict.ord.int32)
     spell.resolved=true
 
+proc resolveHexSpell(world:World,spell:var SpellCast):bool
 proc resolveWinterSpell(world:World,spell:var SpellCast):bool
 
 proc resolveSpell(world: World, spell: var SpellCast) =
@@ -6812,6 +6838,7 @@ proc resolveSpell(world: World, spell: var SpellCast) =
   if spell.ability==GaleSlash:
     world.resolveUmbralStep(spell)
     return
+  if world.resolveHexSpell(spell):return
   if world.resolveWinterSpell(spell):return
   if world.resolveGuardianSpell(spell):return
   if world.resolveEmberSpell(spell):return
@@ -7003,6 +7030,133 @@ proc advanceGroundShot(world: World, spell: var SpellCast) =
     spell.ends = world.tick + 12
   elif world.tick >= spell.impact:
     spell.resolved = true
+
+proc applyCritterCurse*(world:World,target,source,rank:int32) =
+  if rank<=0 or world.spellBlocked(target,CritterCurse):return
+  let duration=CritterCurse.abilitySpec(rank).durationTicks
+  template curse(unit:untyped) =
+    if unit.hp>0 and unit.state!=Dying:
+      unit.hexState.ends=max(unit.hexState.ends,world.tick+duration)
+      unit.hexState.ticks=unit.hexState.ends-world.tick
+      unit.swingTicks= -1
+      world.applyControl(target,SilenceControl,unit.hexState.ticks,source,CritterCurse.ord.int32)
+  let h=world.heroIndex(target)
+  let c=world.footmanIndex(target)
+  if h>=0:
+    let hero=world.heroes[h]
+    curse(hero)
+    hero.castPoseUntil=0
+    hero.hasQueuedCast=false
+    hero.attackObjectId=0
+    world.interruptPortal(hero)
+  elif c>=0:curse(world.footmen[c])
+
+proc updateHexMechanics*(world:World) =
+  template state(unit:untyped) =
+    unit.hexState.airTicks=0
+    if unit.hp<=0 or world.spellImmune(unit.id) or world.tick>=unit.hexState.ends:
+      if unit.controls[SilenceControl].ends==unit.hexState.ends:
+        unit.controls[SilenceControl]=ControlTimer()
+      unit.hexState.ticks=0;unit.hexState.ends=0
+    else:unit.hexState.ticks=unit.hexState.ends-world.tick
+  for hero in world.heroes:
+    state(hero)
+    if hero.hexState.excessMana:
+      let channel=hero.hexState.drainEnds==hero.castPoseUntil and hero.hexState.drainEnds>world.tick
+      if not channel and hero.mana>hero.maxMana:
+        hero.mana-=min(hero.mana-hero.maxMana,fractionalRegen(300,world.tick))
+      if hero.mana<=hero.maxMana:hero.hexState.excessMana=false
+  for creep in world.footmen.mitems:state(creep)
+  var write=0
+  var landings:seq[SpikeImpact]
+  for impact in world.spikeImpacts:
+    let h=world.heroIndex(impact.target)
+    let c=world.footmanIndex(impact.target)
+    if (h<0 and c<0) or (h>=0 and world.heroes[h].hp<=0) or (c>=0 and world.footmen[c].hp<=0):continue
+    if world.tick>=impact.lands:
+      landings.add impact
+      continue
+    if h>=0:world.heroes[h].hexState.airTicks=max(world.heroes[h].hexState.airTicks,impact.lands-world.tick)
+    else:world.footmen[c].hexState.airTicks=max(world.footmen[c].hexState.airTicks,impact.lands-world.tick)
+    world.spikeImpacts[write]=impact
+    inc write
+  world.spikeImpacts.setLen(write)
+  for impact in landings:
+    let spec=Riftspikes.abilitySpec(impact.rank)
+    world.hitTarget(UnitHit,impact.target,spec.damage,impact.source,AbilityEffect,Riftspikes.ord.int32)
+    world.applyControl(impact.target,StunControl,spec.controlTicks,impact.source,Riftspikes.ord.int32)
+
+proc resolveHexSpell(world:World,spell:var SpellCast):bool =
+  if spell.ability!=CritterCurse:return false
+  world.applyCritterCurse(spell.targetId,spell.heroId,spell.level)
+  true
+
+proc advanceRiftspikes(world:World,spell:var SpellCast) =
+  let caster=world.heroIndex(spell.heroId)
+  if caster<0:
+    spell.resolved=true
+    return
+  let team=world.heroes[caster].team
+  while spell.effectStep<7 and (world.tick-spell.effectStarted)*TickMilliseconds*2 >= (spell.effectStep+1)*125:
+    inc spell.effectStep
+    let point=spell.origin+scaledPlanar(WorldPoint(x:spell.direction.x,z:spell.direction.z),referenceDistance(100*spell.effectStep))
+    spell.position=point
+    template spike(unit:untyped,enemy:bool) =
+      if enemy and unit.hp>0 and unit.state!=Dying and unit.id notin spell.hitIds and
+          not world.spellBlocked(unit.id,Riftspikes) and within(point,unit.position,referenceDistance(150)):
+        spell.hitIds.add unit.id
+        world.spikeImpacts.add SpikeImpact(source:spell.heroId,target:unit.id,rank:spell.level,
+          lands:world.tick+millisecondsToTicks(520))
+        unit.hexState.airTicks=millisecondsToTicks(520)
+        world.applyControl(unit.id,StunControl,millisecondsToTicks(520),spell.heroId,Riftspikes.ord.int32)
+        when typeof(unit) is Hero:
+          unit.castPoseUntil=0
+          unit.hasQueuedCast=false
+    for hero in world.heroes:spike(hero,hero.team!=team)
+    for creep in world.footmen.mitems:spike(creep,creep.faction!=team.ord.int32)
+  if spell.effectStep==7:
+    spell.resolved=true
+    spell.ends=world.tick+12
+  else:spell.ends=world.tick+ticks(1)
+
+proc advanceAetherLeech(world:World,spell:var SpellCast) =
+  let i=world.heroIndex(spell.heroId)
+  let victim=world.heroIndex(spell.targetId)
+  if i<0:
+    spell.resolved=true
+    return
+  let hero=world.heroes[i]
+  let deadline=spell.effectStarted+ticks(4)
+  template finish() =
+    spell.resolved=true
+    spell.ends=world.tick+12
+    if hero.hexState.drainEnds==deadline:hero.hexState.drainEnds=0
+    if hero.castPoseUntil==deadline:hero.castPoseUntil=0
+  if victim<0 or hero.hp<=0 or hero.state==Dying or hero.castSerial!=spell.serial or
+      hero.castPoseUntil!=deadline or hero.controls[StunControl].ends>world.tick or
+      hero.hexState.airTicks>0 or hero.hexState.ticks>0 or
+      hero.controls[SilenceControl].ends>world.tick or hero.hexState.airTicks>0 or hero.hexState.ticks>0 or hero.guardian.tauntTicks>0:
+    finish()
+    return
+  let target=world.heroes[victim]
+  if target.hp<=0 or target.state==Dying or world.spellBlocked(target.id,AetherLeech) or
+      not within(hero.position,target.position,referenceDistance(1200)):
+    finish()
+    return
+  while spell.effectStep<16 and world.tick>=spell.effectStarted+millisecondsToTicks(250*(spell.effectStep+1)):
+    inc spell.effectStep
+    let amount=min(AetherLeech.abilitySpec(spell.level).bonusPercent div 4,
+      min(target.mana,max(0'i32,hero.maxMana*2-hero.mana)))
+    let old=target.mana
+    let before=hero.mana
+    target.mana-=amount
+    hero.mana+=amount
+    if hero.mana>hero.maxMana:hero.hexState.excessMana=true
+    when defined(replayEvents):
+      world.valueEvent(ManaChanged,hero.id,target.id,AbilityEffect,AetherLeech.ord.int32,old,target.mana,-amount)
+      world.valueEvent(ManaChanged,hero.id,hero.id,AbilityEffect,AetherLeech.ord.int32,before,hero.mana,amount)
+  if world.tick>=deadline:finish()
+  else:spell.ends=deadline+12
 
 proc updateWinterMechanics*(world:World) =
   var best:array[Team,int32]
@@ -7246,7 +7400,7 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   let hero = world.heroes[index]
   # Movement, stop, recasting, stun, silence and death can interrupt the cast.
   if hero.hp <= 0 or hero.state == Dying or
-    hero.castSerial != spell.serial or
+    hero.castSerial != spell.serial or hero.hexState.airTicks>0 or hero.hexState.ticks>0 or
     hero.castPoseUntil != spell.started + spec.castTicks or
     hero.controls[StunControl].ends > world.tick or
     hero.controls[SilenceControl].ends > world.tick or hero.guardian.tauntTicks>0:
@@ -7282,6 +7436,12 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   spell.released = true
   spell.effectStarted=world.tick
   world.releaseStormSpell(spell)
+  if spell.ability==Riftspikes:
+    spell.origin=hero.position
+  if spell.ability==AetherLeech:
+    hero.hexState.drainEnds=world.tick+ticks(4)
+    hero.castPoseUntil=hero.hexState.drainEnds
+    spell.ends=hero.hexState.drainEnds+12
   if spell.ability==Shatterstorm:
     hero.winter.channelEnds=world.tick+ticks(7)
     hero.castPoseUntil=hero.winter.channelEnds
@@ -7401,7 +7561,11 @@ proc advanceSpells*(world: World) =
             world.casts[write] = spell
             inc write
           continue
-      if spell.ability==Shatterstorm:
+      if spell.ability==Riftspikes:
+        world.advanceRiftspikes(spell)
+      elif spell.ability==AetherLeech:
+        world.advanceAetherLeech(spell)
+      elif spell.ability==Shatterstorm:
         world.advanceShatterstorm(spell)
       elif spell.ability in {CircuitSurge,SkyfireBolt,TempestReckoning}:
         world.advanceStormSpell(spell)
@@ -7464,6 +7628,7 @@ proc aimAbility*(
     let creep = world.footmanIndex(selected)
     let unit = world.heroIndex(selected)
     if unit < 0 and creep < 0: return ActionTargetUnavailable
+    if ability==AetherLeech and (unit<0 or world.heroes[unit].maxMana<=0):return ActionTargetUnavailable
     if spec.targetKind == AlliedHeroSpellTarget and unit < 0:
       return ActionTargetUnavailable
     if spec.targetKind == AlliedCreepSpellTarget and
@@ -7482,7 +7647,7 @@ proc aimAbility*(
       if not world.spellTarget(selected, target) or not target.alive or
         not world.visible(hero.team, target.position):
           return ActionTargetUnavailable
-      if not spec.canTarget(target.faction == hero.team.ord.int32):
+      if ability!=Riftspikes and not spec.canTarget(target.faction == hero.team.ord.int32):
         return ActionTargetUnavailable
       point = target.position
     outOfRange = not within(hero.position, point, spec.range)
@@ -8054,7 +8219,7 @@ proc updateHero(world: World, hero: Hero) =
       else:
         world.interruptPortal(hero)
     return
-  if hero.controls[StunControl].ends > world.tick:
+  if hero.controls[StunControl].ends > world.tick or hero.hexState.airTicks>0:
     hero.animClip = heroIdleClip
     inc hero.animTicks
     world.regenHeroMana(hero, world.tick)
@@ -8083,6 +8248,12 @@ proc updateHero(world: World, hero: Hero) =
     world.regenHeroMana(hero, world.tick)
     return
 
+  if hero.hexState.ticks>0:
+    hero.swingTicks= -1
+    hero.animClip=heroIdleClip
+    if hero.hasMoveTarget and hero.followHeroPath():hero.animClip=heroRunClip
+    world.regenHeroMana(hero,world.tick)
+    return
   if hero.winter.bindTicks>0:
     hero.swingTicks= -1
     hero.animClip=heroIdleClip
@@ -8295,7 +8466,7 @@ proc updateHero(world: World, hero: Hero) =
 
 proc immobile(world: World, hero: Hero): bool =
   ## Keeps channeling or controlled heroes in place during separation.
-  hero.portalEnds > 0 or hero.controls[StunControl].ends > world.tick or
+  hero.portalEnds > 0 or hero.hexState.airTicks>0 or hero.controls[StunControl].ends > world.tick or
     hero.controls[RootControl].ends > world.tick
 
 proc separateUnits(game: Game) =
@@ -8308,7 +8479,7 @@ proc separateUnits(game: Game) =
     if footman.state != Dying:
       game.collisionUnits.add CollisionUnit(body: footman.body, index: i,
         layer: footman.navLayer, team: footman.team,
-        fixed: footman.controls[StunControl].ends > world.tick or
+        fixed: footman.hexState.airTicks>0 or footman.controls[StunControl].ends > world.tick or
           footman.controls[RootControl].ends > world.tick)
       maximumRadius = max(maximumRadius, footman.body.radius)
   for i, hero in world.heroes:
@@ -8415,6 +8586,8 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.heroTurnStart)
   hash.addHashy(world.rng)
   hash.addHashy(world.matchSeed)
+  hash.addHashy(world.spikeImpacts.len)
+  for impact in world.spikeImpacts:hash.addHashy(impact)
   hash.addHashy(world.winterBinds.len)
   for binding in world.winterBinds:hash.addHashy(binding)
   hash.addHashy(world.stormSights.len)
@@ -8484,6 +8657,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.night)
     hash.addHashy(hero.ember)
     hash.addHashy(hero.guardian)
+    hash.addHashy(hero.hexState)
     hash.addHashy(hero.winter)
     hash.addHashy(hero.venom)
     hash.addHashy(hero.mana)
@@ -8603,6 +8777,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.night)
     hash.addHashy(footman.ember)
     hash.addHashy(footman.guardian)
+    hash.addHashy(footman.hexState)
     hash.addHashy(footman.winter)
     hash.addHashy(footman.venom)
     hash.addHashy(footman.hp)
@@ -8777,6 +8952,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   world.updateGuardianMechanics()
   world.updateVenomMechanics()
   world.updateWinterMechanics()
+  world.updateHexMechanics()
   var stormWrite=0
   for sight in world.stormSights:
     if world.tick<sight.ends:

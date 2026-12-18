@@ -245,7 +245,7 @@ Their normal movement and combat logic runs after drafting.
 
 `selfClass` is -1 until your pick. Class constants are `VanguardKnight`,
 `Ranger`, `Arcanist`, `DruidWarden`, `DemonHunter`, `DeathKnight`,
-`Crossbowman`, `FrostRegent`, `Warlock`, `Berserker`, `IronGuardian`, `VenomArcher`, `Stormcaller`, and `FrostWarden`, with IDs 0 through 13. `HeroClassCount` is 14; match seats remain 10.
+`Crossbowman`, `FrostRegent`, `Warlock`, `Berserker`, `IronGuardian`, `VenomArcher`, `Stormcaller`, `FrostWarden`, and `Hexcaster`, with IDs 0 through 14. `HeroClassCount` is 15; match seats remain 10.
 Draft queries update immediately. Other sampled self data updates next
 turn. `worldTick` includes draft ticks for action replay timing.
 
@@ -620,7 +620,7 @@ See [the port notes](../../docs/gota-reborn-embermaw.md) for engine limits.
 
 ## Iron Guardian frontline kit
 
-Iron Guardian is class ID 10. There are fourteen hero choices and ten player
+Iron Guardian is class ID 10. There are fifteen hero choices and ten player
 seats; `HeroClassCount` reports the roster size. Q Iron Challenge forces
 nearby enemies to attack the caster and grants 40 armor for 1.5/2/2.5/3s.
 W Searing Grudge deals 15/21/27/33 magical damage each second for
@@ -636,7 +636,7 @@ See [the port notes](../../docs/gota-reborn-iron-guardian.md) for costs and limi
 
 ## Venom Archer poison kit
 
-Venom Archer is class ID 11; `HeroClassCount` is 14 while match seats remain 10.
+Venom Archer is class ID 11; `HeroClassCount` is 15 while match seats remain 10.
 Q Caustic Bolts is an autocast attack modifier: self-target toggles it, enemy
 selection orders one manually enhanced attack (600 range instead of 575).
 It costs 20 mana per fired attack, adds 1 physical damage, then deals
@@ -657,7 +657,7 @@ See [the port notes](../../docs/gota-reborn-venom-archer.md) for engine limits.
 
 ## Stormcaller lightning kit
 
-Stormcaller is class ID 12; `HeroClassCount` is 14 while match seats remain ten.
+Stormcaller is class ID 12; `HeroClassCount` is 15 while match seats remain ten.
 Q Circuit Surge chains 85/100/115/145 magical damage through 5/7/9/15 visible
 units, with 500 jump radius and no repeated targets. Cast range 700, mana
 65/70/75/80, cooldown 1.75s. W Skyfire Bolt deals 100/175/275/350 delayed
@@ -676,7 +676,7 @@ when a useful visible enemy is available; its engine target cohort is global.
 
 ## Frost Warden support kit
 
-Frost Warden is class ID 13; `HeroClassCount` is 14 with ten match seats.
+Frost Warden is class ID 13; `HeroClassCount` is 15 with ten match seats.
 Q Glacial Bloom is a ground-targeted 400-radius burst for 100/150/200/250 magical
 damage, slowing movement 30% and attacks 20% for 3.5/4/4.5/5s. Range 700, mana
 100/120/140/160, cooldown 15s. W Rime Prison roots and disarms an enemy while
@@ -694,6 +694,26 @@ The existing channel field now also reports the ultimate; policies should wait
 or deliberately cancel it with an order. Stun, silence and death interrupt it.
 See [the port notes](../../docs/gota-reborn-frost-warden.md) for native aura timing,
 creep categories, root pulse clocks and final channel callback approximations.
+
+## Hexcaster control kit
+
+Hexcaster is class ID 14; `HeroClassCount` is 15 with ten match seats.
+Q Riftspikes sends a 700-unit directional wave through seven sampled circles
+of radius 150, dealing 60/130/200/260 magical damage on landing after a 0.52s
+lift, followed by 0.5/1/1.5/2s stun. Point-order range 500, mana 100/120/145/170,
+cooldown 12s. W Critter Curse disables attacks, spells, items and evasion,
+replacing base movement speed with 100 while preserving supported auras and
+resistances. Duration 1.75/2.5/3.25/4s, range 500, mana 125/150/175/200,
+cooldown 15s. E Aether Leech is ACTIVE despite using slot 2: channels four
+seconds, transferring 5/10/15/30 mana each quarter second. Cast range 850,
+tether range 1200, cost 10, cooldown 20/15/10/5s. Siphoned excess can temporarily
+reach twice normal mana capacity and decays after channeling. R Soul Rupture
+is a delayed 600/725/850 magical burst, range 900, mana 200/420/650, cooldown
+160/100/40s. There are no kill stacks. Q/W/E rank gates are 1/3/5/7; R 6/11/16.
+Active skills use a 0.3s cast point; R adds the native quarter-second delay.
+The existing channel field reports the siphon. Orders, stun, silence and death
+can interrupt it. See [port notes](../../docs/gota-reborn-hexcaster.md) for native
+pause, transformation, mana overflow, visibility and unit-category limitations.
 
 ## Crowd control
 

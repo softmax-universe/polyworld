@@ -82,6 +82,21 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of Riftspikes:
+    result.subtitle=rankLabel & " / Ground direction / Airborne wave"
+    result.description="Sends spikes 700 reference units in a fixed direction, sampling 150-radius circles every 100 units. Each enemy is lifted for 0.52s, takes magical damage on landing, then is stunned. May be cast into fog."
+    result.rows.add ("Landing stun",seconds(spec.controlTicks))
+  of CritterCurse:
+    result.subtitle=rankLabel & " / Selected enemy / Transformation"
+    result.description="Disables attacks, spells, items and evasion while replacing base movement speed with 100 reference units per second. Armor, magic resistance and supported auras remain. Can be dispelled."
+    result.rows.add ("Duration",seconds(spec.durationTicks))
+  of AetherLeech:
+    result.subtitle=rankLabel & " / Selected enemy / Four-second channel"
+    result.description="Drains mana in quarter-second pulses. The tether ends beyond 1200 reference units or when interrupted. Can hold excess siphoned mana temporarily; excess decays after channeling."
+    result.rows.add ("Mana drained per second",$spec.bonusPercent)
+  of SoulRupture:
+    result.subtitle=rankLabel & " / Selected enemy / Magical burst"
+    result.description="Deals a large magical burst after a quarter-second effect delay. Spell immunity blocks it. This kit does not gain permanent damage from kills."
   of GlacialBloom:
     result.subtitle=rankLabel & " / Ground area / Frost burst"
     result.description="Blasts enemies within 400 reference units for magical damage, slowing movement by 30% and attacks by 20%. May be cast into fog."

@@ -64,6 +64,8 @@ and 0.25 HP/s base regeneration. Stormcaller adds the thirteenth: 19 + 2.3
 strength, 11 + 1.2 agility, 20 + 2.7 intelligence (primary), and 0.25 HP/s base regeneration.
 Frost Warden adds the fourteenth: 16 + 1.7 strength, 16 + 1.6 agility,
 21 + 2.9 intelligence (primary), and 0.25 HP/s base regeneration.
+Hexcaster adds the fifteenth: 16 + 1.7 strength, 15 + 1.5 agility,
+22 + 3 intelligence (primary), and 0.25 HP/s base regeneration.
 
 Attribute Bonus is a separate learnable skill in the map, not an automatic extra
 bonus on leveling. Binary ability overrides were decoded for inspection but
@@ -88,7 +90,8 @@ The shared leveling change used gameplay version 93. The subsequent
 [Iron Guardian](gota-reborn-iron-guardian.md) used version 103;
 [Venom Archer](gota-reborn-venom-archer.md) used version 104;
 [Stormcaller](gota-reborn-stormcaller.md) used version 105;
-[Frost Warden](gota-reborn-frost-warden.md) advances gameplay version to 106;
+[Frost Warden](gota-reborn-frost-warden.md) used version 106;
+[Hexcaster](gota-reborn-hexcaster.md) advances gameplay version to 107;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

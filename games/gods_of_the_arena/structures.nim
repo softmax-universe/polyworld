@@ -520,7 +520,7 @@ proc refreshOwnStructures*(game: Game, index: int) =
   own("velocity.y", worldToTiles(hero.velocity.z, WorldScale))
   own(
     "controls.stunTicks",
-    max(0'i32, hero.controls[StunControl].ends - world.tick)
+    max(hero.hexState.airTicks, hero.controls[StunControl].ends - world.tick)
   )
   own(
     "controls.rootTicks",

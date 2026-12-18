@@ -70,7 +70,8 @@ const
     "gota_iron_guardian",
     "gota_venom_archer",
     "gota_stormcaller",
-    "gota_frost_warden"
+    "gota_frost_warden",
+    "gota_hexcaster"
   ]
   # Existing model preset IDs; player-facing names come from HeroSpecs.
   HeroPresets*: array[HeroClass, string] = [
@@ -79,7 +80,8 @@ const
     "Vanguard Knight", # Shared original armored model until a bespoke guardian preset.
     "Ranger", # Original ranged model shared until a bespoke venom archer preset.
     "Arcanist", # Original caster model shared until a bespoke stormcaller preset.
-    "Arcanist" # Original caster model shared until a bespoke frost warden preset.
+    "Arcanist", # Original caster model shared until a bespoke frost warden preset.
+    "Warlock" # Original caster model shared until a bespoke hexcaster preset.
   ]
   HeroClips* = [
     "Jog_Fwd_Loop", "Idle_Loop", "Death01", "Sword_Idle", "Sword_Attack",
@@ -105,7 +107,8 @@ const
     HeroPortraitRoot & "vanguard_knight.profile.png",
     HeroPortraitRoot & "ranger.profile.png",
     HeroPortraitRoot & "arcanist.profile.png",
-    HeroPortraitRoot & "arcanist.profile.png"
+    HeroPortraitRoot & "arcanist.profile.png",
+    HeroPortraitRoot & "warlock.profile.png"
   ]
 
 type

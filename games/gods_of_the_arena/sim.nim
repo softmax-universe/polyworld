@@ -6585,6 +6585,9 @@ proc resolveVeilSpell(world:World,spell:SpellCast):bool =
     let creep=world.footmanIndex(id)
     if unit>=0:world.healHero(world.heroes[unit],spec.heal,hero.id,AbilityEffect,AetherSiphon.ord.int32)
     elif creep>=0:
+      # Native life addition caps at maximum life, including its fraction.
+      if int64(world.footmen[creep].hp)+spec.heal>world.footmen[creep].unitMaxHp:
+        world.footmen[creep].damageRemainder=0
       world.footmen[creep].hp=min(world.footmen[creep].unitMaxHp,world.footmen[creep].hp+spec.heal)
     visited.add id
     template burst(enemy:untyped,hostile:bool) =
@@ -6605,23 +6608,26 @@ proc resolveVeilSpell(world:World,spell:SpellCast):bool =
           not world.returning(unit) and world.visible(hero.team,unit.position) and
           within(point,unit.position,referenceDistance(500)):candidates.add unit.id
     candidates.sort()
-    var selected:WorldObject
+    var selectedLife:int64
     for id in candidates:
       var unit:WorldObject
       discard world.spellTarget(id,unit)
+      let index=world.heroIndex(id)
+      let remainder=if index>=0:world.heroes[index].damageRemainder
+        else:world.footmen[world.footmanIndex(id)].damageRemainder
+      let life=int64(unit.hp)*10000-remainder
       if result==0:
         result=id
-        selected=unit
-      let index=world.heroIndex(id)
+        selectedLife=life
       let maxHp=if index>=0:world.heroes[index].maxHp
         else:world.footmen[world.footmanIndex(id)].unitMaxHp
-      if unit.hp<maxHp:
+      if life<int64(maxHp)*10000:
         let selectedHero=world.heroIndex(result)>=0
         if (index>=0 and not selectedHero) or
-            (index>=0 and selectedHero and unit.hp<selected.hp) or
-            (not selectedHero and unit.hp<selected.hp):
+            (index>=0 and selectedHero and life<selectedLife) or
+            (not selectedHero and life<selectedLife):
           result=id
-          selected=unit
+          selectedLife=life
   healAndBurst(hero.id)
   var previous=hero.position
   var selected=if target.id!=hero.id:target.id else:nextPatient(previous)

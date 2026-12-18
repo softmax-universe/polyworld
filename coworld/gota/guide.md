@@ -595,6 +595,36 @@ if selfRespawnTicks > 0 then
 end if
 ```
 
+## Veilbinder rescue healer kit
+
+Veilbinder uses stable class token `Warlock` (ID 8). Strength is 16 + 1.85/level,
+agility 21 + 1.7 and primary intelligence 27 + 3.4. At levels 1/25, HP is
+454/1290, mana 351/1404 and average ordinary attack damage 50/131. Movement
+is 305 reference units/s and ordinary attack range 500 reference units.
+
+Q Venom Thread starts a 33% movement slow. Rank two and above add 66% slow
+after one second; ranks three/four stun for one second after two seconds.
+Eight 8/16/24/32 physical poison pulses follow, starting at second 1/2/3/3.
+The visible bolt briefly interrupts on arrival, independently of poison timing.
+Range is 600, mana 100/115/130/145, cooldown 15/13/11/7s. W Last Ember
+prevents damage from lowering an allied hero below one HP for five seconds;
+it can target self and warded allies. It neither heals nor silences. Range is
+550/700/850/1000, mana 140/130/120/110 and cooldown 60/45/30/15s.
+E Mending Cascade heals the caster plus up to 3/4/5/6 other allies for
+80/100/120/140 each. The selected ally is first; later hops search within 500
+of the previous patient, prioritizing injured heroes and comparing actual
+current HP, including fractions. Each healed unit deals equal physical damage
+to enemies within 210; overlapping bursts can hit the same enemy repeatedly.
+Cast range is 900, mana 80/90/100/110 and cooldown 12/10/8/6s.
+R Twilight Loom marks living heroes within 600 of the selected point once.
+It starts allies at +1 armor and enemies at -1, changing by one each second
+for 12/18/24s. Range is 2000, mana 100 and cooldown 40s; point vision is
+800 for five seconds. The cohort stays fixed after units leave or enter.
+All four skills are active with a 0.3s cast point. Q/W/E rank gates are
+1/3/5/7, R 6/11/16. Spell strength follows skill rank without automatic hero-
+level amplification. Timings quantize to 30ms steps.
+See [port notes](../../docs/gota-reborn-veilbinder.md) for source traces and limits.
+
 ## Stormbound Knight melee kit
 
 Stormbound Knight uses stable class token `VanguardKnight` (ID 0). Primary
@@ -801,7 +831,6 @@ pause, transformation, mana overflow, visibility and unit-category limitations.
 | Hero | Ability | Effect | Base rank-one damage, before hero-level bonus |
 | --- | --- | --- | --- |
 | Stormbound Knight | Q: Thunderbrand | Area stun for 2 seconds | 100 |
-| Warlock | W: Dread Pact | Silence for 2 seconds | 84 |
 | Druid | R: Golem Seed | Root for 2 seconds | 49 |
 | Lich | W: Bone Marionette | Root for 1.5 seconds | 49 |
 

@@ -1517,165 +1517,92 @@
           </div>
         </article>
 
-        <!-- Warlock -->
+        <!-- Veilbinder -->
         <article class="hero-card" id="warlock">
           <div class="hero-head">
             <div class="portrait red">
-              <img src="../../../../polyworld_art/characters/chargen/portraits/warlock.profile.png" alt="Warlock">
-              <div class="lvl">1-20</div>
+              <img src="../../../../polyworld_art/characters/chargen/portraits/warlock.profile.png" alt="Veilbinder">
+              <div class="lvl">1–25</div>
             </div>
             <div>
               <div class="team red">RED TEAM</div>
-              <h3>WARLOCK</h3>
-              <div class="role" style="color:var(--red)">SUPPORT · DIRECT HEALER</div>
+              <h3>VEILBINDER</h3>
+              <div class="role" style="color:var(--red)">RANGED · RESCUE HEALER</div>
               <div class="stats">
-                <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>338 → 1098</b><span class="muted">HP +40/LVL</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/mana.png" alt=""><div><b>194 → 814</b><span class="muted">MANA · LEVEL 1 → 20</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>26 → 102</b><span class="muted">BASIC DAMAGE +4/LVL</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>4.50</b><span class="muted">RANGE</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>2.41 → 2.92</b><span class="muted">MOVE</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/damage.png" alt=""><div><b>0.80</b><span class="muted">ATTACKS / S</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>454 → 1290</b><span class="muted">HP · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/mana.png" alt=""><div><b>351 → 1404</b><span class="muted">MANA · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>50 → 131</b><span class="muted">AVERAGE BASIC DAMAGE · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>500</b><span class="muted">ATTACK RANGE · REFERENCE UNITS</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>305</b><span class="muted">REFERENCE UNITS / S</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/damage.png" alt=""><div><b>1.7s</b><span class="muted">BASE ATTACK TIME · BEFORE HASTE</span></div></div>
               </div>
-              <div class="bars">
-                <div class="bar hp"><i style="width:23%"></i><div class="bar-label"><span>HEALTH</span><span>338 → 1098</span></div></div>
-                <div class="bar mp"><i style="width:98%"></i><div class="bar-label"><span>MANA</span><span>194 → 814</span></div></div>
-              </div>
+              <p>Strength 16 + 1.85/level · Agility 21 + 1.7/level · Primary intelligence 27 + 3.4/level. Level-one armor 1.94. Base health regeneration 0.25 HP/s before attributes.</p>
+              <p>All four abilities are active. Spend skill points: Q/W/E ranks unlock at levels 1/3/5/7, R at 6/11/16. Spell strength follows learned rank. Distances use reference units (128 per terrain tile). Active skills have a 0.3s cast point; timings round to 30ms simulation steps.</p>
             </div>
           </div>
           <div class="abilities">
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/moth_hex.png" alt="" loading="lazy">
-                  <kbd class="key">Q</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="11"/><path class="icon-line" d="M24 5v10m0 18v10M5 24h10m18 0h10"/><circle class="icon-core" cx="24" cy="24" r="3"/></svg>
-                  <div><span>Affects</span><b>Single target</b></div>
-                </div>
-              </div>
-              <h4>Mending Hex</h4>
-              <p class="cast-type">Projectile</p>
-              <table class="ability-levels" aria-label="Mending Hex spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th><th scope="col">Healing</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/venom_thread.png" alt="Venom Thread" loading="lazy"><kbd class="key">Q</kbd></div></div>
+              <h4>Venom Thread</h4>
+              <p class="cast-type">Selected enemy / staged physical poison</p>
+              <table class="ability-levels" aria-label="Venom Thread ranks">
+                <caption>Learned rank values · damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Physical damage per pulse</th><th scope="col">Mana</th><th scope="col">Cooldown</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>35</td><td>220 HP</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>52</td><td>330 HP</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>70</td><td>440 HP</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>87</td><td>550 HP</td></tr>
+                  <tr><th scope="row">1</th><td>1</td><td>8</td><td>100</td><td>15s</td></tr>
+                  <tr><th scope="row">2</th><td>3</td><td>16</td><td>115</td><td>13s</td></tr>
+                  <tr><th scope="row">3</th><td>5</td><td>24</td><td>130</td><td>11s</td></tr>
+                  <tr><th scope="row">4</th><td>7</td><td>32</td><td>145</td><td>7s</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>24</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>3</span><span class="ability-charge-pips" aria-hidden="true"><span></span><span></span><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>2s</dd></div>
-                <div><dt>Recharge</dt><dd>12s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>Instant</dd></div>
-                <div><dt>Cast range</dt><dd>6 tiles</dd></div>
-              </dl>
-              <p class="bonus">Heals one selected allied hero, including yourself, or damages one selected enemy. Ground shots damage the first enemy along their path and do not heal allies.</p>
+              <p class="bonus">600 cast range. Initially slows movement by 33%. Rank two and above add a 66% slow after one second; ranks three and four stun for one second after two seconds. Eight poison pulses follow at one-second intervals. The visible bolt briefly interrupts on arrival; poison timing starts at release independently of the bolt.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/dread_totem.png" alt="" loading="lazy">
-                  <kbd class="key">W</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="11"/><path class="icon-line" d="M24 5v10m0 18v10M5 24h10m18 0h10"/><circle class="icon-core" cx="24" cy="24" r="3"/></svg>
-                  <div><span>Affects</span><b>Single target</b></div>
-                </div>
-              </div>
-              <h4>Dread Pact</h4>
-              <p class="cast-type">Projectile</p>
-              <p>Silences enemy heroes and creeps for 2 seconds. Duration does not scale with rank.</p>
-              <table class="ability-levels" aria-label="Dread Pact spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th><th scope="col">Healing</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/last_ember.png" alt="Last Ember" loading="lazy"><kbd class="key">W</kbd></div></div>
+              <h4>Last Ember</h4>
+              <p class="cast-type">Selected allied hero / damage rescue</p>
+              <table class="ability-levels" aria-label="Last Ember ranks">
+                <caption>Learned rank values · damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Range</th><th scope="col">Mana</th><th scope="col">Cooldown</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>84</td><td>240 HP</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>126</td><td>360 HP</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>168</td><td>480 HP</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>210</td><td>600 HP</td></tr>
+                  <tr><th scope="row">1</th><td>1</td><td>550</td><td>140</td><td>60s</td></tr>
+                  <tr><th scope="row">2</th><td>3</td><td>700</td><td>130</td><td>45s</td></tr>
+                  <tr><th scope="row">3</th><td>5</td><td>850</td><td>120</td><td>30s</td></tr>
+                  <tr><th scope="row">4</th><td>7</td><td>1000</td><td>110</td><td>15s</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>42</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>9s</dd></div>
-                <div><dt>Recharge</dt><dd>9s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>0.75s</dd></div>
-                <div><dt>Cast range</dt><dd>6 tiles</dd></div>
-              </dl>
-              <p class="bonus">Heals one selected allied hero, including yourself, or damages one selected enemy. Ground shots damage the first enemy along their path and do not heal allies.</p>
+              <p class="bonus">For five seconds, incoming damage cannot lower the selected hero below one HP. Can target yourself and spell-immune allied heroes. Does not heal, grant invulnerability or silence enemies. Creeps cannot be selected.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/aether_siphon.png" alt="" loading="lazy">
-                  <kbd class="key">E</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><circle class="icon-core" cx="24" cy="24" r="4"/></svg>
-                  <div><span>Affects</span><b>Self</b></div>
-                </div>
-              </div>
-              <h4>Aether Siphon</h4>
-              <p class="cast-type">Self cast</p>
-              <table class="ability-levels" aria-label="Aether Siphon spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Mana</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/mending_cascade.png" alt="Mending Cascade" loading="lazy"><kbd class="key">E</kbd></div></div>
+              <h4>Mending Cascade</h4>
+              <p class="cast-type">Selected allied unit / healing chain</p>
+              <table class="ability-levels" aria-label="Mending Cascade ranks">
+                <caption>Learned rank values · damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Healing / physical damage</th><th scope="col">Other allies</th><th scope="col">Mana</th><th scope="col">Cooldown</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>30 mana</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>45 mana</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>60 mana</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>75 mana</td></tr>
+                  <tr><th scope="row">1</th><td>1</td><td>80</td><td>3</td><td>80</td><td>12s</td></tr>
+                  <tr><th scope="row">2</th><td>3</td><td>100</td><td>4</td><td>90</td><td>10s</td></tr>
+                  <tr><th scope="row">3</th><td>5</td><td>120</td><td>5</td><td>100</td><td>8s</td></tr>
+                  <tr><th scope="row">4</th><td>7</td><td>140</td><td>6</td><td>110</td><td>6s</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>0</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>7s</dd></div>
-                <div><dt>Recharge</dt><dd>7s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>Instant</dd></div>
-              </dl>
-              <p class="bonus">Restores your mana.</p>
+              <p class="bonus">900 cast range. Always heals the caster, then the selected ally and a chain of allies within 500 of each previous patient. Later patients prioritize injured heroes and compare current health, including fractions. Each healed unit damages enemies within 210; overlapping bursts can hit one enemy repeatedly. Each patient is visited once.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/void_portal.png" alt="" loading="lazy">
-                  <kbd class="key">R</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><path fill-rule="evenodd" d="M42 24a18 18 0 1 0-36 0a18 18 0 1 0 36 0M32 24a8 8 0 1 1-16 0a8 8 0 1 1 16 0"/></svg>
-                  <div><span>Footprint</span><b>Ring</b></div>
-                </div>
-              </div>
-              <h4>Void Portal</h4>
-              <p class="cast-type">Area cast</p>
-              <table class="ability-levels" aria-label="Void Portal spell levels">
-                <caption>Base rank values · 3 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/twilight_loom.png" alt="Twilight Loom" loading="lazy"><kbd class="key">R</kbd></div></div>
+              <h4>Twilight Loom</h4>
+              <p class="cast-type">Ground cast / fixed hero cohort</p>
+              <table class="ability-levels" aria-label="Twilight Loom ranks">
+                <caption>Learned rank values · damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Duration</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>6</td><td>47</td></tr>
-                  <tr><th scope="row">2</th><td>12</td><td>70</td></tr>
-                  <tr><th scope="row">3</th><td>18</td><td>94</td></tr>
+                  <tr><th scope="row">1</th><td>6</td><td>12s</td></tr>
+                  <tr><th scope="row">2</th><td>11</td><td>18s</td></tr>
+                  <tr><th scope="row">3</th><td>16</td><td>24s</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>90</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>24s</dd></div>
-                <div><dt>Recharge</dt><dd>24s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>1s</dd></div>
-                <div><dt>Cast range</dt><dd>5 tiles</dd></div>
-                <div><dt>Radius</dt><dd>2 tiles</dd></div>
-                <div><dt>Inner radius</dt><dd>0.67 tiles</dd></div>
-                <div><dt>Visual effect</dt><dd>Helix</dd></div>
-              </dl>
-              <p class="bonus">Locks at your aimed map position. Hits all enemies in the ring at impact. The center is safe.</p>
+              <p class="bonus">100 mana, 40s cooldown, 2000 range. Captures living heroes within 600 once: allies gain armor, enemies lose armor, starting at one point and changing by one each second until expiry. Moving out does not remove the effect; later entrants are not added. Reveals the selected point within 800 for five seconds.</p>
             </article>
           </div>
         </article>

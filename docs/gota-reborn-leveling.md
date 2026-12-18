@@ -97,7 +97,8 @@ follow-up used version 108;
 [Cinderweaver’s wave budget](gota-reborn-cinderweaver.md) used version 110;
 [Duskwarden’s fractional threshold](gota-reborn-duskwarden.md) used version 111;
 [Frost Warden’s endcast cleanup](gota-reborn-frost-warden.md) used version 112;
-[Stormbound Knight’s scripted projectile](gota-reborn-stormbound-knight.md) advances gameplay version to 113;
+[Stormbound Knight’s scripted projectile](gota-reborn-stormbound-knight.md) used version 113;
+[Veilbinder’s fractional patients](gota-reborn-veilbinder.md) advances gameplay version to 114;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

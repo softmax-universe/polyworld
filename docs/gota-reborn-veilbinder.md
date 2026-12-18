@@ -3,8 +3,8 @@
 The approved Warlock → Dazzle mapping now appears as **Veilbinder**, preserving
 its stable enum ordinal and its own existing model/portrait. Four ability IDs
 now display Venom Thread, Last Ember, Mending Cascade and Twilight Loom.
-All four abilities are active, including E. Gameplay version is 100; the
-replay container format remains 9.
+All four abilities are active, including E. The original port used gameplay
+100; fractional patient selection uses 114. The replay container remains 9.
 
 ## Reference authority and attributes
 
@@ -172,7 +172,7 @@ creep caps, chain reach, immune secondary recipients, overlapping physical
 bursts, the fixed armor cohort, positive/negative mitigation, expiry, real
 combat publication, clones/hashes and vision-cache expiry.
 
-Validation passed: dedicated Veilbinder checks plus content, spells, base,
+Original port validation passed: dedicated Veilbinder checks plus content, spells, base,
 controls, progression, Frost Regent, Stormbound Knight, Duskwarden, Rime
 Huntress, Ironbolt, Cinderweaver, Grove Sentinel, replays, tooltips, leveling,
 drafts, abilities, structures, observations, attacks, targets, host, effects
@@ -180,3 +180,34 @@ and audio (25 modules total). The native GotA executable compiled successfully.
 Older unarmored fixtures now use a remaining unported hero, and generic legacy
 projectile tests use that hero's still-legacy projectile rather than the newly
 scripted poison ability.
+
+## Fractional patient selection follow-up — gameplay 114
+
+NI4 compares real `UNIT_STATE_LIFE` with maximum life and with the selected
+candidate's current life. The earlier adapter used only displayed integer HP.
+Mending Cascade now uses `hp * 10000 - damageRemainder` for injury tests and
+patient comparisons. An allied hero with 999.9999/1000 HP is injured and can
+take priority over a creep. Allies displaying the same whole HP are ordered
+by their actual remaining life; exact ties retain the existing stable-ID
+ordering adapter. The script's conditional hero priority is unchanged.
+
+N44 adds healing to each recipient's current life. Creep recipients now clear
+their fractional deficit when the heal exceeds maximum life, rather than
+leaving an invisible wound on an overhealed unit. An integer heal that merely
+brings the whole-HP field to maximum preserves any remaining fraction. This
+change is scoped to Mending Cascade's existing creep-heal path; it does not
+assert a new shared healing implementation for other abilities.
+
+The public card and BASIC guide now show Veilbinder's current name, original
+colorful spell icons, stats, active third skill and source rank gates. The
+obsolete claim that Last Ember silences enemies has been removed. No new
+hero identities, balance numbers or reference artwork are introduced.
+
+Follow-up validation: the new patient-selection regression failed before the
+fix and now passes at all four ranks. Checks include fractional creep/hero
+ordering, a hero injured by 1/10000 HP taking priority over creeps, stable exact
+ties, overheal cleanup and snapshot/hash reproduction. Veilbinder, content,
+base, spells, abilities, replays, host, controls, tooltips, observations and
+attacks passed (11 modules total), as did the native GotA build. Archive hash,
+source comparisons, original card image paths and embedded guide synchronization
+were verified. The downloaded archive and extracted source remain untracked.

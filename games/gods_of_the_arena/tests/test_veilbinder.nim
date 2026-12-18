@@ -280,4 +280,71 @@ block:
   w.rebuildVision()
   doAssert not w.visible(RedTeam,point)
 
+echo "Checking fractional current-life priority and full creep healing"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=rank
+  w.heroes[1].position=WorldPoint(z:referenceDistance(5000))
+  w.heroes[2].position=WorldPoint(z:referenceDistance(5000))
+  let count=int(AetherSiphon.abilitySpec(rank).extraTargets)+1
+  for i in 0 ..< count:
+    w.footmen.add Footman(id:1000+i.int32,team:RedTeam,hp:50,
+      damageRemainder:(i.int32+1)*1000,position:WorldPoint(z:referenceDistance(100)))
+  let snapshot=w.clone()
+  doAssert w.applyCastTarget(100,PassiveAbility.ord.int32,100)
+  w.advance(millisecondsToTicks(300))
+  doAssert w.footmen[0].hp==50 and w.footmen[0].damageRemainder==1000
+  for i in 1 ..< count:
+    doAssert w.footmen[i].hp==w.footmen[i].unitMaxHp
+    doAssert w.footmen[i].damageRemainder==0
+  let hash=Game(world:w).stateHash()
+  w.restore(snapshot)
+  doAssert w.applyCastTarget(100,PassiveAbility.ord.int32,100)
+  w.advance(millisecondsToTicks(300))
+  doAssert Game(world:w).stateHash()==hash
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=1
+  w.heroes[1].hp=w.heroes[1].maxHp
+  w.heroes[1].damageRemainder=1 # 999.9999: injured despite displaying 1000.
+  w.heroes[2].position=WorldPoint(z:referenceDistance(5000))
+  for i in 0 .. 3:
+    w.footmen.add Footman(id:50+i.int32,team:RedTeam,hp:30,
+      position:WorldPoint(z:referenceDistance(100)))
+  doAssert w.applyCastTarget(100,PassiveAbility.ord.int32,100)
+  w.advance(millisecondsToTicks(300))
+  doAssert w.heroes[1].damageRemainder==0 # Injured hero takes priority over creeps.
+  doAssert w.footmen[0].hp==60 and w.footmen[1].hp==60
+  doAssert w.footmen[2].hp==30 and w.footmen[3].hp==30
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=1
+  w.heroes[1].position=WorldPoint(z:referenceDistance(5000))
+  w.heroes[2].position=WorldPoint(z:referenceDistance(5000))
+  for i in 0 .. 3:
+    w.footmen.add Footman(id:1000+i.int32,team:RedTeam,hp:50,
+      damageRemainder:5000,position:WorldPoint(z:referenceDistance(100)))
+  doAssert w.applyCastTarget(100,PassiveAbility.ord.int32,100)
+  w.advance(millisecondsToTicks(300))
+  for i in 0 .. 2:doAssert w.footmen[i].hp==60 and w.footmen[i].damageRemainder==0
+  doAssert w.footmen[3].hp==50 # Exact real-life ties retain stable ID ordering.
+
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=1
+  w.heroes[1].damageRemainder=1000
+  w.heroes[2].damageRemainder=5000
+  for sample in [(103'i32,7000'i32),(104'i32,9000'i32)]:
+    w.heroes.add Hero(id:sample[0],class:Ranger,team:RedTeam,level:1,
+      hp:100,maxHp:1000,damageRemainder:sample[1],
+      position:WorldPoint(z:referenceDistance(100)))
+  w.stats=newCombatStats(w.heroes.len)
+  for i,hero in w.heroes:w.stats.teams[i]=hero.team.ord
+  doAssert w.applyCastTarget(100,PassiveAbility.ord.int32,100)
+  w.advance(millisecondsToTicks(300))
+  doAssert w.heroes[1].hp==100 and w.heroes[1].damageRemainder==1000
+  for i in [2,5,6]:doAssert w.heroes[i].hp==180
+  doAssert w.heroes[2].damageRemainder==5000
+  doAssert w.heroes[5].damageRemainder==7000 and w.heroes[6].damageRemainder==9000
+
 echo "Veilbinder checks passed"

@@ -210,7 +210,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Duration",seconds(spec.durationTicks))
   of AetherSiphon:
     result.subtitle = rankLabel & " / Allied unit / Healing chain"
-    result.description = "Always heals you, then the selected ally and a chain of visible nearby allies. Every healed unit damages enemies within 210 reference units, using physical damage. Clustered allies can damage the same enemy repeatedly."
+    result.description = "Always heals you, then the selected ally and a chain of visible nearby allies. Every healed unit damages enemies within 210 reference units, using physical damage. Clustered allies can damage the same enemy repeatedly. Later patients prioritize injured heroes and compare current health, including fractions."
     result.rows.add ("Other allies",$spec.extraTargets)
     result.rows.add ("Bounce distance",tiles(referenceDistance(500)))
     result.rows.add ("Damage radius",tiles(referenceDistance(210)))

@@ -29,7 +29,10 @@ block workerStatsAndCargoSpeed:
     doAssert stats.hp == 40
     doAssert stats.sightTiles == unitOf(player, ArcherUnit).sightTiles
     doAssert stats.armorTenths == 40
-    doAssert stats.basicTenths == 10 and stats.piercingTenths == 10
+    doAssert stats.basicTenths == 15 and stats.piercingTenths == 15
+    doAssert stats.attackDamageTenths(0) == 30
+    doAssert stats.attackDamageTenths(10) == 20
+    doAssert stats.attackDamageTenths(20) == 15
     doAssert stats.cooldownTicks == 36 and stats.rangeTiles == 1
     doAssert stats.gold == 400 and stats.wood == 0
     let
@@ -80,7 +83,8 @@ block workersFightOnlyWhenOrdered:
     world.run(attackWindupTicks(PeonUnit))
     doAssert enemy.hp == 60, "An unfinished worker attack must do no damage"
     world.tickWorld(nil)
-    doAssert enemy.hp == 59, "Worker piercing damage must reach armored targets"
+    let afterFirstHit = enemy.hp
+    doAssert 60 - afterFirstHit in 1 .. 2, "1.5 piercing damage rounds to 1 or 2 HP"
     doAssert worker.state == UnitAttacking
     world.damageEntity(workerId, 1, 1 - player, enemy.tile)
     doAssert worker.state == UnitAttacking and worker.targetId == enemyId,
@@ -91,7 +95,10 @@ block workersFightOnlyWhenOrdered:
       snapshot.tickWorld(nil)
       doAssert Game(world: world).stateHash() ==
         Game(world: snapshot).stateHash()
-      doAssert enemy.hp == (if tick < 36: 59 else: 58)
+      if tick < 36:
+        doAssert enemy.hp == afterFirstHit
+      else:
+        doAssert afterFirstHit - enemy.hp in 1 .. 2
     doAssert worker.carryWood == 100
 
 block queuedWorkerAttackMoveFindsTargets:

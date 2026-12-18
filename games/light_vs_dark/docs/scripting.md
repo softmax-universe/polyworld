@@ -166,9 +166,9 @@ before release. All exposed units can take stone impact damage regardless of
 ownership. A ground attack repeats at the chosen point until replaced or
 cancelled; if another order is queued, it proceeds after one shot launches.
 
-Workers can perform a weak melee attack when explicitly ordered,
-including attack-move and queued orders. This is a custom LvD rule: one basic
-plus one piercing damage, range one, every 1.5 seconds. Weapon upgrades do not
+Workers attack only when explicitly ordered, including attack-move and queued
+orders. They deal 1.5 basic plus 1.5 piercing damage at a range of one tile
+every 1.5 seconds. Weapon upgrades do not
 increase worker damage. They have 40 HP, the same seven-tile sight as Archers, and armor 0/2/4 from
 the first two armor upgrades. Idle and working workers flee when hurt without
 losing carried resources; workers following combat orders stand and fight.

@@ -126,7 +126,7 @@ suite "Authoritative research HUD data":
       check soldier[0] == "Basic: 20.8"
       check soldier[1] == "Piercing: 1"
       let worker = w.selectedResearchStats(0, PeonUnit)
-      check worker[0] == "Attack: 1 basic, 1 pierce"
+      check worker[0] == "Attack: 1.5 basic, 1.5 pierce"
       check worker[1] == "Armor: 4"
       check worker[3].startsWith("Carrying:")
     else:

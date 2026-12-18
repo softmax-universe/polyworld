@@ -349,7 +349,7 @@ const BaseUnits: array[UnitKind, UnitStats] = [
   PeonUnit: UnitStats(
     gold: 400, wood: 0, trainTicks: wc1Ticks(750),
     # LvD workers can fight on command with a weak, unupgraded melee attack.
-    hp: 40, armorTenths: 0, piercingTenths: 10, basicTenths: 10, splash: 0,
+    hp: 40, armorTenths: 0, piercingTenths: 15, basicTenths: 15, splash: 0,
     missPercent: 0, cooldownTicks: wc1Ticks(75),
     rangeTiles: 1, sightTiles: ArcherSightTiles, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: TownHallBuilding, requires: {}

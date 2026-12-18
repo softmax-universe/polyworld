@@ -37,7 +37,7 @@ for class in HeroClass:
       for item in category.items:
         let weapon = item.name.toLowerAscii()
         if weapon.endsWith("sword") or weapon.endsWith("dagger") or
-          weapon.endsWith("axe"):
+          weapon.endsWith("axe") or weapon.endsWith("staff"):
             let marker = weaponTip(file.root, item.nodes, item.attachmentBone)
             file.root.activeClips = @[attack]
             file.root.animTime = 0

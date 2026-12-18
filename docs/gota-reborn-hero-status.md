@@ -161,8 +161,8 @@ or whole-match balance parity.
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original
-hero/spell identities are in place. Some expansion heroes still share project
-character models and portraits. Hexcaster's Critter Curse now renders living
+hero/spell identities are in place. The five expansion heroes now have distinct existing-part character assemblies
+and matching portraits; see [the kitbash notes](gota-reborn-hero-kitbash.md). Hexcaster's Critter Curse now renders living
 transformed heroes and creeps with an original procedural spell-penguin. Its
 combat rules remain unchanged. One static species is a presentation adapter;
 native species selection and animated critter movement remain work. See the

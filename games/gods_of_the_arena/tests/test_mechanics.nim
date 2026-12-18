@@ -130,3 +130,16 @@ block delivery:
   w.couriers[h.team].position = h.position
   g.tickWorld(nil)
   doAssert RubyAmulet in h.inventory and w.couriers[h.team].cargo == NoItem
+
+block flask:
+  let g = arena()
+  let w = g.world
+  let h = w.heroes[0]
+  doAssert w.applyBuyItem(h.id, RiverFlask.ord)
+  w.rune = DoublePower
+  w.runePoint = h.position
+  g.tickWorld(nil)
+  doAssert h.river.stored == DoublePower
+  let before = h.heroAttackDamage
+  doAssert w.applyUseItem(h.id, 0)
+  doAssert h.heroAttackDamage == before * 2 and h.river.charges == 3

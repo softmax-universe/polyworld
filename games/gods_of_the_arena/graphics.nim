@@ -3124,7 +3124,7 @@ proc runGraphics*(
             )
             inc count
           for heroIndex, hero in run.world.heroes:
-            if not visibleInView(hero.team, hero.position):
+            if viewMode != 0 and not run.world.revealed(Team(viewMode - 1), hero):
               heroTrails[heroIndex] = default(array[2, WeaponTrail])
               continue
             let
@@ -3474,6 +3474,9 @@ proc runGraphics*(
             if run.world.relicExpires > run.world.tick and (viewMode == 0 or
                 run.world.visible(Team(viewMode - 1), run.world.relicDrop)):
               mapLabel(run.world.relicDrop, "Revival Relic")
+            if run.world.rune != NoRune and (viewMode == 0 or
+                run.world.visible(Team(viewMode - 1), run.world.runePoint)):
+              mapLabel(run.world.runePoint, $run.world.rune)
             for team, courier in run.world.couriers:
               if courier.cargo != NoItem and courier.ready <= run.world.tick and
                   visibleInView(team, courier.position):

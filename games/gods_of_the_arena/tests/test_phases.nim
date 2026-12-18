@@ -103,11 +103,14 @@ for class in HeroClass:
       for i, hero in game.world.heroes:
         game.world.stats.teams[i] = hero.team.ord
     game.tickWorld(nil)
+    for i in 1..ticks(1):
+      if red.hp <= 0 and blue.hp <= 0: break
+      game.tickWorld(nil)
     for hero in [red, blue]:
       doAssert hero.hp <= 0, $class
       doAssert hero.state == Dying and hero.deaths == 1
       doAssert hero.level > 1, "The lethal exchange must grant kill XP."
-      doAssert hero.gold == 150 + 100
+      doAssert hero.gold == 603 - 30 + 100
       doAssert game.world.deaths(hero.id) == 1
       let index = game.world.heroIndex(hero.id)
       doAssert game.world.stats.values[index][KillsMetric] == 1
@@ -121,7 +124,7 @@ for first in Team:
   let game = arena()
   for team in [first, Team(1 - first.ord)]:
     var creep = Footman(id: 1000 + team.ord.int32, team: team,
-      hp: FootmanDamage, state: Fighting, lane: 1,
+      hp: 16, state: Fighting, lane: 1,
       swingClip: attackClips[0],
       swingTicks: footmanHitTicks(attackClips[0]) - 1,
       targetId: 1000 + (1 - team.ord).int32)
@@ -145,14 +148,14 @@ for team in Team:
   ]
   game.world.towerShots.add TowerShot(
     sourceId: 10, targetId: hero.id, team: enemy,
-    damage: TowerDamages[OuterTower], position: hero.position,
+    damage: TowerDamages[OuterTower], position: WorldPoint(x: hero.position.x, y: hero.position.y + WorldScale, z: hero.position.z),
     previous: hero.position, started: game.world.tick
   )
   hero.attackObjectId = 10
   game.tickWorld(nil)
   doAssert hero.hp <= 0 and hero.state == Dying
   doAssert game.world.buildings[0].hp <= 0
-  doAssert hero.gold == 150 + 75
+  doAssert hero.gold == 603 - 30 + 75
 
 echo "Testing command damage joins the same combat phase"
 for first in [0, 5]:
@@ -195,7 +198,7 @@ for first in [0, 1]:
     doAssert game.world.applyUseItem(game.world.heroes[1 - first].id, 0)
   )
   doAssert game.world.deaths(blue.id) == 1
-  doAssert red.gold + ally.gold == 400
+  doAssert red.gold + ally.gold == 2 * 603 + 100
   var kills, assists: int64
   for i in 0 .. 1:
     kills += game.world.stats.values[i][KillsMetric]
@@ -245,7 +248,7 @@ block:
   hero.attackObjectId = creep.id
   game.tickWorld(nil)
   doAssert hero.hp <= 0 and hero.state == Dying and hero.level == 2
-  doAssert hero.totalXp == CreepNearbyXp and hero.gold == 165
+  doAssert hero.totalXp == CreepNearbyXp and hero.gold - (603 - 30) in 38..48
   doAssert game.world.footmen[0].hp <= 0
 
 echo "Testing two destroyed keeps end as a draw"

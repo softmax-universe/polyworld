@@ -316,6 +316,8 @@ proc itemDetails*(item: Item): DetailTooltip =
       result.description.add " Damage bonuses stack with other equipment."
       if item == Worldbreaker:
         result.description.add " Tower and god protection still applies."
+    if item == RiverFlask:
+      result.description = "Stores a river rune for two minutes. Use to release it or drink a charge for 135 health and 70 mana over 3 seconds. Refills at spawn."
     if item == AbyssalPearl:
       result.description = "Activate for 5 seconds of spell immunity."
     elif item == ArcaneSpellbook:

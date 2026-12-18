@@ -59,6 +59,11 @@ type
     x*, y*, z*: int32
   Heading* = object
     x*, z*: int32
+  Rune* = enum
+    NoRune, Haste, DoublePower, Renewal, Concealment, Echoes
+  RiverState* = object
+    stored*, active*: Rune
+    storageTicks*, buffTicks*, charges*, drinkTicks*: int32
   Courier* = object
     recipient*, ready*: int32
     cargo*: Item
@@ -122,6 +127,7 @@ type
   Footman* = object
     id*: int32
     boss*: bool
+    echoEnds*, echoDamage*, echoHp*: int32
     siege*: bool
     upgrades*: int32
     empowered*, mega*: bool
@@ -195,6 +201,7 @@ type
     creepXpRemainder*: int
       ## Carries fractional shared creep XP between deaths.
     gold*: int
+    river*: RiverState
     relicUntil*: int32
     reviving*: bool
     buybackReady*: int32
@@ -427,6 +434,8 @@ type
     heroTurnStart*: int
     teamHeroKills*: array[2, int]
     teamHeroDeaths*: array[2, int]
+    rune*: Rune
+    runePoint*: WorldPoint
     relicDrop*: WorldPoint
     relicExpires*: int32
     couriers*: array[Team, Courier]
@@ -688,6 +697,7 @@ proc faction*(value: WorldObject): int32 =
 proc unitMaxHp*(unit: Footman): int32 =
   ## Returns a lane creep's health or the camp tier and leader health.
   if unit.camp == 0:
+    if unit.echoEnds > 0: return unit.echoHp
     if unit.siege: return 550
     let levels = if unit.mega: 30'i32 else: unit.upgrades
     if unit.empowered:
@@ -699,6 +709,7 @@ proc unitMaxHp*(unit: Footman): int32 =
 proc unitDamage*(unit: Footman): int32 =
   ## Returns the melee damage for a lane creep or neutral camp member.
   if unit.camp == 0:
+    if unit.echoEnds > 0: return unit.echoDamage
     if unit.siege: return 35
     let levels = if unit.mega: 30'i32 else: unit.upgrades
     if unit.empowered:
@@ -1430,6 +1441,7 @@ proc activateReclaim*(world: World, hero: Hero, automatic = true): bool =
     hero.charges[UltimateAbility] = 0
     hero.cooldowns[UltimateAbility] = spec.cooldownTicks
     hero.recharges[UltimateAbility] = spec.rechargeTicks
+    if hero.river.active == Concealment: hero.river.active = NoRune
     hero.castSerial = hero.castSerial +% 1
     hero.castPoseUntil = 0
     hero.hasQueuedCast = false
@@ -1559,6 +1571,8 @@ proc applyDamage[T: Hero | Footman](
   if target.veil.graveTicks>0 and target.hp==1:target.damageRemainder=0
   when T is Hero:
     if amount > 0 or fraction > 0:
+      target.river.drinkTicks = 0
+      if target.river.active == Renewal: target.river.active = NoRune
       for kind in RecoveryKind:
         let item = target.recoveryItems[kind]
         if item != NoItem:
@@ -1797,6 +1811,7 @@ proc refreshHeroStats*(
 proc knightAttackDamage(hero: Hero, base: int32): int32 =
   ## Percent damage affects base/attribute damage, not flat equipment damage.
   var damage = base + hero.ranger.bonusAgility
+  if hero.river.active == DoublePower: damage *= 2
   if hero.knight.mightTicks > 0 and hero.knight.mightDelayTicks == 0:
     damage += (base + hero.ranger.bonusAgility) * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
   damage + hero.heroItemBonus().damage + hero.ranger.auraDamage
@@ -1917,6 +1932,7 @@ proc heroAttackCooldown*(world: World, hero: Hero): int32 =
 
 proc heroMoveSpeed*(hero: Hero): int32 =
   ## Returns movement distance including held equipment.
+  if hero.river.active == Haste: return referenceStep(522)
   result = heroMovePerTick(hero.class, hero.level) + hero.heroItemBonus().movePerTick
   let speedPercent = 100'i32 - hero.ranger.rangerMovePenalty + hero.dusk.duskMovePercent + hero.cinderMovePercent - hero.grove.groveSlow -
     (if hero.veil.slowTicks > 0: hero.veil.slowPercent else:0) + (if hero.knight.rallyTicks > 0: 12 else: 0) -
@@ -2928,8 +2944,15 @@ iterator observedCasts*(world: World, team: Team): SpellCast =
     for spell in world.casts:
       yield spell
 
+proc revealed*(world: World, team: Team, hero: Hero): bool =
+  hero.team == team or (world.visible(team, hero.position) and
+    (hero.river.active != Concealment or world.detects(team, hero.position)))
+
 proc objectVisibleTo(world: World, team: Team, value: WorldObject): bool =
   ## Returns whether one object is visible to a querying hero's team.
+  if value.kind == HeroObjectKind:
+    let index = world.heroIndex(value.id)
+    if index >= 0: return world.revealed(team, world.heroes[index])
   value.faction == team.ord.int32 or visible(world, team, value.position)
 
 proc scriptObjectKey(value: WorldObject, observer: Team):
@@ -3943,6 +3966,7 @@ proc applyBuyItem*(world: World, heroId, itemId: int32): bool =
   if hero.canShop:
     let slot = if stackSlot >= 0: stackSlot else: emptySlot
     hero.inventory[slot] = item
+    if item == RiverFlask: hero.river.charges = 3
     inc hero.itemCounts[slot]
     when defined(replayEvents):
       world.valueEvent(ItemPurchased, heroId, heroId, EquipmentChange, itemId,
@@ -3983,6 +4007,7 @@ proc updateCouriers(world: World) =
         break
       if held == NoItem and slot < 0: slot = i
     if slot < 0: continue
+    if courier.cargo == RiverFlask: buyer.river.charges = 3
     buyer.inventory[slot] = courier.cargo
     inc buyer.itemCounts[slot]
     buyer.refreshHeroStats(world, EquipmentChange, courier.cargo.ord.int32)
@@ -4023,6 +4048,7 @@ proc applySellItem*(world: World, heroId, slot: int32): bool =
     hero = world.heroes[world.heroIndex(heroId)]
     item = hero.inventory[slot]
     refund = world.sellPrice(heroId, slot)
+  if item == RiverFlask: hero.river.stored = NoRune
   hero.inventory[slot] = NoItem
   hero.itemCounts[slot] = 0
   # Keep resource-family cooldowns, active recovery and portal channels intact.
@@ -4158,7 +4184,7 @@ proc updateTower*(world: World, tower: var Building,
     if hero.team == tower.team or hero.state == Dying or
         hero.hp <= 0 or
         not within(tower.position, hero.position, attackRange) or
-        not visible(world, tower.team, hero.position):
+        not world.revealed(tower.team, hero):
       targetHero = -1
   if targetFootman < 0 and targetHero < 0:
     var
@@ -4191,7 +4217,7 @@ proc updateTower*(world: World, tower: var Building,
         let hero = world.heroes[i]
         if hero.team == tower.team or hero.state == Dying or hero.hp <= 0:
           continue
-        if not visible(world, tower.team, hero.position):
+        if not world.revealed(tower.team, hero):
           continue
         let distance = distanceSquared(tower.position, hero.position)
         if distance < bestSquared or
@@ -4679,7 +4705,7 @@ proc updateFootman(world: World, footman: var Footman,
   if targetHero >= 0:
     let hero = world.heroes[targetHero]
     if hero.state == Dying or hero.hp <= 0 or
-        not visible(world, footman.team, hero.position) or
+        not world.revealed(footman.team, hero) or
         not within(
           footman.position,
           hero.position,
@@ -4727,7 +4753,7 @@ proc updateFootman(world: World, footman: var Footman,
       if (distance < bestSquared or (distance == bestSquared and
         targetFootman < 0 and bestId != 0 and targetBefore(hero.position,
           hero.id, bestPosition, bestId, footman.team))) and
-        visible(world, footman.team, hero.position):
+        world.revealed(footman.team, hero):
           bestSquared = distance
           bestId = hero.id
           bestPosition = hero.position
@@ -5202,6 +5228,7 @@ proc rewardDeath(world: World, target, source: int32) =
     return
   let creep = world.footmanIndex(target)
   if creep >= 0:
+    if world.footmen[creep].echoEnds > 0: return
     if world.footmen[creep].boss:
       world.relicDrop = world.footmen[creep].position
       world.relicExpires = world.tick + ticks(360)
@@ -5467,6 +5494,8 @@ proc die(world: World, hero: Hero) =
   hero.grove = GroveStatus()
   hero.veil = VeilStatus()
   hero.controls = default(typeof(hero.controls))
+  hero.river.active = NoRune
+  hero.river.drinkTicks = 0
   hero.reviving = hero.relicUntil > world.tick
   hero.relicUntil = 0
   if not hero.reviving:
@@ -5581,6 +5610,61 @@ proc canHitTarget(
     else: position
   within(hero.position, aim, range) and world.visible(hero.team, position)
 
+proc releaseRune(world: World, hero: Hero, rune: Rune) =
+  if rune == Echoes:
+    for direction in [-1, 1]:
+      var mob = Footman(team: hero.team, lane: hero.lane, id: world.nextFootmanId,
+        echoEnds: world.tick + ticks(75), echoHp: max(1'i32, hero.maxHp div 3),
+        echoDamage: max(1'i32, hero.heroAttackDamage div 3), swingTicks: -1)
+      inc world.nextFootmanId
+      mob.hp = mob.echoHp
+      mob.place(hero.position)
+      mob.facing = heading(direction.int32, 0)
+      mob.advanceWaypoints()
+      world.footmen.add mob
+    return
+  hero.river.active = rune
+  hero.river.buffTicks = ticks(if rune == Concealment: 45 else: 30)
+
+proc updateRiver(world: World) =
+  let clock = world.battleTick
+  if (clock == 1 and not world.drafting) or clock mod ticks(120) == 0:
+    if world.rune == NoRune:
+      var riverRng = initRng(world.matchSeed, 0x52554e45'u64 + uint64(clock div ticks(120)))
+      let side = if riverRng.below(2) == 0: -1 else: 1
+      var tile: NavTile
+      if nearestNavTile(mapTiles() div 2 + side * 15, mapTiles() div 2 + side * 15,
+          0, tile, @[], false):
+        world.runePoint = worldPoint(pathPoint(tile.layer, tile.x, tile.z))
+        world.rune = Rune(1 + riverRng.below(5))
+  for hero in world.heroes:
+    if hero.hp <= 0: continue
+    if hero.river.buffTicks > 0:
+      dec hero.river.buffTicks
+      if hero.river.buffTicks == 0: hero.river.active = NoRune
+    if hero.river.active == Renewal:
+      world.healHero(hero, rateDelta(100, world.tick), hero.id, Regeneration, 0)
+      world.restoreMana(hero, rateDelta(67, world.tick), hero.id, Regeneration, 0)
+    if hero.river.drinkTicks > 0:
+      let t = ticks(3) - hero.river.drinkTicks
+      template dose(n: int32): int32 = (t + 1) * n div ticks(3) - t * n div ticks(3)
+      world.healHero(hero, dose(135), hero.id, Regeneration, 0)
+      world.restoreMana(hero, dose(70), hero.id, Regeneration, 0)
+      dec hero.river.drinkTicks
+    if hero.river.stored != NoRune:
+      dec hero.river.storageTicks
+      if hero.river.storageTicks <= 0:
+        world.releaseRune(hero, hero.river.stored)
+        hero.river.stored = NoRune
+    if RiverFlask in hero.inventory and hero.inOwnSpawn: hero.river.charges = 3
+    if world.rune != NoRune and within(hero.position, world.runePoint, WorldScale):
+      if RiverFlask in hero.inventory and hero.river.stored == NoRune:
+        hero.river.stored = world.rune
+        hero.river.storageTicks = ticks(120)
+        hero.river.charges = 3
+      else: world.releaseRune(hero, world.rune)
+      world.rune = NoRune
+
 proc applyUseItem*(
     world: World,
     heroId, slotId: int32,
@@ -5637,6 +5721,17 @@ proc applyUseItem*(
     return world.finishAction(
       heroId, ActionUseItem, slotId, slotId, targetId, ActionInvalidPoint
     )
+  if item == RiverFlask:
+    let user = world.heroes[index]
+    if user.river.stored != NoRune:
+      world.releaseRune(user, user.river.stored)
+      user.river.stored = NoRune
+    elif user.river.charges > 0 and user.river.drinkTicks == 0:
+      dec user.river.charges
+      user.river.drinkTicks = ticks(3)
+    else:
+      return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId, ActionNoCharges)
+    return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId, NoActionError)
   if item in {WatchWard, RevealWard}:
     let user = world.heroes[index]
     world.wards.add Ward(position: user.position, team: user.team,
@@ -6891,6 +6986,7 @@ proc castAbility(
     millisecondsToTicks(500) else: spec.castTicks)
   spell.released = spec.targetKind == LegacySpellTarget
   if not spell.released:
+    if hero.river.active == Concealment: hero.river.active = NoRune
     hero.castSerial = hero.castSerial +% 1
     spell.serial = hero.castSerial
   snapFacing(hero.body, hero.facing,
@@ -7251,7 +7347,7 @@ proc nearestEnemy(
     let squared = distanceSquared(hero.position, other.position)
     if (squared < bestSquared or (squared == bestSquared and
       targetBefore(other.position, other.id, bestPosition, result, hero.team))) and
-      visible(world, hero.team, other.position):
+      world.revealed(hero.team, other):
         bestSquared = squared
         bestPosition = other.position
         result = other.id
@@ -7391,7 +7487,7 @@ proc updateHero(world: World, hero: Hero) =
       if targetHero >= 0:
         let other = world.heroes[targetHero]
         if other.team == hero.team or other.state == Dying or
-            other.hp <= 0 or not visible(world, hero.team, other.position):
+            other.hp <= 0 or not world.revealed(hero.team, other):
           targetHero = -1
     if targetFootman < 0 and targetHero < 0:
       targetBuilding = buildingIndex(world, hero.attackObjectId)
@@ -7528,6 +7624,7 @@ proc updateHero(world: World, hero: Hero) =
       if not hero.damageLanded and
           hero.swingTicks >= world.heroHitTicks(hero):
         hero.damageLanded = true
+        if hero.river.active == Concealment: hero.river.active = NoRune
         var damage = hero.heroAttackDamage
         if hero.class.heroSpec.reference.enabled:
           let r = hero.class.heroSpec.reference
@@ -7682,6 +7779,8 @@ proc stateHash*(game: Game): uint64 =
   for courier in world.couriers: hash.addHashy(courier)
   for ward in world.wards: hash.addHashy(ward)
   hash.addHashy(world.relicExpires)
+  hash.addHashy(world.runePoint)
+  hash.addHashy(world.rune.ord)
   hash.addHashy(world.relicDrop)
   hash.addHashy(world.waveNumber)
   hash.addHashy(world.spawnTimerTicks)
@@ -7754,6 +7853,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.creepXpRemainder)
     hash.addHashy(hero.gold)
     hash.addHashy(hero.reviving)
+    hash.addHashy(hero.river)
     hash.addHashy(hero.relicUntil)
     hash.addHashy(hero.buybackReady)
     hash.addHashy(hero.reliableGold)
@@ -7848,6 +7948,9 @@ proc stateHash*(game: Game): uint64 =
     let footman {.cursor.} = world.footmen[footmanSlot]
     hash.addHashy(footman.empowered)
     hash.addHashy(footman.boss)
+    hash.addHashy(footman.echoEnds)
+    hash.addHashy(footman.echoDamage)
+    hash.addHashy(footman.echoHp)
     hash.addHashy(footman.siege)
     hash.addHashy(footman.upgrades)
     hash.addHashy(footman.mega)
@@ -8033,6 +8136,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
         hero.relicUntil = world.relicExpires
         world.relicExpires = 0
         break
+  if world.preparationTicksLeft == 0: world.updateRiver()
   world.updateCouriers()
   world.updateWards()
   let elapsedMs = world.battleTick.int64 * TickMilliseconds
@@ -8045,6 +8149,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
       world.stats.add(i, GoldMetric, 1)
   world.collectingHits = true
   for footman in world.footmen.mitems:
+    if footman.echoEnds > 0 and world.tick >= footman.echoEnds: footman.hp = 0
     if footman.boss and footman.hp > 0 and elapsedMs mod 1000 < TickMilliseconds:
       footman.hp = min(footman.unitMaxHp, footman.hp + 20)
     if footman.camp == 0 and footman.hp > 0 and not footman.siege:

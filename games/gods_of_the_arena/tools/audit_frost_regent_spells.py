@@ -102,7 +102,8 @@ def audit():
     source = scratch / 'dump.nim'
     source.write_text(DUMP)
     run = subprocess.run(['nim', 'c', '-r', '--hints:off', '-d:headless',
-                          '-o:' + str(scratch / 'dump'), str(source)],
+                          '-o:' + str(scratch / 'dump'),
+                          '--nimcache:' + str(scratch / 'nimcache'), str(source)],
                          cwd=ROOT, text=True, capture_output=True)
     if run.returncode:
         raise RuntimeError(run.stderr.strip() or run.stdout.strip())

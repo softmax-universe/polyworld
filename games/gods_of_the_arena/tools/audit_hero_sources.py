@@ -72,7 +72,8 @@ def audit():
     source.write_text(DUMP)
     try:
         result = subprocess.run(['nim', 'c', '-r', '--hints:off', '-d:headless',
-                                 '-o:' + str(scratch / 'dump'), str(source)],
+                                 '-o:' + str(scratch / 'dump'),
+                                 '--nimcache:' + str(scratch / 'nimcache'), str(source)],
                                 cwd=ROOT, text=True, capture_output=True, check=True)
     except subprocess.CalledProcessError as error:
         raise RuntimeError(error.stderr.strip() or error.stdout.strip()) from error

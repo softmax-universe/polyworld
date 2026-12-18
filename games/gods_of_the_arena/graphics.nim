@@ -4,7 +4,7 @@ import
   std/[math, os, strutils, tables, times],
   bumpy, chroma, pixie, silky, vmath,
   assets, brushes, content, groves, landscapes, sim, game, maps, replays, ui, walls,
-  aiming, cameras, controls, faces, lighting, spelleffects, multiplayer, homes, lobbies, cursors, pointers,
+  aiming, cameras, controls, faces, critterforms, lighting, spelleffects, multiplayer, homes, lobbies, cursors, pointers,
   minimaporders, spectator, chats, chatinput, chatui, shops, audios, matchresults,
   rewardtexts, ordermarkers, posteffects, settings,
   polyworld/actioncam, polyworld/assets, polyworld/characters,
@@ -251,6 +251,8 @@ var
   footmanRenderClips: array[Team, array[CreepKind, array[6, int]]]
   godModels: array[Team, CharacterModel]
   godRenderClips: array[Team, array[GodAnimation, int]]
+  critterModel: CharacterModel
+  critterEyes: DeathEyes
   heroModels: array[HeroClass, CharacterModel]
   heroRenderClips: array[HeroClass, array[5, int]]
   heroCastClips: array[HeroClass, array[3, int]]
@@ -520,6 +522,8 @@ proc runGraphics*(
             for item in category.items:
               result.unlitParts.add item.nodes
         eyes = initDeathEyes(result, ChargenLibrary, inventory, deadEyes)
+
+      critterModel = loadCharacterModel(critterFile(), CritterHeight)
 
       for i, recipe in neutralRecipes():
         let
@@ -805,6 +809,7 @@ proc runGraphics*(
 
   proc heroSizeFactor(hero: Hero): float32 =
     ## Returns the small visual scale increase earned through hero levels.
+    if hero.critterActive: return 1'f32
     1.0'f32 + min(hero.level - 1, 10).float32 * 0.025'f32
 
   const
@@ -904,9 +909,13 @@ proc runGraphics*(
     ## Samples authoritative animation state continuously between ticks.
     (ticks.float32 + animationAlpha) / TickRate.float32
 
+  proc heroRenderModel(hero: Hero): CharacterModel =
+    if hero.critterActive: critterModel else: heroModels[hero.class]
+
   proc heroRenderPose(hero: Hero): tuple[clip: int, time: float32] =
     ## Shares one pose across rendering, shadows, picking, and outlines.
-    let model = heroModels[hero.class]
+    if hero.critterActive: return (-1, 0'f32)
+    let model = heroRenderModel(hero)
     result.clip = heroRenderClips[hero.class][hero.animClip]
     let duration = model.clipDuration(result.clip)
     if hero.state == Dying:
@@ -944,28 +953,36 @@ proc runGraphics*(
 
   proc creepModel(unit: Footman): CharacterModel =
     ## Uses one shared chargen model per camp appearance or team creep.
-    if unit.camp > 0:
+    if unit.critterActive:
+      critterModel
+    elif unit.camp > 0:
       neutralModels[unit.appearance]
     else:
       footmanModels[unit.team][unit.kind]
 
   proc creepClip(unit: Footman): int =
     ## Maps the shared simulation animation slots to the correct model.
-    if unit.camp > 0:
+    if unit.critterActive:
+      -1
+    elif unit.camp > 0:
       neutralClips[unit.appearance][unit.animClip]
     else:
       footmanRenderClips[unit.team][unit.kind][unit.animClip]
 
   proc creepSize(unit: Footman): float32 =
     ## Makes the leader visibly larger without duplicating model assets.
-    if unit.leader:
+    if unit.critterActive:
+      1'f
+    elif unit.leader:
       1.35'f
     else:
       1'f
 
   proc creepEyeState(unit: Footman): ptr DeathEyes =
     ## Selects the shared eye nodes for a camp appearance or team creep.
-    if unit.camp > 0:
+    if unit.critterActive:
+      addr critterEyes
+    elif unit.camp > 0:
       addr neutralEyes[unit.appearance]
     else:
       addr footmanEyes[unit.team][unit.kind]
@@ -1292,7 +1309,7 @@ proc runGraphics*(
       if hero.state == Dying or not visibleInView(hero.team, hero.position):
         continue
       let
-        model = heroModels[hero.class]
+        model = heroRenderModel(hero)
         pose = heroRenderPose(hero)
       heroEyes[hero.class].setDead(false)
       consider(
@@ -3138,20 +3155,21 @@ proc runGraphics*(
               worldCharacters.add WorldCharacter()
             worldCharacters[count].id = hero.id
             worldCharacters[count].living = not dead
-            worldCharacters[count].eyes = addr heroEyes[hero.class]
+            worldCharacters[count].eyes = if hero.critterActive:
+              addr critterEyes else: addr heroEyes[hero.class]
             scene.prepareCharacter(
               worldCharacters[count].pose,
-              heroModels[hero.class],
+              heroRenderModel(hero),
               unitRenderPoint(hero.id, hero.position),
               unitRenderFacing(hero.id, hero.facing),
               pose.clip,
               pose.time,
               sizeFactor = hero.heroSizeFactor()
             )
-            if dead or trailClasses[heroIndex] != hero.class:
+            if dead or hero.critterActive or trailClasses[heroIndex] != hero.class:
               heroTrails[heroIndex] = default(array[2, WeaponTrail])
             trailClasses[heroIndex] = hero.class
-            if not dead:
+            if not dead and not hero.critterActive:
               let
                 seconds = (run.world.tick.float32 + animationAlpha) /
                   TickRate.float32

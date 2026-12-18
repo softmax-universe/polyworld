@@ -113,8 +113,8 @@ That supports behavior categories, not replacement numeric values. The adapter
 uses the longest supported overlapping curse deadline; native morph priority,
 illusion destruction, passive/item-specific exceptions, exact XP-pausing rules,
 buff-timer freezing and model/sight replacement are not fully reproduced.
-The visible unit still uses its own project model; this does not yet add a
-three-dimensional critter transformation. Transformed lane creeps continue their
+The initial port kept the visible unit’s own project model. The visual-form
+follow-up below now supplies an original three-dimensional critter form. Transformed lane creeps continue their
 lane navigation; transformed neutrals move home using GotA's existing paths.
 
 ## Aether Leech — Mana Drain, A02N / AHdr
@@ -312,3 +312,53 @@ the native GotA build including the renderer changes. Archive SHA-256,
 IY1's curve/reset and IK1's timer were checked against the download; embedded
 guide text matches its manifest mirror. No reference archive or extracted
 content is tracked. Native screen rendering has not been manually inspected.
+
+
+## Critter Curse visible form — gameplay unchanged at 157
+
+A0MN inherits AOhx. Its normal-rank DataD lists include `nsha,npng`, so a
+penguin is one of the map-authored critter categories. This identifies a
+supported visual category; none of its reference meshes, textures, animations
+or sounds are imported. The existing 100-base-movement transformation and
+1.75/2.5/3.25/4-second durations are unchanged.
+
+Critter Curse now renders living transformed heroes and creeps as an original
+faceted spell-penguin, generated in `critterforms.nim`. Purple/violet body,
+turquoise breast and amber beak/feet keep it readable with the game's colored
+spell art. This geometry is dedicated under CC0-1.0; its only inputs are the
+source code's authored ellipsoid parameters and palette. Code follows the
+repository's code license. It needs no new downloaded or packed model asset.
+The existing colorful Critter Curse icon is reused.
+
+The render model and static pose are shared by scene drawing, shadows,
+reflections, selection outlines and triangle picking. Heroes and creeps return
+to their own model when the modeled curse expires, is removed by immunity or
+is cleared; dead units use their own death appearance. Sword trails are cleared
+while transformed. The same form is used for all supported victims, without
+hero-level or neutral-leader visual enlargement.
+
+This is a presentation adapter: one species instead of the native critter
+selection rules, a static pose without a rig/walk animation, and a project-chosen
+0.85-tile display height. It does not change unit identity, collision/body size,
+coordinates, target eligibility, HP/mana, armor, skills, movement rules, clocks,
+sight, RNG or replay state. Native critter sight/animation/morph priority and
+other previously documented engine gaps remain. Gameplay stays 157 / container
+9; existing replay hashes remain applicable.
+
+The authoring export uses the exact runtime geometry:
+
+```sh
+nim c -r games/gods_of_the_arena/tools/export_critter.nim output.glb
+```
+
+Checks cover outward triangle winding, normals/UVs, bounded geometry size,
+static-model triangle picking, living/dead/expired forms, all four actual curse
+ranks on heroes/creeps, immunity removal, snapshot restoration and unchanged
+state hashes. The GLB was exported and its rendered preview visually inspected.
+Full in-match rendering has not been manually inspected.
+
+Visual-form validation passed: critter forms, Hexcaster, content, replays,
+observations, controls and tooltips (seven modules), plus the native GotA build.
+Archive SHA-256 and A0MN’s normal-rank `npng` entries were verified; embedded
+guide matches its Markdown source. The exported GLB and preview remain ignored
+local review artifacts; no downloaded map or extracted source is tracked.

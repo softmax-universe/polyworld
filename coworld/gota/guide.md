@@ -1026,7 +1026,8 @@ scripted curve, peaking at 375 reference units; its simulation coordinates stay
 on the ground and its existing landing damage/stun timing is unchanged.
 W Critter Curse disables attacks, spells, items and evasion,
 replacing base movement speed with 100 while preserving supported auras and
-resistances. Duration 1.75/2.5/3.25/4s, range 500, mana 125/150/175/200,
+resistances. Living transformed heroes and creeps appear as an original purple
+penguin; expiry, removal or death restores their own appearance. Duration 1.75/2.5/3.25/4s, range 500, mana 125/150/175/200,
 cooldown 15s. E Aether Leech is ACTIVE despite using slot 2: channels four
 seconds, transferring 5/10/15/30 mana each quarter second. Cast range 850,
 tether range 1200, cost 10, cooldown 20/15/10/5s. Siphoned excess can temporarily

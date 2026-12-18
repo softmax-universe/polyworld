@@ -71,11 +71,12 @@ version bump or native renderer rebuild.
 
 All 60 abilities already have original colorful fantasy icons. The original
 hero/spell identities are in place. Some expansion heroes still share project
-character models and portraits. Hexcaster's Critter Curse currently applies the
-transformation's movement, control and combat rules while rendering the victim's
-normal character. A compatible critter asset was not found in the checked
-CharGen library; a dedicated original model and renderer integration remain work.
-The map's transformation artwork has not been imported.
+character models and portraits. Hexcaster's Critter Curse now renders living
+transformed heroes and creeps with an original procedural spell-penguin. Its
+combat rules remain unchanged. One static species is a presentation adapter;
+native species selection and animated critter movement remain work. See the
+[Hexcaster notes](gota-reborn-hexcaster.md). No reference transformation artwork
+has been imported.
 
 The core-kit count does not establish exact Warcraft runtime or whole-match
 parity. Remaining shared systems include Attribute Bonus training, reference

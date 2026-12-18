@@ -34,8 +34,8 @@ Terrain remains one tile per 128 Warcraft units. Simulation coordinates retain
 Q16.16 tiles and the existing world-coordinate adapter. Shared level cap is 25;
 normal skills learn ranks at 1/3/5/7, ultimate at 6/11/16. Players spend points;
 these are eligibility gates, not automatic learned ranks. Ordinary hero levels
-do not amplify spell damage. Full shared XP details and the unresolved
-Attribute Bonus training migration are in [the leveling notes](gota-reborn-leveling.md).
+do not amplify spell damage. Full shared XP details and optional Innate Potential attribute training
+are in [the leveling notes](gota-reborn-leveling.md).
 
 ## Four independently implemented abilities
 
@@ -219,3 +219,50 @@ replays, host, controls, tooltips, observations, attacks, Veilbinder and Grove
 Sentinel (13 modules), plus the native GotA build. Archive SHA-256 and embedded
 guide synchronization were verified. No reference archive or extracted source
 is tracked.
+
+
+## Repeatable spell, helper-book and selected-script audit
+
+Run from the project root:
+
+```sh
+python3 games/gods_of_the_arena/tools/audit_stormbound_knight_spells.py
+```
+
+The tool authenticates the map archive hash and performs **132 checks** across
+all fifteen normal skill ranks. Active costs and cooldowns use A190/A2IS/A1WH;
+H001's unit cast point supplies the ordinary windup. A01K supplies Sweeping
+Edge's percentage and radius. All four skills' normal level gates are checked
+against their carriers and the established inherited ordinary level skip.
+
+Thunderbrand's damage formula and stun come from HL3, blast radius from HM3,
+and nominal speed/motion interval from HN3 with HS3's timer checked for agreement.
+The 280-unit script radius is checked instead of the carrier's 255 UI area.
+Rallying Cry's book choices are read from HW3's rank branches, with its radius
+and HV3's lifetime. The selected rank-one spellbooks supply authored armor and
+movement helpers. Titan's Might's bonus follows the HY3-selected book's normal
+rank entries to their damage helpers; duration is checked against both A1WH and
+HJ3. A small real self-cast fixture captures the pending activation delay after
+successful release and compares it with HJ3's 0.31s timer, rounded to eleven
+30ms ticks. This is a pending-delay check, not a historical engine timing probe.
+
+The common A1FE AIde row has no authored numerical armor field. The audit
+compares the explicit rank-specific armor fields and does not independently
+resolve that common helper's native default. A newly missing rank-specific
+armor field is rejected. Native helper defaults, geometry, aura behavior,
+dispel/death ordering and full script execution remain separate research/testing
+requirements. The narrow script parser rejects unsupported forms rather than
+executing arbitrary JASS. Normal-rank binary overrides require reconciliation;
+unrelated extended helper/carrier ranks do not replace normal values. Archive
+hashing does not independently authenticate every extract or resolve arbitrary
+unit binary overrides.
+
+Validation passed all 132 checks, the Stormbound Knight functional module and
+the general 482-check roster audit. Twenty-nine negative checks reject changed
+compiled values, helper values/book links, timer/damage expressions, missing
+armor fields, unknown helper kinds, normal overrides and missing skills. An
+irrelevant extended helper row is accepted. All negative inputs are in-memory
+copies; the authoritative files are untouched. Intermediate source, binaries,
+compiler cache and JSON remain under ignored tmp paths. No map, raw reference
+export or reference art is committed. No stats, spell values, distinct names,
+colorful icons or gameplay/replay version changed in this verification work.

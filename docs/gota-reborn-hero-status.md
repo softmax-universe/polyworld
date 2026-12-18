@@ -95,6 +95,11 @@ adds 112 checks of normal active spell fields, slows, haste, nominal evasion and
 critical values, selected projectile/detection constants and gates. Native chance
 handling and complete script execution remain outside that audit's scope.
 
+The [Stormbound Knight spell/helper audit](gota-reborn-stormbound-knight.md#repeatable-spell-helper-book-and-selected-script-audit)
+adds 132 checks of normal costs, gates, cleave, hammer fields, helper-book
+bonuses/lifetimes and the pending ultimate activation delay. The common blank
+armor helper's native default remains explicitly outside its numerical proof.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

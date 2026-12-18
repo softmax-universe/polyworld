@@ -1,5 +1,8 @@
 # Medium and large neutral camps — gameplay 187
 
+Update: [gameplay 188](gota-reborn-neutral-passives.md) adds six neutral passive
+abilities, including Clay Sentinel immunity, wolf criticals and four auras.
+
 Medium and large ordinary camps previously used generic tier-based melee
 actors. They now select the reference's five medium and five large pools,
 using sixteen additional physical profiles. Together with the small-camp port,

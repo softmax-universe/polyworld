@@ -138,7 +138,8 @@ for team in Team:
   returnedSlots.sort()
   doAssert returnedSlots == homeSlots, "Returning formations preserve their original home slots"
   doAssert world.footmen[index].hp >= before
-  doAssert world.footmen[index].hp <= min(unit.unitMaxHp, before + 11)
+  # At most 1 base + 4 aura HP/sec across the controlled return interval.
+  doAssert world.footmen[index].hp <= min(unit.unitMaxHp, before + 55)
 
 echo "Testing proximity wakes camps for heroes and creeps on either team"
 for team in Team:

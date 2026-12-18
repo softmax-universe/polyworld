@@ -130,6 +130,7 @@ for kind in Types:
   target.x+=referenceDistance(if spec.ranged:min(spec.reach-50,300'i32) else:80'i32)
   hero.place(target)
   var npc=member(kind)
+  npc.neutralAura=kind.nativeAura
   npc.place(point)
   npc.home=point
   w.footmen= @[npc]
@@ -148,8 +149,10 @@ for kind in Types:
       g.tickWorld(nil)
   let loss=100000000'i64-(int64(hero.hp)*10000-hero.damageRemainder)
   let percent=AttackPercent[spec.weapon][HeroDefense]
-  doAssert loss>=int64(spec.damageBase+spec.damageDice)*percent*100
-  doAssert loss<=int64(spec.damageBase+spec.damageDice*spec.damageSides)*percent*100
+  let aura=kind.nativeAura
+  let crit=if kind.nativeCritical:2'i64 else:1'i64
+  doAssert loss>=int64(spec.damageBase+spec.damageDice)*percent*(100+aura.damagePercent)
+  doAssert loss<=int64(spec.damageBase+spec.damageDice*spec.damageSides)*percent*(100+aura.damagePercent)*crit
 
 echo "Checking injured neutral regeneration and the health cap"
 block:

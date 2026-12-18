@@ -184,6 +184,7 @@ type
     boss*: bool
     ward*: bool
     neutral*: NeutralKind
+    neutralAura*: NeutralAura
     echoEnds*, echoDamage*, echoHp*: int32
     siege*: bool
     upgrades*: int32
@@ -448,7 +449,7 @@ type
 
   TowerShot* = object
     laneShot*: bool
-    projectileStep*: int32
+    projectileStep*, damageFraction*: int32
     weaponOverride*: bool
     attackWeapon*: Weapon
     sourceId*, targetId*, damage*, rimeRank*, vitalStun*, causticRank*: int32
@@ -861,6 +862,43 @@ proc unitDamage*(unit: Footman): int32 =
     return if unit.kind == MeleeCreep: FootmanDamage + levels else: 21 + levels * 2
   if unit.boss: return 65 + 10 * unit.upgrades
   NeutralDamage[unit.campTier - 1] * (if unit.leader: 3 else: 2) div 2
+
+proc neutralStrikeDamage*(world: World, unit: Footman): int64 =
+  ## Fixed hundredths of a hundredth; retain aura fractions through projectiles.
+  var base = unit.unitDamage
+  if unit.neutral != LegacyNeutral:
+    let spec = unit.neutral.neutralSpec
+    for die in 0..<spec.damageDice: base += world.rng.below(spec.damageSides)
+  result = int64(base) * (100 + unit.neutralAura.damagePercent) * 100 +
+    int64(unit.ranger.auraDamage) * 10000
+  # ACct authors 20% and 2x. Independent rolls are an explicit RNG adapter;
+  # the native engine's PRD coefficient and initialization remain unresolved.
+  if unit.neutral.nativeCritical and world.rng.below(100) < 20: result *= 2
+
+proc updateNeutralAuras*(world: World) =
+  ## Rebuild source-owned neutral friendship buffs. Equal auras do not stack.
+  for unit in world.footmen.mitems:
+    let armorUntil = unit.neutralAura.armorUntil
+    unit.neutralAura = NeutralAura()
+    if armorUntil > world.tick:
+      unit.neutralAura.armorUntil = armorUntil
+      unit.neutralAura.armorHundredths = 300
+  for source in world.footmen:
+    if source.hp <= 0 or source.state == Dying: continue
+    let aura = source.neutral.nativeAura
+    if aura == NeutralAura(): continue
+    for target in world.footmen.mitems:
+      if target.hp <= 0 or target.state == Dying or target.camp == 0 or
+          not within(source.position, target.position, referenceDistance(900)): continue
+      # All current ordinary camp actors are owned by the neutral faction.
+      # Navigation-side Team is not ownership and must not split the aura.
+      target.neutralAura.damagePercent = max(target.neutralAura.damagePercent, aura.damagePercent)
+      target.neutralAura.attackSpeed = max(target.neutralAura.attackSpeed, aura.attackSpeed)
+      if not target.boss: # ACua excludes ancient units; n00L is ancient.
+        target.neutralAura.regenHundredths = max(target.neutralAura.regenHundredths, aura.regenHundredths)
+      if aura.armorHundredths > 0:
+        target.neutralAura.armorHundredths = aura.armorHundredths
+        target.neutralAura.armorUntil = world.tick + millisecondsToTicks(4000)
 
 proc returning*(world: World, unit: Footman): bool =
   ## Reports guard movement, independently of damage/target eligibility.
@@ -1731,7 +1769,8 @@ proc spellImmune*(world: World, id: int32): bool =
   if hero >= 0: return world.heroes[hero].grove.repelTicks > 0 or
     world.heroes[hero].effects.active(SpellImmunityEffect, world.tick)
   let creep=world.footmanIndex(id)
-  creep >= 0 and (world.footmen[creep].grove.repelTicks > 0 or
+  creep >= 0 and (world.footmen[creep].neutral.nativeSpellImmune or
+    world.footmen[creep].grove.repelTicks > 0 or
     world.footmen[creep].effects.active(SpellImmunityEffect, world.tick))
 
 proc immunityAllows*(ability: Ability): bool =
@@ -2161,6 +2200,7 @@ proc applyDamage[T: Hero | Footman](
         world.footmen[creep].frost.slowTicks = ticks(3)
     if target.knight.rallyTicks > 0:
       armor += target.knight.rallyRank * 400
+    when T is Footman: armor += target.neutralAura.armorHundredths
     armor += target.veil.loomArmor
     if target.guardian.callTicks>0:armor+=4000
     if target.grove.guardTicks > 0: armor += 100000
@@ -5056,7 +5096,7 @@ proc footmanAttackRange*(kind: CreepKind): int32 =
     FootmanRangedRange
 
 proc footmanAttackSpeed(unit: Footman): int32 =
-  max(2000'i32, 10000 + unit.dusk.duskAttackSpeed - unit.grove.groveSlow * 100 - unit.venom.attackSlow * 100 -
+  max(2000'i32, 10000 + unit.neutralAura.attackSpeed + unit.dusk.duskAttackSpeed - unit.grove.groveSlow * 100 - unit.venom.attackSlow * 100 -
     (if unit.frost.slowTicks>0 or unit.winter.novaTicks>0 or unit.winter.fieldTicks>0:2000'i32 else:0'i32))
 
 proc footmanAttackRange*(unit: Footman): int32 =
@@ -5330,7 +5370,7 @@ proc advanceTowerShots*(world: World) =
         shot.impact = world.tick
         world.hitTarget(hitKind,shot.targetId,shot.damage,shot.sourceId,
           rimeRank=shot.rimeRank,vitalStun=shot.vitalStun,cannotMiss=shot.vitalStun>0,causticRank=shot.causticRank,
-          weaponOverride=shot.weaponOverride,attackWeapon=shot.attackWeapon)
+          fraction=shot.damageFraction,weaponOverride=shot.weaponOverride,attackWeapon=shot.attackWeapon)
       else:
         let
           offset = target - shot.position
@@ -5740,19 +5780,18 @@ proc updateNeutral(world: World, unit: var Footman,
         origin: unit.position,
         position: point
       )
-    var damage = unit.unitDamage + unit.ranger.auraDamage
-    if unit.neutral != LegacyNeutral:
-      let spec = unit.neutral.neutralSpec
-      for die in 0..<spec.damageDice: damage += world.rng.below(spec.damageSides)
+    let scaledDamage = world.neutralStrikeDamage(unit)
+    let damage = int32(scaledDamage div 10000)
+    let fraction = int32(scaledDamage mod 10000)
     if unit.neutral != LegacyNeutral and unit.neutral.neutralSpec.ranged:
       var origin = unit.position
       origin.y += referenceDistance(unit.neutral.neutralSpec.launchHeight)
       world.towerShots.add TowerShot(sourceId: unit.id, targetId: targetId, team: unit.team,
-        damage: damage, position: origin, previous: origin,
+        damage: damage, damageFraction: fraction, position: origin, previous: origin,
         projectileStep: referenceStep(unit.neutral.neutralSpec.missileSpeed),
         weaponOverride: true, attackWeapon: unit.neutral.neutralSpec.weapon, started: world.tick)
     else:
-      world.hitTarget(UnitHit, targetId, damage, unit.id)
+      world.hitTarget(UnitHit, targetId, damage, unit.id, fraction=fraction)
   if unit.swingTicks >= unit.footmanAttackTicks:
     world.startSwing(unit)
   unit.animClip = unit.swingClip
@@ -10418,6 +10457,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.boss)
     hash.addHashy(footman.ward)
     hash.addHashy(footman.neutral.ord)
+    hash.addHashy(footman.neutralAura)
     hash.addHashy(footman.echoEnds)
     hash.addHashy(footman.echoDamage)
     hash.addHashy(footman.echoHp)
@@ -10509,6 +10549,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(shot.targetId)
     hash.addHashy(shot.laneShot)
     hash.addHashy(shot.projectileStep)
+    hash.addHashy(shot.damageFraction)
     hash.addHashy(shot.weaponOverride)
     hash.addHashy(shot.attackWeapon.ord)
     hash.addHashy(shot.damage)
@@ -10637,11 +10678,13 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
     for i, hero in world.heroes:
       inc hero.gold
       world.stats.add(i, GoldMetric, 1)
+  world.updateNeutralAuras()
   world.collectingHits = true
   for footman in world.footmen.mitems:
     if footman.echoEnds > 0 and world.tick >= footman.echoEnds: footman.hp = 0
-    if footman.neutral != LegacyNeutral and footman.hp > 0:
-      let amount = fractionalRegen(footman.neutral.neutralSpec.regenHundredths, world.battleTick)
+    if (footman.neutral != LegacyNeutral or footman.neutralAura.regenHundredths > 0) and footman.hp > 0:
+      let amount = fractionalRegen(footman.neutral.neutralSpec.regenHundredths +
+        footman.neutralAura.regenHundredths, world.battleTick)
       footman.hp = min(footman.unitMaxHp, footman.hp + amount)
     if footman.boss and footman.hp > 0 and elapsedMs mod 1000 < TickMilliseconds:
       footman.hp = min(footman.unitMaxHp, footman.hp + 20)

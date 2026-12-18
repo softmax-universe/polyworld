@@ -445,8 +445,8 @@ proc runEngine*(options: EngineOptions) =
     renderedFrames = 0
     lastTitleUpdate = getMonoTime()
     smoothMicros = 0.0
-    captureSkipFrames = 0
-    captureSettleFrames = 0
+    discardFirstCapturedDelta = false
+    captureWarmupFrames = 0
 
   while not window.closeRequested:
     pollEvents()
@@ -466,27 +466,33 @@ proc runEngine*(options: EngineOptions) =
     if not wantScreenshot:
       if dragLook and not window.mouseCaptured:
         window.captureMouse()
-        # macOS delivers the synthetic warpCursorToCenter() delta on the next
-        # pollEvents() tick(s); discard those frames so clicking elsewhere never jerks.
-        captureSkipFrames = 2
-        captureSettleFrames = 4
+        # macOS warpCursorToCenter() can deliver its synthetic delta on the
+        # first mouse-move/drag event (even frames later). Drop that first
+        # non-zero delta so clicking anywhere on screen never jerks the camera.
+        discardFirstCapturedDelta = true
+        captureWarmupFrames = 2
       elif not dragLook and window.mouseCaptured:
         window.releaseMouse()
-        captureSkipFrames = 0
-        captureSettleFrames = 0
+        discardFirstCapturedDelta = false
+        captureWarmupFrames = 0
 
     var mouseDelta = vec2(0, 0)
     if window.mouseCaptured:
-      let rawDelta = window.mouseDelta.vec2
-      if captureSkipFrames > 0:
-        dec captureSkipFrames
-      elif captureSettleFrames > 0:
-        dec captureSettleFrames
-        # Drop any delayed warp spike while settling, allow normal drag motion.
-        if abs(rawDelta.x) <= 80.0'f32 and abs(rawDelta.y) <= 80.0'f32:
-          mouseDelta = rawDelta
+      let scale = max(1.0'f32, window.contentScale)
+      let rawDelta = window.mouseDelta.vec2 / scale
+      if captureWarmupFrames > 0:
+        dec captureWarmupFrames
+        if rawDelta.x != 0.0'f32 or rawDelta.y != 0.0'f32:
+          discardFirstCapturedDelta = false
+      elif discardFirstCapturedDelta:
+        if rawDelta.x != 0.0'f32 or rawDelta.y != 0.0'f32:
+          discardFirstCapturedDelta = false
       else:
-        mouseDelta = rawDelta
+        # Clamp extreme OS spikes while preserving smooth fast turns.
+        mouseDelta = vec2(
+          clamp(rawDelta.x, -120.0'f32, 120.0'f32),
+          clamp(rawDelta.y, -120.0'f32, 120.0'f32)
+        )
     let scrollDelta = window.scrollDelta.vec2
 
     let input = FrameInput(

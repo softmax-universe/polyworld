@@ -315,3 +315,57 @@ replays, base policies, BASIC host, controls, observations, structures and
 content (11 modules), plus the native client build. The source audit passed
 all 482 roster/stat/name/unlock checks and authenticated the original archive
 hash. No map archive or raw source is tracked.
+
+
+## Repeatable object, effective-aura and live-rounding audit
+
+Run from the project root:
+
+```sh
+python3 games/gods_of_the_arena/tools/audit_rime_huntress_spells.py
+```
+
+The audit authenticates the map archive hash and performs **838 checks** across
+all fifteen normal skill ranks and both 46-level hidden aura tables. A026
+supplies arrow mana, range, slow and hero duration; A0QB supplies silence cost,
+cooldown, range, area, control mask and duration. Nbrn's unit cast point supplies
+the ordinary silence windup. Solitary Aim uses A2NX's agility and YQ5's radius
+expression, rather than unrelated fields of its visible carrier. All four
+skills' normal unlock gates are checked against the carrier records and the
+established ordinary level-skip inheritance.
+
+Sureflight Chorus uses JI5's percentage and rounding expressions. The resolver
+applies binary Ear1/Ear4/aare overrides before SLK cells, with the established
+repeated-tail interpretation for missing higher SLK columns. It checks both
+tables' flat-bonus flags and matching damage, the global hero radius, and
+creep-support range through all 46 helper levels. The apparent 0.3 in the
+fourth SLK damage cell is overridden to 8; the effective final level is 92.
+Known target-mask overrides are recognized but target eligibility is outside
+this numerical audit. Unknown or ambiguous numerical overrides require explicit
+reconciliation; unrelated levels beyond the ordinary helper table are excluded.
+
+A real own-E refresh is sampled at synthetic whole-agility values 1–600 for
+each normal Chorus rank. For every helper level, the lower and upper in-range
+rounding-boundary samples are compared with its effective damage: 368 live
+boundary comparisons across four ranks and 46 levels. Synthetic bonus agility
+is an authoring fixture for table coverage, not new legal hero/item stats.
+The formula is interpreted with decimal arithmetic; this does not establish
+Warcraft single-precision tie behavior. Samples whose computed helper level
+would be zero or above 46 are not used to assert native clamping behavior.
+
+Archive hashing does not independently authenticate every extracted file or
+resolve arbitrary unit binary overrides. Native aura acquisition/linger, target
+categories, invisibility, full script execution and out-of-table helper handling
+remain separate limitations. The functional tests/source traces above retain
+coverage of actual recipients, corpse sampling, item events, toggles and clocks.
+
+Validation passed all 838 checks, the Rime Huntress functional module and the
+general 482-check roster audit. Thirty deliberate negative checks reject altered
+compiled fields/live outputs, effective damage/flat/range overrides, unsupported
+normal overrides, formula/radius changes, missing skills and unrecognized script
+forms. Positive cases verify binary precedence over a changed base SLK cell
+and exclusion of an irrelevant extended helper row. All negative inputs use
+in-memory copies; authoritative files are untouched. Generated source, binaries,
+compiler cache and JSON remain under ignored tmp. No map archive, raw reference
+export or reference artwork is committed. No stats, spell values, distinct names,
+colorful icons or gameplay/replay version changed in this verification work.

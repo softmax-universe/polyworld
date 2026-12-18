@@ -100,6 +100,11 @@ adds 132 checks of normal costs, gates, cleave, hammer fields, helper-book
 bonuses/lifetimes and the pending ultimate activation delay. The common blank
 armor helper's native default remains explicitly outside its numerical proof.
 
+The [Rime Huntress effective-aura audit](gota-reborn-rime-huntress.md#repeatable-object-effective-aura-and-live-rounding-audit)
+adds 838 checks of normal spell fields, gates and both 46-level aura tables,
+including 368 live boundary samples. It resolves selected binary overrides;
+native acquisition, out-of-table behavior and float parity remain outside scope.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

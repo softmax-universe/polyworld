@@ -1,5 +1,8 @@
 # River Guardian ground combat — gameplay 180
 
+Update: [gameplay 193](gota-reborn-boss-slam.md) adds the boss area attack
+with copied damage, slowing and timing. Bash and spell block remain unported.
+
 The boss used generic creep movement, reach and windup, and received full magic
 spell damage. Its ground combat now uses the downloaded 6.78c boss's authored
 profile. This is one encounter feature; it introduces no heroes or items.

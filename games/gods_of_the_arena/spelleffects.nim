@@ -363,7 +363,7 @@ proc drawNeutralCasts(effects: var SpellRenderer, world: World,
   for unit in world.footmen:
     let casting = unit.neutralCast
     if unit.hp <= 0 or (casting.release <= world.tick and casting.flashUntil <= world.tick): continue
-    let spell = unit.neutral.neutralSpell
+    let spell = unit.creatureSpell
     if spell == NoNeutralSpell: continue
     var point = unit.position.spellPoint()
     if not world.effectVisible(viewMode,point): continue

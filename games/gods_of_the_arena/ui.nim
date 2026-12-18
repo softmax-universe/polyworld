@@ -564,7 +564,7 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
         status:
           if footman.state == Dying: "Dying"
           elif footman.ward: "Watching"
-          elif footman.neutralCast.release > run.world.tick: "Casting " & footman.neutral.neutralSpell.spellSpec.name
+          elif footman.neutralCast.release > run.world.tick: "Casting " & footman.creatureSpell.spellSpec.name
           elif footman.camp > 0:
             case run.world.camps[footman.camp - 1].state
             of RestingCamp: "Resting"
@@ -576,7 +576,7 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
         hp: max(footman.hp, 0'i32).float32,
         maxHp: footman.unitMaxHp.float32,
         mana: footman.neutralCast.mana.float32,
-        maxMana: footman.neutral.neutralSpell.spellSpec.mana.float32,
+        maxMana: footman.creatureSpell.spellSpec.mana.float32,
         level: (if footman.ward: 0 else: 1),
         damage: footman.unitDamage,
         moveSpeed: moveSpeed,

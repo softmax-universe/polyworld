@@ -2,13 +2,14 @@
 import neutralprofiles
 
 type
-  NeutralSpell* = enum NoNeutralSpell, GroundRupture, SeismicCrash, VerdantMend, FaultSurge
+  NeutralSpell* = enum NoNeutralSpell, GroundRupture, SeismicCrash, VerdantMend, FaultSurge, ArenaTremor
   NeutralSpellSpec* = object
     name*, reference*: string
     mana*, cost*, cooldownMs*, castPointMs*, castBackswingMs*, radius*, damage*: int32
     heroStunMs*, unitStunMs*, slowMs*, slowPercent*: int32
     restoreHp*, manaRegenHundredths*: int32
     castRange*, waveDistance*, waveSpeed*, finalRadius*, maxDamage*: int32
+    heroSlowMs*, unitSlowMs*, minimumTargets*: int32
   NeutralCast* = object
     mana*, started*, release*, nextCast*, flashUntil*, recoverUntil*, targetId*: int32
     aimX*, aimZ*: int32
@@ -27,7 +28,11 @@ const NeutralSpellSpecs*: array[NeutralSpell, NeutralSpellSpec] = [
   NeutralSpellSpec(name:"Fault Surge",reference:"ACsh",mana:600,cost:100,
     cooldownMs:8000,castPointMs:500,castBackswingMs:1200,castRange:700,
     radius:180,finalRadius:200,waveDistance:800,waveSpeed:1050,
-    damage:125,maxDamage:99999)
+    damage:125,maxDamage:99999),
+  # Three-target admission is a GotA AI policy, not an extracted ACtc field.
+  NeutralSpellSpec(name:"Arena Tremor",reference:"ACtc",cost:0,
+    cooldownMs:6000,castPointMs:470,castBackswingMs:560,radius:250,
+    damage:70,heroSlowMs:2000,unitSlowMs:4000,slowPercent:50,minimumTargets:3)
 ]
 
 proc neutralSpell*(kind:NeutralKind):NeutralSpell =

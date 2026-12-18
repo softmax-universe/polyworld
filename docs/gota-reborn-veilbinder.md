@@ -239,3 +239,39 @@ the native GotA executable build. The long-teleport regression failed before
 the fix and passes afterward. The downloaded archive hash remains unchanged;
 the archive and extracted source are ignored and untracked. Existing original
 colorful icons are reused.
+
+
+## Healing/armor release-rank follow-up — gameplay 138
+
+N44 reads learned A0OR rank at spell effect to choose 80/100/120/140 healing
+and physical damage, plus 3/4/5/6 other patients. NV4 reads normal A10Q rank
+when creating its cohort and stores the resulting 12/18/24-second lifetime.
+The old adapter froze both ranks when the 0.3s windup began.
+
+Mending Cascade and Twilight Loom now capture effect rank when casting finishes.
+Training during windup improves the healing/damage/patient budget or armor
+lifetime for that cast. Training afterward cannot repeat the heal or extend an
+existing cohort. The mandatory caster heal, patient priorities, per-center
+physical bursts, fractional healing caps and fixed cohort are unchanged.
+Venom Thread retains its distinct source rule of re-reading current rank on
+each poison callback. Stats, normal rank values and skill gates are retained,
+with existing colorful original icons.
+
+Mending Cascade's mana payment and cooldown still use the shared cast-start
+specification; native carrier resource selection after mid-windup training is
+not runtime-verified. Twilight Loom's costs and cooldown are rank-independent.
+Existing native group ordering and armor-timer interpretation limitations remain.
+Gameplay version 138 excludes older-rule replays; the tape container remains 9.
+
+Regressions train E into ranks 2/3/4 during windup in a crowded patient group.
+They check caster/hero healing, capped creep healing, exact patient count,
+physical burst overlap and no repeat after later training. R tests train into
+2/3 before release, upgrade again when possible, move a marked enemy away and
+an unmarked enemy into the area, and verify the exact captured expiry. Both
+paths reproduce their hashes after pending-cast restore. The new caster-healing
+regression fails on the old rank snapshot and passes with this correction.
+
+Release-rank validation passed: Veilbinder, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks and Frost Regent
+(12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
+synchronization were verified. No reference archive or extracted source is tracked.

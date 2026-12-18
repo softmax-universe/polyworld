@@ -385,4 +385,70 @@ for rank in 1'i32 .. 4:
   w.advance(ticks(1)+arrivalSteps)
   doAssert Game(world:w).stateHash()==hash
 
+echo "Checking wave patient count and armor duration capture release rank"
+for rank in 2'i32 .. 4:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.level=7;h.abilityLevels=[0'i32,0,rank-1,0]
+  for i in 0 .. 5:
+    w.footmen.add Footman(id:1000+i.int32,team:RedTeam,hp:10,
+      position:WorldPoint(z:referenceDistance(100)))
+  doAssert w.applyCastTarget(h.id,PassiveAbility.ord.int32,101)
+  w.advance(millisecondsToTicks(150))
+  let pending=w.clone()
+  doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  w.advance(millisecondsToTicks(150)-1)
+  doAssert h.hp==1000 and w.heroes[3].hp==10000
+  w.advance(1)
+  let heal=60+20*rank
+  let others=2+rank
+  doAssert h.hp==1000+heal
+  doAssert w.heroes[1].hp==100+heal and w.heroes[2].hp==100+heal
+  var healed=0
+  for creep in w.footmen:
+    if creep.hp>10:
+      inc healed
+      doAssert creep.hp==creep.unitMaxHp
+  doAssert healed==others-2
+  doAssert w.heroes[3].hp==10000-heal*(others+1)
+  doAssert w.heroes[4].hp==10000
+  if rank<4:doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  w.advance(1)
+  doAssert w.heroes[3].hp==10000-heal*(others+1)
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  if rank<4:doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  w.advance(1)
+  doAssert Game(world:w).stateHash()==hash
+for rank in 2'i32 .. 3:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.level=16;h.abilityLevels=[0'i32,0,0,rank-1]
+  doAssert w.applyCastTarget(h.id,UltimateAbility.ord.int32,105)
+  w.advance(millisecondsToTicks(150))
+  let pending=w.clone()
+  doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  doAssert w.casts[0].level==rank
+  if rank<3:doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  w.heroes[3].position.z=referenceDistance(3000)
+  w.heroes[4].position.z=referenceDistance(100)
+  let duration=ticks(6+6*rank)
+  w.advance(duration-1)
+  doAssert w.heroes[1].veil.loomArmor>0 and w.heroes[3].veil.loomArmor<0
+  doAssert w.heroes[4].veil.loomArmor== -552 # Later entrants stay outside the cohort.
+  w.advance(1)
+  doAssert w.heroes[1].veil.loomArmor==0 and w.heroes[3].veil.loomArmor==0
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  if rank<3:doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  w.heroes[3].position.z=referenceDistance(3000)
+  w.heroes[4].position.z=referenceDistance(100)
+  w.advance(duration)
+  doAssert Game(world:w).stateHash()==hash
+
 echo "Veilbinder checks passed"

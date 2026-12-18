@@ -730,11 +730,13 @@ E Mending Cascade heals the caster plus up to 3/4/5/6 other allies for
 of the previous patient, prioritizing injured heroes and comparing actual
 current HP, including fractions. Each healed unit deals equal physical damage
 to enemies within 210; overlapping bursts can hit the same enemy repeatedly.
+Healing, damage and patient count capture learned rank when casting finishes.
 Cast range is 900, mana 80/90/100/110 and cooldown 12/10/8/6s.
 R Twilight Loom marks living heroes within 600 of the selected point once.
 It starts allies at +1 armor and enemies at -1, changing by one each second
 for 12/18/24s. Range is 2000, mana 100 and cooldown 40s; point vision is
-800 for five seconds. The cohort stays fixed after units leave or enter.
+800 for five seconds. Duration captures learned rank when casting finishes;
+later training cannot extend it. The cohort stays fixed after units leave or enter.
 All four skills are active with a 0.3s cast point. Q/W/E rank gates are
 1/3/5/7, R 6/11/16. Spell strength follows skill rank without automatic hero-
 level amplification. Timings quantize to 30ms steps.

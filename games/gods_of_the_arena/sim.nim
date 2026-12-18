@@ -7577,6 +7577,9 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   if hero.class == Ranger:
     hero.refreshRangerAuraValue()
     world.rebuildRangerAuraRecipients()
+  if spell.ability in {AetherSiphon,VoidPortal}:
+    # N44/NV4 snapshot learned rank at spell effect for healing/cohort duration.
+    spell.level=hero.abilityLevels[slot]
   if spell.ability==BoundVoid:
     # ET4 saves the learned rank and creates the orb at the release location.
     spell.level=hero.abilityLevels[UltimateAbility]

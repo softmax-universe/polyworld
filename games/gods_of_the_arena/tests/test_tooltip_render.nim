@@ -23,7 +23,7 @@ doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
 var session: TooltipSession
 let target = TooltipTarget(id: "ability:1:0", card: abilityDetails(FirebrandSword, 4),
   anchor: GameUiPanel(origin: vec2(360, 610), size: vec2(64)), key: "Q")
-let other = TooltipTarget(id: "item:1:0", card: itemDetails(RangerBoots),
+let other = TooltipTarget(id: "item:1:0", card: itemDetails(GaleSpurs),
   anchor: GameUiPanel(origin: vec2(40, 610), size: vec2(64)), key: "1")
 proc render(now: float64, mouse: Vec2): Image =
   session.updateTooltip([target, other], mouse, vec2(800, 700), now)

@@ -47,7 +47,7 @@ proc drawFrame(point: Vec2) =
   sk.endUi()
 
 let
-  panel = shopInventoryPanels(viewport)[2]
+  panel = shopInventoryPanels(viewport)[3]
   point = panel.origin + panel.size / 2
 drawFrame(point)
 let
@@ -57,7 +57,7 @@ updateShopTooltip(hero, viewport, point, now - 0.6)
 updateShopTooltip(hero, viewport, point, now)
 drawFrame(point)
 doAssert shopTooltip.hover.visible
-doAssert shopTooltip.current.card == itemDetails(Worldbreaker)
+doAssert shopTooltip.current.card == itemDetails(StarCrucible)
 var preview = newImage(width, height)
 glReadPixels(0, 0, width.GLsizei, height.GLsizei,
   GL_RGBA, GL_UNSIGNED_BYTE, preview.data[0].addr)

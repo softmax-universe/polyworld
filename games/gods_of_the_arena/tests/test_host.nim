@@ -140,11 +140,11 @@ proc checkHostObservations() =
       cell = 0
   hero.class = VanguardKnight
   hero.level = 3
-  hero.inventory[0] = RangerBoots
+  hero.inventory[0] = GaleSpurs
   hero.itemCounts[0] = 1
-  hero.inventory[1] = CrimsonDagger
+  hero.inventory[1] = TwinFangs
   hero.itemCounts[1] = 1
-  hero.inventory[2] = ManaElixir
+  hero.inventory[2] = MistPhial
   hero.itemCounts[2] = 3
   hero.refreshHeroStats()
   hero.mana = 47
@@ -161,7 +161,7 @@ proc checkHostObservations() =
   enemy.level = 7
   enemy.refreshHeroStats()
   enemy.mana = 11
-  enemy.inventory[5] = VitalityElixir
+  enemy.inventory[5] = DewBalm
   enemy.itemCounts[5] = 2
   enemy.facing = heading(0, WorldScale * 2)
   enemy.velocity = heading(-789, 234)
@@ -221,11 +221,11 @@ proc checkHostObservations() =
   doAssert vm.runtime.getGlobal("scale") == 60_000
   doAssert vm.runtime.getGlobalValue("ticksPerSecond").asFixed == Fixed(int32(65536'i64 * TickRateNumerator div TickRateDenominator))
   doAssert vm.runtime.getGlobal("speed") ==
-    heroMovePerTick(VanguardKnight, 3) + RangerBoots.itemSpec.movePerTick
+    heroMovePerTick(VanguardKnight, 3) + GaleSpurs.itemSpec.movePerTick
   doAssert vm.runtime.getGlobal("attackRange") ==
     heroAttackRange(VanguardKnight)
   doAssert vm.runtime.getGlobal("damage") ==
-    heroDamage(VanguardKnight, 3) + CrimsonDagger.itemSpec.damage
+    heroDamage(VanguardKnight, 3) + TwinFangs.itemSpec.damage
   doAssert vm.runtime.getGlobal("target") == enemy.id
   doAssert vm.runtime.getGlobal("cooldown") == windup - 3
   doAssert vm.runtime.getGlobal("landed") == 17
@@ -233,12 +233,12 @@ proc checkHostObservations() =
   doAssert vm.runtime.getArray("levels", enemyIndex) == 7
   doAssert vm.runtime.getArray("mana", ownIndex) == 47
   doAssert vm.runtime.getArray("mana", enemyIndex) == 11
-  doAssert vm.runtime.getArray("items", ownIndex * 6) == RangerBoots.ord
+  doAssert vm.runtime.getArray("items", ownIndex * 6) == GaleSpurs.ord
   doAssert vm.runtime.getArray("counts", ownIndex * 6) == 1
-  doAssert vm.runtime.getArray("items", ownIndex * 6 + 2) == ManaElixir.ord
+  doAssert vm.runtime.getArray("items", ownIndex * 6 + 2) == MistPhial.ord
   doAssert vm.runtime.getArray("counts", ownIndex * 6 + 2) == 3
   doAssert vm.runtime.getArray("items", enemyIndex * 6 + 5) ==
-    VitalityElixir.ord
+    DewBalm.ord
   doAssert vm.runtime.getArray("counts", enemyIndex * 6 + 5) == 2
   doAssert abs(vm.runtime.getArray("facingX", ownIndex) - 36_000) <= 2
   doAssert abs(vm.runtime.getArray("facingY", ownIndex) + 48_000) <= 2
@@ -289,7 +289,7 @@ proc checkHostObservations() =
   hero.level = 4
   hero.inventory[0] = NoItem
   hero.itemCounts[0] = 0
-  hero.inventory[1] = SunsteelLongsword
+  hero.inventory[1] = EmberSash
   hero.refreshHeroStats()
   hero.mana = 19
   hero.attackObjectId = 0
@@ -299,12 +299,12 @@ proc checkHostObservations() =
   enemy.level = 8
   enemy.refreshHeroStats()
   enemy.mana = 0
-  enemy.inventory[5] = ManaElixir
+  enemy.inventory[5] = MistPhial
   world.reveal(hidden.position)
   game.observe(vm)
   doAssert vm.runtime.getGlobal("speed") == heroMovePerTick(VanguardKnight, 4)
   doAssert vm.runtime.getGlobal("damage") ==
-    heroDamage(VanguardKnight, 4) + SunsteelLongsword.itemSpec.damage
+    heroDamage(VanguardKnight, 4) + EmberSash.itemSpec.strength
   doAssert vm.runtime.getGlobal("target") == 0
   doAssert vm.runtime.getGlobal("cooldown") == 2 + world.heroHitTicks(hero)
   doAssert vm.runtime.getGlobal("landed") == 18
@@ -317,7 +317,7 @@ proc checkHostObservations() =
   doAssert vm.runtime.getArray("levels", vm.objectIndex(enemy.id)) == 8
   doAssert vm.runtime.getArray("mana", vm.objectIndex(enemy.id)) == 0
   doAssert vm.runtime.getArray("items", vm.objectIndex(enemy.id) * 6 + 5) ==
-    ManaElixir.ord
+    MistPhial.ord
   doAssert vm.objectIndex(hidden.id) >= 0
   doAssert vm.runtime.getArray("targets", vm.objectIndex(ally.id)) == hidden.id
   doAssert vm.runtime.getGlobal("warnings") == 4
@@ -377,24 +377,24 @@ wend
   game.world.tick = 100
   hero.mana = 1
   hero.maxMana = 200
-  hero.inventory[0] = ManaElixir
+  hero.inventory[0] = MistPhial
   hero.itemCounts[0] = 2
   game.runBotDecisions()
   doAssert not vm.failed, vm.lastError
   doAssert vm.runtime.getGlobal("consumed") == 1
-  doAssert hero.mana == 1 + ManaElixir.itemSpec.restore
+  doAssert hero.mana == 1 and hero.recoveryItems[ManaRecovery] == MistPhial
   doAssert hero.itemCounts[0] == 1
   doAssert vm.runtime.getGlobal("observedSelfMana") == 1
   doAssert vm.runtime.getGlobal("observedMana") == 1,
     "An action before the first object query must not change its snapshot."
-  doAssert vm.runtime.getGlobal("observedItem") == ManaElixir.ord
+  doAssert vm.runtime.getGlobal("observedItem") == MistPhial.ord
   doAssert vm.runtime.getGlobal("observedCount") == 2
   inc game.world.tick
   game.runBotDecisions()
   doAssert not vm.failed, vm.lastError
   doAssert vm.runtime.getGlobal("observedSelfMana") == hero.mana
   doAssert vm.runtime.getGlobal("observedMana") == hero.mana
-  doAssert vm.runtime.getGlobal("observedItem") == ManaElixir.ord
+  doAssert vm.runtime.getGlobal("observedItem") == MistPhial.ord
   doAssert vm.runtime.getGlobal("observedCount") == 1,
     "The next decision must observe the previous action's inventory change."
 
@@ -440,7 +440,7 @@ print ratios(1)
       printed.add event.fixedValue
   hero.maxMana = 200
   hero.mana = 50
-  hero.inventory[0] = ManaElixir
+  hero.inventory[0] = MistPhial
   hero.itemCounts[0] = 2
   game.runBotDecisions()
   doAssert not vm.failed, vm.lastError
@@ -449,7 +449,7 @@ print ratios(1)
   game.runBotDecisions()
   doAssert not vm.failed, vm.lastError
   doAssert hero.itemCounts[0] == 1
-  doAssert hero.mana > 50
+  doAssert hero.mana == 50 and hero.recoveryItems[ManaRecovery] == MistPhial
   doAssert vm.runtime.getGlobal("accepted") == 1
   doAssert printed == @[0.25'fx, 0.25'fx, 0.25'fx, 0.5'fx]
 

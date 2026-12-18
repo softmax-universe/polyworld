@@ -1,7 +1,7 @@
 include ../shops
 let size = vec2(1280,800)
 let hero = Hero(id: 1)
-hero.inventory[0] = PortalScroll
+hero.inventory[0] = HearthMap
 hero.itemCounts[0] = 2
 let cards = shopPanels(size).cards
 let first = cards[0].origin + vec2(30)
@@ -9,7 +9,7 @@ updateShopTooltip(hero,size,first,0)
 doAssert not shopTooltip.hover.visible
 updateShopTooltip(hero,size,first,0.51)
 doAssert shopTooltip.hover.visible
-doAssert shopTooltip.current.card == itemDetails(HealthPotion)
+doAssert shopTooltip.current.card == itemDetails(MistPhial)
 let retained = shopTooltip.current
 let panel = shopTooltip.panel
 doAssert not panel.overlaps(shopPanels(size).catalog)
@@ -20,10 +20,10 @@ doAssert shopTooltip.hover.visible
 let other = cards[1].origin+vec2(30)
 updateShopTooltip(hero,size,other,0.7)
 doAssert shopTooltip.hover.visible
-doAssert shopTooltip.current.card == itemDetails(VitalityElixir)
+doAssert shopTooltip.current.card == itemDetails(DewBalm)
 let inventory = shopInventoryPanels(size)[0]
 updateShopTooltip(hero,size,inventory.origin+vec2(30),0.8)
-doAssert shopTooltip.current.card == itemDetails(PortalScroll)
+doAssert shopTooltip.current.card == itemDetails(HearthMap)
 doAssert shopTooltip.hover.visible
 resetShopUi()
 for view in [vec2(1280,720),vec2(1280,800),vec2(1600,1000),vec2(3840,2160)]:

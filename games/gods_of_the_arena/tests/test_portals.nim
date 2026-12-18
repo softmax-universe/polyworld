@@ -28,7 +28,7 @@ proc portalGame(team = RedTeam, size = defaultConfig().mapSize): Game =
   let hero = result.world.heroes[team.ord * 5]
   hero.state = Marching
   hero.hp = hero.maxHp
-  hero.inventory[0] = PortalScroll
+  hero.inventory[0] = HearthMap
   hero.itemCounts[0] = 2
   result.tickWorld(nil)
 
@@ -46,7 +46,7 @@ for team in Team:
     tower.hp = 0
   game.world.syncBuildings()
   hero.place(WorldPoint())
-  hero.inventory[5] = PortalScroll
+  hero.inventory[5] = HearthMap
   hero.itemCounts[5] = 2
   clearPlayerCommands()
   activatePlayerItem(game.world, hero.id, 5, 1.0)
@@ -62,6 +62,29 @@ for team in Team:
   doAssert hero.portalCooldownEnds > game.world.tick
   clearPlayerCommands()
 
+echo "Tower channels count nearby allied casts and charge mana only on success"
+block:
+  let
+    game = portalGame()
+    world = game.world
+    hero = world.heroes[0]
+  hero.mana = 74
+  doAssert not world.applyUseItemAt(hero.id, 0, 0, 0)
+  doAssert hero.lastActionError == ActionInsufficientMana
+  doAssert hero.itemCounts[0] == 2 and hero.portalCooldownEnds == 0
+  for i, seconds in [3, 5, 6, 7, 8]:
+    let ally = world.heroes[i]
+    ally.state = Marching
+    ally.hp = ally.maxHp
+    ally.mana = 75
+    ally.inventory[0] = HearthMap
+    ally.itemCounts[0] = 1
+    doAssert world.applyUseItemAt(ally.id, 0, 0, 0)
+    doAssert ally.mana == 0 and ally.inventory[0] == NoItem
+    doAssert ally.portalEnds == world.tick + ticks(seconds)
+    doAssert ally.portalDuration == ticks(seconds)
+    doAssert ally.portalCooldownEnds == world.tick + ticks(65)
+
 echo "Testing scroll stacks, channel timing, landing and shared cooldown"
 for size in [defaultConfig().mapSize]:
   for team in Team:
@@ -72,7 +95,7 @@ for size in [defaultConfig().mapSize]:
       start = hero.position
       aim = if team == RedTeam: 0'i32 else: size.int32 - 1
     hero.gold = 10_000
-    doAssert world.applyBuyItem(hero.id, PortalScroll.ord.int32)
+    doAssert world.applyBuyItem(hero.id, HearthMap.ord.int32)
     doAssert hero.itemCounts[0] == 3
     doAssert world.applyUseItemAt(hero.id, 0, aim, aim)
     let
@@ -84,7 +107,7 @@ for size in [defaultConfig().mapSize]:
     doAssert hero.itemCounts[0] == 2
     doAssert tower.team == team and tower.kind == TowerBuilding
     doAssert within(destination, tower.position,
-      TowerAttackRanges[tower.tier])
+      referenceDistance(525))
     doAssert not world.applyWalkTo(hero.id, aim, aim)
     doAssert hero.lastActionError == ActionChanneling
     doAssert not world.applyAttackMove(hero.id, aim, aim)
@@ -100,12 +123,12 @@ for size in [defaultConfig().mapSize]:
     doAssert hero.portalEnds == 0
     doAssert within(hero.position, destination, 10)
     doAssert hero.velocity == Heading()
-    doAssert hero.portalCooldownEnds == world.tick + ticks(60)
+    doAssert hero.portalCooldownEnds == ends - PortalChannelTicks + PortalCooldownTicks
     let layer = layers[hero.navLayer]
     doAssert navigationOpen(hero.navLayer.int,
       mapCoordinate(hero.position.x).int + mapOrigin() - layer.originX,
       mapCoordinate(hero.position.z).int + mapOrigin() - layer.originZ)
-    hero.inventory[1] = PortalScroll
+    hero.inventory[1] = HearthMap
     hero.itemCounts[1] = 1
     world.tick = hero.portalCooldownEnds - 1
     doAssert not world.applyUseItemAt(hero.id, 1, aim, aim)
@@ -155,7 +178,7 @@ for stun in [true, false]:
   else:
     world.applyControl(hero.id, RootControl, ticks(4))
   doAssert hero.portalEnds == 0
-  doAssert hero.portalCooldownEnds == world.tick + PortalCooldownTicks
+  doAssert hero.portalCooldownEnds == 1 + PortalCooldownTicks
   doAssert hero.itemCounts[0] == 1
   doAssert not world.applyWalkTo(hero.id, 50, 50)
   doAssert hero.lastActionError == (if stun: ActionStunned else: ActionRooted)
@@ -174,15 +197,13 @@ for lethal in [false, true]:
   enemy.hp = enemy.maxHp
   enemy.place(hero.position)
   enemy.attackObjectId = hero.id
-  enemy.inventory[0] = PoisonPotion
-  enemy.itemCounts[0] = 1
   hero.hp = if lethal: 1 else: hero.maxHp
   let health = hero.hp
   for cell in world.teamVisible[enemy.team.ord].mitems:
     cell = 255
   doAssert world.applyUseItemAt(hero.id, 0, 0, 0)
-  doAssert world.applyUseItem(enemy.id, 0)
-  doAssert hero.hp == health - PoisonPotion.itemSpec.strike
+  doAssert world.applyTargetHit(enemy.id, 35)
+  doAssert hero.hp == health - 35'i32
   doAssert (hero.portalEnds == 0) == lethal
   if lethal:
     let cooldown = hero.portalCooldownEnds
@@ -209,7 +230,7 @@ block:
       building.hp = 0
   game.step(PortalChannelTicks)
   doAssert hero.portalEnds == 0
-  doAssert hero.portalCooldownEnds == world.tick + PortalCooldownTicks
+  doAssert hero.portalCooldownEnds == 1 + PortalCooldownTicks
   doAssert hero.position == start
   for building in world.buildings.mitems:
     if building.kind == TowerBuilding:
@@ -247,12 +268,12 @@ stun = selfStunTicks
 root = selfRootTicks
 """)
   game.loadBots([BotGroup(path: path, count: 10)])
-  game.recorder = initReplayRecorder(game.currentSetup(200), game.map.preset)
+  game.recorder = initReplayRecorder(game.currentSetup(320), game.map.preset)
   when defined(replayEvents):
     var
       expected: seq[seq[GameEvent]]
       started, completed: int
-  for tick in 1 .. 200:
+  for tick in 1 .. 320:
     game.tickWorld(proc() = game.runBotDecisions())
     when defined(replayEvents):
       expected.add game.world.events
@@ -275,7 +296,7 @@ root = selfRootTicks
   var snapshot: World
   playback.historyPlayback = true
   playback.replayPlayer = initReplayPlayer(data)
-  for tick in 1 .. 200:
+  for tick in 1 .. 320:
     playback.tickWorld(nil)
     when defined(replayEvents):
       doAssert playback.world.events == expected[tick - 1]
@@ -287,7 +308,7 @@ root = selfRootTicks
   playback.world.restore(snapshot)
   doAssert playback.world.heroes[0].portalEnds > playback.world.tick
   doAssert playback.world.heroes[0].itemCounts[0] == 0
-  for tick in 21 .. 200:
+  for tick in 21 .. 320:
     playback.tickWorld(nil)
   doAssert playback.hashCheck.mismatches == 0
   doAssert playback.stateHash() == game.stateHash()

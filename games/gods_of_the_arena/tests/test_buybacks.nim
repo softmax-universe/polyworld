@@ -151,7 +151,7 @@ block:
   doAssert hero.gold == 99 and hero.state == Dying
   hero.gold = 100
   hero.mana = 0
-  hero.inventory[0] = ManaPotion
+  hero.inventory[0] = MistPhial
   hero.itemCounts[0] = 2
   hero.cooldowns[PrimaryAbility] = 200
   hero.charges[PrimaryAbility] = 0
@@ -171,11 +171,11 @@ block:
   doAssert hero.position.y == hero.spawnPosition.y
   doAssert hero.state == Marching and hero.deathTicks == 0
   doAssert not hero.hasMoveTarget and hero.attackObjectId == 0
-  doAssert hero.inventory[0] == ManaPotion and hero.itemCounts[0] == 2
-  doAssert hero.cooldowns[PrimaryAbility] == 0
-  doAssert hero.recharges[PrimaryAbility] == 0
-  doAssert hero.charges[PrimaryAbility] ==
-    heroAbility(hero.class, PrimaryAbility).abilitySpec.charges
+  doAssert hero.inventory[0] == MistPhial and hero.itemCounts[0] == 2
+  # Reference heroes keep cooldowns during death and buyback.
+  doAssert hero.cooldowns[PrimaryAbility] == 200
+  doAssert hero.recharges[PrimaryAbility] == 100
+  doAssert hero.charges[PrimaryAbility] == 0
   doAssert hero.abilityLevels == levels and hero.abilityPoints == 0
   doAssert hero.charges[UltimateAbility] == 0
   doAssert hero.controls == default(typeof(hero.controls))

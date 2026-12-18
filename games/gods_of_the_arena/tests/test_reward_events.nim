@@ -26,8 +26,6 @@ proc arena(): World =
   for i, hero in result.heroes:
     hero.refreshHeroStats()
     result.stats.teams[i] = hero.team.ord
-    hero.inventory[0] = PoisonPotion
-    hero.itemCounts[0] = 3
   for team in Team:
     result.teamVisible[team.ord] = newSeq[uint8](mapTiles() * mapTiles())
     for cell in result.teamVisible[team.ord].mitems:
@@ -36,7 +34,7 @@ proc arena(): World =
 proc defeat(world: World, victimId: int32) =
   ## Kills one weakened opponent using the public item command.
   world.heroes[0].attackObjectId = victimId
-  doAssert world.applyUseItem(world.heroes[0].id, 0)
+  doAssert world.applyTargetHit(world.heroes[0].id, 35)
 
 proc reward(world: World, heroId, victimId: int32): RewardEffect =
   ## Finds one expected recipient and victim record.
@@ -65,7 +63,7 @@ block:
   doAssert nearby.gold == 0 and nearby.xp == ally.totalXp and nearby.xp == 6
   doAssert lastHit.position == victim.position
   doAssert nearby.position == victim.position
-  doAssert not world.applyUseItem(killer.id, 0)
+  doAssert not world.applyTargetHit(killer.id, 35)
   doAssert world.rewardEffects.len == 2
 
 echo "Testing simultaneous deaths keep separate positions and combined rewards"
@@ -116,10 +114,8 @@ block:
     position: hero.position, navLayer: hero.navLayer)
   for cell in world.teamVisible[hero.team.ord].mitems:
     cell = 255
-  hero.inventory[0] = PoisonPotion
-  hero.itemCounts[0] = 1
   hero.attackObjectId = 1000
-  doAssert world.applyUseItem(hero.id, 0)
+  doAssert world.applyTargetHit(hero.id, 35)
   doAssert world.rewardEffects.len > 0
   let
     hash = game.stateHash()

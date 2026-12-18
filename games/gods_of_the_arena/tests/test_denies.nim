@@ -44,10 +44,10 @@ proc denyGame(class = Ranger): Game =
 
 proc tickUntilHit(game: Game) =
   ## Runs one real hero attack through the collected combat pipeline.
-  let before = game.world.heroes[0].attacksLanded
+  let before = game.world.footmen[0].hp
   for tick in 0 ..< 120:
     game.tickWorld(nil)
-    if game.world.heroes[0].attacksLanded > before:
+    if game.world.footmen[0].hp < before:
       return
   doAssert false, "The explicit attack must land"
 
@@ -106,10 +106,10 @@ block:
     game = denyGame()
     world = game.world
     hero = world.heroes[0]
-  doAssert hero.heroAttackDamage < 29
   doAssert world.applyAttackTarget(hero.id, 1000)
-  game.tickUntilHit()
-  doAssert world.footmen[0].hp == 29 - hero.heroAttackDamage
+  # Even a minimum level-one roll now exceeds the deny threshold.
+  world.hitTarget(UnitHit, 1000, 10, hero.id)
+  doAssert world.footmen[0].hp == 19
   doAssert world.denyEffects.len == 0
   doAssert hero.attackObjectId == 1000
   game.tickUntilHit()
@@ -166,17 +166,17 @@ for attackMoving in [false, true]:
   doAssert world.footmen[0].hp == 29
   doAssert hero.attacksLanded == 0 and world.denyEffects.len == 0
 
-echo "Testing poison cannot damage a selected allied deny target"
+echo "Testing passive equipment cannot damage a selected allied deny target"
 block:
   let
     game = denyGame()
     world = game.world
     hero = world.heroes[0]
-  hero.inventory[0] = PoisonPotion
+  hero.inventory[0] = SunSprig
   hero.itemCounts[0] = 1
   doAssert world.applyAttackTarget(hero.id, 1000)
   doAssert not world.applyUseItem(hero.id, 0)
-  doAssert hero.inventory[0] == PoisonPotion and hero.itemCounts[0] == 1
+  doAssert hero.inventory[0] == SunSprig and hero.itemCounts[0] == 1
   doAssert world.footmen[0].hp == 29 and world.denyEffects.len == 0
 
 echo "Testing denied creeps preserve enemy nearby XP without deny rewards"

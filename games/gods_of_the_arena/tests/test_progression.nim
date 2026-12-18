@@ -138,8 +138,6 @@ for class in HeroClass:
     hero = world.heroes[0]
     enemy = world.heroes[5]
     damage = hero.heroAttackDamage
-  hero.inventory[0] = PoisonPotion
-  hero.itemCounts[0] = 1
   hero.xp = 1000
   enemy.place(hero.position)
   enemy.hp = 1
@@ -147,7 +145,7 @@ for class in HeroClass:
   for cell in world.teamVisible[hero.team.ord].mitems:
     cell = 255
   hero.attackObjectId = enemy.id
-  doAssert world.applyUseItem(hero.id, 0)
+  doAssert world.applyTargetHit(hero.id, 35)
   doAssert hero.level > 1
   doAssert hero.abilityPoints == hero.level
   doAssert hero.abilityLevels == [0'i32, 0, 0, 0]

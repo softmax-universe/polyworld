@@ -1471,7 +1471,7 @@ proc drawUi*(
           sk.drawWellImage(well, "")
         sk.hoverSound(well, hoverEnabled and controlsHero and
           selection.hp > 0 and item != NoItem and
-          (item == PortalScroll or item.itemSpec.kind == Consumable) and
+          item.hasItemAction and
           selection.itemCooldowns[i] <= 0)
         if controlsHero and selection.hp > 0 and
           window.hudClicked(sk, well):
@@ -1510,7 +1510,7 @@ proc drawUi*(
     sk.hoverSound(slotPanel, hoverEnabled and playerHero and
       inventoryHero.id == playerHeroId and inventoryHero.hp > 0 and
       item != NoItem and
-      (item == PortalScroll or item.itemSpec.kind == Consumable) and
+      item.hasItemAction and
       inventoryHero.itemCooldowns[slot] <= 0)
     if playerHero and inventoryHero.id != 0 and inventoryHero.hp > 0 and
       window.hudClicked(sk, slotPanel):
@@ -1739,6 +1739,11 @@ proc drawUi*(
         sk.drawLabel(hudScratch,
           well.origin, well.size, rgbx(255, 255, 255, 255),
           "Small", CenterAlign)
+      if item == PrismStriders:
+        let owner = run.world.heroById(inventoryHero.id)
+        if owner.id != 0:
+          sk.drawLabel(owner.prismAttribute.attributeLabel, well.origin, well.size,
+            rgbx(255, 255, 255, 255), "Small", CenterAlign)
       if item != NoItem and item.itemSpec.kind == Consumable:
         sk.drawItemCount(well, inventoryHero.itemCounts[slot])
   if inventoryHero.id != 0 and inventoryHero.kind == SelectedHero:
@@ -1749,7 +1754,7 @@ proc drawUi*(
       )
   hudScratch.setLen(0)
   if playerHero and armedItem >= 0:
-    if run.world.heroById(playerHeroId).inventory[armedItem] == PortalScroll:
+    if run.world.heroById(playerHeroId).inventory[armedItem] == HearthMap:
       hudScratch.add "CLICK MAP"
     else:
       hudScratch.add "CLICK SELF OR ALLY"

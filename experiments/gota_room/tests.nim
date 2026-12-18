@@ -40,14 +40,14 @@ block:
   )
   creep.place(WorldPoint(x: WorldScale))
   game.world.footmen.add creep
-  for tick in 0 ..< 2 * TickRate:
+  for tick in 0 ..< ticks(2):
     game.tickWorld(nil)
     doAssert not game.world.footmen[0].attackingFort
     doAssert game.world.attackEffects.len == 0
 
 echo "Walking through the real command and simulation pipeline."
 queueWalkTo(FirstHeroId, 18, 14)
-for i in 0 ..< 4 * TickRate:
+for i in 0 ..< ticks(4):
   advanceGame()
 doAssert run.world.heroes[0].position.x > 3 * WorldScale
 doAssert run.world.footmen.len >= 2
@@ -64,13 +64,26 @@ for class in HeroClass:
   doAssert hero.hp == hero.maxHp and hero.mana == hero.maxMana
   for slot in HeroAbilitySlot:
     doAssert hero.abilityLevels[slot] == abilityMaxLevel(slot)
-  queueCastPoint(FirstHeroId, UltimateAbility.ord.int32, 15, 14)
+  let spec = heroAbility(class, UltimateAbility).abilitySpec(hero.abilityLevels[UltimateAbility], hero.level)
+  if spec.passive:
+    doAssert not run.world.applyCastTarget(hero.id, UltimateAbility.ord, hero.id)
+    doAssert hero.lastActionError == ActionNoCharges
+    continue
+  if spec.targetKind == EnemyUnitSpellTarget:
+    let dummy = Hero(id: FirstHeroId + 1, team: BlueTeam, hp: 10000, maxHp: 10000)
+    dummy.place(WorldPoint(x: WorldScale))
+    dummy.controls[StunControl].ends = int32.high
+    run.world.heroes.add dummy
+    run.world.rebuildVision()
+    queueCastTarget(FirstHeroId, UltimateAbility.ord.int32, dummy.id)
+  else:
+    queueCastPoint(FirstHeroId, UltimateAbility.ord.int32, 15, 14)
   advanceGame()
   doAssert run.world.heroes[0].lastActionError == NoActionError
   doAssert run.world.casts.len > 0
-  doAssert hero.castPoseUntil > run.world.tick
-  doAssert run.world.heroes[0].cooldowns[UltimateAbility] <= TickRate
-  for i in 0 ..< TickRate:
+  for i in 0 ..< spec.castTicks: advanceGame()
+  doAssert run.world.heroes[0].cooldowns[UltimateAbility] <= ticks(1)
+  for i in 0 ..< ticks(1):
     advanceGame()
   doAssert run.world.heroes[0].cooldowns[UltimateAbility] == 0
   doAssert run.world.heroes[0].recharges[UltimateAbility] == 0
@@ -79,40 +92,41 @@ for class in HeroClass:
 
 echo "Consumed stacks decrease and can run out."
 run.resetTestHero(DruidWarden)
-doAssert run.world.heroes[0].inventory == [HealthPotion, ManaPotion,
-  PoisonPotion, PortalScroll, VitalityElixir, ManaElixir]
+doAssert run.world.heroes[0].inventory == [DewBalm, MistPhial,
+  PrismStriders, HearthMap, Tidewalkers, StarCrucible]
 run.woundTestHero()
 queueUseItem(FirstHeroId, 0)
 advanceGame()
 doAssert run.world.heroes[0].itemCounts[0] == 98
 doAssert run.world.itemUses.len == 1
-doAssert run.world.itemUses[0].item == HealthPotion
-for i in 0 ..< TickRate - 1:
+doAssert run.world.itemUses[0].item == DewBalm
+for i in 0 ..< ticks(1) - 1:
   advanceGame()
 doAssert run.world.heroes[0].itemCounts[0] == 98
 advanceGame()
 doAssert run.world.heroes[0].itemCounts[0] == 98
 
-run.world.heroes[0].itemCounts[4] = 1
+run.world.heroes[0].itemCounts[0] = 1
 run.woundTestHero()
-queueUseItem(FirstHeroId, 4)
+queueUseItem(FirstHeroId, 0)
 advanceGame()
-doAssert run.world.heroes[0].inventory[4] == NoItem
-for i in 0 ..< TickRate:
+doAssert run.world.heroes[0].inventory[0] == NoItem
+for i in 0 ..< ticks(1):
   advanceGame()
-doAssert run.world.heroes[0].inventory[4] == NoItem
-doAssert run.world.heroes[0].itemCounts[4] == 0
+doAssert run.world.heroes[0].inventory[0] == NoItem
+doAssert run.world.heroes[0].itemCounts[0] == 0
 
 echo "Mana potions remain usable between test casts."
 run.resetTestHero(Arcanist)
 queueCastPoint(FirstHeroId, PrimaryAbility.ord.int32, 15, 14)
-advanceGame()
+for i in 0 .. FrostLance.abilitySpec(4).castTicks:
+  advanceGame()
 doAssert run.world.heroes[0].mana < run.world.heroes[0].maxMana
-queueUseItem(FirstHeroId, 5)
+queueUseItem(FirstHeroId, 1)
 advanceGame()
-doAssert run.world.heroes[0].itemCounts[5] == 98
+doAssert run.world.heroes[0].itemCounts[1] == 98
 doAssert run.world.itemUses.len == 1
-doAssert run.world.itemUses[0].item == ManaElixir
+doAssert run.world.itemUses[0].item == MistPhial
 
 echo "Double-clicking a scroll lands beside the upper-right tower."
 run.resetTestHero(Arcanist)
@@ -134,15 +148,15 @@ echo "Test room checks passed."
 echo "Out-of-range spells walk into range without spending early."
 run.resetTestHero(Arcanist)
 let
-  charges = run.world.heroes[0].charges[PrimaryAbility]
-  range = FrostLance.abilitySpec(abilityMaxLevel(PrimaryAbility)).range
-queueCastPoint(FirstHeroId, PrimaryAbility.ord.int32, 24, 14)
+  charges = run.world.heroes[0].charges[SecondaryAbility]
+  range = MeteorStrike.abilitySpec(abilityMaxLevel(SecondaryAbility)).range
+queueCastPoint(FirstHeroId, SecondaryAbility.ord.int32, 24, 14)
 advanceGame()
 doAssert run.world.heroes[0].hasQueuedCast
 doAssert run.world.casts.len == 0
-doAssert run.world.heroes[0].charges[PrimaryAbility] == charges
+doAssert run.world.heroes[0].charges[SecondaryAbility] == charges
 let snapshot = run.world.clone()
-for i in 0 ..< 10 * TickRate:
+for i in 0 ..< ticks(10):
   advanceGame()
   if run.world.casts.len > 0:
     break
@@ -164,19 +178,20 @@ doAssert run.stateHash() == releasedHash
 
 echo "New movement cancels queued casts."
 run.resetTestHero(Arcanist)
-queueCastPoint(FirstHeroId, PrimaryAbility.ord.int32, 24, 14)
+queueCastPoint(FirstHeroId, SecondaryAbility.ord.int32, 24, 14)
 advanceGame()
 doAssert run.world.heroes[0].hasQueuedCast
 queueWalkTo(FirstHeroId, 12, 14)
 advanceGame()
 doAssert not run.world.heroes[0].hasQueuedCast
-for i in 0 ..< 3 * TickRate:
+for i in 0 ..< ticks(3):
   advanceGame()
 doAssert run.world.casts.len == 0
-doAssert run.world.heroes[0].charges[PrimaryAbility] == charges
+doAssert run.world.heroes[0].charges[SecondaryAbility] == charges
 
 echo "Object casts track moving targets and cancel when targets disappear."
-run.resetTestHero(Arcanist)
+run.resetTestHero(FrostRegent)
+let objectCharges = run.world.heroes[0].charges[PrimaryAbility]
 let target = Hero()
 target[] = run.world.heroes[0][]
 target.id = FirstHeroId + 1
@@ -191,17 +206,17 @@ queueCastTarget(FirstHeroId, PrimaryAbility.ord.int32, target.id)
 advanceGame()
 doAssert run.world.heroes[0].hasQueuedCast
 run.world.heroes[1].place(WorldPoint(x: 9 * WorldScale, z: WorldScale))
-for i in 0 ..< 10 * TickRate:
+for i in 0 ..< ticks(10):
   advanceGame()
   if run.world.casts.len > 0:
     break
 doAssert run.world.casts.len == 1
 doAssert run.world.casts[0].targetId == target.id
-doAssert within(run.world.casts[0].origin, run.world.heroes[1].position, range)
+doAssert within(run.world.casts[0].origin, run.world.heroes[1].position, IceSpear.abilitySpec(4).range)
 doAssert not within(run.world.casts[0].origin,
   run.world.heroes[1].position, WorldScale)
 
-run.resetTestHero(Arcanist)
+run.resetTestHero(FrostRegent)
 target.place(WorldPoint(x: 8 * WorldScale))
 run.world.heroes.add target
 run.world.rebuildVision()
@@ -212,7 +227,7 @@ run.world.heroes[1].place(WorldPoint(x: 12 * WorldScale, z: 12 * WorldScale))
 advanceGame()
 doAssert not run.world.heroes[0].hasQueuedCast
 doAssert run.world.casts.len == 0
-doAssert run.world.heroes[0].charges[PrimaryAbility] == charges
+doAssert run.world.heroes[0].charges[PrimaryAbility] == objectCharges
 
 echo "Test room casting checks passed."
 
@@ -220,7 +235,7 @@ echo "Periodic waves meet and fight in the upper center."
 run = newTestGame()
 let firstNextId = run.world.nextFootmanId
 var fought = [false, false]
-for i in 0 ..< 16 * TickRate:
+for i in 0 ..< ticks(16):
   advanceGame()
   for unit in run.world.footmen:
     if unit.camp == 0 and unit.state == Fighting and unit.targetId != 0:
@@ -243,7 +258,7 @@ run.world.buildings[1].hp = 0
 run.finishTestTick()
 for tile in run.world.buildings[1].footprint:
   doAssert navigationOpen(tile.layer, tile.x, tile.z)
-for i in 0 ..< 5 * TickRate - 1:
+for i in 0 ..< ticks(5) - 1:
   advanceGame()
   doAssert run.world.buildings[1].hp == 0
 advanceGame()
@@ -260,7 +275,7 @@ queueWalkTo(FirstHeroId, 18, 16)
 advanceGame()
 doAssert run.world.heroes[0].moveTileX == 18
 doAssert run.world.heroes[0].moveTileY == 16
-for i in 0 ..< 4 * TickRate:
+for i in 0 ..< ticks(4):
   advanceGame()
 doAssert within(run.world.heroes[0].position,
   WorldPoint(x: 4 * WorldScale + WorldScale div 2,
@@ -270,7 +285,7 @@ echo "Finishing an old move cannot clear its replacement."
 run = newTestGame()
 queueWalkTo(FirstHeroId, 16, 14)
 var arrivalTicks = 0
-for i in 1 .. 4 * TickRate:
+for i in 1 .. ticks(4):
   advanceGame()
   if not run.world.heroes[0].hasMoveTarget:
     arrivalTicks = i
@@ -287,7 +302,7 @@ for offset in [-1, 0, 1]:
   doAssert run.world.heroes[0].hasMoveTarget
   doAssert run.world.heroes[0].moveTileX == 18
   doAssert run.world.heroes[0].moveTileY == 16
-  for i in 0 ..< 4 * TickRate:
+  for i in 0 ..< ticks(4):
     advanceGame()
   doAssert within(run.world.heroes[0].position,
     WorldPoint(x: 4 * WorldScale + WorldScale div 2,

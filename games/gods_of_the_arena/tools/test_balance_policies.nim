@@ -75,7 +75,7 @@ proc scenario(policy: string, team: Team, test: Scenario,
       ally.hp = ally.maxHp
       hero.hp = hero.maxHp - 100
     of EquippedAlly:
-      ally.inventory[0] = SteelHelmet
+      ally.inventory[0] = Heartfruit
       ally.refreshHeroStats()
       ally.hp = ally.maxHp - spec.heal
     of LeveledAlly:

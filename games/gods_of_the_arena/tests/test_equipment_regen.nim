@@ -44,29 +44,28 @@ proc step(game: Game, ticks: int) =
     game.tickWorld(nil)
 
 echo "Equipment recovers the stated rates while ordinary mana stays unchanged"
-for item in [NoItem, IronbarkPauldrons, KnightArmor, ThornwoodStaff,
-    ArcaneSpellbook]:
+for item in [NoItem, OrchardSeal, BriarCrown, Everflame,
+    Deepglass]:
   let
     game = if item == NoItem: quietGame() else: quietGame([item])
     hero = game.world.heroes[0]
     spec = item.itemSpec
   game.step(ticks(10))
-  doAssert hero.hp == 1 + 10 * spec.healthRegen
-  doAssert hero.mana == 10 * (4 + spec.manaRegen)
+  doAssert hero.hp == 1 + 9 + 10 * spec.healthRegen
+  doAssert hero.mana == 85 * (100 + spec.manaRegenPercent) * 10020 div 10_000_000
   doAssert not hero.inOwnSpawn
 
 echo "Different sustain items add together in every inventory slot"
 block:
   let
-    game = quietGame([IronbarkPauldrons, KnightArmor, ThornwoodStaff,
-      ArcaneSpellbook])
+    game = quietGame([BudBand, BriarCrown, Everflame, Deepglass])
     world = game.world
     hero = world.heroes[0]
   doAssert world.applySwapItems(hero.id, 0, 5)
   doAssert world.applySwapItems(hero.id, 1, 4)
   game.step(ticks(10))
-  doAssert hero.hp == 41
-  doAssert hero.mana == 70
+  doAssert hero.hp == 110
+  doAssert hero.mana == 27
   hero.enter(RedKeep)
   doAssert hero.canShop and not hero.inOwnSpawn
   doAssert world.applySellItem(hero.id, 2)
@@ -74,18 +73,18 @@ block:
   let health = hero.hp
   hero.mana = 0
   game.step(ticks(10))
-  doAssert hero.hp == health + 30
-  doAssert hero.mana == 40
+  doAssert hero.hp == health + 60
+  doAssert hero.mana == 9
   doAssert world.applySellItem(hero.id, 4)
   doAssert world.applySellItem(hero.id, 5)
   let remaining = hero.hp
   game.step(ticks(1))
-  doAssert hero.hp == remaining
+  doAssert hero.hp == remaining + 1
 
 echo "Sustain continues while stunned, casting, and channeling a portal"
 for mode in 0 .. 2:
   let
-    game = quietGame([ThornwoodStaff])
+    game = quietGame([Everflame])
     world = game.world
     hero = world.heroes[0]
     ends = ticks(2)
@@ -97,12 +96,12 @@ for mode in 0 .. 2:
   else:
     hero.portalEnds = ends
   game.step(ticks(1))
-  doAssert hero.hp == 2 and hero.mana == 5
+  doAssert hero.hp == 7 and hero.mana == 1
 
 echo "Equipment recovery caps at maximum resources and never revives the dead"
 block:
   let
-    game = quietGame([KnightArmor, ThornwoodStaff, ArcaneSpellbook])
+    game = quietGame([BriarCrown, Everflame, Deepglass])
     hero = game.world.heroes[0]
   hero.hp = hero.maxHp - 1
   hero.mana = hero.maxMana - 1
@@ -118,8 +117,7 @@ block:
 echo "Regeneration resumes identically from snapshots and serialized replays"
 block:
   let
-    game = quietGame([IronbarkPauldrons, KnightArmor, ThornwoodStaff,
-      ArcaneSpellbook])
+    game = quietGame([BudBand, BriarCrown, Everflame, Deepglass])
     initial = game.world.clone()
   game.recorder = initReplayRecorder(game.currentSetup(uint32(ticks(10))),
     game.map.preset)

@@ -4,9 +4,9 @@ import
   polyworld/[cli, pathing],
   ../[bots, content, maps, replays, sim]
 
-const Artifacts = [StormcoilMaul, AbyssalPearl, Worldbreaker]
+const Weapons = [TwinFangs, RiftCleaver, Everflame]
 
-proc artifactGame(class = VanguardKnight, item = Worldbreaker): Game =
+proc artifactGame(class = VanguardKnight, item = RiftCleaver): Game =
   ## Purchases an artifact before isolating one hero on open arena ground.
   var preset = defaultConfig()
   preset.roadWidth = 62
@@ -61,7 +61,7 @@ proc nearby(hero: Hero): WorldPoint =
   result = hero.position
   result.x += WorldScale * 3 div 5
 
-echo "Artifacts cost gold, stack across slots, and work for every hero class"
+echo "Weapons cost gold, stack across slots, and work for every hero class"
 for class in HeroClass:
   let
     game = artifactGame(class, NoItem)
@@ -70,34 +70,36 @@ for class in HeroClass:
     baseDamage = hero.heroAttackDamage()
   hero.state = Dying
   hero.hp = 0
-  hero.gold = StormcoilMaul.itemSpec.cost - 1
-  doAssert not world.applyBuyItem(hero.id, StormcoilMaul.ord.int32)
+  hero.gold = TwinFangs.itemSpec.cost - 1
+  doAssert not world.applyBuyItem(hero.id, TwinFangs.ord.int32)
   doAssert hero.inventory[0] == NoItem
   hero.gold = 10_000
   var spent = 0'i32
   var bonus = 0'i32
-  for item in Artifacts:
+  for item in Weapons:
     doAssert world.applyBuyItem(hero.id, item.ord.int32)
     spent += item.itemSpec.cost
     bonus += item.itemSpec.damage
     doAssert hero.gold == 10_000 - spent
     doAssert hero.heroAttackDamage() == baseDamage + bonus
-  doAssert not world.applyBuyItem(hero.id, Worldbreaker.ord.int32)
-  doAssert hero.lastActionError == ActionAlreadyEquipped
+  hero.gold = 0
+  doAssert not world.applyBuyItem(hero.id, Everflame.ord.int32)
+  hero.gold = 10_000 - spent
+  doAssert hero.lastActionError == ActionInsufficientGold
   doAssert hero.gold == 10_000 - spent
   doAssert world.applySwapItems(hero.id, 2, 5)
-  doAssert hero.inventory[5] == Worldbreaker
+  doAssert hero.inventory[5] == Everflame
   doAssert hero.heroAttackDamage() == baseDamage + bonus
-  doAssert world.sellPrice(hero.id, 5) == Worldbreaker.itemSpec.cost div 2
+  doAssert world.sellPrice(hero.id, 5) == Everflame.itemSpec.cost div 2
   doAssert world.applySellItem(hero.id, 5)
   doAssert hero.heroAttackDamage() ==
-    baseDamage + bonus - Worldbreaker.itemSpec.damage
-  doAssert hero.gold == 10_000 - spent + Worldbreaker.itemSpec.cost div 2
+    baseDamage + bonus - Everflame.itemSpec.damage
+  doAssert hero.gold == 10_000 - spent + Everflame.itemSpec.cost div 2
 
-echo "Worldbreaker one-shots full-health level-20 heroes with maximum HP gear"
+echo "Flat damage respects health and armor on a fully equipped opponent"
 for class in HeroClass:
   let
-    game = artifactGame(class)
+    game = artifactGame(VanguardKnight)
     world = game.world
     victim = world.heroes[5]
   victim.class = class
@@ -115,52 +117,44 @@ for class in HeroClass:
   victim.controls[StunControl].ends = 100_000
   victim.place(world.heroes[0].nearby())
   game.impact(victim.id)
-  doAssert victim.hp <= 0 and victim.state == Dying,
-    $class & " HP " & $victim.hp & " state " & $victim.state
+  doAssert victim.hp > 0 and victim.hp < victim.maxHp
 
-echo "Stormcoil Maul one-shots lane creeps and Worldbreaker slays camp leaders"
+echo "Bonus damage works on creeps, camp leaders and exposed buildings"
 for kind in CreepKind:
-  let
-    game = artifactGame(Arcanist, StormcoilMaul)
-    world = game.world
-  var creep = Footman(id: 1000, team: BlueTeam, kind: kind, hp: FootmanHp)
+  let game = artifactGame()
+  let world = game.world
+  var creep = Footman(id: 1000, team: BlueTeam, kind: kind, hp: 500)
   creep.controls[StunControl].ends = 100_000
   creep.place(world.heroes[0].nearby())
   world.footmen.add creep
   game.impact(creep.id)
-  doAssert world.footmen[0].hp <= 0
+  doAssert world.footmen[0].hp in 398..400
 block:
-  let
-    game = artifactGame(Ranger)
-    world = game.world
-    position = world.heroes[0].nearby()
-  world.camps = @[Camp(center: position, tier: 3,
-    started: true, state: RestingCamp)]
-  var leader = Footman(id: 1000, team: BlueTeam, camp: 1,
-    campTier: 3, leader: true)
+  let game = artifactGame()
+  let world = game.world
+  let position = world.heroes[0].nearby()
+  world.camps = @[Camp(center: position, tier: 3, started: true, state: RestingCamp)]
+  var leader = Footman(id: 1000, team: BlueTeam, camp: 1, campTier: 3, leader: true)
   leader.hp = leader.unitMaxHp
   leader.controls[StunControl].ends = 100_000
   leader.place(position)
   world.footmen.add leader
   game.impact(leader.id)
-  doAssert world.footmen[0].hp <= 0
-
-echo "Worldbreaker one-shots every exposed structure and preserves protection"
+  doAssert world.footmen[0].hp < leader.hp
 for kind in BuildingKind:
   for tier in TowerTier:
     let
-      game = artifactGame(Crossbowman)
+      game = artifactGame()
       world = game.world
-      hp = if kind == TowerBuilding:
-        TowerHitPoints[tier] else: BarracksHitPoints
+      hp = if kind == TowerBuilding: TowerHitPoints[tier] else: BarracksHitPoints
     world.buildings = @[Building(id: 10, kind: kind, team: BlueTeam,
       tier: tier, hp: hp, maxHp: hp, position: world.heroes[0].nearby())]
     doAssert world.buildingExposed(world.buildings[0])
     game.impact(10)
-    doAssert world.buildings[0].hp <= 0
+    doAssert world.buildings[0].hp < hp
 for protected in [false, true]:
   let
-    game = artifactGame(Arcanist)
+    game = artifactGame()
     world = game.world
     hero = world.heroes[0]
   if protected:
@@ -181,10 +175,10 @@ for protected in [false, true]:
   else:
     doAssert world.fortExposed(BlueTeam)
     game.impact(world.forts[1].id)
-    doAssert world.forts[1].hp == 0
+    doAssert world.forts[1].hp < FortHp
 block:
   let
-    game = artifactGame(Arcanist)
+    game = artifactGame()
     world = game.world
     hero = world.heroes[0]
   var distant = hero.position
@@ -203,7 +197,7 @@ block:
   doAssert world.buildings[1].hp == TowerHitPoints[InnerTower]
   doAssert world.buildings[0].hp == TowerHitPoints[OuterTower]
 
-echo "Bassy observations include artifact damage after purchase and sale"
+echo "Bassy observations include weapon damage after purchase and sale"
 block:
   let
     directory = createTempDir("gota-artifacts-", "")

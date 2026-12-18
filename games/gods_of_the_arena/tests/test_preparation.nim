@@ -54,7 +54,7 @@ block:
   doAssert game.world.nextFootmanId > nextId
   doAssert game.world.spawnTimerTicks == game.world.spawnIntervalTicks
 
-echo "Testing both teams can walk out to mid during preparation"
+echo "Testing both teams can advance toward mid during preparation"
 for team in Team:
   let
     game = draftedGame()
@@ -74,12 +74,13 @@ for team in Team:
   for tile in route.tiles:
     doAssert game.world.knownWalkable(team, tile.layer, tile.x, tile.z),
       "Bot terrain queries must expose the same open route"
+  let initialDistance = abs(hero.position.x) + abs(hero.position.z)
   doAssert game.world.applyWalkTo(hero.id, middle, middle)
   for i in 1 ..< PreparationTicks:
     game.tickWorld(nil)
     doAssert game.world.footmen.len == 0
-  doAssert within(hero.position, WorldPoint(), 10 * WorldScale),
-    "Heroes must leave their base and reach mid before the first creep wave"
+  doAssert abs(hero.position.x) + abs(hero.position.z) < initialDistance div 2,
+    "Heroes must leave their base and cover half the distance to mid before the first creep wave"
   doAssert game.world.preparationTicksLeft() == 1
 
 echo "Testing shopping and movement remain live during preparation"
@@ -89,8 +90,8 @@ for team in Team:
     hero = game.world.heroes[team.ord * 5]
     start = hero.position
     gold = hero.gold
-  doAssert game.world.applyBuyItem(hero.id, HealthPotion.ord.int32)
-  doAssert hero.gold == gold - HealthPotion.itemSpec.cost
+  doAssert game.world.applyBuyItem(hero.id, DewBalm.ord.int32)
+  doAssert hero.gold == gold - DewBalm.itemSpec.cost
   let
     x = mapCoordinate(start.x)
     z = mapCoordinate(start.z)

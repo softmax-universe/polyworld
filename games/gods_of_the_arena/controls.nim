@@ -141,7 +141,7 @@ proc activatePlayerItem*(
     item = hero.inventory[slot]
     spec = item.itemSpec
     potion = spec.heal > 0 or spec.restore > 0
-    doubleTap = (potion or item == PortalScroll) and
+    doubleTap = (potion or item == HearthMap) and
       armedItem == slot and itemTapHero == heroId and
       itemTapSlot == slot and tapTime >= itemTapTime and itemTapTime >= 0 and
       (doubleClick or tapTime - itemTapTime <= 0.35)
@@ -151,13 +151,13 @@ proc activatePlayerItem*(
   armedAbility = -1
   armedItem = -1
   if doubleTap:
-    if item == PortalScroll:
+    if item == HearthMap:
       let home = hero.portalHome()
       queueUseItemAt(heroId, slot, mapCoordinate(home.x), mapCoordinate(home.z))
     else:
       queueUseItem(heroId, slot, heroId)
     itemTapTime = -1
-  elif item == PortalScroll or potion:
+  elif item == HearthMap or potion:
     armedItem = slot
   else:
     queueUseItem(heroId, slot)

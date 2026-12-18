@@ -837,7 +837,7 @@ proc drawPortals*(effects: var SpellRenderer, world: World,
     if hero.portalEnds <= world.tick or hero.hp <= 0:
       continue
     let progress = clamp(1 - (hero.portalEnds.float32 - world.tick.float32 -
-      alpha) / PortalChannelTicks.float32, 0.0'f, 1.0'f)
+      alpha) / hero.portalDuration.float32, 0.0'f, 1.0'f)
     if effects.portalRing.vertices.len == 0:
       effects.portalRing = buildFxMesh(ring)
       effects.portalTube = buildFxMesh(tube)

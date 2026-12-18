@@ -223,12 +223,16 @@ type
     charges*: array[HeroAbilitySlot, int32]
     recharges*: array[HeroAbilitySlot, int32]
     spellsReady*: bool
+    prismAttribute*: PrimaryAttribute
+    tideCooldownEnds*: int32
     potionCooldownEnds*: array[RecoveryKind, int32]
     recoveryItems*: array[RecoveryKind, Item]
     recoverySources*: array[RecoveryKind, int32]
     recoveryStarted*, recoveryApplied*: array[RecoveryKind, int32]
     portalEnds*, portalCooldownEnds*, portalTowerId*: int32
     portalDestination*: WorldPoint
+    lastTowerPortal*: int32
+    lastTowerDestination*: WorldPoint
     damageRemainder*: int32
     frost*: FrostStatus
     knight*: KnightStatus
@@ -1211,8 +1215,35 @@ proc abilityToggled*(hero: Hero, slot: HeroAbilitySlot): bool =
   elif slot == PassiveAbility: not hero.ranger.creepsDisabled
   else: false
 
+type EquipmentBonus = object
+  maxHp, maxMana, damage, movePerTick, healthRegen, manaRegenPercent: int32
+  strength, agility, intellect, attackSpeed, armor: int32
+
+proc heroItemBonus(hero: Hero): EquipmentBonus =
+  ## Each equipment slot contributes once. Only the fastest boots apply.
+  for item in hero.inventory:
+    if item == NoItem: continue
+    let spec = ItemSpecs[item]
+    result.maxHp += spec.maxHp
+    result.maxMana += spec.maxMana
+    result.damage += spec.damage
+    result.movePerTick = max(result.movePerTick, spec.movePerTick)
+    result.healthRegen += spec.healthRegen
+    result.manaRegenPercent += spec.manaRegenPercent
+    result.attackSpeed += spec.attackSpeed
+    result.armor += spec.armor
+    result.strength += spec.strength
+    result.agility += spec.agility
+    result.intellect += spec.intellect
+    if item == PrismStriders:
+      case hero.prismAttribute
+      of StrengthAttribute: result.strength += PrismBonus
+      of IntellectAttribute: result.intellect += PrismBonus
+      of AgilityAttribute: result.agility += PrismBonus
+
 proc rangerAgility*(hero: Hero): int32 =
-  hero.class.heroAgility(hero.level) + hero.ranger.bonusAgility * 100
+  hero.class.heroAgility(hero.level) +
+    (hero.ranger.bonusAgility + hero.heroItemBonus.agility) * 100
 
 proc clearRangerLifeState(hero: Hero) =
   ## Toggles and periodic phases survive death; temporary combat state does not.
@@ -1423,7 +1454,9 @@ proc applyDamage[T: Hero | Footman](
   if physical:
     var armor = 0'i32
     when T is Hero:
-      armor = target.class.heroArmorHundredths(target.level) + target.ranger.bonusAgility * 14
+      let gear = target.heroItemBonus
+      armor = target.class.heroArmorHundredths(target.level) +
+        (target.ranger.bonusAgility + gear.agility) * 14 + gear.armor * 100
     if target.frost.armorTicks > 0:
       armor += (1 + 2 * target.frost.armorRank) * 100
       let attacker = world.heroIndex(source)
@@ -1669,21 +1702,6 @@ proc recordHeroKill(world: World, team: Team, victimTeam: Team) =
   inc world.teamHeroKills[team.ord]
   inc world.teamHeroDeaths[victimTeam.ord]
 
-proc heroItemBonus(hero: Hero): tuple[
-    maxHp, maxMana, damage, movePerTick, healthRegen, manaRegen: int32
-] =
-  ## Sums passive bonuses from every item the hero is holding.
-  for slot in 0 ..< InventorySlots:
-    if hero.inventory[slot] == NoItem:
-      continue
-    let spec = hero.inventory[slot].itemSpec
-    result.maxHp += spec.maxHp
-    result.maxMana += spec.maxMana
-    result.damage += spec.damage
-    result.movePerTick += spec.movePerTick
-    result.healthRegen += spec.healthRegen
-    result.manaRegen += spec.manaRegen
-
 proc refreshHeroStats*(
     hero: Hero,
     world: World = nil,
@@ -1699,12 +1717,16 @@ proc refreshHeroStats*(
     previousMaxHp = hero.maxHp
     previousMaxMana = hero.maxMana
     bonus = hero.heroItemBonus()
-  hero.maxHp = heroMaxHp(hero.class, hero.level) + bonus.maxHp
-  hero.maxMana = heroMaxMana(hero.class, hero.level) + bonus.maxMana
-  if previousMaxHp == 0 or (hero.hp > 0 and hero.state != Dying):
+  hero.maxHp = heroMaxHp(hero.class, hero.level) + bonus.maxHp + bonus.strength * 19
+  hero.maxMana = heroMaxMana(hero.class, hero.level) + bonus.maxMana + bonus.intellect * 13
+  if cause == ItemEffect and detail == PrismStriders.ord and hero.hp > 0:
+    # Switching preserves the share remaining, so toggling cannot refill resources.
+    hero.hp = max(1'i32, hero.hp * hero.maxHp div max(1'i32, previousMaxHp))
+    hero.mana = hero.mana * hero.maxMana div max(1'i32, previousMaxMana)
+  elif previousMaxHp == 0 or (hero.hp > 0 and hero.state != Dying):
     hero.hp = max(1'i32, hero.hp + hero.maxHp - previousMaxHp)
-  if hero.state != Dying and hero.hp > 0:
-    hero.mana = max(0'i32, hero.mana + hero.maxMana - previousMaxMana)
+    if hero.state != Dying and hero.hp > 0:
+      hero.mana = max(0'i32, hero.mana + hero.maxMana - previousMaxMana)
   if hero.hp > hero.maxHp:
     hero.hp = hero.maxHp
   if hero.mana > hero.maxMana:
@@ -1718,10 +1740,16 @@ proc refreshHeroStats*(
 
 proc knightAttackDamage(hero: Hero, base: int32): int32 =
   ## Percent damage affects base/attribute damage, not flat equipment damage.
-  var damage = base + hero.ranger.bonusAgility
+  let
+    gear = hero.heroItemBonus
+    primary = case hero.class.heroSpec.reference.primary
+      of StrengthAttribute: gear.strength
+      of AgilityAttribute: gear.agility
+      of IntellectAttribute: gear.intellect
+  var damage = base + hero.ranger.bonusAgility + primary
   if hero.knight.mightTicks > 0 and hero.knight.mightDelayTicks == 0:
-    damage += (base + hero.ranger.bonusAgility) * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
-  damage + hero.heroItemBonus().damage + hero.ranger.auraDamage
+    damage += damage * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
+  damage + gear.damage + hero.ranger.auraDamage
 
 proc heroAttackDamage*(hero: Hero): int32 =
   ## Returns basic-attack damage including current buffs and held equipment.
@@ -1804,22 +1832,29 @@ proc cinderMovePercent(hero: Hero): int32 =
     ManaCrystal.abilitySpec(hero.cinder.rank).movePercent * hero.cinder.stacks
   else: 0
 
+proc attackSpeedFactor(hero: Hero): int32 =
+  ## Share the same speed modifier between impact and the full swing.
+  let gear = hero.heroItemBonus
+  var speed = 10000 + (gear.agility + gear.attackSpeed) * 100 +
+    hero.dusk.duskAttackSpeed - hero.grove.groveSlow * 100
+  if hero.frost.slowTicks > 0: speed -= 2000
+  if hero.class.heroSpec.reference.enabled:
+    speed += hero.class.heroAgility(hero.level) + hero.ranger.bonusAgility * 100 +
+      hero.cinderAttackSpeed
+  max(2000'i32, speed)
+
 proc heroAttackTicks*(world: World, hero: Hero): int32 =
   ## Returns the hero class's current basic-attack cadence.
-  let base = heroAttackTicks(hero.class)
-  let slow = if hero.frost.slowTicks > 0: 2000'i32 else: 0'i32
+  let speed = hero.attackSpeedFactor
   if hero.class.heroSpec.reference.enabled:
     let milliseconds = hero.class.heroSpec.reference.baseAttackMilliseconds
-    let speed = max(2000'i32, 10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed - hero.grove.groveSlow * 100 - slow)
     return millisecondsToTicks((int64(milliseconds) * 10000 + speed - 1) div speed)
-  let speed = max(2000'i32, 10000 + hero.dusk.duskAttackSpeed - hero.grove.groveSlow * 100 - slow)
-  (base * 10000 + speed - 1) div speed
+  (heroAttackTicks(hero.class) * 10000 + speed - 1) div speed
 
 proc heroHitTicks*(world: World, hero: Hero): int32 =
   ## Returns the basic-attack impact tick shared with its visual animation.
   if hero.class.heroSpec.reference.enabled:
-    let slow = if hero.frost.slowTicks > 0: 2000'i32 else: 0'i32
-    let speed = max(2000'i32, 10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed - hero.grove.groveSlow * 100 - slow)
+    let speed = hero.attackSpeedFactor
     return millisecondsToTicks((int64(hero.class.heroSpec.reference.attackPointMilliseconds) *
       10000 + speed - 1) div speed)
   world.heroAttackTicks(hero) * 45 div 100
@@ -2654,10 +2689,12 @@ proc canShop*(hero: Hero): bool =
   else:
     area in {BlueKeep, BlueSpawn}
 
-proc consumableCooldown(hero: Hero, item: Item, tick: int32): int32 =
+proc heldItemCooldown(hero: Hero, item: Item, tick: int32): int32 =
   ## Reads the resource-family cooldown shared by all stacks of a potion.
   let spec = item.itemSpec
-  if item == PortalScroll:
+  if item == Tidewalkers:
+    max(0'i32, hero.tideCooldownEnds - tick)
+  elif item == HearthMap:
     max(0'i32, hero.portalCooldownEnds - tick)
   elif spec.heal > 0:
     max(0'i32, hero.potionCooldownEnds[HealthRecovery] - tick)
@@ -2669,7 +2706,7 @@ proc consumableCooldown(hero: Hero, item: Item, tick: int32): int32 =
 proc itemCooldown*(hero: Hero, slot: int, tick: int32): int32 =
   ## Reads the remaining cooldown for an inventory slot, or zero if invalid.
   if slot >= 0 and slot < InventorySlots:
-    hero.consumableCooldown(hero.inventory[slot], tick)
+    hero.heldItemCooldown(hero.inventory[slot], tick)
   else:
     0
 
@@ -3261,12 +3298,18 @@ proc followHeroPath(hero: Hero): bool =
   hero.hasMoveTarget = false
   false
 
+proc portalDuration*(hero: Hero): int32 =
+  ## Tower starts are stored one-based so a cast on tick zero is valid.
+  if hero.portalTowerId > 0 and hero.lastTowerPortal > 0:
+    hero.portalEnds - (hero.lastTowerPortal - 1)
+  else:
+    PortalChannelTicks
+
 proc interruptPortal(world: World, hero: Hero) =
-  ## Ends a spent scroll's channel and starts its shared cooldown.
+  ## Interrupting a channel preserves the cooldown set at cast start.
   if hero.portalEnds == 0:
     return
   hero.portalEnds = 0
-  hero.portalCooldownEnds = world.tick + PortalCooldownTicks
   when defined(replayEvents):
     world.lifecycleEvent(PortalInterrupted, hero.id, hero.portalTowerId,
       ItemEffect)
@@ -3373,7 +3416,7 @@ proc portalLanding*(
       (anchorId != 0 and tower.id != anchorId):
         continue
     let
-      range = TowerAttackRanges[tower.tier]
+      range = PortalLandingRadius
       radius = int((range + WorldScale - 1) div WorldScale)
       centerX = floorWorldTile(tower.position.x, team) + GridTiles div 2
       centerZ = floorWorldTile(tower.position.z, team) + GridTiles div 2
@@ -3715,6 +3758,52 @@ proc advanceHeroOrders(world: World, hero: Hero) =
     if world.executeHeroOrder(hero, order):
       return
 
+type PurchasePlan = object
+  product: Item
+  cost: int32
+  slot: int
+  spent: set[0 .. InventorySlots - 1]
+  attribute: PrimaryAttribute
+
+proc purchasePlan(hero: Hero, item: Item): PurchasePlan =
+  ## A final component auto-combines even with six occupied slots. Buying
+  ## an upgrade directly spends only the price of missing components.
+  result = PurchasePlan(product: item, cost: item.itemSpec.cost,
+    slot: hero.inventory.find(NoItem))
+  if item.itemSpec.kind == Consumable:
+    let stack = hero.inventory.find(item)
+    if stack >= 0: result.slot = stack
+    return
+  for recipe in Recipes:
+    let direct = item == recipe.product
+    if not direct and item notin recipe.parts: continue
+    if recipe.product == PrismStriders and PrismStriders in hero.inventory:
+      continue
+    var plan = PurchasePlan(product: recipe.product, slot: -1,
+      cost: recipe.product.itemSpec.cost)
+    for part in recipe.parts:
+      if part == NoItem or part == item: continue
+      let slot = hero.inventory.find(part)
+      if slot < 0: continue
+      plan.spent.incl slot
+      plan.cost -= part.itemSpec.cost
+      if plan.slot < 0: plan.slot = slot
+    if plan.slot < 0: continue
+    if recipe.product == PrismStriders:
+      plan.attribute = case recipe.parts[1]
+        of Leafstep: AgilityAttribute
+        of Inkwing: IntellectAttribute
+        else: StrengthAttribute
+      if direct and recipe.parts[1] notin hero.inventory:
+        plan.attribute = StrengthAttribute
+    if direct:
+      if plan.cost < result.cost: result = plan
+    elif plan.cost == result.cost:
+      return plan
+
+proc purchasePrice*(hero: Hero, item: Item): int32 =
+  hero.purchasePlan(item).cost
+
 proc purchaseError(world: World, heroId, itemId: int32): ActionError =
   ## Returns the first failing purchase check without allocating a string.
   if world.phase == Drafting:
@@ -3729,26 +3818,14 @@ proc purchaseError(world: World, heroId, itemId: int32): ActionError =
     return ActionUnknownItem
   if not world.heroes[index].canShop:
     return ActionOutsideKeep
-  let style = world.heroes[index].class.heroSpec.attackStyle
-  if item in [BattleAxe, SunsteelLongsword] and style != MeleeAttack:
-    return ActionMeleeOnly
-  if item in [RuneCrossbow, RangerBow] and style != RangedAttack:
-    return ActionRangedOnly
-  let spec = item.itemSpec
-  if world.heroes[index].gold < spec.cost:
-    return ActionInsufficientGold
-  var empty = false
-  for slot in 0 ..< InventorySlots:
-    if world.heroes[index].inventory[slot] == NoItem:
-      empty = true
-    elif world.heroes[index].inventory[slot] == item:
-      if spec.kind == Equipment:
-        return ActionAlreadyEquipped
-      if world.heroes[index].itemCounts[slot] >= MaxItemStack:
-        return ActionStackFull
-      return NoActionError
-  if not empty:
-    return ActionInventoryFull
+  let
+    hero = world.heroes[index]
+    plan = hero.purchasePlan(item)
+  if hero.gold < plan.cost: return ActionInsufficientGold
+  if item == PrismStriders and item in hero.inventory: return ActionAlreadyEquipped
+  if plan.slot < 0: return ActionInventoryFull
+  if item.itemSpec.kind == Consumable and hero.itemCounts[plan.slot] >= MaxItemStack:
+    return ActionStackFull
   NoActionError
 
 proc purchaseReason*(world: World, heroId, itemId: int32): string =
@@ -3804,41 +3881,27 @@ proc applyBuyItem*(world: World, heroId, itemId: int32): bool =
   let
     hero = world.heroes[world.heroIndex(heroId)]
     item = itemFromId(itemId)
-    spec = item.itemSpec
-  var
-    stackSlot = -1
-    emptySlot = -1
-  for slot in 0 ..< InventorySlots:
-    if hero.inventory[slot] == item:
-      stackSlot = slot
-    elif hero.inventory[slot] == NoItem and emptySlot < 0:
-      emptySlot = slot
-  if spec.kind == Consumable and stackSlot >= 0:
-    if hero.itemCounts[stackSlot] >= MaxItemStack:
-      return world.finishAction(heroId, ActionBuyItem, 0, itemId, 0,
-        ActionStackFull)
-  elif spec.kind == Equipment and stackSlot >= 0:
-    return world.finishAction(heroId, ActionBuyItem, 0, itemId, 0,
-      ActionAlreadyEquipped)
-  elif emptySlot < 0:
-    return world.finishAction(heroId, ActionBuyItem, 0, itemId, 0,
-      ActionInventoryFull)
-  let slot = if stackSlot >= 0: stackSlot else: emptySlot
+    plan = hero.purchasePlan(item)
+    slot = plan.slot
+  for part in plan.spent:
+    when defined(replayEvents):
+      world.valueEvent(ItemConsumed, heroId, heroId, EquipmentChange,
+        hero.inventory[part].ord.int32, hero.itemCounts[part], 0, -1)
+    hero.inventory[part] = NoItem
+    hero.itemCounts[part] = 0
   when defined(replayEvents):
     let beforeCount = hero.itemCounts[slot]
-  hero.inventory[slot] = item
-  if stackSlot >= 0:
-    inc hero.itemCounts[slot]
-  else:
-    hero.itemCounts[slot] = 1
+  hero.inventory[slot] = plan.product
+  inc hero.itemCounts[slot]
+  if plan.product == PrismStriders: hero.prismAttribute = plan.attribute
   when defined(replayEvents):
-    world.valueEvent(ItemPurchased, heroId, heroId, EquipmentChange, itemId,
-      beforeCount, hero.itemCounts[slot], 1)
+    world.valueEvent(ItemPurchased, heroId, heroId, EquipmentChange,
+      plan.product.ord.int32, beforeCount, hero.itemCounts[slot], 1)
     let beforeGold = hero.gold
-  hero.gold -= spec.cost
+  hero.gold -= plan.cost
   when defined(replayEvents):
     world.valueEvent(GoldSpent, heroId, heroId, EquipmentChange, itemId,
-      beforeGold, hero.gold, -spec.cost)
+      beforeGold, hero.gold, -plan.cost)
   hero.refreshHeroStats(world, EquipmentChange, itemId)
   world.finishAction(heroId, ActionBuyItem, 0, itemId, 0, NoActionError)
 
@@ -3876,6 +3939,7 @@ proc applySellItem*(world: World, heroId, slot: int32): bool =
     refund = world.sellPrice(heroId, slot)
   hero.inventory[slot] = NoItem
   hero.itemCounts[slot] = 0
+  if item == PrismStriders: hero.prismAttribute = StrengthAttribute
   # Keep resource-family cooldowns, active recovery and portal channels intact.
   hero.gold = int32(min(int64(int32.high), int64(hero.gold) + refund))
   hero.refreshHeroStats(world, EquipmentChange, item.ord.int32)
@@ -4937,21 +5001,26 @@ proc tickHeroCooldowns(world: World, hero: Hero) =
         if hero.charges[slot] < spec.charges:
           hero.recharges[slot] = spec.rechargeTicks
 
-proc fractionalRegen(perHundredths, tick: int32): int32 =
-  let now = int64(tick) * TickMilliseconds
-  int32(int64(perHundredths) * now div 100000 -
-    int64(perHundredths) * (now - TickMilliseconds) div 100000)
+proc fractionalRegen(perHundredths, tick: int32, percent = 100'i32): int32 =
+  # Apply the multiplier before rounding. Regeneration items can yield
+  # fractional hundredths per second even with integer attributes.
+  let
+    now = int64(tick) * TickMilliseconds
+    rate = int64(perHundredths) * percent
+  int32(rate * now div 10_000_000 -
+    rate * (now - TickMilliseconds) div 10_000_000)
 
 proc regenHeroMana(world: World, hero: Hero, tick: int32) =
   ## Restores a small amount of mana on a stable cadence.
-  if hero.class.heroSpec.reference.enabled:
-    let r = hero.class.heroSpec.reference
-    let intelligence = referenceAttribute(r.intelligence, r.intelligenceGrowth, hero.level)
-    let amount = fractionalRegen(1 + intelligence div 100 * 4, tick)
-    if amount > 0: world.restoreMana(hero, amount, hero.id, Regeneration, 0)
-    return
-  if rateDelta(4, tick) > 0 and hero.mana < hero.maxMana:
-    world.restoreMana(hero, 1, hero.id, Regeneration, 0)
+  let
+    r = hero.class.heroSpec.reference
+    gear = hero.heroItemBonus
+    base = if r.enabled:
+        1 + referenceAttribute(r.intelligence, r.intelligenceGrowth, hero.level) div 100 * 4
+      else: 400'i32
+    amount = fractionalRegen(base + gear.intellect * 4, tick,
+      100 + gear.manaRegenPercent)
+  if amount > 0: world.restoreMana(hero, amount, hero.id, Regeneration, 0)
 
 proc recoverPotion(world: World, hero: Hero, kind: RecoveryKind) =
   ## Applies each earned point once, including when replacing an expiring dose.
@@ -4988,20 +5057,13 @@ proc recoverHero(world: World, hero: Hero) =
   ## Applies equipment, potion, and own-spawn recovery to a living hero.
   let
     bonus = hero.heroItemBonus()
-    phase = world.tick mod TickRateNumerator
-    health = bonus.healthRegen * (phase + 1) * TickRateDenominator div TickRateNumerator -
-      bonus.healthRegen * phase * TickRateDenominator div TickRateNumerator
-    mana = bonus.manaRegen * (phase + 1) * TickRateDenominator div TickRateNumerator -
-      bonus.manaRegen * phase * TickRateDenominator div TickRateNumerator
-  if hero.class.heroSpec.reference.enabled:
-    let r = hero.class.heroSpec.reference
-    let strength = referenceAttribute(r.strength, r.strengthGrowth, hero.level)
-    let amount = fractionalRegen(25 + strength div 100 * 3, world.tick)
-    if amount > 0: world.healHero(hero, amount, hero.id, Regeneration, 0)
-  if health > 0:
-    world.healHero(hero, health, hero.id, Regeneration, 0)
-  if mana > 0:
-    world.restoreMana(hero, mana, hero.id, Regeneration, 0)
+    r = hero.class.heroSpec.reference
+    base = if r.enabled:
+        25 + referenceAttribute(r.strength, r.strengthGrowth, hero.level) div 100 * 3
+      else: 0'i32
+    amount = fractionalRegen(base + bonus.strength * 3 + bonus.healthRegen * 100,
+      world.tick)
+  if amount > 0: world.healHero(hero, amount, hero.id, Regeneration, 0)
   for kind in RecoveryKind:
     world.recoverPotion(hero, kind)
   if hero.inOwnSpawn:
@@ -5386,12 +5448,30 @@ proc canHitTarget(
     else: position
   within(hero.position, aim, range) and world.visible(hero.team, position)
 
+proc applyTargetHit*(world: World, source, amount: int32): bool =
+  ## Resolve a fixed hit against the current attack target, including protection,
+  ## vision and reach. The combat phase still decides simultaneous kill credit.
+  let hero = world.heroById(source)
+  if hero.id == 0 or hero.hp <= 0 or hero.state == Dying: return false
+  let
+    id = hero.attackObjectId
+    creep = world.footmanIndex(id)
+    target = world.heroIndex(id)
+    building = world.buildingIndex(id)
+  var fort = -1
+  for i, god in world.forts:
+    if god.id == id: fort = i
+  if id == 0 or not world.canHitTarget(hero, creep, target, building, fort,
+      hero.heroAttackRange): return false
+  world.applyHeroHit(hero, amount, creep, target, building, fort, ItemEffect)
+  true
+
 proc applyUseItem*(
     world: World,
     heroId, slotId: int32,
     targetId = 0'i32
 ): bool =
-  ## Uses a potion on self or a nearby ally, or performs a poison strike.
+  ## Applies recovery to a friendly hero or activates held equipment.
   if world.phase == Drafting:
     return world.finishAction(
       heroId, ActionUseItem, slotId, slotId, targetId, ActionDrafting
@@ -5438,11 +5518,11 @@ proc applyUseItem*(
       ActionEmptySlot
     )
   let spec = item.itemSpec
-  if item == PortalScroll:
+  if item == HearthMap:
     return world.finishAction(
       heroId, ActionUseItem, slotId, slotId, targetId, ActionInvalidPoint
     )
-  if spec.kind != Consumable:
+  if not item.hasItemAction:
     return world.finishAction(
       heroId,
       ActionUseItem,
@@ -5452,7 +5532,7 @@ proc applyUseItem*(
       ActionNotConsumable
     )
   let hero = world.heroes[index]
-  if hero.consumableCooldown(item, world.tick) > 0:
+  if hero.heldItemCooldown(item, world.tick) > 0:
     return world.finishAction(
       heroId, ActionUseItem, slotId, slotId, targetId, ActionCooldown
     )
@@ -5475,103 +5555,31 @@ proc applyUseItem*(
     return world.finishAction(
       heroId, ActionUseItem, slotId, slotId, targetId, ActionTargetUnavailable
     )
-  var effectPosition = recipient.position
-  if spec.heal > 0:
-    if recipient.hp >= recipient.maxHp:
-      return world.finishAction(
-        heroId,
-        ActionUseItem,
-        slotId,
-        slotId,
-        targetId,
-        ActionFullHealth
-      )
-    if spec.recoveryTicks == 0:
-      world.healHero(recipient, spec.heal, heroId, ItemEffect, item.ord.int32)
-  elif spec.restore > 0:
-    if recipient.mana >= recipient.maxMana:
-      return world.finishAction(
-        heroId,
-        ActionUseItem,
-        slotId,
-        slotId,
-        targetId,
-        ActionFullMana
-      )
-    if spec.recoveryTicks == 0:
-      world.restoreMana(recipient, spec.restore, heroId, ItemEffect, item.ord.int32)
-  elif spec.strike > 0:
-    let attackTargetId = world.heroes[index].attackObjectId
-    if attackTargetId == 0:
-      return world.finishAction(
-        heroId,
-        ActionUseItem,
-        slotId,
-        slotId,
-        targetId,
-        ActionTargetUnavailable
-      )
-    var
-      targetFootman = footmanIndex(world, attackTargetId)
-      targetHero = heroIndex(world, attackTargetId)
-      targetBuilding = buildingIndex(world, attackTargetId)
-      fortIndex = -1
-    if targetFootman < 0 and targetHero < 0 and targetBuilding < 0:
-      for i, fort in world.forts:
-        if fort.id == attackTargetId:
-          fortIndex = i
-          break
-    if targetFootman < 0 and targetHero < 0 and
-        targetBuilding < 0 and fortIndex < 0:
-      return world.finishAction(
-        heroId,
-        ActionUseItem,
-        slotId,
-        slotId,
-        targetId,
-        ActionTargetUnavailable
-      )
-    if not world.canHitTarget(
-      world.heroes[index],
-      targetFootman,
-      targetHero,
-      targetBuilding,
-      fortIndex,
-      heroAttackRange(world.heroes[index])
-    ):
-      return world.finishAction(
-        heroId,
-        ActionUseItem,
-        slotId,
-        slotId,
-        targetId,
-        ActionTargetUnavailable
-      )
-    effectPosition =
-      if targetFootman >= 0: world.footmen[targetFootman].position
-      elif targetHero >= 0: world.heroes[targetHero].position
-      elif targetBuilding >= 0: world.buildings[targetBuilding].position
-      else: world.forts[fortIndex].center
-    applyHeroHit(
-      world,
-      world.heroes[index],
-      spec.strike,
-      targetFootman,
-      targetHero,
-      targetBuilding,
-      fortIndex,
-      ItemEffect,
-      item.ord.int32
-    )
-  else:
-    return world.finishAction(
-      heroId,
-      ActionUseItem,
-      slotId,
-      slotId,
-      targetId,
-      ActionNotConsumable
-    )
+  if item == PrismStriders:
+    hero.prismAttribute = case hero.prismAttribute
+      of StrengthAttribute: IntellectAttribute
+      of IntellectAttribute: AgilityAttribute
+      of AgilityAttribute: StrengthAttribute
+    hero.refreshHeroStats(world, ItemEffect, item.ord.int32)
+  elif item == Tidewalkers:
+    if hero.mana < TideCost:
+      return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId,
+        ActionInsufficientMana)
+    hero.mana -= TideCost
+    when defined(replayEvents):
+      world.valueEvent(ManaChanged, heroId, heroId, ItemEffect, item.ord.int32,
+        hero.mana + TideCost, hero.mana, -TideCost)
+    hero.tideCooldownEnds = world.tick + spec.cooldownTicks
+    for ally in world.heroes:
+      if ally.team == hero.team and ally.hp > 0 and ally.state != Dying and
+          within(hero.position, ally.position, TideRadius):
+        world.restoreMana(ally, TideRestore, heroId, ItemEffect, item.ord.int32)
+  elif spec.heal > 0 and recipient.hp >= recipient.maxHp:
+    return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId,
+      ActionFullHealth)
+  elif spec.restore > 0 and recipient.mana >= recipient.maxMana:
+    return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId,
+      ActionFullMana)
   if spec.heal > 0 or spec.restore > 0:
     let kind = if spec.heal > 0: HealthRecovery else: ManaRecovery
     world.recoverPotion(recipient, kind)
@@ -5589,9 +5597,9 @@ proc applyUseItem*(
         )
   if world.itemUses.len < 512:
     world.itemUses.add ItemUse(
-      item: item, origin: hero.position, position: effectPosition
+      item: item, origin: hero.position, position: recipient.position
     )
-  world.consumeItem(hero, slot)
+  if spec.kind == Consumable: world.consumeItem(hero, slot)
   world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId, NoActionError)
 
 proc applyUseItemAt*(
@@ -5613,10 +5621,12 @@ proc applyUseItemAt*(
       error = ActionInvalidSlot
     elif hero.inventory[slotId] == NoItem:
       error = ActionEmptySlot
-    elif hero.inventory[slotId] != PortalScroll:
+    elif hero.inventory[slotId] != HearthMap:
       error = ActionNotConsumable
     elif hero.portalCooldownEnds > world.tick:
       error = ActionCooldown
+    elif hero.mana < PortalManaCost:
+      error = ActionInsufficientMana
     elif mapX < 0 or mapX >= mapTiles() or mapY < 0 or
       mapY >= mapTiles() or not offset.validTileOffset:
         error = ActionInvalidPoint
@@ -5636,6 +5646,10 @@ proc applyUseItemAt*(
     return world.finishAction(
       heroId, ActionUseItemAt, slotId, mapX, mapY, error, offset
     )
+  hero.mana -= PortalManaCost
+  when defined(replayEvents):
+    world.valueEvent(ManaChanged, heroId, heroId, ItemEffect, HearthMap.ord.int32,
+      hero.mana + PortalManaCost, hero.mana, -PortalManaCost)
   world.consumeItem(hero, slotId.int)
   hero.clearHeroOrders()
   hero.hasQueuedCast = false
@@ -5651,7 +5665,19 @@ proc applyUseItemAt*(
   hero.state = Marching
   hero.animClip = heroIdleClip
   hero.animTicks = 0
-  hero.portalEnds = world.tick + PortalChannelTicks
+  var nearby = 0
+  if towerId != SpawnPortalAnchor:
+    for ally in world.heroes:
+      if ally.team == hero.team and ally.lastTowerPortal > 0 and
+          world.tick + 1 - ally.lastTowerPortal < ticks(25) and
+          distanceSquared(ally.lastTowerDestination, destination) <
+            int64(referenceDistance(1100)) * referenceDistance(1100):
+        inc nearby
+    hero.lastTowerPortal = world.tick + 1
+    hero.lastTowerDestination = destination
+  let duration = if nearby == 0: PortalChannelTicks else: ticks(4 + nearby)
+  hero.portalEnds = world.tick + duration
+  hero.portalCooldownEnds = world.tick + PortalCooldownTicks
   hero.portalDestination = destination
   hero.portalTowerId = towerId
   when defined(replayEvents):
@@ -7111,7 +7137,6 @@ proc updateHero(world: World, hero: Hero) =
           destination, towerId, hero.portalTowerId):
         hero.place(destination)
         hero.portalEnds = 0
-        hero.portalCooldownEnds = world.tick + PortalCooldownTicks
         hero.portalTowerId = 0
         when defined(replayEvents):
           world.lifecycleEvent(PortalCompleted, hero.id, hero.id, ItemEffect)
@@ -7594,8 +7619,13 @@ proc stateHash*(game: Game): uint64 =
       hash.addHashy(hero.recoverySources[kind])
       hash.addHashy(hero.recoveryStarted[kind])
       hash.addHashy(hero.recoveryApplied[kind])
+    hash.addHashy(hero.lastTowerPortal)
+    hash.addHashy(hero.lastTowerDestination.x)
+    hash.addHashy(hero.lastTowerDestination.z)
     hash.addHashy(hero.portalEnds)
     hash.addHashy(hero.portalCooldownEnds)
+    hash.addHashy(hero.tideCooldownEnds)
+    hash.addHashy(hero.prismAttribute.ord)
     hash.addHashy(hero.portalTowerId)
     hash.addHashy(hero.portalDestination)
     for timer in hero.controls:
@@ -8179,8 +8209,8 @@ proc newGame*(
 
 when defined(gotaTestRoom):
   const
-    TestItems = [HealthPotion, ManaPotion, PoisonPotion, PortalScroll,
-      VitalityElixir, ManaElixir]
+    TestItems = [DewBalm, MistPhial, PrismStriders, HearthMap,
+      Tidewalkers, StarCrucible]
     TestItemCount = 99'i32
     TestWaveTicks = ticks(15)
 
@@ -8263,15 +8293,15 @@ when defined(gotaTestRoom):
       facing: heading(0, -WorldScale)
     )
     hero.body = bindBody(hero.spawnPosition, hero.facing, HeroBodyRadius)
+    hero.inventory = TestItems
     hero.refreshHeroStats()
     for slot in HeroAbilitySlot:
       hero.abilityLevels[slot] = abilityMaxLevel(slot)
     world.respawn(hero)
     hero.initHeroCharges()
     hero.animClip = heroIdleClip
-    hero.inventory = TestItems
     for slot in 0 ..< InventorySlots:
-      hero.itemCounts[slot] = TestItemCount
+      hero.itemCounts[slot] = if TestItems[slot].itemSpec.kind == Consumable: TestItemCount else: 1
     world.heroes = @[hero]
     world.casts.setLen(0)
     world.itemUses.setLen(0)
@@ -8320,6 +8350,7 @@ when defined(gotaTestRoom):
       hero.potionCooldownEnds[kind] = min(
         hero.potionCooldownEnds[kind], game.world.tick + ticks(1)
       )
+    hero.tideCooldownEnds = min(hero.tideCooldownEnds, game.world.tick + ticks(1))
     hero.portalCooldownEnds = min(
       hero.portalCooldownEnds, game.world.tick + ticks(1)
     )

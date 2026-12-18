@@ -456,8 +456,8 @@ for class in HeroClass:
     game.step()
     hero.hp = hero.maxHp div 2
     hero.mana = hero.maxMana div 2
-    hero.inventory = [HealthPotion, VitalityElixir, ManaPotion,
-      ManaElixir, PoisonPotion, PortalScroll]
+    hero.inventory = [DewBalm, BudBand, MistPhial,
+      Deepglass, SunSprig, HearthMap]
     hero.itemCounts = [3'i32, 3, 3, 3, 3, 3]
     if walking:
       doAssert game.world.applyWalkTo(

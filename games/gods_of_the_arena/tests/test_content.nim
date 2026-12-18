@@ -135,14 +135,15 @@ block:
     icons.add item.itemIconKey
     case spec.kind
     of Consumable:
-      doAssert spec.heal > 0 or spec.restore > 0 or spec.strike > 0 or
+      doAssert spec.heal > 0 or spec.restore > 0 or
         spec.channelTicks > 0
-      doAssert spec.healthRegen == 0 and spec.manaRegen == 0
+      doAssert spec.healthRegen == 0 and spec.manaRegenPercent == 0
     of Equipment:
       doAssert spec.maxHp > 0 or spec.maxMana > 0 or
         spec.damage > 0 or spec.movePerTick > 0 or
-        spec.healthRegen > 0 or spec.manaRegen > 0
-    doAssert spec.healthRegen >= 0 and spec.manaRegen >= 0
+        spec.healthRegen > 0 or spec.manaRegenPercent > 0 or
+        spec.strength + spec.agility + spec.intellect + spec.attackSpeed + spec.armor > 0
+    doAssert spec.healthRegen >= 0 and spec.manaRegenPercent >= 0
     doAssert itemIconKey(item).len > 5
   doAssert names.len == Item.high.ord
   doAssert ShopItems.len == Item.high.ord
@@ -150,6 +151,6 @@ block:
     if item != NoItem:
       doAssert item in ShopItems
   doAssert itemFromId(0) == NoItem
-  doAssert itemFromId(int32(LeatherGauntlets.ord)) == LeatherGauntlets
+  doAssert itemFromId(int32(SparkGrip.ord)) == SparkGrip
 
 echo "test_content: all checks passed"

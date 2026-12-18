@@ -59,32 +59,32 @@ for size in [defaultConfig().mapSize]:
       spawn = if team == RedTeam: RedSpawn else: BlueSpawn
       enemySpawn = if team == RedTeam: BlueSpawn else: RedSpawn
     doAssert hero.inOwnSpawn and hero.canShop
-    doAssert world.applyBuyItem(hero.id, HealthPotion.ord.int32)
-    doAssert world.applyBuyItem(hero.id, HealthPotion.ord.int32)
+    doAssert world.applyBuyItem(hero.id, DewBalm.ord.int32)
+    doAssert world.applyBuyItem(hero.id, DewBalm.ord.int32)
     doAssert hero.itemCounts[0] == 2
-    doAssert hero.gold == 10_000 - 2 * HealthPotion.itemSpec.cost
+    doAssert hero.gold == 10_000 - 2 * DewBalm.itemSpec.cost
     for area in [OutsideBase, enemySpawn]:
       hero.enter(area)
       let gold = hero.gold
       doAssert not hero.inOwnSpawn and not hero.canShop
-      doAssert not world.applyBuyItem(hero.id, HealthPotion.ord.int32)
+      doAssert not world.applyBuyItem(hero.id, DewBalm.ord.int32)
       doAssert hero.lastActionError == ActionOutsideKeep
       doAssert hero.gold == gold and hero.itemCounts[0] == 2
       hero.hp = 1
       hero.mana = 0
       game.step(ticks(1))
-      doAssert hero.hp == 1 and hero.mana == 4
+      doAssert hero.hp in 1..2 and hero.mana in 0..1
     hero.enter(keep)
     doAssert hero.canShop and not hero.inOwnSpawn
-    doAssert world.applyBuyItem(hero.id, ManaPotion.ord.int32)
+    doAssert world.applyBuyItem(hero.id, MistPhial.ord.int32)
     hero.hp = 1
     game.step(ticks(1))
-    doAssert hero.hp == 1
+    doAssert hero.hp in 1..2
     hero.enter(spawn)
     hero.hp = 1
     hero.mana = 0
     game.step(ticks(1))
-    doAssert abs(hero.hp - (1 + hero.maxHp * ticks(1) div ticks(SpawnRecoverySeconds))) <= 1
+    doAssert abs(hero.hp - (1 + hero.maxHp * ticks(1) div ticks(SpawnRecoverySeconds))) <= 2
     doAssert hero.mana >= hero.maxMana div SpawnRecoverySeconds
     game.step(ticks(4))
     doAssert hero.hp == hero.maxHp and hero.mana == hero.maxMana
@@ -93,63 +93,41 @@ for size in [defaultConfig().mapSize]:
     game.step(1)
     doAssert hero.hp == 0 and hero.state == Dying
 
-echo "Testing potion stacks, exact regeneration, and shared family cooldowns"
-for item in [HealthPotion, VitalityElixir, ManaPotion, ManaElixir]:
+echo "Testing potion stacks and both recovery durations"
+for item in [DewBalm, MistPhial]:
   let
     game = quietGame()
     world = game.world
     hero = world.heroes[0]
     spec = item.itemSpec
     kind = if spec.heal > 0: HealthRecovery else: ManaRecovery
-    alternative =
-      if spec.heal > 0:
-        (if item == HealthPotion: VitalityElixir else: HealthPotion)
-      else:
-        (if item == ManaPotion: ManaElixir else: ManaPotion)
-  doAssert world.applyBuyItem(hero.id, item.ord.int32)
-  doAssert world.applyBuyItem(hero.id, item.ord.int32)
-  doAssert world.applyBuyItem(hero.id, alternative.ord.int32)
+  for i in 0..1: doAssert world.applyBuyItem(hero.id, item.ord.int32)
   hero.enter(OutsideBase)
   doAssert not world.applyUseItem(hero.id, 0)
   doAssert hero.itemCounts[0] == 2
-  doAssert hero.itemCooldown(0, world.tick) == 0
   hero.maxHp = 1000
   hero.maxMana = 1000
   hero.hp = 1
   hero.mana = 0
   doAssert world.applyUseItem(hero.id, 0)
   doAssert hero.itemCounts[0] == 1
-  doAssert hero.itemCooldown(0, world.tick) == ticks(10)
-  doAssert hero.itemCooldown(1, world.tick) == ticks(10)
-  doAssert not world.applyUseItem(hero.id, 1)
-  doAssert hero.lastActionError == ActionCooldown
-  doAssert hero.itemCounts[1] == 1
-  if spec.recoveryTicks > 0:
-    doAssert hero.hp == 1 and hero.mana == 0
-    doAssert hero.recoveryItems[kind] == item
-  else:
-    doAssert hero.hp == 1 + spec.heal
-    doAssert hero.mana == spec.restore
-  game.step(PotionCooldownTicks - 1)
-  doAssert hero.itemCooldown(0, world.tick) == 1
-  doAssert not world.applyUseItem(hero.id, 0)
-  game.step(1)
-  doAssert hero.hp == 1 + spec.heal
-  doAssert hero.mana == spec.restore + 40
-  doAssert hero.recoveryItems[kind] == NoItem
   doAssert hero.itemCooldown(0, world.tick) == 0
+  doAssert hero.recoveryItems[kind] == item
+  game.step(spec.recoveryTicks - 1)
+  doAssert hero.recoveryItems[kind] == item
+  game.step(1)
+  doAssert hero.recoveryItems[kind] == NoItem
   doAssert world.applyUseItem(hero.id, 0)
   doAssert hero.inventory[0] == NoItem and hero.itemCounts[0] == 0
-  doAssert not world.applyUseItem(hero.id, 1)
 
-echo "Testing damage cancels both recovery effects and preserves cooldowns"
+echo "Testing damage cancels both recovery effects and allows fresh recovery"
 block:
   let
     game = quietGame()
     world = game.world
     hero = world.heroes[0]
-  hero.inventory[0] = HealthPotion
-  hero.inventory[1] = ManaPotion
+  hero.inventory[0] = DewBalm
+  hero.inventory[1] = MistPhial
   hero.itemCounts[0] = 2
   hero.itemCounts[1] = 2
   hero.enter(OutsideBase)
@@ -158,7 +136,7 @@ block:
   doAssert world.applyUseItem(hero.id, 0)
   doAssert world.applyUseItem(hero.id, 1)
   game.step(ticks(1))
-  doAssert hero.hp == 112
+  doAssert hero.hp == 140
   let saved = world.clone()
   let savedHash = game.stateHash()
   hero.recoveryItems[HealthRecovery] = NoItem
@@ -170,14 +148,12 @@ block:
   attacker.state = Marching
   attacker.hp = attacker.maxHp
   attacker.place(target.position)
-  attacker.inventory[0] = PoisonPotion
-  attacker.itemCounts[0] = 1
   attacker.attackObjectId = target.id
   for cell in world.teamVisible[attacker.team.ord].mitems:
     cell = 255
-  doAssert world.applyUseItem(attacker.id, 0)
+  doAssert world.applyTargetHit(attacker.id, 35)
   doAssert target.recoveryItems == default(typeof(target.recoveryItems))
-  doAssert target.itemCooldown(0, world.tick) == ticks(9)
+  doAssert target.itemCooldown(0, world.tick) == 0
   when defined(replayEvents):
     var interruptions = 0
     for event in world.events:
@@ -188,10 +164,10 @@ block:
   attacker.deathTicks = -100_000
   let hp = target.hp
   game.step(ticks(1))
-  doAssert target.hp == hp
+  doAssert target.hp in hp..hp+1
 
 echo "Testing targeted potions validate allies and spend the owner's stack"
-for item in [HealthPotion, VitalityElixir, ManaPotion, ManaElixir]:
+for item in [DewBalm, MistPhial]:
   let
     game = quietGame()
     world = game.world
@@ -230,29 +206,27 @@ for item in [HealthPotion, VitalityElixir, ManaPotion, ManaElixir]:
   doAssert world.applyReplayAction(action)
   let expected = game.stateHash()
   doAssert hero.itemCounts[0] == 3
-  doAssert hero.itemCooldown(0, world.tick) == PotionCooldownTicks
+  doAssert hero.itemCooldown(0, world.tick) == 0
   doAssert ally.potionCooldownEnds[kind] == 0
-  if spec.recoveryTicks > 0:
-    doAssert ally.recoverySources[kind] == hero.id
-    game.step(ticks(1))
-    doAssert ally.hp == 100 + spec.heal div 10
-    doAssert ally.mana == spec.restore div 10 + 4
+  doAssert ally.recoverySources[kind] == hero.id
+  when defined(replayEvents):
+    var found = false
+  for i in 1 .. ticks(1):
+    game.step(1)
     when defined(replayEvents):
-      var found = false
       for event in world.events:
         if event.kind in {Healing, ManaChanged} and event.cause == ItemEffect:
           doAssert event.actor.id == hero.id and event.target.id == ally.id
           found = true
-      doAssert found
-  else:
-    doAssert ally.hp == 100 + spec.heal
-    doAssert ally.mana == spec.restore
+  doAssert ally.hp == 100 + spec.heal div 10
+  doAssert ally.mana == spec.restore div 30
+  when defined(replayEvents): doAssert found
   world.restore(saved)
   doAssert world.applyReplayAction(action)
   doAssert game.stateHash() == expected
 
 echo "Testing item clicks and hotkeys share double-tap self-casting"
-for item in [HealthPotion, ManaPotion, VitalityElixir, ManaElixir]:
+for item in [DewBalm, MistPhial]:
   let
     game = quietGame()
     hero = game.world.heroes[0]

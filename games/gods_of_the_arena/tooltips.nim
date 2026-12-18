@@ -302,31 +302,38 @@ proc itemDetails*(item: Item): DetailTooltip =
   result.subtitle = if spec.kind == Consumable: "Consumable" else: "Equipment"
   result.rows.add ("Shop price", $spec.cost & " gold")
   if spec.kind == Equipment:
-    result.description = "Passive in any inventory slot; no action slot needed."
-    if spec.damage > 0:
-      result.description.add " Bonus applies to basic attacks only, not abilities. " &
-        "Does not increase attack range or change attack type."
-    if item in [BattleAxe, SunsteelLongsword]:
-      result.rows.add ("Requires", "Melee heroes only")
-    elif item in [RuneCrossbow, RangerBow]:
-      result.rows.add ("Requires", "Ranged heroes only")
+    result.description = "Passive in any inventory slot."
     if item in ArtifactItems:
-      result.subtitle = "Magical artifact"
-      result.rows.add ("Requires", "Any hero")
-      result.description.add " Damage bonuses stack with other equipment."
-      if item == Worldbreaker:
-        result.description.add " Tower and god protection still applies."
-  elif item == PortalScroll:
-    result.description = "Double-click or double-tap its key to return home. " &
-      "Otherwise, teleport near a living allied tower. Distant aims " &
-      "land inside its attack radius. You cannot move or attack while " &
-      "channeling. Stuns and roots interrupt it."
-    result.rows.add ("Channel time", seconds(spec.channelTicks))
-    result.rows.add ("Landing radius", "Tower attack range")
-  elif spec.strike > 0:
-    result.description = "Deals damage to your current attack target within " &
-      "basic-attack range. Choose an enemy to attack first."
-    result.rows.add ("Damage", $spec.strike)
+      result.subtitle = "Upgrade"
+      result.description = "Combines automatically. Buy directly to pay the difference."
+    case item
+    of PrismStriders:
+      result.description = "Use to cycle STR, INT and AGI. Combine Gale Spurs, Spark Grip and an attribute item worth 450 gold. Direct purchase defaults to STR."
+      result.rows.add ("Selected stat", "+" & $PrismBonus)
+    of Tidewalkers:
+      result.description = "Use to restore mana to yourself and nearby allies. Combines Gale Spurs and Moonwell Urn."
+      result.rows.add ("Mana cost", $TideCost)
+      result.rows.add ("Mana pulse", "+" & $TideRestore)
+      result.rows.add ("Radius", "4.88 tiles")
+    of StarCrucible:
+      result.description = "Combines Dawn Vessel, Moonwell Urn and Heartfruit."
+    of Everflame:
+      result.description = "Combines Orchard Seal and Deepglass."
+    of SunSprig:
+      result.description = "Boosts all three attributes. Carry multiple sprigs for a larger bonus."
+    else: discard
+    if spec.movePerTick > 0:
+      result.description.add " Only the fastest boots count."
+    if spec.strength > 0: result.rows.add ("Strength", "+" & $spec.strength)
+    if spec.agility > 0: result.rows.add ("Agility", "+" & $spec.agility)
+    if spec.intellect > 0: result.rows.add ("Intellect", "+" & $spec.intellect)
+    if spec.armor > 0: result.rows.add ("Armor", "+" & $spec.armor)
+    if spec.attackSpeed > 0: result.rows.add ("Attack speed", "+" & $spec.attackSpeed)
+  elif item == HearthMap:
+    result.description = "Double-tap to return home or aim near an allied tower. Nearby allied tower casts extend the channel. Stuns and roots interrupt it."
+    result.rows.add ("Mana cost", $PortalManaCost)
+    result.rows.add ("Base channel", seconds(spec.channelTicks))
+    result.rows.add ("Landing radius", "4.10 tiles")
   else:
     result.description = "Use on yourself or an allied hero. Double-click " &
       "its icon or double-tap its hotkey to use it on yourself."
@@ -353,11 +360,10 @@ proc itemDetails*(item: Item): DetailTooltip =
     result.rows.add ("Max mana", "+" & $spec.maxMana)
   if spec.healthRegen > 0:
     result.rows.add ("Health regen", "+" & $spec.healthRegen & " HP/s")
-  if spec.manaRegen > 0:
-    result.rows.add ("Mana regen", "+" & $spec.manaRegen & " mana/s")
-  if spec.healthRegen > 0 or spec.manaRegen > 0:
-    result.description.add " Regeneration stacks with other equipment " &
-      "and continues in combat."
+  if spec.manaRegenPercent > 0:
+    result.rows.add ("Mana regen", "+" & $spec.manaRegenPercent & "%")
+  if spec.healthRegen > 0 or spec.manaRegenPercent > 0:
+    result.description.add " Regeneration stacks with other equipment and continues in combat."
   if spec.damage > 0:
     result.rows.add ("Attack damage", "+" & $spec.damage)
   if spec.movePerTick > 0:

@@ -67,7 +67,7 @@ elseif stage = 2 then
   before = self.hp
   accepted = useItem(0)
   usedItem = accepted and lastAction.accepted and lastAction.error = 0
-  usedItem = usedItem and self.hp > before and items(0).count = 1
+  usedItem = usedItem and self.hp = before and items(0).count = 1
   usedItem = usedItem and items(0).cooldownTicks = itemCooldown(0)
 end if
 """
@@ -99,7 +99,7 @@ block:
   hero.abilityLevels = [0'i32, 0, 0, 0]
   hero.refreshHeroStats()
   hero.hp = hero.maxHp
-  hero.inventory[0] = VitalityElixir
+  hero.inventory[0] = DewBalm
   hero.itemCounts[0] = 2
   hero.attackObjectId = enemy.id
   world.casts = @[
@@ -238,12 +238,12 @@ next i
     vm = game.heroVms[0]
   doAssert not vm.legacyHeroData
   hero.hp = hero.maxHp - 50
-  hero.inventory[0] = VitalityElixir
+  hero.inventory[0] = DewBalm
   hero.itemCounts[0] = 2
   game.runBotDecisions()
   doAssert not vm.failed, vm.lastError
   doAssert vm.runtime.getGlobal("accepted") != 0
-  doAssert vm.runtime.getGlobal("afterHp") >
+  doAssert vm.runtime.getGlobal("afterHp") ==
     vm.runtime.getGlobal("beforeHp")
   doAssert vm.runtime.getGlobal("afterCount") == 1
   doAssert vm.runtime.getGlobal("observedHp") ==

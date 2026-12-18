@@ -44,11 +44,11 @@ for policy in ["base", "puller", "black-kite", "red-kite", "khors",
     doAssert game.world.applySellItem(hero.id, 1)
     doAssert game.world.applySwapItems(hero.id, 2, 5)
     game.decide()
-    doAssert vm.runtime.getArray("owned", AbyssalPearl.ord) == 0, policy
-    doAssert vm.runtime.getArray("inventorySlot", AbyssalPearl.ord) == -1,
+    doAssert vm.runtime.getArray("owned", Tidewalkers.ord) == 0, policy
+    doAssert vm.runtime.getArray("inventorySlot", Tidewalkers.ord) == -1,
       policy
-    doAssert vm.runtime.getArray("owned", Worldbreaker.ord) == 1, policy
-    doAssert vm.runtime.getArray("inventorySlot", Worldbreaker.ord) == 5,
+    doAssert vm.runtime.getArray("owned", Everflame.ord) == 1, policy
+    doAssert vm.runtime.getArray("inventorySlot", Everflame.ord) == 5,
       policy
 
 echo "GOTA artifact bot compatibility tests passed"

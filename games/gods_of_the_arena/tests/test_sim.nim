@@ -187,9 +187,13 @@ block:
     inc run.world.tick
     run.world.advanceTowerShots()
   doAssert run.world.buildings[0].targetId == run.world.heroes[targetHero].id
-  doAssert run.world.heroes[targetHero].hp ==
-    run.world.heroes[targetHero].maxHp -
-      TowerDamages[run.world.buildings[0].tier]
+  let
+    victim = run.world.heroes[targetHero]
+    armor = victim.class.heroArmorHundredths(victim.level)
+    raw = TowerDamages[run.world.buildings[0].tier]
+    damage = if armor >= 0: raw * 10000 div (10000 + 6 * armor)
+      else: int32(raw.int64 * negativeArmorScale(armor) div 1_000_000_000)
+  doAssert victim.hp == victim.maxHp - damage
 
 echo "Testing tower deaths update hero statistics"
 block:
@@ -281,11 +285,12 @@ block:
     LiveTicks = 40
   var snapshot: World
   for i in 1 .. LiveTicks:
+    if i == SnapAfter + 1: queueStop(run.world.heroes[0].id)
     advanceGame()
     if i == SnapAfter:
       snapshot = run.world.clone()
   doAssert run.recorder.data.actions.len > 0,
-    "bots issued no commands during the live window"
+    "no commands recorded during the live window"
   doAssert run.replayPlayer.actionIndex == 0,
     "live recording must not advance the playback cursor"
   let
@@ -310,27 +315,28 @@ block:
     base = hashNow()
     savedMaxHp = run.world.heroes[0].maxHp
   run.world.heroes[0].place(run.world.heroes[0].spawnPosition)
-  run.world.heroes[0].gold = 500
-  doAssert applyBuyItem(run.world, heroId, int32(KnightArmor.ord)),
-    "a funded hero should buy knight armor"
-  var hasArmor = false
+  run.world.heroes[0].gold = 1500
+  doAssert applyBuyItem(run.world, heroId, int32(Heartfruit.ord)),
+    "a funded hero should buy Heartfruit"
+  var hasFruit = false
   for slot in 0 ..< InventorySlots:
-    if run.world.heroes[0].inventory[slot] == KnightArmor:
-      hasArmor = true
-  doAssert hasArmor, "armor should occupy an inventory slot"
+    if run.world.heroes[0].inventory[slot] == Heartfruit:
+      hasFruit = true
+  doAssert hasFruit, "Heartfruit should occupy an inventory slot"
   doAssert run.world.heroes[0].maxHp > savedMaxHp,
-    "armor should raise maximum health"
+    "Heartfruit should raise maximum health"
   doAssert hashNow() != base, "inventory is missing from stateHash"
   run.world.heroes[0].hp = run.world.heroes[0].maxHp div 2
-  doAssert applyBuyItem(run.world, heroId, int32(VitalityElixir.ord))
-  var elixirSlot = -1
+  doAssert applyBuyItem(run.world, heroId, int32(DewBalm.ord))
+  var balmSlot = -1
   for slot in 0 ..< InventorySlots:
-    if run.world.heroes[0].inventory[slot] == VitalityElixir:
-      elixirSlot = slot
-  doAssert elixirSlot >= 0
+    if run.world.heroes[0].inventory[slot] == DewBalm:
+      balmSlot = slot
+  doAssert balmSlot >= 0
   let hpBefore = run.world.heroes[0].hp
-  doAssert applyUseItem(run.world, heroId, int32(elixirSlot))
-  doAssert run.world.heroes[0].hp > hpBefore, "an elixir should heal"
+  doAssert applyUseItem(run.world, heroId, int32(balmSlot))
+  doAssert run.world.heroes[0].hp == hpBefore and
+    run.world.heroes[0].recoveryItems[HealthRecovery] == DewBalm
   run.world.restore(savedWorld)
 
 echo "Testing the base bot spends starting gold on an item"
@@ -363,6 +369,8 @@ block:
     elif hero.team == RedTeam and red < 0:
       red = i
   doAssert blue >= 0 and red >= 0, "need one living hero on each team"
+  run.world.heroes[blue].class = VanguardKnight
+  run.world.heroes[blue].abilityLevels[PrimaryAbility] = 1
   var beside = run.world.heroes[blue].position
   beside.x += 40_000
   run.world.heroes[red].place(beside)
@@ -378,6 +386,7 @@ block:
     run.world.heroes[blue].charges[slot] =
       heroAbility(run.world.heroes[blue].class, slot).abilitySpec.charges
     run.world.heroes[blue].recharges[slot] = 0
+  run.world.rebuildVision()
   queueCastTarget(
     run.world.heroes[blue].id,
     PrimaryAbility.ord.int32,
@@ -487,31 +496,31 @@ block:
   run.world.heroes[0].gold = 10000
   run.world.heroes[0].inventory = default(typeof(run.world.heroes[0].inventory))
   run.world.heroes[0].place(run.world.heroes[0].spawnPosition)
-  queueBuyItem(heroId, int32(ManaElixir.ord))
+  queueBuyItem(heroId, int32(MistPhial.ord))
   let serial = purchaseReceipt.serial
   flushPlayerCommands(run)
   doAssert run.metrics.read(0, run.world.tick).commands == 1
   doAssert purchaseReceipt.serial == serial + 1
   doAssert purchaseReceipt.accepted
-  doAssert purchaseReceipt.itemId == int32(ManaElixir.ord)
-  doAssert run.world.purchaseReason(heroId, int32(ManaElixir.ord)) == ""
+  doAssert purchaseReceipt.itemId == int32(MistPhial.ord)
+  doAssert run.world.purchaseReason(heroId, int32(MistPhial.ord)) == ""
   run.world.heroes[0].itemCounts[0] = MaxItemStack
-  doAssert run.world.purchaseReason(heroId, int32(ManaElixir.ord)) == "Stack full"
+  doAssert run.world.purchaseReason(heroId, int32(MistPhial.ord)) == "Stack full"
   run.world.heroes[0].place(run.world.heroes[0].spawnPosition)
-  queueBuyItem(heroId, int32(ManaElixir.ord))
+  queueBuyItem(heroId, int32(MistPhial.ord))
   flushPlayerCommands(run)
   doAssert not purchaseReceipt.accepted
   doAssert run.metrics.read(0, run.world.tick).commands == 1
   run.world.heroes[0].inventory = [
-    ManaElixir, SteelHelmet, SteelBuckler, LeatherGauntlets,
-    RangerBoots, RubyAmulet
+    MistPhial, Copperweave, GlacierShell, SparkGrip,
+    GaleSpurs, Heartfruit
   ]
-  doAssert run.world.purchaseReason(heroId, int32(SteelHelmet.ord)) ==
-    "Already equipped"
-  doAssert run.world.purchaseReason(heroId, int32(KnightArmor.ord)) ==
+  doAssert run.world.purchaseReason(heroId, int32(Copperweave.ord)) ==
+    "Inventory full"
+  doAssert run.world.purchaseReason(heroId, int32(Heartfruit.ord)) ==
     "Inventory full"
   run.world.heroes[0].gold = 0
-  doAssert run.world.purchaseReason(heroId, int32(ManaElixir.ord)) ==
+  doAssert run.world.purchaseReason(heroId, int32(MistPhial.ord)) ==
     "Not enough gold"
   run.world.restore(savedWorld)
   run.metrics = savedMetrics

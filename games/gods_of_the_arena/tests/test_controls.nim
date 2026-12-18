@@ -122,7 +122,7 @@ for effect in StunControl .. RootControl:
     x = mapCoordinate(hero.position.x)
     y = mapCoordinate(hero.position.z)
   hero.hp -= 20
-  hero.inventory[0] = VitalityElixir
+  hero.inventory[0] = DewBalm
   hero.itemCounts[0] = 2
   hero.portalEnds = world.tick + PortalChannelTicks
   hero.swingTicks = 3

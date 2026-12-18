@@ -207,9 +207,9 @@ for team in Team:
   discard game.decide()
   var scrollSlot = -1
   for i, item in hero.inventory:
-    if item == HealthPotion:
+    if item == DewBalm:
       doAssert hero.itemCounts[i] == 2
-    if item == PortalScroll:
+    if item == HearthMap:
       scrollSlot = i
       doAssert hero.itemCounts[i] == 2
   doAssert scrollSlot >= 0
@@ -391,8 +391,8 @@ block:
   doAssert game.world.casts.len == 1
   doAssert game.world.casts[0].ability == DarkEclipse
 
-echo "Testing safe gradual recovery and emergency burst consumables"
-for item in [HealthPotion, ManaPotion, VitalityElixir, ManaElixir]:
+echo "Testing safe gradual recovery"
+for item in [DewBalm, MistPhial]:
   let
     game = policyGame()
     hero = game.world.heroes[0]
@@ -402,11 +402,6 @@ for item in [HealthPotion, ManaPotion, VitalityElixir, ManaElixir]:
   hero.hp = hero.maxHp div 3
   hero.mana = 0
   game.world.tick = 100
-  if item == ManaElixir:
-    game.world.footmen = @[
-      Footman(id: 1000, team: BlueTeam, hp: FootmanHp,
-        position: hero.position, state: Marching)
-    ]
   doAssert game.decide().hasAction(ActionUseItem)
   doAssert hero.itemCounts[0] == 1
   doAssert not game.decide().hasAction(ActionUseItem)

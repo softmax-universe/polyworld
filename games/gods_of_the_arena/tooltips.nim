@@ -82,6 +82,25 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of FrostLance:
+    result.subtitle = rankLabel & " / Piercing fire wave"
+    result.description = "Launches a travelling wave that damages each enemy unit once. It starts ahead of you, continues through enemies, narrows as it travels, and does not damage buildings. Aiming nearby still sends it its full distance."
+    result.rows.add ("Wave travel", tiles(referenceDistance(800)))
+    result.rows.add ("Starting offset", tiles(referenceDistance(275)))
+    result.rows.add ("Starting radius", tiles(referenceDistance(275)))
+    result.rows.add ("Ending radius", tiles(referenceDistance(150)))
+  of MeteorStrike:
+    result.subtitle = rankLabel & " / Delayed ground stun"
+    result.description = "Marks a fixed area, then damages and stuns enemies there half a second after release. Moving out avoids the eruption. It can be aimed into fog and does not affect buildings."
+  of ManaCrystal:
+    result.subtitle = rankLabel & " / Passive / Up to three stacks"
+    result.description = "Successfully casting one of your combat abilities adds attack and movement speed, up to three stacks. Each cast refreshes all stacks for seven seconds. Hits, basic attacks and items do not trigger it."
+    result.rows.add ("Attack speed per stack", "+" & $spec.bonusPercent & "%")
+    result.rows.add ("Movement per stack", "+" & $spec.movePercent & "%")
+    result.rows.add ("Duration", seconds(spec.durationTicks))
+  of ArcaneMeteor:
+    result.subtitle = rankLabel & " / Selected enemy / Magical burst"
+    result.description = "Strikes one enemy with concentrated lightning a quarter-second after release. It does not bounce, stun or damage structures."
   of SiegeScarab:
     result.subtitle = rankLabel & " / Ground bombardment"
     result.description = "After a short delay, damages enemies nine times, once per second. Slows movement for two seconds on each pulse. Buildings take one third damage. Reveals the selected area."
@@ -206,7 +225,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
   result.rows.add ("Cast cooldown", seconds(cooldown))
   result.rows.add ("Charge recharge", seconds(recharge))
   result.rows.add ("Impact delay",
-    if spec.castTicks == 0: "Instant" else: seconds(spec.castTicks))
+    if spec.castTicks == 0: "Instant" else: seconds(spec.castTicks + spec.effectDelayTicks))
   if spec.range > 0:
     result.rows.add ("Cast range", tiles(spec.range))
   if spec.casting == AreaCast:

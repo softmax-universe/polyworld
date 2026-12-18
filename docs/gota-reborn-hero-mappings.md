@@ -14,7 +14,7 @@ and pushing. Preserve existing hero enum ordinals where possible.
 | Duskwarden (formerly Death Knight) | Abaddon | Core kit ported | Ally healing, shield absorption and explosion, dispels, damage converted to healing |
 | Rime Huntress (formerly Ranger) | Drow Ranger | Core kit ported | Slowing arrows, silence, ranged-team synergy, proximity-dependent ultimate |
 | Ironbolt (formerly Crossbowman) | Sniper | Core kit ported; native RNG parity unverified | Long attacks, persistent ground damage, cast-time finishing shot |
-| Arcanist | Lina | Pending | Line damage, delayed area stun, targeted nuke, temporary attack/movement bonuses |
+| Cinderweaver (formerly Arcanist) | Lina | Core kit ported; native edge parity unverified | Line damage, delayed area stun, targeted nuke, temporary attack/movement bonuses |
 | Frost Regent (formerly Lich) | Lich | Core kit ported | Burst, defensive armor, creep sacrifice, bouncing ultimate |
 | Druid Warden | Omniknight | Pending | Melee attacks, healing, spell immunity, physical protection |
 | Warlock (rename during port) | Dazzle | Pending | Healing, damage over time, death prevention, armor manipulation |
@@ -51,3 +51,5 @@ Rime Huntress source traces, controls and remaining engine limits are in
 [its port notes](gota-reborn-rime-huntress.md).
 
 Ironbolt details and remaining native-engine differences: [port notes](gota-reborn-ironbolt.md).
+
+Cinderweaver details and remaining engine differences: [port notes](gota-reborn-cinderweaver.md).

@@ -253,8 +253,8 @@ echo "Dawn and dusk follow the battle clock once, including draft delays."
 block:
   const
     DayTicks = hudDayTicks(TickRate)
-    DuskTick = DayTicks * 10 div 24
-    DawnTick = DayTicks * 22 div 24
+    DuskTick = (DayTicks * 10 + 23) div 24
+    DawnTick = (DayTicks * 22 + 23) div 24
   for (boundary, cue) in [
       (DuskTick, NightfallSound), (DawnTick, DaybreakSound),
       (DuskTick + DayTicks, NightfallSound),
@@ -293,8 +293,8 @@ block:
 echo "Clock announcements stay silent on load, seek, disabled ticks and reset."
 block:
   const
-    DuskTick = hudDayTicks(TickRate) * 10 div 24
-    DawnTick = hudDayTicks(TickRate) * 22 div 24
+    DuskTick = (hudDayTicks(TickRate) * 10 + 23) div 24
+    DawnTick = (hudDayTicks(TickRate) * 22 + 23) div 24
   let world = soundWorld()
   world.tick = DuskTick
   var audio: ArenaAudio

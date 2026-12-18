@@ -147,7 +147,7 @@ proc spellSound*(ability: Ability): SoundCue =
   if ability.abilitySpec.kind in {Heal, Restore}:
     return HealSound
   case ability
-  of FirebrandSword, InfernoAegis, BlazingBlade, MeteorStrike,
+  of FirebrandSword, InfernoAegis, BlazingBlade, MeteorStrike, FrostLance,
       ArcaneMeteor, MoltenFist, VolcanicEruption:
     FireSound
   else:

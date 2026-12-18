@@ -214,7 +214,7 @@ proc checkHostObservations() =
     buildingIndex = vm.objectIndex(10)
     fortIndex = vm.objectIndex(world.forts[RedTeam.ord].id)
     creepIndex = vm.objectIndex(1000)
-    windup = heroAttackTicks(hero.class) * 45 div 100
+    windup = world.heroHitTicks(hero)
   doAssert ownIndex >= 0 and enemyIndex >= 0 and allyIndex >= 0
   doAssert buildingIndex >= 0 and fortIndex >= 0 and creepIndex >= 0
   doAssert vm.objectIndex(hidden.id) == -1
@@ -293,7 +293,7 @@ proc checkHostObservations() =
   hero.refreshHeroStats()
   hero.mana = 19
   hero.attackObjectId = 0
-  hero.swingTicks = heroAttackTicks(hero.class) - 2
+  hero.swingTicks = world.heroAttackTicks(hero) - 2
   hero.damageLanded = true
   hero.attacksLanded = 18
   enemy.level = 8
@@ -306,7 +306,7 @@ proc checkHostObservations() =
   doAssert vm.runtime.getGlobal("damage") ==
     heroDamage(VanguardKnight, 4) + SunsteelLongsword.itemSpec.damage
   doAssert vm.runtime.getGlobal("target") == 0
-  doAssert vm.runtime.getGlobal("cooldown") == 2 + windup
+  doAssert vm.runtime.getGlobal("cooldown") == 2 + world.heroHitTicks(hero)
   doAssert vm.runtime.getGlobal("landed") == 18
   doAssert vm.runtime.getGlobal("level") == 4
   doAssert vm.runtime.getGlobal("myMana") == 19
@@ -576,10 +576,10 @@ block:
     game.world.heroes[i].state = Dying
     game.world.heroes[i].hp = 0
     game.world.heroes[i].deathTicks = -100_000
-  hero.class = Arcanist
+  hero.class = Warlock
   hero.refreshHeroStats()
   doAssert game.world.applyLevelAbility(hero.id, PrimaryAbility.ord.int32)
-  let spec = FrostLance.abilitySpec(1)
+  let spec = MothHex.abilitySpec(1)
   hero.charges[PrimaryAbility] = spec.charges
   hero.spellsReady = true
   var destination: WorldPoint
@@ -615,7 +615,7 @@ block:
       break
   doAssert game.world.casts.len == 1
   let spell = game.world.casts[0]
-  doAssert spell.ability == FrostLance
+  doAssert spell.ability == MothHex
   doAssert mapCoordinate(spell.position.x) == x
   doAssert mapCoordinate(spell.position.z) == y
   doAssert within(spell.origin, spell.position, spec.range)

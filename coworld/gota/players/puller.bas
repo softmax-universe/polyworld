@@ -230,7 +230,7 @@ sub readObject(index)
     end if
   elseif kind = 3 then
     score = score + 100
-    if hp <= selfAttackDamage and selfAttackCooldown <= tickRate \ 2 then
+    if hp <= selfAttackDamage and selfAttackCooldown <= floor((1030 \ tickMilliseconds) / 2) then
       score = score + 400
     end if
   elseif kind = 5 then
@@ -363,7 +363,7 @@ end sub
 
 sub stopPull()
   pullStage = 0
-  pullReady = worldTick + tickRate * 20
+  pullReady = worldTick + ((20 * 1000 + 29) \ tickMilliseconds)
 end sub
 
 sub pullCamps()
@@ -392,7 +392,7 @@ sub pullCamps()
     pullMobIndex = campIndex
     pullMobX = campXpos
     pullMobY = campYpos
-  elseif worldTick >= pullUntil or worldTick - pullSeenTick > tickRate * 2 then
+  elseif worldTick >= pullUntil or worldTick - pullSeenTick > ((2 * 1000 + 29) \ tickMilliseconds) then
     stopPull()
     exit sub
   end if
@@ -406,7 +406,7 @@ sub pullCamps()
       if waveTargets(wave) = pullMobId or waveIds(wave) = pullVictim then
         ' The wave has taken over. Stand behind it while the camp switches
         ' to the nearer creeps, then resume ordinary combat and farming.
-        pullHandoffUntil = worldTick + tickRate * 3
+        pullHandoffUntil = worldTick + ((3 * 1000 + 29) \ tickMilliseconds)
         pullHandoffX = pullGoalX
         pullHandoffY = pullGoalY
         stopPull()
@@ -433,7 +433,7 @@ sub pullCamps()
       ' A wave is on its way: hold outside aggro instead of clearing the
       ' camp alone, then pull once the wave walks into range.
       if pullWaitUntil = 0 then
-        pullWaitUntil = worldTick + tickRate * 12
+        pullWaitUntil = worldTick + ((12 * 1000 + 29) \ tickMilliseconds)
       end if
       if worldTick < pullWaitUntil then
         pullWaiting = 1
@@ -455,7 +455,7 @@ sub pullCamps()
         end if
       else
         pullWaitUntil = 0
-        pullReady = worldTick + tickRate * 20
+        pullReady = worldTick + ((20 * 1000 + 29) \ tickMilliseconds)
       end if
     end if
     exit sub
@@ -465,7 +465,7 @@ sub pullCamps()
   pullWaveIndex = waveIndices(chosenWave)
   if pullStage = 0 then
     pullStage = 1
-    pullUntil = worldTick + tickRate * 15
+    pullUntil = worldTick + ((15 * 1000 + 29) \ tickMilliseconds)
     pullSeenTick = worldTick
   end if
   if pullVictim <> 0 and pullOnUs = 0 then
@@ -538,11 +538,11 @@ sub inventory()
       if itemCooldown(itemSlot) = 0 and inOwnSpawn() = 0 then
         consume = 0
         if id = 1 and selfMaxHp - selfHp >= 60 then
-          consume = threatDistance > 100 and worldTick - hurtTick > tickRate
+          consume = threatDistance > 100 and worldTick - hurtTick > (1030 \ tickMilliseconds)
         elseif id = 2 and selfHp * 2 < selfMaxHp then
           consume = 1
         elseif id = 22 and selfMaxMana - selfMana >= 45 then
-          consume = threatDistance > 100 and worldTick - hurtTick > tickRate
+          consume = threatDistance > 100 and worldTick - hurtTick > (1030 \ tickMilliseconds)
         elseif id = 3 and selfMana * 3 < selfMaxMana then
           consume = bestId <> 0
         elseif id = 4 and selfTarget = bestId and bestId <> 0 and pullStage = 0 and pullWaiting = 0 then
@@ -613,7 +613,7 @@ sub dodgeWarnings()
       warningY = originY + side * spellY(warning)
       dx = myX - warningX
       dy = myY - warningY
-      if hostile and impact > 0 and impact <= tickRate * 3 then
+      if hostile and impact > 0 and impact <= ((3 * 1000 + 29) \ tickMilliseconds) then
         if dx * dx + dy * dy <= 9 then
           dodge = 1
           dodgeX = myX + 3
@@ -714,7 +714,7 @@ sub moveTo(goalX, goalY, marching)
     ' Try the lane center on the next decision rather than retrying a wall.
     crossedMiddle = 0
     blockedId = bestId
-    blockedUntil = worldTick + tickRate * 3
+    blockedUntil = worldTick + ((3 * 1000 + 29) \ tickMilliseconds)
   end if
 end sub
 
@@ -758,7 +758,7 @@ sub spells()
           if bestDistance <= approachRange * approachRange then
             if bestDistance >= castMinimum(spellSlot) * castMinimum(spellSlot) then
               ' Save the last recharging charge for valuable targets.
-              if bestKind <> 3 or charges > 1 or recharge <= tickRate then
+              if bestKind <> 3 or charges > 1 or recharge <= (1030 \ tickMilliseconds) then
                 castId = bestId
               elseif bestHp <= damage then
                 castId = bestId
@@ -864,8 +864,8 @@ if initialized = 0 then
   crossedMiddle = 0
   retreating = 0
   ' Keep tactical lead times here; read current ranges from the host below.
-  castDelay(1) = 24
-  castDelay(3) = 24
+  castDelay(1) = 33
+  castDelay(3) = 33
   healRange = 0
   for spellSlot = 0 to 3
     castGround(spellSlot) = spellSlot = 1 or spellSlot = 3
@@ -875,31 +875,32 @@ if initialized = 0 then
     end if
   next spellSlot
   if selfClass = VanguardKnight then
-    castDelay(1) = 12
-    castDelay(3) = 6
+    castDelay(1) = 17
+    castDelay(3) = 8
   elseif selfClass = Arcanist then
-    castDelay(1) = 24
-    castDelay(3) = 36
+    castDelay(0) = 15
+    castDelay(1) = 32
+    castGround(3) = 0
   elseif selfClass = DruidWarden then
-    castDelay(1) = 12
+    castDelay(1) = 17
   elseif selfClass = DemonHunter then
-    castDelay(1) = 6
+    castDelay(1) = 8
     castGround(3) = 0
   elseif selfClass = DeathKnight then
-    castDelay(3) = 12
+    castDelay(3) = 17
     castGround(3) = 0
     castMinimum(3) = 2 / 3
   elseif selfClass = Crossbowman then
-    castDelay(1) = 12
-  elseif selfClass = Lich then
+    castDelay(1) = 17
+  elseif selfClass = FrostRegent then
     castGround(3) = 0
   elseif selfClass = Warlock then
-    castDelay(1) = 18
+    castDelay(1) = 25
     castGround(1) = 0
     castGround(3) = 0
   elseif selfClass = Berserker then
-    castDelay(1) = 12
-    castDelay(3) = 24
+    castDelay(1) = 17
+    castDelay(3) = 33
   end if
 end if
 
@@ -913,9 +914,9 @@ end if
 previousHits = selfAttacksLanded
 previousX = myX
 previousY = myY
-if worldTick - progressTick > tickRate * 6 and selfTarget <> 0 then
+if worldTick - progressTick > ((6 * 1000 + 29) \ tickMilliseconds) and selfTarget <> 0 then
   blockedId = selfTarget
-  blockedUntil = worldTick + tickRate * 3
+  blockedUntil = worldTick + ((3 * 1000 + 29) \ tickMilliseconds)
   progressTick = worldTick
 end if
 
@@ -992,9 +993,9 @@ end if
 if bestId <> 0 then
   ' Finish a windup before kiting; never cancel every swing with movement.
   if bestKind = 2 and aimedAtUs > 0 and attackRange >= 3 then
-    if bestDistance < 4 and selfAttackCooldown > tickRate \ 2 then
+    if bestDistance < 4 and selfAttackCooldown > floor((1030 \ tickMilliseconds) / 2) then
       if selfAttacksLanded > 0 and speed > 0 then
-        kiteStep = (selfMoveSpeed * tickRate) \ worldScale
+        kiteStep = (selfMoveSpeed * 1000 \ tickMilliseconds) \ worldScale
         if kiteStep < 1 then
           kiteStep = 1
         elseif kiteStep > 4 then
@@ -1018,7 +1019,7 @@ if bestId <> 0 then
     actionError = lastActionError()
     if accepted = 0 then
       blockedId = bestId
-      blockedUntil = worldTick + tickRate * 3
+      blockedUntil = worldTick + ((3 * 1000 + 29) \ tickMilliseconds)
     else
       orderMarch = -1
     end if

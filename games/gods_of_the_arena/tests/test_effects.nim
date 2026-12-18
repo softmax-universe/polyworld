@@ -63,21 +63,21 @@ hero.hasQueuedCast = false
 doAssert not world.queuedCastPreview(hero, preview)
 
 echo "Caster-based queued areas preview their eventual release position."
-hero.class = Ranger
+hero.class = Berserker
 hero.hasQueuedCast = true
-hero.queuedCastSlot = UltimateAbility
+hero.queuedCastSlot = SecondaryAbility
 hero.queuedCastPoint = WorldPoint(x: 20 * WorldScale)
 doAssert world.queuedCastPreview(hero, preview)
-doAssert preview.ability == StormEagle
+doAssert preview.ability == WingedBoot
 let release = preview.position
 var placement: SpellCast
 doAssert world.placementPreview(
-  hero, UltimateAbility, 0, hero.queuedCastPoint, placement
+  hero, SecondaryAbility, 0, hero.queuedCastPoint, placement
 ) == ActionOutOfRange
 doAssert placement.position == preview.position
 doAssert placement.direction == preview.direction
 doAssert release.x == hero.queuedCastPoint.x -
-  StormEagle.abilitySpec(1).range
+  WingedBoot.abilitySpec(1).range
 doAssert release != hero.position
 hero.position.x = 2 * WorldScale
 doAssert world.queuedCastPreview(hero, preview)

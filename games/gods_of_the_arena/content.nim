@@ -116,6 +116,7 @@ type
     charges*: int32
     rechargeTicks*: int32
     castTicks*: int32
+    effectDelayTicks*: int32 # Additional delay after successful release.
     projectileSpeed*: int32
     cooldownTicks*: int32
     manaCost*: int32
@@ -242,22 +243,23 @@ const
       abilities: [VerdantArrow, RicochetDisc, DragonSight, StormEagle]
     ),
     HeroSpec(
-      name: "Arcanist",
-      role: "Burst mage",
+      name: "Cinderweaver",
+      reference: ReferenceAttributes(
+        enabled: true, primary: IntellectAttribute, daySight: 1800, nightSight: 800,
+        projectileSpeed: 900, strength: 1800, agility: 1600, intelligence: 2700,
+        strengthGrowth: 150, agilityGrowth: 150, intelligenceGrowth: 320,
+        baseDamage: 11, damageSides: 10, damageDice: 2,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 750,
+        turnRateHundredths: 50
+      ),
+      role: "Fire and lightning caster",
       attackStyle: MagicAttack,
-      baseHitPoints: 288,
-      hitPointsPerLevel: 38,
-      baseMana: 185,
-      maxLevelMana: 773,
-      baseDamage: 26,
-      damagePerLevel: 10,
-      baseMovePerTick: legacyStep(7_968),
-      movePerLevel: legacyStep(71),
-      attackRange: 300_000,
-      attackTicks: legacyTicks(30),
-      abilities: [
-        FrostLance, MeteorStrike, ManaCrystal, ArcaneMeteor
-      ]
+      baseHitPoints: 492, hitPointsPerLevel: 28,
+      baseMana: 351, maxLevelMana: 1339,
+      baseDamage: 49, damagePerLevel: 3,
+      baseMovePerTick: referenceStep(295),
+      attackRange: referenceDistance(635), attackTicks: millisecondsToTicks(1700),
+      abilities: [FrostLance, MeteorStrike, ManaCrystal, ArcaneMeteor]
     ),
     HeroSpec(
       name: "Druid Warden",
@@ -447,27 +449,31 @@ const
       range: referenceDistance(400)
     ),
     ManaCrystal: AbilitySpec(
-      slot: PassiveAbility,
-      name: "Mana Crystal", icon: "mana_crystal",
-      kind: Restore, cooldownTicks: legacyTicks(144), restore: 28
+      slot: PassiveAbility, passive: true, targetKind: SelfSpellTarget,
+      name: "Kindled Tempo", icon: "kindled_tempo", kind: Strike, casting: SelfCast,
+      bonusPercent: 40, movePercent: 4, durationTicks: ticks(7)
     ),
     FrostLance: AbilitySpec(
-      slot: PrimaryAbility,
-      name: "Frost Lance", icon: "frost_lance",
-      kind: Strike, cooldownTicks: legacyTicks(96), manaCost: 28,
-      range: 330_000, damage: 41
+      slot: PrimaryAbility, targetKind: PointSpellTarget, damageKind: MagicDamage,
+      name: "Emberwake", icon: "emberwake", kind: Strike, casting: ProjectileCast,
+      cooldownTicks: millisecondsToTicks(8500), manaCost: 90,
+      castTicks: millisecondsToTicks(450), range: referenceDistance(800),
+      projectileSpeed: referenceStep(1200), damage: 100
     ),
     MeteorStrike: AbilitySpec(
-      slot: SecondaryAbility,
-      name: "Meteor Strike", icon: "meteor_strike",
-      kind: Strike, cooldownTicks: legacyTicks(216), manaCost: 53,
-      range: 360_000, damage: 69
+      slot: SecondaryAbility, targetKind: PointSpellTarget, damageKind: MagicDamage,
+      name: "Flare Pillar", icon: "flare_pillar", kind: Strike, casting: AreaCast,
+      cooldownTicks: ticks(7), manaCost: 90, castTicks: millisecondsToTicks(450),
+      effectDelayTicks: millisecondsToTicks(500),
+      range: referenceDistance(600), damage: 90,
+      control: StunControl, controlTicks: millisecondsToTicks(1600)
     ),
     ArcaneMeteor: AbilitySpec(
-      slot: UltimateAbility,
-      name: "Arcane Meteor", icon: "arcane_meteor",
-      kind: Strike, cooldownTicks: legacyTicks(600), manaCost: 100,
-      range: 420_000, damage: 255
+      slot: UltimateAbility, targetKind: EnemyUnitSpellTarget, damageKind: MagicDamage,
+      name: "Sunfire Lance", icon: "sunfire_lance", kind: Strike, casting: MeleeCast,
+      cooldownTicks: ticks(70), manaCost: 280, castTicks: millisecondsToTicks(450),
+      effectDelayTicks: millisecondsToTicks(250),
+      range: referenceDistance(600), damage: 450
     ),
     NatureTalisman: AbilitySpec(
       slot: PassiveAbility,
@@ -784,6 +790,12 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {ManaCrystal, FrostLance, MeteorStrike, ArcaneMeteor}:
+    result.charges = if result.passive: 0 else: 1
+    result.rechargeTicks = result.cooldownTicks
+    result.area = FxArea(shape: CircleFootprint, radius: referenceDistance(225), height: 120000)
+    result.effect = AoeCircleShape
+    return
   if ability in {SiegeScarab, LodestoneSurge, FinalMeasure, ClockworkCharge}:
     result.charges = if result.passive: 0 else: 1
     result.rechargeTicks = result.cooldownTicks
@@ -964,6 +976,30 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {ManaCrystal, FrostLance, MeteorStrike, ArcaneMeteor}:
+    let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
+    case ability
+    of ManaCrystal:
+      result.bonusPercent = 40 + 15 * r
+      result.movePercent = 4 + r
+    of FrostLance:
+      result.damage = [100'i32, 170, 230, 280][r]
+      result.manaCost = [90'i32, 105, 125, 140][r]
+    of MeteorStrike:
+      result.damage = [90'i32, 150, 210, 280][r]
+      result.manaCost = [90'i32, 100, 110, 125][r]
+    of ArcaneMeteor:
+      result.damage = [450'i32, 675, 950][r]
+      result.manaCost = [280'i32, 420, 680][r]
+      result.cooldownTicks = ticks(70 - 10 * r)
+    else: discard
+    result.rechargeTicks = result.cooldownTicks
+    if rank <= 0:
+      result.charges = 0
+      result.damage = 0
+      result.bonusPercent = 0
+      result.movePercent = 0
+    return
   if ability in {SiegeScarab, LodestoneSurge, FinalMeasure, ClockworkCharge}:
     let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
     case ability

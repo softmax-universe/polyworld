@@ -256,7 +256,7 @@ block:
   world.restore(snapshot)
   doAssert world.casts[0].heroLevel == 3
   doAssert game.stateHash() == hash
-  game.step(int(MeteorStrike.abilitySpec.castTicks))
+  game.step(int(MeteorStrike.abilitySpec.castTicks + MeteorStrike.abilitySpec.effectDelayTicks))
   doAssert world.heroes[5].hp ==
     10_000 - MeteorStrike.abilitySpec(1, 3).damage
 

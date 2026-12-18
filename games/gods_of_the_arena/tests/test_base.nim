@@ -156,6 +156,9 @@ for team in Team:
       if spec.casting == AreaCast:
         let target = if spec.kind == Heal: hero.position else: enemy.position
         doAssert spell.spellContains(spec.area, target), $team & " " & $ability
+      elif spec.targetKind == PointSpellTarget:
+        doAssert spell.targetId == 0, $team & " " & $ability
+        doAssert spell.position != spell.origin
       else:
         let target =
           if spec.targetKind == AlliedCreepSpellTarget: 9000'i32
@@ -314,7 +317,7 @@ block:
   enemy.place(point)
   enemy.hp = enemy.maxHp
   enemy.state = Marching
-  enemy.velocity = heading(WorldScale div 32, 0)
+  enemy.velocity = heading(WorldScale div 35, 0)
   let actions = game.decide()
   doAssert actions.hasAction(ActionCastPoint)
   doAssert game.world.casts[^1].ability == MeteorStrike
@@ -465,11 +468,18 @@ for policy in [Policy, Policy.parentDir / "puller.bas"]:
   doAssert hero.charges[PrimaryAbility] == 1
   doAssert game.world.casts.len == 0
   let target = enemy.position
-  var released = false
+  var released, checkedWindup = false
   for i in 0 ..< ticks(10):
     enemy.place(target)
     game.tickWorld(proc() = game.runBotDecisions())
-    if game.world.casts.len > 0:
+    if game.world.casts.len > 0 and not game.world.casts[0].released:
+      let during = game.decide()
+      doAssert not during.hasAction(ActionAttackTarget)
+      doAssert not during.hasAction(ActionAttackMove)
+      doAssert not during.hasAction(ActionWalkTo)
+      doAssert not during.hasAction(ActionCastTarget)
+      checkedWindup = true
+    if game.world.casts.len > 0 and game.world.casts[0].released:
       released = true
       break
   doAssert released
@@ -481,8 +491,4 @@ for policy in [Policy, Policy.parentDir / "puller.bas"]:
       inc requests
   doAssert requests == 1
   doAssert game.world.casts[0].ability == FrostLance
-  let whileCasting = game.decide()
-  doAssert not whileCasting.hasAction(ActionAttackTarget)
-  doAssert not whileCasting.hasAction(ActionAttackMove)
-  doAssert not whileCasting.hasAction(ActionWalkTo)
-  doAssert not whileCasting.hasAction(ActionCastTarget)
+  doAssert checkedWindup

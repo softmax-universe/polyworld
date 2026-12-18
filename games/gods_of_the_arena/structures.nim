@@ -499,7 +499,7 @@ proc refreshOwnStructures*(game: Game, index: int) =
   own("alive", hero.hp > 0)
   own("hasMoveTarget", hero.hasMoveTarget)
   own("hasQueuedCast", hero.hasQueuedCast)
-  own("castTicks", max(0'i32, hero.castPoseUntil - world.tick))
+  own("castTicks", world.heroCastTicks(hero))
   own("attackDamage", hero.heroAttackDamage())
   own("attackRange", worldToTiles(hero.heroAttackRange(), WorldScale))
   own("moveSpeed", worldToTiles(hero.heroMoveSpeed(), WorldScale))

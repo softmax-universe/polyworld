@@ -132,9 +132,9 @@ proc spellColor(ability: Ability): Vec3 =
   ## Gives each spell family an elemental identity independent of its team.
   case ability
   of LionGuard, FirebrandSword, InfernoAegis, BlazingBlade,
-      RageCrucible, MoltenFist, VolcanicEruption, MeteorStrike:
+      RageCrucible, MoltenFist, VolcanicEruption, MeteorStrike, ManaCrystal, FrostLance:
     vec3(1.0, 0.38, 0.06)
-  of ManaCrystal, FrostLance, FrostSigil, IceSpear, BoneMarionette:
+  of FrostSigil, IceSpear, BoneMarionette:
     vec3(0.20, 0.75, 1.0)
   of NatureTalisman, HealingBloom, KindredWisps, GolemSeed, VerdantArrow:
     vec3(0.30, 1.0, 0.48)
@@ -404,14 +404,23 @@ proc drawSpells*(
         offset = target - origin
         distance = length(vec2(offset.x, offset.z))
         height = spellArcHeight(ability, distance)
-      position = if ability == ClockworkCharge:
+      position = if ability == FrostLance:
+        let travel = if spell.released:
+          clamp((time - spell.started.float32 - spec.castTicks.float32) *
+            spec.projectileSpeed.float32 / WorldScale.float32,0.0'f,
+            spec.range.float32 / WorldScale.float32)
+        else: 0.0'f
+        origin + normalize(vec3(offset.x,0,offset.z)) *
+          (referenceDistance(275).float32 / WorldScale.float32 + travel)
+      elif ability == ClockworkCharge:
         (if spell.released: spell.position.spellPoint() else: origin)
       else: spellArcPoint(origin, target, progress, height)
       position.y += 0.8
       if height > 0 and distance > 0.001'f:
         pitch = arctan2(offset.y + 4 * height * (1 - 2 * progress), distance)
     of MeleeCast:
-      position = spell.origin.spellPoint() + vec3(0, 0.65, 0)
+      position = (if ability == ArcaneMeteor and spell.released:
+        spell.position.spellPoint() else: spell.origin.spellPoint()) + vec3(0, 0.65, 0)
       angle += life * 0.6 - 0.3
     else:
       position.y = mapHeight(position) + 0.10

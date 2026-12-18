@@ -1,0 +1,6 @@
+## Startup script: loads character art from the mounted `walker_art` zip pack.
+## Runs once when the engine opens the game zip.
+
+thread main() =
+  let heroId = loadCharacter("walker_art:characters/adventurer.glb", 1800)
+  discard heroId

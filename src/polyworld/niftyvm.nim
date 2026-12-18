@@ -1,0 +1,453 @@
+## Sandboxed Polyworld Nifty VM host.
+##
+## Runs untrusted game logic from a `.zip` package inside a single process
+## using Nifty's capability-based scripting API (`nifty/scripting`).
+##
+## - Zero OS filesystem, network, process, environment, or native FFI access.
+## - Virtual module imports resolve strictly inside the game `.zip`.
+## - Art assets resolve strictly inside the game `.zip` and mounted art packs.
+## - Per-frame `main.nifty` uses scalar integer/bool inputs and callbacks so
+##   Nifty compiles it directly to in-memory ARM64/AMD64 machine code.
+
+import
+  std/[math, monotimes, tables, times],
+  nifty/scripting,
+  niftypack
+
+const
+  MilliScale* = 1000.0'f32
+  MaxLoadedAssets* = 256
+  MaxDrawCommandsPerFrame* = 4096
+  HudNumberSlots* = 8
+
+type
+  NiftyVmError* = object of CatchableError
+
+  AssetRecord* = object
+    id*: int
+    kind*: PackAssetKind
+    packRef*: string
+    scale*: float32
+    clipCount*: int
+
+  FrameInput* = object
+    frameIndex*: int64
+    dtMilli*: int64
+    timeMilli*: int64
+    keyUp*: int64
+    keyDown*: int64
+    keyLeft*: int64
+    keyRight*: int64
+    keyJump*: int64
+    keySprint*: int64
+    mouseDeltaXMilli*: int64
+    mouseDeltaYMilli*: int64
+    mouseScrollMilli*: int64
+    mouseLeft*: int64
+    mouseRight*: int64
+
+  DrawCommandKind* = enum
+    DrawGroundCmd
+    DrawBoxCmd
+    DrawCharacterCmd
+    DrawModelCmd
+
+  DrawCommand* = object
+    case kind*: DrawCommandKind
+    of DrawGroundCmd:
+      halfSize*: float32
+      tileSize*: float32
+      r1*, g1*, b1*: uint8
+      r2*, g2*, b2*: uint8
+    of DrawBoxCmd:
+      boxX*, boxY*, boxZ*: float32
+      boxSx*, boxSy*, boxSz*: float32
+      boxR*, boxG*, boxB*: uint8
+    of DrawCharacterCmd:
+      charAssetId*: int
+      charX*, charY*, charZ*: float32
+      charYaw*: float32
+      charClip*: int
+      charAnimTime*: float32
+    of DrawModelCmd:
+      modelAssetId*: int
+      modelX*, modelY*, modelZ*: float32
+      modelYaw*: float32
+      modelScale*: float32
+
+  CameraState* = object
+    eyeX*, eyeY*, eyeZ*: float32
+    targetX*, targetY*, targetZ*: float32
+    configured*: bool
+
+  FrameScene* = object
+    skyR*, skyG*, skyB*: uint8
+    camera*: CameraState
+    commands*: seq[DrawCommand]
+    hudNumbers*: array[HudNumberSlots, int64]
+
+  InputIds = object
+    frameIndex: int
+    dtMilli: int
+    timeMilli: int
+    keyUp: int
+    keyDown: int
+    keyLeft: int
+    keyRight: int
+    keyJump: int
+    keySprint: int
+    mouseDeltaXMilli: int
+    mouseDeltaYMilli: int
+    mouseScrollMilli: int
+    mouseLeft: int
+    mouseRight: int
+
+  NiftyVm* = ref object
+    bundle*: PackBundle
+    assets*: seq[AssetRecord]
+    mainProgram*: Program
+    mainRuntime*: Runtime
+    mainBackend*: ScriptBackend
+    initBackend*: ScriptBackend
+    hasInitScript*: bool
+    inputIds: InputIds
+    scene*: FrameScene
+    lastWorkUnits*: int64
+    lastPeakMemory*: int64
+    lastTickMicros*: float64
+    compileMillis*: float64
+    totalTicks*: int64
+
+proc nativeScriptBackend*(): ScriptBackend =
+  ## Returns the host CPU's in-memory machine-code backend when available.
+  when defined(arm64):
+    Arm64Script
+  elif defined(amd64):
+    Amd64Script
+  else:
+    InterpretScript
+
+proc backendLabel*(backend: ScriptBackend): string =
+  case backend
+  of AutoScript: "Auto"
+  of InterpretScript: "Interpreter"
+  of Arm64Script: "ARM64 (native)"
+  of Amd64Script: "AMD64 (native)"
+
+proc isNativeBackend*(backend: ScriptBackend): bool =
+  backend in {Arm64Script, Amd64Script}
+
+proc defaultVmLimits*(): Limits =
+  result = defaultLimits()
+  result.maxWork = 5_000_000
+  result.maxMemoryBytes = 32 * 1024 * 1024
+  result.maxOutputBytes = 64 * 1024
+  result.maxCallDepth = 64
+
+proc clampByte(v: int64): uint8 {.inline.} =
+  if v <= 0: 0'u8
+  elif v >= 255: 255'u8
+  else: v.uint8
+
+proc milliToFloat(v: int64): float32 {.inline.} =
+  v.float32 / MilliScale
+
+proc registerAsset*(vm: NiftyVm, kind: PackAssetKind, packRef: string,
+    scale: float32): int =
+  ## Validates that `packRef` exists inside the mounted zip archives and
+  ## assigns it a bounded integer handle.
+  if vm.assets.len >= MaxLoadedAssets:
+    raise newException(NiftyVmError, "Exceeded maximum loaded assets (" & $MaxLoadedAssets & ").")
+  # Verify asset exists and is readable within sandboxed zip bounds.
+  discard vm.bundle.readAssetBytes(packRef, maxBytes = MaxAssetBytes)
+  let id = vm.assets.len
+  vm.assets.add(AssetRecord(
+    id: id,
+    kind: kind,
+    packRef: packRef,
+    scale: max(0.05'f32, min(scale, 100.0'f32)),
+    clipCount: 0
+  ))
+  id
+
+proc registerVirtualModules(host: var Host, bundle: PackBundle, excludeEntry, excludeInit: string) =
+  for path, source in bundle.scripts:
+    if path == excludeEntry or (excludeInit.len > 0 and path == excludeInit):
+      continue
+    host.addModule(path, source)
+
+proc runInitScript(vm: NiftyVm, limits: Limits) =
+  let initPath = vm.bundle.manifest.initScript
+  if initPath.len == 0 or initPath notin vm.bundle.scripts:
+    return
+  vm.hasInitScript = true
+  var host = initHost(allowImports = true, allowExterns = false)
+  host.registerVirtualModules(vm.bundle, vm.bundle.manifest.entry, initPath)
+  host.addFunction(
+    "loadCharacter",
+    [StringValue, IntValue],
+    IntValue,
+    proc(args: openArray[Value]): Value =
+      let
+        packRef = args[0].asString()
+        heightMilli = args[1].asInt()
+        scale = if heightMilli > 0: milliToFloat(heightMilli) else: 1.8'f32
+      value(vm.registerAsset(CharacterAsset, packRef, scale)),
+    workUnits = 200
+  )
+  host.addFunction(
+    "loadModel",
+    [StringValue, IntValue],
+    IntValue,
+    proc(args: openArray[Value]): Value =
+      let
+        packRef = args[0].asString()
+        scaleMilli = args[1].asInt()
+        scale = if scaleMilli > 0: milliToFloat(scaleMilli) else: 1.0'f32
+      value(vm.registerAsset(ModelAsset, packRef, scale)),
+    workUnits = 200
+  )
+  host.addQuery(
+    "assetCount",
+    0,
+    proc(args: openArray[int64]): int64 =
+      vm.assets.len.int64,
+    workUnits = 1
+  )
+
+  let program = compile(
+    vm.bundle.scripts[initPath],
+    host,
+    limits = limits,
+    backend = AutoScript
+  )
+  vm.initBackend = program.backend()
+  let runtime = initRuntime(program)
+  discard runtime.run()
+
+proc buildMainHost(vm: NiftyVm): Host =
+  result = initHost(allowImports = true, allowExterns = false)
+  result.registerVirtualModules(
+    vm.bundle,
+    vm.bundle.manifest.entry,
+    vm.bundle.manifest.initScript
+  )
+
+  # Per-frame scalar inputs (updated via cached inputId for zero overhead).
+  result.addData("frameIndex", 0'i64)
+  result.addData("dtMilli", 16'i64)
+  result.addData("timeMilli", 0'i64)
+  result.addData("keyUp", 0'i64)
+  result.addData("keyDown", 0'i64)
+  result.addData("keyLeft", 0'i64)
+  result.addData("keyRight", 0'i64)
+  result.addData("keyJump", 0'i64)
+  result.addData("keySprint", 0'i64)
+  result.addData("mouseDeltaXMilli", 0'i64)
+  result.addData("mouseDeltaYMilli", 0'i64)
+  result.addData("mouseScrollMilli", 0'i64)
+  result.addData("mouseLeft", 0'i64)
+  result.addData("mouseRight", 0'i64)
+
+  # Pure fixed-point math queries (1000 = 1.0 radian / 1.0 unit).
+  result.addQuery("sinMilli", 1, proc(args: openArray[int64]): int64 =
+    int64(round(sin(args[0].float64 / 1000.0) * 1000.0)), workUnits = 2)
+  result.addQuery("cosMilli", 1, proc(args: openArray[int64]): int64 =
+    int64(round(cos(args[0].float64 / 1000.0) * 1000.0)), workUnits = 2)
+  result.addQuery("atan2Milli", 2, proc(args: openArray[int64]): int64 =
+    int64(round(arctan2(args[0].float64, args[1].float64) * 1000.0)), workUnits = 2)
+  result.addQuery("sqrtMilli", 1, proc(args: openArray[int64]): int64 =
+    if args[0] <= 0: 0'i64
+    else: int64(round(sqrt(args[0].float64 / 1000.0) * 1000.0)), workUnits = 2)
+
+  # Asset queries.
+  result.addQuery("assetCount", 0, proc(args: openArray[int64]): int64 =
+    vm.assets.len.int64, workUnits = 1)
+  result.addQuery("characterClipCount", 1, proc(args: openArray[int64]): int64 =
+    let id = args[0].int
+    if id >= 0 and id < vm.assets.len and vm.assets[id].kind == CharacterAsset:
+      vm.assets[id].clipCount.int64
+    else:
+      0'i64, workUnits = 1)
+
+  # Scene and graphics commands (all integer arguments -> native ARM64/AMD64 eligible!).
+  result.addFunction("clearScene", 3, proc(args: openArray[int64]): int64 =
+    vm.scene.skyR = clampByte(args[0])
+    vm.scene.skyG = clampByte(args[1])
+    vm.scene.skyB = clampByte(args[2])
+    vm.scene.commands.setLen(0)
+    0'i64, workUnits = 2)
+
+  result.addFunction("setCamera", 6, proc(args: openArray[int64]): int64 =
+    vm.scene.camera = CameraState(
+      eyeX: milliToFloat(args[0]),
+      eyeY: milliToFloat(args[1]),
+      eyeZ: milliToFloat(args[2]),
+      targetX: milliToFloat(args[3]),
+      targetY: milliToFloat(args[4]),
+      targetZ: milliToFloat(args[5]),
+      configured: true
+    )
+    0'i64, workUnits = 2)
+
+  result.addFunction("drawGround", 8, proc(args: openArray[int64]): int64 =
+    if vm.scene.commands.len >= MaxDrawCommandsPerFrame:
+      return 0'i64
+    vm.scene.commands.add(DrawCommand(
+      kind: DrawGroundCmd,
+      halfSize: max(1.0'f32, min(milliToFloat(args[0]), 200.0'f32)),
+      tileSize: max(0.5'f32, min(milliToFloat(args[1]), 50.0'f32)),
+      r1: clampByte(args[2]),
+      g1: clampByte(args[3]),
+      b1: clampByte(args[4]),
+      r2: clampByte(args[5]),
+      g2: clampByte(args[6]),
+      b2: clampByte(args[7])
+    ))
+    1'i64, workUnits = 10)
+
+  result.addFunction("drawBox", 9, proc(args: openArray[int64]): int64 =
+    if vm.scene.commands.len >= MaxDrawCommandsPerFrame:
+      return 0'i64
+    vm.scene.commands.add(DrawCommand(
+      kind: DrawBoxCmd,
+      boxX: milliToFloat(args[0]),
+      boxY: milliToFloat(args[1]),
+      boxZ: milliToFloat(args[2]),
+      boxSx: max(0.05'f32, min(milliToFloat(args[3]), 200.0'f32)),
+      boxSy: max(0.05'f32, min(milliToFloat(args[4]), 200.0'f32)),
+      boxSz: max(0.05'f32, min(milliToFloat(args[5]), 200.0'f32)),
+      boxR: clampByte(args[6]),
+      boxG: clampByte(args[7]),
+      boxB: clampByte(args[8])
+    ))
+    1'i64, workUnits = 8)
+
+  result.addFunction("drawCharacter", 7, proc(args: openArray[int64]): int64 =
+    if vm.scene.commands.len >= MaxDrawCommandsPerFrame:
+      return 0'i64
+    let id = args[0].int
+    if id < 0 or id >= vm.assets.len or vm.assets[id].kind != CharacterAsset:
+      return 0'i64
+    vm.scene.commands.add(DrawCommand(
+      kind: DrawCharacterCmd,
+      charAssetId: id,
+      charX: milliToFloat(args[1]),
+      charY: milliToFloat(args[2]),
+      charZ: milliToFloat(args[3]),
+      charYaw: milliToFloat(args[4]),
+      charClip: max(0, args[5].int),
+      charAnimTime: max(0.0'f32, milliToFloat(args[6]))
+    ))
+    1'i64, workUnits = 20)
+
+  result.addFunction("drawModel", 6, proc(args: openArray[int64]): int64 =
+    if vm.scene.commands.len >= MaxDrawCommandsPerFrame:
+      return 0'i64
+    let id = args[0].int
+    if id < 0 or id >= vm.assets.len or vm.assets[id].kind != ModelAsset:
+      return 0'i64
+    vm.scene.commands.add(DrawCommand(
+      kind: DrawModelCmd,
+      modelAssetId: id,
+      modelX: milliToFloat(args[1]),
+      modelY: milliToFloat(args[2]),
+      modelZ: milliToFloat(args[3]),
+      modelYaw: milliToFloat(args[4]),
+      modelScale: max(0.05'f32, min(milliToFloat(args[5]), 100.0'f32))
+    ))
+    1'i64, workUnits = 15)
+
+  result.addFunction("setHudNumber", 2, proc(args: openArray[int64]): int64 =
+    let slot = args[0].int
+    if slot >= 0 and slot < HudNumberSlots:
+      vm.scene.hudNumbers[slot] = args[1]
+      return 1'i64
+    0'i64, workUnits = 1)
+
+proc initNiftyVm*(
+    gameZipPath: string,
+    artPackPaths: openArray[string] = [],
+    requireNative = false,
+    limits = defaultVmLimits()
+): NiftyVm =
+  ## Loads a game `.zip` and mounted art-pack `.zip`s, runs optional `init.nifty`,
+  ## and compiles `main.nifty` into the sandboxed VM.
+  let t0 = getMonoTime()
+  result = NiftyVm(
+    bundle: openPackBundle(gameZipPath, artPackPaths),
+    scene: FrameScene(skyR: 118, skyG: 178, skyB: 232)
+  )
+  try:
+    # Pre-register any assets declared in game.json.
+    for decl in result.bundle.manifest.assets:
+      discard result.registerAsset(decl.kind, decl.path, decl.scale)
+
+    # Run optional startup script (may load assets by virtual path from zips).
+    result.runInitScript(limits)
+
+    # Compile main per-frame script.
+    let mainHost = result.buildMainHost()
+    let desiredBackend =
+      if requireNative: nativeScriptBackend()
+      else: AutoScript
+    let entrySource = result.bundle.scripts[result.bundle.manifest.entry]
+    result.mainProgram = compile(
+      entrySource,
+      mainHost,
+      limits = limits,
+      backend = desiredBackend
+    )
+    result.mainBackend = result.mainProgram.backend()
+    result.mainRuntime = initRuntime(result.mainProgram)
+    result.inputIds = InputIds(
+      frameIndex: result.mainProgram.inputId("frameIndex"),
+      dtMilli: result.mainProgram.inputId("dtMilli"),
+      timeMilli: result.mainProgram.inputId("timeMilli"),
+      keyUp: result.mainProgram.inputId("keyUp"),
+      keyDown: result.mainProgram.inputId("keyDown"),
+      keyLeft: result.mainProgram.inputId("keyLeft"),
+      keyRight: result.mainProgram.inputId("keyRight"),
+      keyJump: result.mainProgram.inputId("keyJump"),
+      keySprint: result.mainProgram.inputId("keySprint"),
+      mouseDeltaXMilli: result.mainProgram.inputId("mouseDeltaXMilli"),
+      mouseDeltaYMilli: result.mainProgram.inputId("mouseDeltaYMilli"),
+      mouseScrollMilli: result.mainProgram.inputId("mouseScrollMilli"),
+      mouseLeft: result.mainProgram.inputId("mouseLeft"),
+      mouseRight: result.mainProgram.inputId("mouseRight")
+    )
+    result.compileMillis = float64(inNanoseconds(getMonoTime() - t0)) / 1_000_000.0
+  except CatchableError as e:
+    result.bundle.close()
+    raise e
+
+proc step*(vm: NiftyVm, input: FrameInput) =
+  ## Runs one frame of the game's Nifty script with fresh input and budgets.
+  vm.scene.commands.setLen(0)
+  vm.mainRuntime.setData(vm.inputIds.frameIndex, input.frameIndex)
+  vm.mainRuntime.setData(vm.inputIds.dtMilli, input.dtMilli)
+  vm.mainRuntime.setData(vm.inputIds.timeMilli, input.timeMilli)
+  vm.mainRuntime.setData(vm.inputIds.keyUp, input.keyUp)
+  vm.mainRuntime.setData(vm.inputIds.keyDown, input.keyDown)
+  vm.mainRuntime.setData(vm.inputIds.keyLeft, input.keyLeft)
+  vm.mainRuntime.setData(vm.inputIds.keyRight, input.keyRight)
+  vm.mainRuntime.setData(vm.inputIds.keyJump, input.keyJump)
+  vm.mainRuntime.setData(vm.inputIds.keySprint, input.keySprint)
+  vm.mainRuntime.setData(vm.inputIds.mouseDeltaXMilli, input.mouseDeltaXMilli)
+  vm.mainRuntime.setData(vm.inputIds.mouseDeltaYMilli, input.mouseDeltaYMilli)
+  vm.mainRuntime.setData(vm.inputIds.mouseScrollMilli, input.mouseScrollMilli)
+  vm.mainRuntime.setData(vm.inputIds.mouseLeft, input.mouseLeft)
+  vm.mainRuntime.setData(vm.inputIds.mouseRight, input.mouseRight)
+
+  let t0 = getMonoTime()
+  if vm.totalTicks > 0:
+    vm.mainRuntime.restart()
+  let stats = vm.mainRuntime.run()
+  vm.lastTickMicros = float64(inNanoseconds(getMonoTime() - t0)) / 1_000.0
+  vm.lastWorkUnits = stats.work
+  vm.lastPeakMemory = stats.peakMemoryBytes
+  inc vm.totalTicks
+
+proc close*(vm: NiftyVm) =
+  if vm != nil and vm.bundle != nil:
+    vm.bundle.close()

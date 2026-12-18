@@ -1,0 +1,246 @@
+## Third-person Polyworld character walker written in safe, native-compiled Nifty.
+##
+## Controls:
+##   Arrow keys / WASD : Walk relative to camera
+##   Mouse move        : Look around in 3rd person
+##   Scroll wheel      : Zoom camera in/out
+##   Space             : Jump
+##   Shift             : Sprint
+##
+## Uses fixed-point milli-units (1000 = 1.0 meter / second / radian) and static
+## storage so Nifty compiles this script directly to native ARM64/AMD64 code.
+
+import math_helpers
+
+const WalkSpeed = 4800
+const SprintSpeed = 7800
+const Gravity = 22000
+const JumpVel = 8600
+const CoinCount = 6
+
+var initialized: bool
+var playerX: -18000 .. 18000
+var playerY: -5000 .. 50000
+var playerZ: -18000 .. 18000
+var velY: -50000 .. 50000
+var playerYaw: -4000 .. 4000
+var animTimeMilli: 0 .. 100000000
+var isMoving: bool
+
+var camYaw: -3142 .. 3142
+var camPitch: 80 .. 1050
+var camDist: 3800 .. 15000
+
+var coinX: array[CoinCount, -18000 .. 18000]
+var coinZ: array[CoinCount, -18000 .. 18000]
+var coinTaken: array[CoinCount, bool]
+var coinsCollected: 0 .. CoinCount
+
+proc initWorld() =
+  initialized = true
+  playerX = 0
+  playerY = 0
+  playerZ = -2000
+  velY = 0
+  playerYaw = 0
+  animTimeMilli = 0
+  camYaw = 0
+  camPitch = 360
+  camDist = 7200
+  coinsCollected = 0
+
+  coinX[0] = 0
+  coinZ[0] = 5500
+  coinX[1] = 6500
+  coinZ[1] = 4500
+  coinX[2] = -6500
+  coinZ[2] = 4500
+  coinX[3] = 8500
+  coinZ[3] = -5000
+  coinX[4] = -8500
+  coinZ[4] = -5000
+  coinX[5] = 0
+  coinZ[5] = 11500
+  for i in 0 ..< CoinCount:
+    coinTaken[i] = false
+
+func groundHeightAt(x: -18000 .. 18000, z: -18000 .. 18000): 0 .. 2000 =
+  ## Simple stepped stone platforms in the courtyard.
+  if absMilli(x) < 3200 and z > 3200 and z < 7800:
+    return 700
+  if absMilli(x) < 2200 and z > 9400 and z < 13600:
+    return 1400
+  if x > 4800 and x < 8200 and z > 2800 and z < 6200:
+    return 500
+  if x > -8200 and x < -4800 and z > 2800 and z < 6200:
+    return 500
+  return 0
+
+proc drawPillar(x: -18000 .. 18000, z: -18000 .. 18000, h: 1000 .. 10000, r: 0 .. 255, g: 0 .. 255, b: 0 .. 255) =
+  discard drawBox(x, h / 2, z, 1400, h, 1400, r, g, b)
+  discard drawBox(x, h + 200, z, 1800, 400, 1800, 232, 224, 206)
+
+proc drawLevel() =
+  ## Sunlit checkered grass courtyard, stone border, platforms, pillars, and coins.
+  discard clearScene(126, 186, 238)
+  discard drawGround(20000, 2500, 106, 174, 92, 94, 160, 82)
+
+  # Raised platforms matching groundHeightAt().
+  discard drawBox(0, 350, 5500, 6400, 700, 4600, 198, 192, 176)
+  discard drawBox(0, 700, 11500, 4400, 1400, 4200, 184, 176, 160)
+  discard drawBox(6500, 250, 4500, 3400, 500, 3400, 204, 196, 178)
+  discard drawBox(-6500, 250, 4500, 3400, 500, 3400, 204, 196, 178)
+
+  # Low courtyard perimeter walls.
+  discard drawBox(0, 600, 19500, 40000, 1200, 1000, 152, 156, 164)
+  discard drawBox(0, 600, -19500, 40000, 1200, 1000, 152, 156, 164)
+  discard drawBox(19500, 600, 0, 1000, 1200, 38000, 152, 156, 164)
+  discard drawBox(-19500, 600, 0, 1000, 1200, 38000, 152, 156, 164)
+
+  # Landmark pillars in the four corners.
+  drawPillar(11000, 11000, 4600, 214, 122, 92)
+  drawPillar(-11000, 11000, 4600, 92, 154, 214)
+  drawPillar(11000, -11000, 4000, 218, 176, 84)
+  drawPillar(-11000, -11000, 4000, 134, 194, 128)
+
+  # Decorative arch behind the upper platform.
+  discard drawBox(-2800, 2200, 14500, 1000, 4400, 1000, 214, 206, 188)
+  discard drawBox(2800, 2200, 14500, 1000, 4400, 1000, 214, 206, 188)
+  discard drawBox(0, 4600, 14500, 7200, 900, 1200, 224, 142, 86)
+
+  # Bobbing golden coins.
+  let tPhase = animTimeMilli % 6283
+  let bob = clampTrig(sinMilli(tPhase * 3)) / 6
+  for i in 0 ..< CoinCount:
+    if not coinTaken[i]:
+      let floorY = groundHeightAt(coinX[i], coinZ[i])
+      discard drawBox(coinX[i], floorY + 1000 + bob, coinZ[i], 520, 520, 520, 248, 204, 54)
+
+proc updateControls() =
+  let dt = clampDt(dtMilli)
+  let mdx = clampMouse(mouseDeltaXMilli)
+  let mdy = clampMouse(mouseDeltaYMilli)
+  let mscroll = clampMouse(mouseScrollMilli)
+
+  # Mouse-look orbits the 3rd-person camera around the character.
+  camYaw = wrapAngleMilli(camYaw - (mdx * 4) / 1000)
+  camPitch = clampPitch(camPitch + (mdy * 3) / 1000)
+  camDist = clampDist(camDist - (mscroll * 400) / 1000)
+
+  var moveForward: -1 .. 1 = 0
+  if keyUp != 0:
+    moveForward = moveForward + 1
+  if keyDown != 0:
+    moveForward = moveForward - 1
+
+  var moveRight: -1 .. 1 = 0
+  if keyRight != 0:
+    moveRight = moveRight + 1
+  if keyLeft != 0:
+    moveRight = moveRight - 1
+
+  let sinYaw = clampTrig(sinMilli(camYaw))
+  let cosYaw = clampTrig(cosMilli(camYaw))
+  # Forward direction on XZ plane (camera looks from behind toward +forward).
+  let fwdX = sinYaw
+  let fwdZ = cosYaw
+  let rightX = -cosYaw
+  let rightZ = sinYaw
+
+  let rawDx = fwdX * moveForward + rightX * moveRight
+  let rawDz = fwdZ * moveForward + rightZ * moveRight
+
+  isMoving = (rawDx != 0) or (rawDz != 0)
+  if isMoving:
+    var speed: 4800 .. 7800 = WalkSpeed
+    if keySprint != 0:
+      speed = SprintSpeed
+    let magSq = (rawDx * rawDx + rawDz * rawDz) / 1000
+    let mag = sqrtMilli(magSq)
+    if mag > 0 and mag <= 3000:
+      let dirX = (rawDx * 1000) / mag
+      let dirZ = (rawDz * 1000) / mag
+      let stepDist = (speed * dt) / 1000
+      playerX = clampArena(playerX + (dirX * stepDist) / 1000)
+      playerZ = clampArena(playerZ + (dirZ * stepDist) / 1000)
+      let yawRaw = atan2Milli(dirX, dirZ)
+      if yawRaw >= -4000 and yawRaw <= 4000:
+        playerYaw = yawRaw
+
+    var animRate: 1000 .. 1550 = 1000
+    if keySprint != 0:
+      animRate = 1550
+    let nextAnim = animTimeMilli + (dt * animRate) / 1000
+    if nextAnim <= 100000000:
+      animTimeMilli = nextAnim
+    else:
+      animTimeMilli = 0
+  else:
+    let nextAnim = animTimeMilli + dt
+    if nextAnim <= 100000000:
+      animTimeMilli = nextAnim
+    else:
+      animTimeMilli = 0
+
+  # Gravity, jumping, and landing on platforms.
+  let floorY = groundHeightAt(playerX, playerZ)
+  if keyJump != 0 and playerY <= floorY:
+    velY = JumpVel
+  let nextVelY = velY - (Gravity * dt) / 1000
+  if nextVelY < -50000:
+    velY = -50000
+  elif nextVelY > 50000:
+    velY = 50000
+  else:
+    velY = nextVelY
+
+  let nextY = playerY + (velY * dt) / 1000
+  if nextY < floorY:
+    playerY = floorY
+    velY = 0
+  elif nextY > 50000:
+    playerY = 50000
+  else:
+    playerY = nextY
+
+  # Coin pickups.
+  for i in 0 ..< CoinCount:
+    if not coinTaken[i]:
+      let dx = absMilli(playerX - coinX[i])
+      let dz = absMilli(playerZ - coinZ[i])
+      if dx < 1100 and dz < 1100:
+        coinTaken[i] = true
+        if coinsCollected < CoinCount:
+          coinsCollected = coinsCollected + 1
+
+proc updateCamera() =
+  let cosPitch = clampTrig(cosMilli(camPitch))
+  let sinPitch = clampTrig(sinMilli(camPitch))
+  let horizDist = (camDist * cosPitch) / 1000
+  let vertDist = (camDist * sinPitch) / 1000
+
+  let eyeX = playerX - (clampTrig(sinMilli(camYaw)) * horizDist) / 1000
+  let eyeY = playerY + 1500 + vertDist
+  let eyeZ = playerZ - (clampTrig(cosMilli(camYaw)) * horizDist) / 1000
+
+  let targetX = playerX
+  let targetY = playerY + 1350
+  let targetZ = playerZ
+  discard setCamera(eyeX, eyeY, eyeZ, targetX, targetY, targetZ)
+
+thread main() =
+  if not initialized:
+    initWorld()
+
+  updateControls()
+  updateCamera()
+  drawLevel()
+
+  # Clip 0 = Idle_Loop, Clip 1 = Walk_Loop.
+  var clip = 0
+  if isMoving:
+    clip = 1
+  discard drawCharacter(0, playerX, playerY, playerZ, playerYaw, clip, animTimeMilli)
+  discard setHudNumber(0, coinsCollected)
+  discard setHudNumber(1, playerX)
+  discard setHudNumber(2, playerZ)

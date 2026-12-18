@@ -1,0 +1,64 @@
+## Pure fixed-point math helpers imported as a virtual module from the game zip.
+
+const PiMilli = 3142
+const TwoPiMilli = 6283
+
+func absMilli(v: -100000000 .. 100000000): 0 .. 100000000 =
+  if v < 0:
+    return -v
+  return v
+
+func clampArena(v: int): -18000 .. 18000 =
+  if v < -18000:
+    return -18000
+  if v > 18000:
+    return 18000
+  return v
+
+func clampPitch(v: int): 80 .. 1050 =
+  if v < 80:
+    return 80
+  if v > 1050:
+    return 1050
+  return v
+
+func clampDist(v: int): 3800 .. 15000 =
+  if v < 3800:
+    return 3800
+  if v > 15000:
+    return 15000
+  return v
+
+func clampDt(v: int): 1 .. 100 =
+  if v < 1:
+    return 1
+  if v > 100:
+    return 100
+  return v
+
+func clampMouse(v: int): -500000 .. 500000 =
+  if v < -500000:
+    return -500000
+  if v > 500000:
+    return 500000
+  return v
+
+func clampTrig(v: int): -1000 .. 1000 =
+  if v < -1000:
+    return -1000
+  if v > 1000:
+    return 1000
+  return v
+
+func wrapAngleMilli(angle: -20000 .. 20000): -3142 .. 3142 =
+  var a: -20000 .. 20000 = angle
+  for i in 0 ..< 4:
+    if a > PiMilli:
+      a = a - TwoPiMilli
+    elif a < -PiMilli:
+      a = a + TwoPiMilli
+  if a > PiMilli:
+    return PiMilli
+  if a < -PiMilli:
+    return -PiMilli
+  return a

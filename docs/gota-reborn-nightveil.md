@@ -3,7 +3,7 @@
 The approved Demon Hunter → Phantom Assassin mapping now appears as
 **Nightveil**, with Numbing Shard, Umbral Step, Mist Shroud and Fatal Flourish.
 The existing enum ordinals and own model/portrait remain stable. Gameplay
-version is 101; replay container version remains 9. This is the ninth existing
+version was 101; the release-position follow-up uses 126. Replay container remains 9. This is the ninth existing
 hero port, bringing the roster to 36 reference-derived core abilities.
 
 ## Authority and attributes
@@ -55,7 +55,9 @@ R9I launches a homing projectile at spell effect and schedules 30ms movement
 callbacks. RII moves 36 Warcraft units per callback, then tests whether the
 projectile is within another 36 units of the target. The adapter preserves
 that arrival threshold and does not move on the release tick. Rank is captured
-at launch. Released projectiles continue after caster death, stop if the target
+at launch in VV4; the shared GotA adapter currently snapshots it when starting
+the windup, so learning a rank during that windup remains a parity gap.
+Released projectiles continue after caster death, stop if the target
 dies and follow the selected identity rather than hitting incidental units.
 
 MQI mode 3 produces pure damage: armor and hero magic resistance do not reduce
@@ -131,3 +133,32 @@ Validation completed: 27 relevant test modules and the native GotA build pass.
 The broader art checks still report existing unregistered catalog files, oversized
 ignored temporary GLBs and missing Pillow; scoped new-art validation, hashes and
 LFS checks pass, and the catalog mismatch set is unchanged.
+
+
+## Release-position projectile follow-up — gameplay 126
+
+VV4 calls R9I from EVENT_PLAYER_UNIT_SPELL_EFFECT. R9I reads GetUnitX/Y of
+the caster at that moment and creates the projectile at those coordinates.
+The old adapter retained the position from the beginning of the 0.3s windup,
+so external displacement during casting left a projectile at the stale origin.
+
+At release, Numbing Shard now snapshots the caster's live position for both
+its origin and current projectile position. Movement still starts on the next
+30ms callback, at 36 reference units per callback, with the existing arrival
+threshold. Moving the caster afterward does not relocate the flying shard.
+This does not alter ordinary order-based cast cancellation or shared targeting
+and rank-snapshot rules; upgrading a skill during windup remains outside this
+position-only follow-up. Damage, slow, mana, cooldown, stats and unlocks are
+unchanged, and the existing colorful original icon is reused.
+
+Regressions cover all four ranks with displacement toward and away from the
+victim. They check release coordinates, no release-tick damage, the shortened
+and lengthened travel times, independence from later caster movement, original
+rank damage/slow, and exact pending-cast restore/hash reproduction. The new
+release-coordinate regression failed before the fix and passes afterward.
+Gameplay version 126 excludes older-rule replays; the container remains 9.
+
+Follow-up validation passed: Nightveil, content, base, spells, abilities, replays,
+host, controls, tooltips, observations, attacks and Hexcaster (12 modules), plus
+the native GotA build. Archive SHA-256 and embedded guide synchronization were
+verified; the downloaded map and extracted source remain ignored and untracked.

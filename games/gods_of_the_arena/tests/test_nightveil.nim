@@ -104,6 +104,37 @@ block:
   w.advance(ticks(1))
   doAssert w.heroes[0].mana==10000 # Invalid before release: no cost.
 
+echo "Checking displaced windup launches the shard from the release position"
+for rank in 1'i32 .. 4:
+  for displacement in [300'i32,-400'i32]:
+    let w=fixture()
+    let h=w.heroes[0]
+    let enemy=w.heroes[2]
+    h.abilityLevels[PrimaryAbility]=rank
+    doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,enemy.id)
+    w.advance(millisecondsToTicks(150))
+    # External displacement preserves the spell order and its cast serial.
+    h.position.z=referenceDistance(displacement)
+    let releasePoint=h.position
+    let pending=w.clone()
+    w.advance(millisecondsToTicks(150))
+    doAssert w.casts.len==1 and w.casts[0].released
+    doAssert w.casts[0].origin==releasePoint and w.casts[0].position==releasePoint
+    doAssert enemy.hp==10000
+    # Subsequent caster movement cannot drag the already launched projectile.
+    h.position.z=referenceDistance(-1000)
+    let travel=if displacement==300:2'i32 else:22'i32
+    w.advance(travel-1)
+    doAssert enemy.hp==10000
+    w.advance(1)
+    doAssert enemy.hp==10000-25*rank and enemy.night.slowTicks==ticks(rank)
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    w.advance(millisecondsToTicks(150))
+    w.heroes[0].position.z=referenceDistance(-1000)
+    w.advance(travel)
+    doAssert Game(world:w).stateHash()==hash
+
 # Build navigation before exercising place/body binding and real attack planning.
 let arena=generateMap(54)
 echo "Checking allied/enemy blink, exact destination, haste and expiry"

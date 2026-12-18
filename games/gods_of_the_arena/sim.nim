@@ -7592,6 +7592,10 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     hero.winter.channelEnds=world.tick+ticks(7)
     hero.castPoseUntil=hero.winter.channelEnds
     spell.ends=hero.winter.channelEnds+12
+  if spell.ability==VoidBlade:
+    # VV4 calls R9I at spell effect; spawn at the caster's release location.
+    spell.origin=hero.position
+    spell.position=hero.position
   if spell.ability==MothHex:world.venomSlow(spell.targetId,33)
   if spell.ability in {FrostLance, MeteorStrike, ArcaneMeteor}: hero.kindle()
   if spell.ability == FrostLance:

@@ -280,7 +280,7 @@ proc drawShop*(sk: Silky, window: Window, world: World, hero: Hero,
     let icon = GameUiPanel(origin: card.origin + vec2(4, 0), size: vec2(72))
     sk.drawWellImage(icon, itemIconKey(item), iconSize = 72)
     sk.drawSprite("gold", card.origin + vec2(10, 76), vec2(16))
-    sk.drawLabel($spec.cost, card.origin + vec2(30, 72), vec2(48, 24),
+    sk.drawLabel($hero.purchasePrice(item), card.origin + vec2(30, 72), vec2(48, 24),
       if enabled: Gold else: Muted, "Bold")
   var footer = layout.footer.stack(LeftToRight)
   var inventory = footer.takeColumn(6 * 80, 32).stack(LeftToRight)

@@ -19,3 +19,13 @@ block economy:
   h.hp = 0
   g.tickWorld(nil)
   doAssert h.gold == 600
+
+block recipe:
+  let w = arena().world
+  let h = w.heroes[0]
+  h.gold = 1000
+  doAssert w.applyBuyItem(h.id, SapphireRing.ord)
+  doAssert w.applyBuyItem(h.id, AbyssalPearl.ord)
+  doAssert h.gold == 0 and SapphireRing notin h.inventory
+  doAssert w.applyUseItem(h.id, 0) and w.spellImmune(h.id)
+  doAssert not w.applyUseItem(h.id, 0)

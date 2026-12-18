@@ -183,6 +183,7 @@ type
       ## Carries fractional shared creep XP between deaths.
     gold*: int
     reliableGold*: int
+    equipmentReady*: array[Item, int32]
     deaths*: int32
     state*: FootmanState
     waypointIndex*: int
@@ -2704,7 +2705,9 @@ proc canShop*(hero: Hero): bool =
 proc consumableCooldown(hero: Hero, item: Item, tick: int32): int32 =
   ## Reads the resource-family cooldown shared by all stacks of a potion.
   let spec = item.itemSpec
-  if item == PortalScroll:
+  if item in {AbyssalPearl, ArcaneSpellbook}:
+    max(0'i32, hero.equipmentReady[item] - tick)
+  elif item == PortalScroll:
     max(0'i32, hero.portalCooldownEnds - tick)
   elif spec.heal > 0:
     max(0'i32, hero.potionCooldownEnds[HealthRecovery] - tick)
@@ -3762,6 +3765,11 @@ proc advanceHeroOrders(world: World, hero: Hero) =
     if world.executeHeroOrder(hero, order):
       return
 
+proc purchasePrice*(hero: Hero, item: Item): int32 =
+  result = item.itemSpec.cost
+  for held in hero.inventory:
+    if held in item.components: result -= held.itemSpec.cost
+
 proc purchaseError(world: World, heroId, itemId: int32): ActionError =
   ## Returns the first failing purchase check without allocating a string.
   if world.phase == Drafting:
@@ -3782,11 +3790,11 @@ proc purchaseError(world: World, heroId, itemId: int32): ActionError =
   if item in [RuneCrossbow, RangerBow] and style != RangedAttack:
     return ActionRangedOnly
   let spec = item.itemSpec
-  if world.heroes[index].gold < spec.cost:
+  if world.heroes[index].gold < world.heroes[index].purchasePrice(item):
     return ActionInsufficientGold
   var empty = false
   for slot in 0 ..< InventorySlots:
-    if world.heroes[index].inventory[slot] == NoItem:
+    if world.heroes[index].inventory[slot] in item.components + {NoItem}:
       empty = true
     elif world.heroes[index].inventory[slot] == item:
       if spec.kind == Equipment:
@@ -3855,7 +3863,11 @@ proc applyBuyItem*(world: World, heroId, itemId: int32): bool =
   var
     stackSlot = -1
     emptySlot = -1
+  let price = hero.purchasePrice(item)
   for slot in 0 ..< InventorySlots:
+    if hero.inventory[slot] in item.components:
+      hero.inventory[slot] = NoItem
+      hero.itemCounts[slot] = 0
     if hero.inventory[slot] == item:
       stackSlot = slot
     elif hero.inventory[slot] == NoItem and emptySlot < 0:
@@ -3882,11 +3894,11 @@ proc applyBuyItem*(world: World, heroId, itemId: int32): bool =
     world.valueEvent(ItemPurchased, heroId, heroId, EquipmentChange, itemId,
       beforeCount, hero.itemCounts[slot], 1)
     let beforeGold = hero.gold
-  hero.gold -= spec.cost
+  hero.gold -= price
   hero.reliableGold = min(hero.reliableGold, hero.gold)
   when defined(replayEvents):
     world.valueEvent(GoldSpent, heroId, heroId, EquipmentChange, itemId,
-      beforeGold, hero.gold, -spec.cost)
+      beforeGold, hero.gold, -price)
   hero.refreshHeroStats(world, EquipmentChange, itemId)
   world.finishAction(heroId, ActionBuyItem, 0, itemId, 0, NoActionError)
 
@@ -5496,6 +5508,19 @@ proc applyUseItem*(
     return world.finishAction(
       heroId, ActionUseItem, slotId, slotId, targetId, ActionInvalidPoint
     )
+  if item in {ArcaneSpellbook, AbyssalPearl}:
+    let user = world.heroes[index]
+    if user.equipmentReady[item] > world.tick:
+      return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId, ActionCooldown)
+    user.equipmentReady[item] = world.tick + spec.cooldownTicks
+    if item == AbyssalPearl:
+      user.grove.repelTicks = max(user.grove.repelTicks, ticks(5))
+    else:
+      for ally in world.heroes:
+        if ally.team == user.team and ally.hp > 0 and
+            within(user.position, ally.position, referenceDistance(600)):
+          world.restoreMana(ally, 135, heroId, ItemEffect, item.ord.int32)
+    return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId, NoActionError)
   if spec.kind != Consumable:
     return world.finishAction(
       heroId,
@@ -7584,6 +7609,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.creepXpRemainder)
     hash.addHashy(hero.gold)
     hash.addHashy(hero.reliableGold)
+    for ready in hero.equipmentReady: hash.addHashy(ready)
     hash.addHashy(hero.deaths)
     hash.addHashy(hero.state.ord)
     hash.addHashy(hero.waypointIndex)

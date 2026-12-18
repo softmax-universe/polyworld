@@ -737,7 +737,7 @@ const
     ),
     ItemSpec(
       name: "Arcane Spellbook", icon: "arcane_spellbook",
-      kind: Equipment, cost: 190, maxMana: 30, damage: 12, manaRegen: 2
+      kind: Equipment, cost: 190, cooldownTicks: ticks(55), maxMana: 30, damage: 12, manaRegen: 2
     ),
     ItemSpec(
       name: "Portal Scroll", icon: "waystone_scroll",
@@ -751,15 +751,15 @@ const
     ),
     ItemSpec(
       name: "Stormcoil Maul", icon: "stormcoil_maul",
-      kind: Equipment, cost: 500, damage: 150
+      kind: Equipment, cost: 500, damage: 24
     ),
     ItemSpec(
       name: "Abyssal Pearl", icon: "abyssal_pearl",
-      kind: Equipment, cost: 1_000, damage: 1_000
+      kind: Equipment, cost: 1000, damage: 28, cooldownTicks: ticks(80)
     ),
     ItemSpec(
       name: "Worldbreaker", icon: "ashbloom_scythe",
-      kind: Equipment, cost: 3_000, damage: 10_000
+      kind: Equipment, cost: 3000, damage: 85
     )
   ]
 
@@ -1207,6 +1207,13 @@ proc abilityIconKey*(ability: Ability): string =
 proc itemSpec*(item: Item): ItemSpec =
   ## Returns the immutable shop tuning for one item.
   ItemSpecs[item]
+
+func components*(item: Item): set[Item] =
+  case item
+  of StormcoilMaul: {CrimsonDagger, LeatherGauntlets}
+  of AbyssalPearl: {SapphireRing, AmethystWand}
+  of Worldbreaker: {StormcoilMaul, AbyssalPearl}
+  else: {}
 
 proc itemFromId*(id: int32): Item =
   ## Maps a BASIC item id onto the shop catalog.

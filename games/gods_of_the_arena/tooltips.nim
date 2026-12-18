@@ -316,6 +316,12 @@ proc itemDetails*(item: Item): DetailTooltip =
       result.description.add " Damage bonuses stack with other equipment."
       if item == Worldbreaker:
         result.description.add " Tower and god protection still applies."
+    if item == AbyssalPearl:
+      result.description = "Activate for 5 seconds of spell immunity."
+    elif item == ArcaneSpellbook:
+      result.description = "Activate to restore 135 mana to nearby allies and yourself."
+    for part in item.components:
+      result.rows.add ("Consumes", part.itemSpec.name)
   elif item == PortalScroll:
     result.description = "Double-click or double-tap its key to return home. " &
       "Otherwise, teleport near a living allied tower. Distant aims " &

@@ -82,7 +82,7 @@ for defender in Team:
       hero.id, int32(SecondaryAbility),
       mapCoordinate(fort.center.x), mapCoordinate(fort.center.z)
     )
-    for tick in 0 ..< int(MeteorStrike.abilitySpec.castTicks) + 2:
+    for tick in 0 ..< int(MeteorStrike.abilitySpec.castTicks + MeteorStrike.abilitySpec.effectDelayTicks) + 2:
       hero.hasMoveTarget = true
       game.tickWorld(nil)
     if survivors > 0:
@@ -91,11 +91,13 @@ for defender in Team:
         hero.id, int32(PrimaryAbility), fort.id
       )
     else:
-      doAssert world.forts[defender.ord].hp < FortHp
+      # Flare Pillar targets units only, even after the guards fall.
+      doAssert world.forts[defender.ord].hp == FortHp
     let hp = world.forts[defender.ord].hp
     doAssert world.applyAttackTarget(hero.id, fort.id)
     for tick in 0 ..< ticks(2):
       game.tickWorld(nil)
+      if world.forts[defender.ord].hp < hp: break
     if survivors > 0:
       doAssert world.forts[defender.ord].hp == hp
     else:
@@ -150,11 +152,17 @@ for attacker in Team:
     world.syncBuildings()
     world.tick = ticks(5 * 60) - 1
     world.forts[defender.ord].hp = 1
+    # An escort disables backdoor protection on the regeneration tick.
+    var escort = Footman(id: 49000, team: attacker, lane: 1, hp: FootmanHp)
+    escort.place(fort.center)
+    escort.controls[StunControl].ends = world.tick + ticks(1)
+    world.footmen.add escort
     for hero in world.heroes:
       hero.totalXp = 2000
     capped.level = HeroMaxLevel
     distant.state = Marching
     distant.hp = distant.maxHp
+    killer.class = VanguardKnight
     if creepLastHit:
       var creep = Footman(
         id: 50_000, team: attacker, lane: 1, hp: FootmanHp,
@@ -179,13 +187,13 @@ for attacker in Team:
     doAssert world.forts[defender.ord].hp == 0
     let finalScores = scores(world.totalXp(), world.tick.int, world.scores())
     for i, hero in world.heroes:
-      let reward = if hero.team == attacker: 1000 else: 0
+      let reward = if hero.team == attacker and hero != capped: 1000 else: 0
       doAssert hero.totalXp == 2000 + reward
-      doAssert finalScores[i] == (if hero.team == attacker: 600 else: 0)
-      doAssert hero.gold == before.heroes[i].gold
+      doAssert finalScores[i] == (if hero.team == attacker: (2000 + reward) div 5 else: 0)
+      doAssert hero.gold == before.heroes[i].gold + 1
       if before.heroes[i].state == Dying:
         doAssert hero.state == Dying and hero.hp == 0
-    doAssert capped.level == HeroMaxLevel and capped.xp == 1000
+    doAssert capped.level == HeroMaxLevel and capped.xp == 0
     let ratings = world.clone()
     for i, hero in ratings.heroes:
       hero.totalXp = i * 10_000
@@ -207,7 +215,7 @@ for attacker in Team:
           doAssert event.related >= 0
           doAssert world.events[event.related].kind == Death
           doAssert world.events[event.related].target.id == fort.id
-      doAssert rewards == 5
+      doAssert rewards == 4
       doAssert world.events[^1].kind == MatchEnded
     let finalHash = game.stateHash()
     game.tickWorld(nil)

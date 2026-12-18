@@ -45,25 +45,9 @@ proc impact(world: World) =
     world.advanceTowerShots()
     doAssert world.tick < limit
 
-echo "Testing tower range covers the longest hero attack plus its footprint"
-block:
-  let game = newGame(generateMap(54), 100_000, 0, false, ReplayData())
-  var longest = 0'i32
-  for class in HeroClass:
-    longest = max(longest, class.heroAttackRange())
-  for tower in game.world.buildings:
-    if tower.kind != TowerBuilding:
-      continue
-    for tile in tower.footprint:
-      let point = pathPoint(tile.layer.int, tile.x.int, tile.z.int)
-      for dx in [-WorldScale div 2, WorldScale div 2]:
-        for dz in [-WorldScale div 2, WorldScale div 2]:
-          let corner = WorldPoint(
-            x: point.x * (WorldScale div PathUnitsPerTile) + dx,
-            z: point.z * (WorldScale div PathUnitsPerTile) + dz
-          )
-          doAssert within(tower.position, corner,
-            TowerAttackRanges[tower.tier] - longest - WorldScale div 4)
+echo "Testing normal 700-unit tower range"
+for tier in TowerTier:
+  doAssert TowerAttackRanges[tier] == referenceDistance(700)
 
 echo "Testing exact range boundaries and delayed damage for both teams"
 for team in Team:
@@ -81,7 +65,9 @@ for team in Team:
     doAssert world.towerShots.len == 1
     doAssert hero.hp == 1000, "damage must wait for projectile arrival"
     world.impact()
-    doAssert hero.hp == 1000 - TowerDamages[tier]
+    let roll = world.towerShots[0].damage
+    doAssert roll in TowerDamages[tier] .. TowerDamages[tier] + (if tier == GateTower: 60 else: 20)
+    doAssert hero.hp == 1000 - roll * 75 div 100
 
 echo "Testing dipping out of range and changing targets do not reset reload"
 block:
@@ -118,6 +104,7 @@ for team in Team:
     hero = world.heroes[(1 - team.ord) * 5]
   world.advance(TowerAttackTicks.int)
   doAssert world.towerShots.len == 1
+  let damage = world.towerShots[0].damage * 75 div 100
   let origin = world.towerShots[0].position
   hero.place(WorldPoint(x: -25 * WorldScale, z: 8 * WorldScale))
   world.buildings[0].hp = 0
@@ -128,12 +115,12 @@ for team in Team:
   doAssert world.towerShots[0].position.z > origin.z
   doAssert hero.hp == 1000
   world.impact()
-  doAssert hero.hp == 1000 - TowerDamages[OuterTower]
+  doAssert hero.hp == 1000 - damage
   for i in 0 ..< TowerImpactTicks:
     inc world.tick
     world.advanceTowerShots()
   doAssert world.towerShots.len == 0
-  doAssert hero.hp == 1000 - TowerDamages[OuterTower]
+  doAssert hero.hp == 1000 - damage
 
 echo "Testing dead targets cancel shots instead of hitting a replacement or respawn"
 block:

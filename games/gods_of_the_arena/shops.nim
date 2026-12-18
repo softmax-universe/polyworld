@@ -263,7 +263,11 @@ proc drawShop*(sk: Silky, window: Window, world: World, hero: Hero,
   sk.drawLabel($hero.gold & " gold", wallet.origin + vec2(44, 0),
     wallet.size - vec2(44, 0), Gold, "Bold")
   sk.drawSprite("shop", title.origin, vec2(40))
-  sk.drawLabel("ITEM SHOP", title.origin + vec2(52, 0),
+  let delivery = world.couriers[hero.team]
+  let shopHeading = if delivery.cargo != NoItem: "IN TRANSIT  " & delivery.cargo.itemSpec.name
+                elif not hero.canShop: "SHOP WITH COURIER"
+                else: "ITEM SHOP"
+  sk.drawLabel(shopHeading, title.origin + vec2(52, 0),
     vec2(title.size.x - 52, 40), White, "H1")
   for group in ShopGroup:
     let panel = layout.groups[group]
@@ -280,7 +284,7 @@ proc drawShop*(sk: Silky, window: Window, world: World, hero: Hero,
     let icon = GameUiPanel(origin: card.origin + vec2(4, 0), size: vec2(72))
     sk.drawWellImage(icon, itemIconKey(item), iconSize = 72)
     sk.drawSprite("gold", card.origin + vec2(10, 76), vec2(16))
-    sk.drawLabel($spec.cost, card.origin + vec2(30, 72), vec2(48, 24),
+    sk.drawLabel($hero.purchasePrice(item), card.origin + vec2(30, 72), vec2(48, 24),
       if enabled: Gold else: Muted, "Bold")
   var footer = layout.footer.stack(LeftToRight)
   var inventory = footer.takeColumn(6 * 80, 32).stack(LeftToRight)

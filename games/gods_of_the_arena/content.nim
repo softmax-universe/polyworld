@@ -175,7 +175,7 @@ type
     ManaPotion,
     StormcoilMaul,
     AbyssalPearl,
-    Worldbreaker
+    Worldbreaker, WatchWard, RevealWard, RiverFlask
   ItemKind* = enum
     Consumable, Equipment
   RecoveryKind* = enum
@@ -953,7 +953,7 @@ const
     ),
     ItemSpec(
       name: "Arcane Spellbook", icon: "arcane_spellbook",
-      kind: Equipment, cost: 190, maxMana: 30, damage: 12, manaRegen: 2
+      kind: Equipment, cost: 190, cooldownTicks: ticks(55), maxMana: 30, damage: 12, manaRegen: 2
     ),
     ItemSpec(
       name: "Portal Scroll", icon: "waystone_scroll",
@@ -967,22 +967,28 @@ const
     ),
     ItemSpec(
       name: "Stormcoil Maul", icon: "stormcoil_maul",
-      kind: Equipment, cost: 500, damage: 150
+      kind: Equipment, cost: 500, damage: 24
     ),
     ItemSpec(
       name: "Abyssal Pearl", icon: "abyssal_pearl",
-      kind: Equipment, cost: 1_000, damage: 1_000
+      kind: Equipment, cost: 1000, damage: 28, cooldownTicks: ticks(80)
     ),
     ItemSpec(
       name: "Worldbreaker", icon: "ashbloom_scythe",
-      kind: Equipment, cost: 3_000, damage: 10_000
-    )
+      kind: Equipment, cost: 3000, damage: 85
+    ),
+    ItemSpec(name: "Watch Ward", icon: "amethyst_wand", kind: Consumable, cost: 150),
+    ItemSpec(name: "Reveal Ward", icon: "sapphire_ring", kind: Consumable, cost: 200),
+    ItemSpec(name: "River Flask", icon: "mana_potion", kind: Equipment, cost: 600)
   ]
 
 const ArtifactItems* = [StormcoilMaul, AbyssalPearl, Worldbreaker]
 
 const ShopItems* = [
   HealthPotion, VitalityElixir, ManaPotion, ManaElixir, PoisonPotion,
+  WatchWard,
+  RevealWard,
+  RiverFlask,
   PortalScroll, SteelHelmet, SteelBuckler, LeatherGauntlets, RangerBoots,
   RubyAmulet, SapphireRing, CrimsonDagger, AmethystWand, SunsteelLongsword,
   RangerBow, IronbarkPauldrons, KnightArmor, ThornwoodStaff, BattleAxe,
@@ -1624,6 +1630,13 @@ proc abilityIconKey*(ability: Ability): string =
 proc itemSpec*(item: Item): ItemSpec =
   ## Returns the immutable shop tuning for one item.
   ItemSpecs[item]
+
+func components*(item: Item): set[Item] =
+  case item
+  of StormcoilMaul: {CrimsonDagger, LeatherGauntlets}
+  of AbyssalPearl: {SapphireRing, AmethystWand}
+  of Worldbreaker: {StormcoilMaul, AbyssalPearl}
+  else: {}
 
 proc itemFromId*(id: int32): Item =
   ## Maps a BASIC item id onto the shop catalog.

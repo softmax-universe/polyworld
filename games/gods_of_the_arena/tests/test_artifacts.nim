@@ -55,6 +55,12 @@ proc impact(game: Game, target: int32) =
     if hero.attacksLanded > before:
       break
   doAssert hero.attacksLanded == before + 1, "Attack failed to land"
+  for i in 0 ..< ticks(2):
+    var flying = false
+    for shot in game.world.towerShots:
+      if shot.sourceId == hero.id and shot.impact == 0: flying = true
+    if not flying: break
+    game.tickWorld(nil)
 
 proc nearby(hero: Hero): WorldPoint =
   ## Places a target inside every hero's basic attack range.
@@ -80,12 +86,15 @@ for class in HeroClass:
     doAssert world.applyBuyItem(hero.id, item.ord.int32)
     spent += item.itemSpec.cost
     bonus += item.itemSpec.damage
+    if item == Worldbreaker:
+      spent = item.itemSpec.cost
+      bonus = item.itemSpec.damage
     doAssert hero.gold == 10_000 - spent
     doAssert hero.heroAttackDamage() == baseDamage + bonus
   doAssert not world.applyBuyItem(hero.id, Worldbreaker.ord.int32)
   doAssert hero.lastActionError == ActionAlreadyEquipped
   doAssert hero.gold == 10_000 - spent
-  doAssert world.applySwapItems(hero.id, 2, 5)
+  doAssert world.applySwapItems(hero.id, 0, 5)
   doAssert hero.inventory[5] == Worldbreaker
   doAssert hero.heroAttackDamage() == baseDamage + bonus
   doAssert world.sellPrice(hero.id, 5) == Worldbreaker.itemSpec.cost div 2
@@ -94,7 +103,7 @@ for class in HeroClass:
     baseDamage + bonus - Worldbreaker.itemSpec.damage
   doAssert hero.gold == 10_000 - spent + Worldbreaker.itemSpec.cost div 2
 
-echo "Worldbreaker one-shots full-health level-20 heroes with maximum HP gear"
+echo "Worldbreaker damages full-health maximum-level heroes with maximum HP gear"
 for class in HeroClass:
   let
     game = artifactGame(class)
@@ -115,20 +124,21 @@ for class in HeroClass:
   victim.controls[StunControl].ends = 100_000
   victim.place(world.heroes[0].nearby())
   game.impact(victim.id)
-  doAssert victim.hp <= 0 and victim.state == Dying,
+  doAssert victim.hp > 0 and victim.hp < victim.maxHp,
     $class & " HP " & $victim.hp & " state " & $victim.state
 
-echo "Stormcoil Maul one-shots lane creeps and Worldbreaker slays camp leaders"
+echo "Stormcoil Maul damages lane creeps and Worldbreaker hits camp leaders"
 for kind in CreepKind:
   let
     game = artifactGame(Arcanist, StormcoilMaul)
     world = game.world
   var creep = Footman(id: 1000, team: BlueTeam, kind: kind, hp: FootmanHp)
+  creep.hp = creep.unitMaxHp
   creep.controls[StunControl].ends = 100_000
   creep.place(world.heroes[0].nearby())
   world.footmen.add creep
   game.impact(creep.id)
-  doAssert world.footmen[0].hp <= 0
+  doAssert world.footmen[0].hp < world.footmen[0].unitMaxHp
 block:
   let
     game = artifactGame(Ranger)
@@ -143,9 +153,9 @@ block:
   leader.place(position)
   world.footmen.add leader
   game.impact(leader.id)
-  doAssert world.footmen[0].hp <= 0
+  doAssert world.footmen[0].hp < world.footmen[0].unitMaxHp
 
-echo "Worldbreaker one-shots every exposed structure and preserves protection"
+echo "Worldbreaker damages every exposed structure and preserves protection"
 for kind in BuildingKind:
   for tier in TowerTier:
     let
@@ -157,7 +167,7 @@ for kind in BuildingKind:
       tier: tier, hp: hp, maxHp: hp, position: world.heroes[0].nearby())]
     doAssert world.buildingExposed(world.buildings[0])
     game.impact(10)
-    doAssert world.buildings[0].hp <= 0
+    doAssert world.buildings[0].hp in 1 ..< hp
 for protected in [false, true]:
   let
     game = artifactGame(Arcanist)
@@ -181,7 +191,7 @@ for protected in [false, true]:
   else:
     doAssert world.fortExposed(BlueTeam)
     game.impact(world.forts[1].id)
-    doAssert world.forts[1].hp == 0
+    doAssert world.forts[1].hp in 1 ..< FortHp
 block:
   let
     game = artifactGame(Arcanist)

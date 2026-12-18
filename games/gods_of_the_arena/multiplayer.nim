@@ -106,7 +106,7 @@ proc decodeSubmission*(bytes: string): GameSubmission =
       ActionBuyItem, ActionUseItem, ActionAttackMove, ActionCastTarget,
       ActionCastPoint, ActionUseItemAt, ActionLevelAbility, ActionBuyback,
       ActionDraft, ActionStop, ActionSellItem, ActionSwapItems,
-      ActionQueueWalkTo, ActionQueueAttackMove, ActionQueueAttackTarget]:
+      ActionQueueWalkTo, ActionQueueAttackMove, ActionQueueAttackTarget, ActionFortify]:
         reject("Unknown GotA action")
     result.action.kind = uint8(actionKind)
     result.action.slot = cast[int32](reader.get32())

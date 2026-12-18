@@ -14,7 +14,7 @@ type
     ActionNotDead, ActionMatchEnded,
     ActionDrafting, ActionNotDrafting, ActionNotDraftTurn,
     ActionUnknownHero, ActionHeroTaken, ActionSilenced,
-    ActionMeleeOnly, ActionRangedOnly, ActionTaunted
+    ActionMeleeOnly, ActionRangedOnly, ActionTaunted, ActionCourierBusy
 
   EventKind* {.size: sizeof(int32).} = enum
     EntitySpawned, EntityRespawned, EntityRemoved, Damage, Healing, Death,
@@ -80,6 +80,7 @@ proc actionErrorMessage*(error: ActionError): string =
   of ActionRooted: "Rooted"
   of ActionTaunted: "Forced to attack"
   of ActionSilenced: "Silenced"
+  of ActionCourierBusy: "Team courier is busy"
   of ActionOutsideKeep: "Return to your keep"
   of ActionAbilityLocked: "Ability is locked"
   of ActionNoAbilityPoints: "No ability points"

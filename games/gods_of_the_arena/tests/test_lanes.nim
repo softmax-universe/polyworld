@@ -45,7 +45,7 @@ for size in [defaultConfig().mapSize]:
       doAssert not navigationOpen(int(tile.layer), int(tile.x), int(tile.z))
   game.world.spawnTimerTicks = 1
   game.tickWorld(nil)
-  doAssert game.world.footmen.len == 12 * CreepsPerBarracks
+  doAssert game.world.footmen.len == 6 * CreepsPerBarracks
   for i in countup(0, game.world.footmen.high, CreepsPerBarracks):
     for j in 0 ..< CreepsPerBarracks:
       let expected =
@@ -79,7 +79,7 @@ for size in [defaultConfig().mapSize]:
     game.world.spawnTimerTicks = 1
     game.tickWorld(nil)
     game.world.footmen = game.world.footmen.filterIt(it.team == team)
-    doAssert game.world.footmen.len == 6 * CreepsPerBarracks
+    doAssert game.world.footmen.len == 3 * CreepsPerBarracks
     for building in game.world.buildings.mitems:
       building.team = team
     var reached = newSeq[bool](game.world.footmen.len)
@@ -117,7 +117,7 @@ block:
     for tile in building.footprint:
       doAssert not navigationOpen(int(tile.layer), int(tile.x), int(tile.z))
 
-echo "Testing barracks protection and mixed waves per surviving barracks"
+echo "Testing barracks protection and upgraded waves after hall loss"
 block:
   let game = quietGame()
   let index = 18
@@ -132,14 +132,15 @@ block:
   game.world.buildings[index].hp = 0
   game.world.spawnTimerTicks = 1
   game.tickWorld(nil)
-  doAssert game.world.footmen.len == 11 * CreepsPerBarracks
-  doAssert game.world.footmen.countIt(it.kind == RangedCreep) == 11
+  doAssert game.world.footmen.len == 6 * CreepsPerBarracks
+  doAssert game.world.footmen.countIt(it.kind == RangedCreep) == 6
+  doAssert game.world.footmen.countIt(it.empowered and it.kind == MeleeCreep) == 3
   let snapshot = game.world.clone()
   game.world.restore(snapshot)
   game.world.spawnTimerTicks = 1
   game.tickWorld(nil)
-  doAssert game.world.footmen.len == 22 * CreepsPerBarracks
-  doAssert game.world.footmen.countIt(it.kind == RangedCreep) == 22
+  doAssert game.world.footmen.len == 12 * CreepsPerBarracks
+  doAssert game.world.footmen.countIt(it.kind == RangedCreep) == 12
 
 echo "Testing waypoint radius and progress during pursuit"
 block:
@@ -245,7 +246,8 @@ block:
   doAssert found
   doAssert game.world.applyAttackTarget(hero.id, target.id)
   let gold = hero.gold
-  game.world.buildings[victim].hp = hero.heroAttackDamage
+  # One last hit after structure armor and backdoor protection.
+  game.world.buildings[victim].hp = 1
   for tick in 0 ..< 96:
     game.tickWorld(nil)
     if game.world.buildings[victim].hp <= 0:

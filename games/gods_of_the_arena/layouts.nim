@@ -190,7 +190,7 @@ proc shopPanels*(size: Vec2): ShopPanels =
     size: vec2(388, result.catalog.size.y))
   result.footer = GameUiPanel(origin: at + vec2(0, result.panel.size.y - 144),
     size: vec2(width, 104))
-  # Equipment wraps below the four small groups; artifacts get their own row.
+  # Give equipment two full rows. Utility and artifacts share the bottom row.
   let cell = vec2(80, 96)
   let pitch = vec2(88, if result.compact: 98 else: 102)
   let topWidth = result.catalog.size.x / 4
@@ -201,11 +201,7 @@ proc shopPanels*(size: Vec2): ShopPanels =
       size: vec2(topWidth - 8, 24))
   result.groups[ShopEquipment] = GameUiPanel(
     origin: result.catalog.origin + vec2(0, equipmentTop),
-    size: vec2(result.catalog.size.x - 184, 24))
-  result.groups[ShopUtility] = GameUiPanel(
-    origin: result.catalog.origin +
-      vec2(result.catalog.size.x - 176, equipmentTop),
-    size: vec2(176, 24))
+    size: vec2(result.catalog.size.x, 24))
   var equipmentCount = 0
   for item in ShopItems:
     if item.shopGroup == ShopEquipment:
@@ -214,15 +210,19 @@ proc shopPanels*(size: Vec2): ShopPanels =
     equipmentColumns = max(1,
       int(result.groups[ShopEquipment].size.x / pitch.x))
     equipmentRows = (equipmentCount + equipmentColumns - 1) div equipmentColumns
-    artifactTop = equipmentTop + 26 + equipmentRows.float32 * pitch.y +
+    bottomTop = equipmentTop + 26 + equipmentRows.float32 * pitch.y +
       (if result.compact: 6.0'f else: 12.0'f)
+    halfWidth = result.catalog.size.x / 2
+  result.groups[ShopUtility] = GameUiPanel(
+    origin: result.catalog.origin + vec2(0, bottomTop),
+    size: vec2(halfWidth - 8, 24))
   result.groups[ShopArtifacts] = GameUiPanel(
-    origin: result.catalog.origin + vec2(0, artifactTop),
-    size: vec2(result.catalog.size.x, 24))
+    origin: result.catalog.origin + vec2(halfWidth, bottomTop),
+    size: vec2(halfWidth, 24))
   var counts: array[ShopGroup, int]
   for i, item in sortedShopItems():
     let group = item.shopGroup
-    let columns = if group in [ShopEquipment, ShopArtifacts]:
+    let columns = if group in [ShopEquipment, ShopUtility, ShopArtifacts]:
         max(1, int(result.groups[group].size.x / pitch.x))
       else: 2
     let n = counts[group]

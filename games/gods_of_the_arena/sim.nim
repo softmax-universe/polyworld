@@ -59,7 +59,22 @@ type
     x*, y*, z*: int32
   Heading* = object
     x*, z*: int32
+  Rune* = enum
+    NoRune, Haste, DoublePower, Renewal, Concealment, Echoes
+  RiverState* = object
+    stored*, active*: Rune
+    storageTicks*, buffTicks*, charges*, drinkTicks*: int32
+  Courier* = object
+    recipient*, ready*: int32
+    cargo*: Item
+    position*: WorldPoint
+  Ward* = object
+    position*: WorldPoint
+    team*: Team
+    detecting*: bool
+    expires*: int32
   Camp* = object
+    boss*: bool
     center*: WorldPoint
     tier*, count*, appearance*: int
     state*: CampState
@@ -158,6 +173,11 @@ type
     armorRank*, armorTicks*, slowTicks*: int32
   Footman* = object
     id*: int32
+    boss*: bool
+    echoEnds*, echoDamage*, echoHp*: int32
+    siege*: bool
+    upgrades*: int32
+    empowered*, mega*: bool
     kind*: CreepKind
     camp*: int
       ## Zero for lane creeps, otherwise the one-based camp index.
@@ -234,6 +254,12 @@ type
     creepXpRemainder*: int
       ## Carries fractional shared creep XP between deaths.
     gold*: int
+    river*: RiverState
+    relicUntil*: int32
+    reviving*: bool
+    buybackReady*: int32
+    reliableGold*: int
+    equipmentReady*: array[Item, int32]
     deaths*: int32
     state*: FootmanState
     waypointIndex*: int
@@ -309,6 +335,7 @@ type
 
   Building* = object
     kind*: BuildingKind
+    rangedHall*: bool
     guardsGod*: bool
     spawn*: WorldPoint
     footprint*: seq[PathTile]
@@ -394,6 +421,7 @@ type
     position*: WorldPoint
 
   TowerShot* = object
+    laneShot*: bool
     sourceId*, targetId*, damage*, rimeRank*, vitalStun*, causticRank*: int32
     team*: Team
     previous*, position*: WorldPoint
@@ -455,6 +483,7 @@ type
     pathCache: Table[PathCacheKey, seq[PathTile]]
     pathCacheRevision: int32
     spawnIntervalTicks*: int32
+    waveNumber*: int32
     spawnTimerTicks*: int32
     gameOver*: bool
     draw*: bool
@@ -481,6 +510,13 @@ type
     heroTurnStart*: int
     teamHeroKills*: array[2, int]
     teamHeroDeaths*: array[2, int]
+    rune*: Rune
+    runePoint*: WorldPoint
+    relicDrop*: WorldPoint
+    relicExpires*: int32
+    glyphReady*, fortifiedUntil*: array[Team, int32]
+    couriers*: array[Team, Courier]
+    wards*: seq[Ward]
     teamVisible*: array[2, seq[uint8]]
     teamExplored*: array[2, seq[uint8]]
     visionCache: array[2, ref VisionCache]
@@ -541,14 +577,11 @@ const
   PathPointRadius = WorldScale div 3
   ChasePathTicks = legacyTicks(6)
   FailedPathTicks = ticks(1)
-  TowerHitPoints*: array[TowerTier, int32] = [1_900'i32, 2_600, 3_900]
-  TowerDamages*: array[TowerTier, int32] = [36'i32, 48, 60]
+  TowerHitPoints*: array[TowerTier, int32] = [1300'i32, 1600, 1600]
+  TowerDamages*: array[TowerTier, int32] = [100'i32, 120, 122]
   BarracksHitPoints* = 950'i32
   TowerAttackRanges*: array[TowerTier, int32] = [
-    540_000'i32,
-    570_000,
-    600_000
-  ]
+    referenceDistance(700), referenceDistance(700), referenceDistance(700)]
   TowerAttackTicks* = ticks(1)
   TowerShotStep* = 18 * WorldScale * TickMilliseconds div 1000
   TowerImpactTicks* = millisecondsToTicks(500)
@@ -667,9 +700,9 @@ proc initTowers(world: World, map: MapData) =
         )
 
 const
-  FootmanHp* = 60'i32
-  FootmanDamage* = 28'i32
-  FootmanMovePerTick* = legacyStep(5_500)
+  FootmanHp* = 550'i32
+  FootmanDamage* = 19'i32
+  FootmanMovePerTick* = int32(325 * WorldScale.int64 * TickMilliseconds div 128000)
   FootmanBodyRadius = 0.22'fx
   HeroBodyRadius = 0.28'fx
   BodyTurnRate = 0.252'fx
@@ -678,10 +711,10 @@ const
   FootmanSightRadius* = 5 * WorldScale
   HeroSightRadius* = 12 * WorldScale
   FootmanTowerSightRadius = 7 * WorldScale
-  FootmanMeleeRange* = 54_000'i32
-  FootmanRangedRange* = 4 * WorldScale
-  CreepXpRange* = 6 * WorldScale
-  CreepNearbyXp* = 15
+  FootmanMeleeRange* = referenceDistance(100)
+  FootmanRangedRange* = referenceDistance(500)
+  CreepXpRange* = referenceDistance(1225)
+  CreepNearbyXp* = 62
   CreepLastHitPercent = 15
   CreepXpScale = 6000
     ## Keeps percentage splits exact for teams of up to five heroes.
@@ -692,10 +725,6 @@ const
   HeroMeleeAttackMoveRange* = 480_000'i32
     ## Attack-move melee chase radius, much larger than idle aggro.
   HeroLanes = [0, 0, 1, 2, 2]
-  HeroRespawnTicks = ticks(8)
-  HeroMaxRespawnTicks = ticks(5 * 60)
-  HeroBuybackGold = 100'i32
-  FootmanGoldReward = 15
   HeroXpReward = 150
   HeroGoldReward = 100
   TowerXpReward = 200
@@ -711,7 +740,7 @@ const
   NeutralObjectKind* = 6'i32
   NeutralAggroTiles* = 2'i32
   NeutralLeash* = 12 * WorldScale
-  CampRespawnRadius* = 10 * WorldScale
+  CampRespawnRadius* = 3 * WorldScale
   CampRespawnTicks* = ticks(60)
   NeutralHealth* = [100'i32, 180, 300]
   NeutralDamage* = [8'i32, 14, 20]
@@ -726,7 +755,7 @@ const
   CorpseLingerTicks = legacyTicks(60)
   FootmanDeathTicks* = legacyTicks(24)
   HeroDeathTicks* = legacyTicks(24)
-  FortHp* = 400'i32
+  FortHp* = 4250'i32
 
 proc faction*(unit: Footman): int32 =
   ## Returns a playable team or the independent neutral faction, two.
@@ -745,13 +774,25 @@ proc faction*(value: WorldObject): int32 =
 proc unitMaxHp*(unit: Footman): int32 =
   ## Returns a lane creep's health or the camp tier and leader health.
   if unit.camp == 0:
-    return FootmanHp
+    if unit.echoEnds > 0: return unit.echoHp
+    if unit.siege: return 550
+    let levels = if unit.mega: 30'i32 else: unit.upgrades
+    if unit.empowered:
+      return if unit.kind == MeleeCreep: 700 + levels * 19 else: 475 + levels * 18
+    return (if unit.kind == MeleeCreep: FootmanHp else: 300) + levels * 10
+  if unit.boss: return 7500
   NeutralHealth[unit.campTier - 1] * (if unit.leader: 2 else: 1)
 
 proc unitDamage*(unit: Footman): int32 =
   ## Returns the melee damage for a lane creep or neutral camp member.
   if unit.camp == 0:
-    return FootmanDamage
+    if unit.echoEnds > 0: return unit.echoDamage
+    if unit.siege: return 35
+    let levels = if unit.mega: 30'i32 else: unit.upgrades
+    if unit.empowered:
+      return if unit.kind == MeleeCreep: 36 + levels * 2 else: 41 + levels * 3
+    return if unit.kind == MeleeCreep: FootmanDamage + levels else: 21 + levels * 2
+  if unit.boss: return 65
   NeutralDamage[unit.campTier - 1] * (if unit.leader: 3 else: 2) div 2
 
 proc returning*(world: World, unit: Footman): bool =
@@ -937,7 +978,34 @@ proc fillVisionKeys(world: World, dest: var seq[int32]) =
 proc heroIndex*(world: World, id: int32): int
 proc footmanIndex(world: World, id: int32): int
 
+proc stormTrueSight*(world:World,team:Team,position:WorldPoint):bool =
+  ## Stormcaller true sight reveals wards and concealed heroes.
+  for sight in world.stormSights:
+    if sight.team==team and world.tick<sight.ends and
+        within(sight.position,position,referenceDistance(900)):return true
+
+proc detects*(world: World, team: Team, point: WorldPoint): bool =
+  if world.stormTrueSight(team, point): return true
+  for ward in world.wards:
+    if ward.team == team and ward.detecting and ward.expires > world.tick and
+        within(point, ward.position, referenceDistance(950)): return true
+
+proc updateWards(world: World) =
+  for i in countdown(world.wards.high, 0):
+    let ward = world.wards[i]
+    if world.tick >= ward.expires:
+      world.wards.delete(i)
+    elif world.detects(Team(1 - ward.team.ord), ward.position):
+      for hero in world.heroes:
+        if hero.hp > 0 and hero.team != ward.team and
+            within(hero.position, ward.position, referenceDistance(150)):
+          world.wards.delete(i)
+          break
+
 iterator spellVision(world: World, team: Team): tuple[position:WorldPoint, range:int32] =
+  for ward in world.wards:
+    if ward.team == team and not ward.detecting and ward.expires > world.tick:
+      yield (ward.position, referenceDistance(1600))
   for spell in world.casts:
     let caster = world.heroIndex(spell.heroId)
     if caster < 0 or world.heroes[caster].team != team: continue
@@ -1096,12 +1164,6 @@ proc visible*(world: World, team: Team, position: WorldPoint): bool =
     for tileX in firstX .. lastX:
       if world.teamVisible[team.ord][row + tileX] != 0:
         return true
-
-proc stormTrueSight*(world:World,team:Team,position:WorldPoint):bool =
-  ## Native ANtr radius; available to future invisibility/ward adapters.
-  for sight in world.stormSights:
-    if sight.team==team and world.tick<sight.ends and
-        within(sight.position,position,referenceDistance(900)):return true
 
 proc enemyFort(team: Team): int =
   ## Returns the opposing fort index for a team.
@@ -1556,6 +1618,7 @@ proc activateReclaim*(world: World, hero: Hero, automatic = true): bool =
     hero.charges[UltimateAbility] = 0
     hero.cooldowns[UltimateAbility] = spec.cooldownTicks
     hero.recharges[UltimateAbility] = spec.rechargeTicks
+    if hero.river.active == Concealment: hero.river.active = NoRune
     hero.castSerial = hero.castSerial +% 1
     hero.castPoseUntil = 0
     hero.hasQueuedCast = false
@@ -1740,6 +1803,27 @@ proc negativeArmorScale*(armorHundredths:int32):int64 =
     power=power shr 1
   2*Scale-remaining
 
+type
+  Weapon* = enum HeroWeapon, NormalWeapon, PierceWeapon, SiegeWeapon
+  Defense* = enum HeroDefense, Unarmored, Fortified
+
+const AttackPercent*: array[Weapon, array[Defense, int32]] = [
+  [100'i32, 100, 50], [75'i32, 100, 70],
+  [50'i32, 150, 35], [75'i32, 100, 150]]
+
+proc weapon(world: World, source: int32): Weapon =
+  if world.buildingIndex(source) >= 0: return SiegeWeapon
+  let i = world.footmanIndex(source)
+  if i < 0: return HeroWeapon
+  if world.footmen[i].siege: return SiegeWeapon
+  if world.footmen[i].kind == RangedCreep: PierceWeapon else: NormalWeapon
+
+proc structureDamage*(world: World, amount, source, armor: int32,
+    cause: EventCause): int32 =
+  let percent = if cause == BasicAttack: AttackPercent[world.weapon(source)][Fortified]
+                else: 100'i32
+  int32(int64(amount) * percent div (100 + armor * 6))
+
 proc applyDamage[T: Hero | Footman](
     world: World,
     target: var T,
@@ -1758,6 +1842,14 @@ proc applyDamage[T: Hero | Footman](
     var armor = 0'i32
     when T is Hero:
       armor = target.class.heroArmorHundredths(target.level) + (target.ranger.bonusAgility+target.trainedAttributes)*14
+    when T is Footman:
+      if target.boss: armor = 300
+      if target.camp == 0:
+        armor = (if target.kind == MeleeCreep: 200'i32 else: 0'i32)
+        if target.empowered: armor += 100
+    if cause == BasicAttack:
+      const defense = when T is Hero: HeroDefense else: Unarmored
+      scaledDamage = scaledDamage * AttackPercent[world.weapon(source)][defense] div 100
     if target.frost.armorTicks > 0:
       armor += (1 + 2 * target.frost.armorRank) * 100
       let attacker = world.heroIndex(source)
@@ -1781,7 +1873,6 @@ proc applyDamage[T: Hero | Footman](
   when T is Hero:
     if cause == AbilityEffect and detail in 0'i32 .. Ability.high.ord.int32 and
       BaseAbilitySpecs[Ability(detail)].damageKind == MagicDamage and
-      target.class.heroSpec.reference.enabled and
       not (Ability(detail) == AfterlightSickle and source == target.id):
         # Hero column of the map's active Magic/Spells damage row is 0.75.
         scaledDamage = scaledDamage * 75 div 100
@@ -1825,6 +1916,8 @@ proc applyDamage[T: Hero | Footman](
   if target.veil.graveTicks>0 and target.hp==1:target.damageRemainder=0
   when T is Hero:
     if amount > 0 or fraction > 0:
+      target.river.drinkTicks = 0
+      if target.river.active == Renewal: target.river.active = NoRune
       for kind in RecoveryKind:
         let item = target.recoveryItems[kind]
         if item != NoItem:
@@ -2000,6 +2093,23 @@ proc fortExposed*(world: World, team: Team): bool =
       return false
   true
 
+proc backdoorProtected*(world: World, team: Team, point: WorldPoint): bool =
+  for creep in world.footmen:
+    if creep.team != team and creep.camp == 0 and creep.hp > 0 and creep.echoEnds == 0 and
+        within(creep.position, point, referenceDistance(900)):
+      return false
+  true
+
+proc applyFortify*(world: World, id: int32): bool =
+  let i = world.heroIndex(id)
+  if i < 0 or world.phase == Drafting or world.gameOver: return false
+  let team = world.heroes[i].team
+  if world.glyphReady[team] > world.tick:
+    return world.finishAction(id, ActionFortify, 0, 0, 0, ActionCooldown)
+  world.glyphReady[team] = world.tick + ticks(300)
+  world.fortifiedUntil[team] = world.tick + ticks(5)
+  world.finishAction(id, ActionFortify, 0, 0, 0, NoActionError)
+
 proc damageFort(
     world: World, index: int, damage, source: int32,
     cause = BasicAttack, detail = 0'i32
@@ -2008,6 +2118,10 @@ proc damageFort(
   if damage > 0 and world.fortExposed(world.forts[index].team):
     when defined(replayEvents):
       let before = world.forts[index].hp
+    let team = world.forts[index].team
+    if world.fortifiedUntil[team] > world.tick: return
+    var damage = world.structureDamage(damage, source, 15, cause)
+    if world.backdoorProtected(team, world.forts[index].center): damage = damage div 4
     world.forts[index].hp = max(0'i32, world.forts[index].hp - damage)
     when defined(replayEvents):
       world.damageEvent(source, world.forts[index].id, damage,
@@ -2068,9 +2182,11 @@ proc refreshHeroStats*(
 
 proc knightAttackDamage(hero: Hero, base: int32): int32 =
   ## Percent damage affects base/attribute damage, not flat equipment damage.
-  var damage = base + hero.ranger.bonusAgility + hero.trainedAttributes
+  let primary = base + hero.ranger.bonusAgility + hero.trainedAttributes
+  var damage = primary
+  if hero.river.active == DoublePower: damage *= 2
   if hero.knight.mightTicks > 0 and hero.knight.mightDelayTicks == 0:
-    damage += (base + hero.ranger.bonusAgility + hero.trainedAttributes) * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
+    damage += primary * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
   damage + hero.heroItemBonus().damage + hero.ranger.auraDamage + hero.ember.furnaceDamage + hero.venom.bonusDamage
 
 proc heroAttackDamage*(hero: Hero): int32 =
@@ -2199,7 +2315,7 @@ proc heroAttackTicks*(world: World, hero: Hero): int32 =
     let milliseconds = hero.class.heroSpec.reference.baseAttackMilliseconds
     let speed = clamp(10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed + hero.nightAttackSpeed + hero.emberAttackSpeed - hero.grove.groveSlow * 100 - hero.venom.attackSlow * 100 - slow,2000'i32,50000'i32)
     return millisecondsToTicks((int64(milliseconds) * 10000 + speed - 1) div speed)
-  let speed = max(2000'i32, 10000 + hero.dusk.duskAttackSpeed - hero.grove.groveSlow * 100 - slow)
+  let speed = max(2000'i32, 10000 + hero.attributeLevel * 200 + hero.dusk.duskAttackSpeed - hero.grove.groveSlow * 100 - slow)
   (base * 10000 + speed - 1) div speed
 
 proc heroHitTicks*(world: World, hero: Hero): int32 =
@@ -2226,6 +2342,7 @@ proc heroAttackCooldown*(world: World, hero: Hero): int32 =
 
 proc heroMoveSpeed*(hero: Hero): int32 =
   ## Returns movement distance including held equipment.
+  if hero.river.active == Haste and hero.hexState.ticks == 0: return referenceStep(522)
   result = (if hero.hexState.ticks>0:referenceStep(100) else:heroMovePerTick(hero.class, hero.level)) + hero.heroItemBonus().movePerTick
   let speedPercent = 100'i32 - hero.ranger.rangerMovePenalty + hero.dusk.duskMovePercent + hero.cinderMovePercent - hero.grove.groveSlow - hero.venom.moveSlow -
     (if hero.veil.slowTicks > 0: hero.veil.slowPercent else:0) -
@@ -2291,7 +2408,7 @@ proc gainRewards(
     hero.creepXpRemainder = 0
 
 proc gainCreepRewards(world: World, creep: Footman, source: int32) =
-  ## Shares one XP pool, reserving 15 percent for an eligible last hitter.
+  ## Split lane XP evenly. Only neutral kills retain a last-hit share.
   var
     nearby: seq[int]
     lastHit = false
@@ -2310,10 +2427,13 @@ proc gainCreepRewards(world: World, creep: Footman, source: int32) =
   let
     xpReward = if creep.camp > 0:
       NeutralXp[creep.campTier - 1] * (if creep.leader: 2 else: 1)
+      elif creep.siege: 88
+      elif creep.kind == RangedCreep: 41
       else: CreepNearbyXp
     goldReward = if creep.camp > 0:
       NeutralGold[creep.campTier - 1] * (if creep.leader: 2 else: 1)
-      else: FootmanGoldReward
+      elif creep.siege: 66 + world.rng.below(15).int
+      else: (if creep.kind == MeleeCreep: 38 else: 43) + world.rng.below(11).int
   for i, hero in world.heroes:
     let alive =
       if world.rewardAlive.len == world.heroes.len:
@@ -2332,13 +2452,17 @@ proc gainCreepRewards(world: World, creep: Footman, source: int32) =
     let
       pool = xpReward * CreepXpScale
       bonus =
-        if lastHit:
+        if lastHit and creep.camp > 0:
           pool * CreepLastHitPercent div 100
         else:
           0
       share = (pool - bonus) div nearby.len
     for i in nearby:
       let hero = world.heroes[i]
+      if creep.camp == 0 and killerTeam == creep.team.ord:
+        let denied = if hero.class.heroSpec.attackStyle == MeleeAttack: 36 else: 18
+        world.gainRewards(hero, denied div nearby.len, 0, creep.id, creep.position, NearbyKill)
+        continue
       hero.creepXpRemainder += share
       var cause = NearbyKill
       if hero.id == source:
@@ -2638,6 +2762,15 @@ proc damageBuilding(
   ## Applies building damage and releases occupied tiles on the killing hit.
   when defined(replayEvents):
     let before {.cursor.} = world.buildings[index].hp
+  let
+    tower = world.buildings[index]
+    armor = if tower.kind == BarracksBuilding: 15'i32
+            elif tower.guardsGod: 30'i32
+            elif tower.tier == GateTower: 25'i32 else: 20'i32
+    base = world.structureDamage(damage, source, armor, cause)
+  if world.fortifiedUntil[tower.team] > world.tick: return
+  let damage = if (tower.kind == BarracksBuilding or tower.tier != OuterTower) and
+      world.backdoorProtected(tower.team, tower.position): base div 4 else: base
   world.buildings[index].hp -= damage
   when defined(replayEvents):
     world.damageEvent(source, world.buildings[index].id, damage,
@@ -2897,7 +3030,7 @@ proc spawnHeroes(world: World, setup: openArray[ReplayHero]) =
       mana: maxMana,
       maxMana: maxMana,
       level: 1,
-      gold: 150,
+      gold: 603,
       state: Marching,
       swingTicks: -1,
       animClip: heroRunClip,
@@ -2953,12 +3086,21 @@ proc nearestNavTile(
 ): bool
 
 proc spawnWave(world: World) {.measure.} =
-  ## Spawns three melee creeps and one caster per surviving barracks.
-  var count = 0
-  for buildingSlot in 0 ..< world.buildings.len:
-    let building {.cursor.} = world.buildings[buildingSlot]
-    if building.kind == BarracksBuilding and building.hp > 0:
-      count += CreepsPerBarracks
+  ## Both sides keep spawning. Each enemy hall upgrades its own creep type.
+  inc world.waveNumber
+  let
+    seconds = wholeSeconds(max(0'i32, world.battleTick))
+    melee = 3 + int(seconds >= 999) + int(seconds >= 1999) + int(seconds >= 2999)
+    regular = melee + 1 + int(seconds >= 2699)
+    waveSize = regular + int(world.waveNumber mod 7 == 0)
+  var
+    lost: array[Team, array[3, array[bool, bool]]]
+    fallen: array[Team, int]
+    count = 6 * waveSize
+  for hall in world.buildings:
+    if hall.kind == BarracksBuilding and hall.hp <= 0:
+      lost[hall.team][hall.lane][hall.rangedHall] = true
+      inc fallen[hall.team]
   for unitSlot in 0 ..< world.footmen.len:
     let unit {.cursor.} = world.footmen[unitSlot]
     if unit.camp == 0:
@@ -2976,12 +3118,12 @@ proc spawnWave(world: World) {.measure.} =
         layer: tile.layer.int32, x: tile.x.int32, z: tile.z.int32)
   for buildingSlot in 0 ..< world.buildings.len:
     let building {.cursor.} = world.buildings[buildingSlot]
-    if building.kind != BarracksBuilding or building.hp <= 0:
+    if building.kind != BarracksBuilding or building.rangedHall:
       continue
-    for unit in 0 ..< CreepsPerBarracks:
+    for unit in 0 ..< waveSize:
       let start = building.spawn + scaledPlanar(
         WorldPoint(x: building.facing.z, z: -building.facing.x),
-        int32(unit - CreepsPerBarracks div 2) * WorldScale
+        int32(unit - waveSize div 2) * WorldScale
       )
       var tile: NavTile
       if not nearestNavTile(
@@ -2996,13 +3138,18 @@ proc spawnWave(world: World) {.measure.} =
       let placed = worldPoint(pathPoint(tile.layer, tile.x, tile.z))
       var footman = Footman(
         id: world.nextFootmanId,
-        kind: (if unit < MeleeCreepsPerBarracks: MeleeCreep else: RangedCreep),
+        siege: unit == regular, upgrades: min(30'i32, seconds div 450),
+        kind: (if unit < melee: MeleeCreep else: RangedCreep),
         team: building.team, lane: building.lane,
         position: placed, facing: building.facing,
         body: bindBody(placed, building.facing, FootmanBodyRadius),
         hp: FootmanHp, state: Marching, animClip: runClip,
         animTicks: world.rng.below(ticks(1)),
         surfaceHint: placed.y, navLayer: tile.layer.int32)
+      let enemy = Team(1 - building.team.ord)
+      footman.empowered = lost[enemy][building.lane][footman.kind == RangedCreep]
+      footman.mega = fallen[enemy] == 6
+      footman.hp = footman.unitMaxHp
       inc world.nextFootmanId
       footman.advanceWaypoints()
       world.footmen.add footman
@@ -3051,7 +3198,9 @@ proc canShop*(hero: Hero): bool =
 proc consumableCooldown(hero: Hero, item: Item, tick: int32): int32 =
   ## Reads the resource-family cooldown shared by all stacks of a potion.
   let spec = item.itemSpec
-  if item == PortalScroll:
+  if item in {AbyssalPearl, ArcaneSpellbook}:
+    max(0'i32, hero.equipmentReady[item] - tick)
+  elif item == PortalScroll:
     max(0'i32, hero.portalCooldownEnds - tick)
   elif spec.heal > 0:
     max(0'i32, hero.potionCooldownEnds[HealthRecovery] - tick)
@@ -3215,8 +3364,15 @@ iterator observedCasts*(world: World, team: Team): SpellCast =
     for spell in world.casts:
       yield spell
 
+proc revealed*(world: World, team: Team, hero: Hero): bool =
+  hero.team == team or (world.visible(team, hero.position) and
+    (hero.river.active != Concealment or world.detects(team, hero.position)))
+
 proc objectVisibleTo(world: World, team: Team, value: WorldObject): bool =
   ## Returns whether one object is visible to a querying hero's team.
+  if value.kind == HeroObjectKind:
+    let index = world.heroIndex(value.id)
+    if index >= 0: return world.revealed(team, world.heroes[index])
   value.faction == team.ord.int32 or visible(world, team, value.position)
 
 proc scriptObjectKey(value: WorldObject, observer: Team):
@@ -3921,7 +4077,7 @@ proc applyAttackMove*(world: World, heroId, mapX, mapY: int32,
   )
 
 proc canDeny*(world: World, hero: Hero, targetId: int32): bool =
-  ## Allows lane-creep denies below half HP and afflicted hero denies below 25%.
+  ## Allows exposed tower denies below 10%, lane-creep denies below half HP and afflicted hero denies below 25%.
   if hero == nil or targetId == 0:
     return false
   let ally=world.heroIndex(targetId)
@@ -3930,6 +4086,11 @@ proc canDeny*(world: World, hero: Hero, targetId: int32): bool =
     return unit.id!=hero.id and unit.team==hero.team and unit.hp>0 and
       unit.state!=Dying and unit.venom.strikeTicks>0 and
       (int64(unit.hp)*10000-unit.damageRemainder)*4<int64(unit.maxHp)*10000
+  let building = world.buildingIndex(targetId)
+  if building >= 0:
+    let tower = world.buildings[building]
+    return tower.team == hero.team and tower.kind == TowerBuilding and
+      tower.hp > 0 and tower.hp.int64 * 10 < tower.maxHp and world.buildingExposed(tower)
   let index = world.footmanIndex(targetId)
   if index < 0:
     return false
@@ -4118,6 +4279,11 @@ proc advanceHeroOrders(world: World, hero: Hero) =
     if world.executeHeroOrder(hero, order):
       return
 
+proc purchasePrice*(hero: Hero, item: Item): int32 =
+  result = item.itemSpec.cost
+  for held in hero.inventory:
+    if held in item.components: result -= held.itemSpec.cost
+
 proc purchaseError(world: World, heroId, itemId: int32): ActionError =
   ## Returns the first failing purchase check without allocating a string.
   if world.phase == Drafting:
@@ -4130,19 +4296,22 @@ proc purchaseError(world: World, heroId, itemId: int32): ActionError =
   let item = itemFromId(itemId)
   if item == NoItem:
     return ActionUnknownItem
-  if not world.heroes[index].canShop:
-    return ActionOutsideKeep
+  let buyer = world.heroes[index]
+  let courier = world.couriers[buyer.team]
+  if courier.cargo != NoItem and (courier.recipient == heroId or not buyer.canShop):
+    return ActionCourierBusy
+  if buyer.hp <= 0 and buyer.state != Dying: return ActionNotAlive
   let style = world.heroes[index].class.heroSpec.attackStyle
   if item in [BattleAxe, SunsteelLongsword] and style != MeleeAttack:
     return ActionMeleeOnly
   if item in [RuneCrossbow, RangerBow] and style != RangedAttack:
     return ActionRangedOnly
   let spec = item.itemSpec
-  if world.heroes[index].gold < spec.cost:
+  if world.heroes[index].gold < world.heroes[index].purchasePrice(item):
     return ActionInsufficientGold
   var empty = false
   for slot in 0 ..< InventorySlots:
-    if world.heroes[index].inventory[slot] == NoItem:
+    if world.heroes[index].inventory[slot] in item.components + {NoItem}:
       empty = true
     elif world.heroes[index].inventory[slot] == item:
       if spec.kind == Equipment:
@@ -4159,17 +4328,10 @@ proc purchaseReason*(world: World, heroId, itemId: int32): string =
   world.purchaseError(heroId, itemId).actionErrorMessage()
 
 proc respawnTicks*(hero: Hero): int32 =
-  ## Doubles each hero's death delay up to five minutes, including animation.
-  if hero.state != Dying:
-    return 0
-  var
-    duration = HeroDeathTicks + HeroRespawnTicks
-    deaths = max(1'i32, hero.deaths)
-  # Stop at the cap before doubling can overflow, even for huge death counts.
-  while deaths > 1 and duration < HeroMaxRespawnTicks:
-    duration = min(HeroMaxRespawnTicks, duration * 2)
-    dec deaths
-  int32(clamp(int64(duration) - int64(hero.deathTicks), 0'i64, int32.high.int64))
+  ## Time dead includes the death animation.
+  if hero.state != Dying: return 0
+  let duration = if hero.reviving: ticks(5) else: ticks(4 * max(1, hero.level))
+  int32(clamp(duration.int64 - hero.deathTicks, 0'i64, int32.high.int64))
 
 proc buybackPrice*(world: World, heroId: int32): int32 =
   ## Returns this dead hero's gold price, or zero when buyback is unavailable.
@@ -4178,7 +4340,11 @@ proc buybackPrice*(world: World, heroId: int32): int32 =
   let index = world.heroIndex(heroId)
   if index < 0 or world.heroes[index].state != Dying or world.gameOver:
     return 0
-  max(1'i32, world.heroes[index].deaths) * HeroBuybackGold
+  let hero = world.heroes[index]
+  if hero.reviving or hero.buybackReady > world.tick: return 0
+  let minutes = max(0'i32, world.battleTick) div ticks(60)
+  let nominal = 100 + 3 * hero.level * hero.level div 2 + 15 * minutes
+  min(3000, (nominal div 50 + 1) * 50).int32
 
 proc buybackError(world: World, heroId: int32): ActionError =
   ## Validates a buyback without changing the hero or spending gold.
@@ -4191,6 +4357,7 @@ proc buybackError(world: World, heroId: int32): ActionError =
     return ActionMatchEnded
   if world.heroes[index].state != Dying:
     return ActionNotDead
+  if world.heroes[index].reviving or world.heroes[index].buybackReady > world.tick: return ActionCooldown
   if world.heroes[index].gold < world.buybackPrice(heroId):
     return ActionInsufficientGold
   NoActionError
@@ -4211,7 +4378,11 @@ proc applyBuyItem*(world: World, heroId, itemId: int32): bool =
   var
     stackSlot = -1
     emptySlot = -1
+  let price = hero.purchasePrice(item)
   for slot in 0 ..< InventorySlots:
+    if hero.inventory[slot] in item.components:
+      hero.inventory[slot] = NoItem
+      hero.itemCounts[slot] = 0
     if hero.inventory[slot] == item:
       stackSlot = slot
     elif hero.inventory[slot] == NoItem and emptySlot < 0:
@@ -4226,24 +4397,58 @@ proc applyBuyItem*(world: World, heroId, itemId: int32): bool =
   elif emptySlot < 0:
     return world.finishAction(heroId, ActionBuyItem, 0, itemId, 0,
       ActionInventoryFull)
-  let slot = if stackSlot >= 0: stackSlot else: emptySlot
-  when defined(replayEvents):
-    let beforeCount = hero.itemCounts[slot]
-  hero.inventory[slot] = item
-  if stackSlot >= 0:
+  if hero.canShop:
+    let slot = if stackSlot >= 0: stackSlot else: emptySlot
+    hero.inventory[slot] = item
+    if item == RiverFlask: hero.river.charges = 3
     inc hero.itemCounts[slot]
+    when defined(replayEvents):
+      world.valueEvent(ItemPurchased, heroId, heroId, EquipmentChange, itemId,
+        hero.itemCounts[slot] - 1, hero.itemCounts[slot], 1)
   else:
-    hero.itemCounts[slot] = 1
+    world.couriers[hero.team] = Courier(recipient: hero.id, cargo: item,
+      position: hero.spawnPosition)
   when defined(replayEvents):
-    world.valueEvent(ItemPurchased, heroId, heroId, EquipmentChange, itemId,
-      beforeCount, hero.itemCounts[slot], 1)
     let beforeGold = hero.gold
-  hero.gold -= spec.cost
+  hero.gold -= price
+  hero.reliableGold = min(hero.reliableGold, hero.gold)
   when defined(replayEvents):
     world.valueEvent(GoldSpent, heroId, heroId, EquipmentChange, itemId,
-      beforeGold, hero.gold, -spec.cost)
+      beforeGold, hero.gold, -price)
   hero.refreshHeroStats(world, EquipmentChange, itemId)
   world.finishAction(heroId, ActionBuyItem, 0, itemId, 0, NoActionError)
+
+proc updateCouriers(world: World) =
+  for team, courier in world.couriers.mpairs:
+    if courier.cargo == NoItem or courier.ready > world.tick: continue
+    let buyer = world.heroById(courier.recipient)
+    if buyer.id == 0: continue
+    for enemy in world.heroes:
+      if enemy.team != team and enemy.hp > 0 and
+          within(enemy.position, courier.position, WorldScale):
+        courier.position = buyer.spawnPosition
+        courier.ready = world.tick + ticks(180)
+        break
+    if courier.ready > world.tick: continue
+    let destination = if buyer.hp > 0: buyer.position else: buyer.spawnPosition
+    if not within(courier.position, destination, WorldScale):
+      courier.position = courier.position + scaledPlanar(destination - courier.position, referenceStep(350))
+      continue
+    var slot = -1
+    for i, held in buyer.inventory:
+      if held == courier.cargo:
+        slot = i
+        break
+      if held == NoItem and slot < 0: slot = i
+    if slot < 0: continue
+    if courier.cargo == RiverFlask: buyer.river.charges = 3
+    buyer.inventory[slot] = courier.cargo
+    inc buyer.itemCounts[slot]
+    buyer.refreshHeroStats(world, EquipmentChange, courier.cargo.ord.int32)
+    when defined(replayEvents):
+      world.valueEvent(ItemPurchased, buyer.id, buyer.id, EquipmentChange,
+        courier.cargo.ord.int32, buyer.itemCounts[slot] - 1, buyer.itemCounts[slot], 1)
+    courier = Courier()
 
 proc sellError(world: World, heroId, slot: int32): ActionError =
   ## All gates precede any inventory, stat or gold mutation.
@@ -4277,6 +4482,7 @@ proc applySellItem*(world: World, heroId, slot: int32): bool =
     hero = world.heroes[world.heroIndex(heroId)]
     item = hero.inventory[slot]
     refund = world.sellPrice(heroId, slot)
+  if item == RiverFlask: hero.river.stored = NoRune
   hero.inventory[slot] = NoItem
   hero.itemCounts[slot] = 0
   # Keep resource-family cooldowns, active recovery and portal channels intact.
@@ -4322,13 +4528,17 @@ proc footmanAttackRange*(kind: CreepKind): int32 =
     FootmanRangedRange
 
 proc footmanAttackTicks(unit: Footman): int32 =
-  let base = footmanAttackTicks(unit.swingClip)
+  let base = if unit.siege: millisecondsToTicks(2700)
+             elif unit.camp == 0 or unit.boss: ticks(1)
+             else: footmanAttackTicks(unit.swingClip)
   let speed = max(2000'i32, 10000 + unit.dusk.duskAttackSpeed - unit.grove.groveSlow * 100 - unit.venom.attackSlow * 100 -
     (if unit.frost.slowTicks>0 or unit.winter.novaTicks>0 or unit.winter.fieldTicks>0:2000'i32 else:0'i32))
   (base * 10000 + speed - 1) div speed
 
 proc footmanHitTicks(unit: Footman): int32 =
-  unit.footmanAttackTicks * 45 div 100
+  let point: int32 = if unit.camp != 0: 450 elif unit.kind == MeleeCreep: 467
+              elif unit.team == BlueTeam: 500 else: 530
+  (unit.footmanAttackTicks * point + 999) div 1000
 
 proc footmanHitTicks*(clip: int): int32 =
   ## Returns the impact tick shared by creep combat and its visual swing.
@@ -4441,7 +4651,8 @@ proc updateTower*(world: World, tower: var Building,
     tower.targetId = 0
     tower.attackTicks = 0
     return
-  tower.attackTicks = min(TowerAttackTicks, tower.attackTicks + 1)
+  let interval = if tower.tier == OuterTower: TowerAttackTicks else: millisecondsToTicks(950)
+  tower.attackTicks = min(interval, tower.attackTicks + 1)
   let attackRange = TowerAttackRanges[tower.tier]
   var
     targetFootman = footmanIndex(world, tower.targetId)
@@ -4458,7 +4669,7 @@ proc updateTower*(world: World, tower: var Building,
     if hero.team == tower.team or hero.state == Dying or
         hero.hp <= 0 or
         not within(tower.position, hero.position, attackRange) or
-        not visible(world, tower.team, hero.position):
+        not world.revealed(tower.team, hero):
       targetHero = -1
   if targetFootman < 0 and targetHero < 0:
     var
@@ -4491,7 +4702,7 @@ proc updateTower*(world: World, tower: var Building,
         let hero = world.heroes[i]
         if hero.team == tower.team or hero.state == Dying or hero.hp <= 0:
           continue
-        if not visible(world, tower.team, hero.position):
+        if not world.revealed(tower.team, hero):
           continue
         let distance = distanceSquared(tower.position, hero.position)
         if distance < bestSquared or
@@ -4506,14 +4717,15 @@ proc updateTower*(world: World, tower: var Building,
     elif targetHero >= 0: world.heroes[targetHero].id
     else: 0'i32
   tower.targetId = targetId
-  if targetId == 0 or tower.attackTicks < TowerAttackTicks:
+  if targetId == 0 or tower.attackTicks < interval:
     return
   tower.attackTicks = 0
   var origin = tower.position
   origin.y += 2 * WorldScale
   world.towerShots.add TowerShot(
     sourceId: tower.id, targetId: targetId, team: tower.team,
-    damage: TowerDamages[tower.tier], previous: origin, position: origin,
+    damage: TowerDamages[tower.tier] + world.rng.below(if tower.tier == GateTower: 61 else: 21),
+    previous: origin, position: origin,
     started: world.tick
   )
 
@@ -4532,6 +4744,7 @@ proc advanceTowerShots*(world: World) =
         sourceHero = world.heroIndex(shot.sourceId)
         step = if sourceHero >= 0 and world.heroes[sourceHero].class.heroSpec.reference.enabled:
           referenceStep(world.heroes[sourceHero].class.heroSpec.reference.projectileSpeed)
+        elif shot.laneShot: referenceStep(900)
         else: TowerShotStep
         hero = world.heroIndex(shot.targetId)
         creep = world.footmanIndex(shot.targetId)
@@ -4601,6 +4814,12 @@ proc initCamps(world: World, map: MapData) =
       world.camps[index].count = count
       world.camps[index].appearance = appearance
 
+  # A separate neutral objective on walkable ground off the middle lane.
+  var pit: NavTile
+  if nearestNavTile(mapTiles() div 2 + 9, mapTiles() div 2 + 9, 0, pit, @[], false):
+    world.camps.add Camp(boss: true, tier: 3, count: 1, appearance: 5,
+      center: worldPoint(pathPoint(pit.layer, pit.x, pit.z)))
+
 proc spawnCamp(world: World, index: int, targets: TargetSpace) =
   ## Places a mirrored group on open camp tiles with fresh lifetime IDs.
   let
@@ -4639,10 +4858,10 @@ proc spawnCamp(world: World, index: int, targets: TargetSpace) =
       return
     occupied.add PathTile(layer: tile.layer.int32,
       x: tile.x.int32, z: tile.z.int32)
-    let leader = slot == 0 and camp.count > 1
+    let leader = slot == 0 and (camp.boss or camp.count > 1)
     var unit = Footman(
       id: world.nextFootmanId + slot.int32,
-      camp: index + 1, campTier: camp.tier, appearance: camp.appearance,
+      boss: camp.boss, camp: index + 1, campTier: camp.tier, appearance: camp.appearance,
       leader: leader, team: team, kind: MeleeCreep,
       position: point, home: point, navLayer: tile.layer.int32,
       surfaceHint: point.y, state: Marching, animClip: idleClip,
@@ -4751,6 +4970,14 @@ proc provokeCamp(world: World, index: int,
         target: world.eventEntity(memberId), detail: index.int32,
         cause: Proximity, related: -1)
 
+proc blockedCamp(world: World, point: WorldPoint): bool =
+  for hero in world.heroes:
+    if hero.hp > 0 and within(hero.position, point, CampRespawnRadius): return true
+  for unit in world.footmen:
+    if unit.hp > 0 and within(unit.position, point, CampRespawnRadius): return true
+  for ward in world.wards:
+    if within(ward.position, point, CampRespawnRadius): return true
+
 proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
   ## Handles whole-group leashes, full resets, and delayed full-camp respawns.
   var activity = newSeq[tuple[alive: int, away, outside: bool]](
@@ -4767,30 +4994,35 @@ proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
       not within(unit.position, world.camps[index].center, NeutralLeash)
   for index in 0 ..< world.camps.len:
     let camp = world.camps[index]
-    if not camp.started:
-      if world.tick >= camp.respawnTick:
-        world.camps[index].respawnTick = world.tick + ticks(1)
-        world.spawnCamp(index, targets)
-      continue
     let
       alive = activity[index].alive
       home = not activity[index].away
       outside = activity[index].outside
+    if not camp.boss:
+      let clock = world.battleTick
+      if clock >= ticks(30) and (clock == ticks(30) or clock mod CampRespawnTicks == 0) and
+          world.tick >= camp.respawnTick:
+        if not world.blockedCamp(camp.center):
+          world.spawnCamp(index, targets)
+          if alive > 0:
+            world.camps[index].state = camp.state
+            world.camps[index].targetId = camp.targetId
+        world.camps[index].respawnTick = world.tick + CampRespawnTicks - clock mod CampRespawnTicks
+        continue
+      if alive == 0:
+        world.camps[index].state = EmptyCamp
+        world.camps[index].targetId = 0
+        continue
+    elif not camp.started:
+      world.spawnCamp(index, targets)
+      continue
     if alive == 0:
       if camp.state != EmptyCamp:
         world.camps[index].state = EmptyCamp
         world.camps[index].targetId = 0
-        world.camps[index].respawnTick = world.tick + CampRespawnTicks
+        world.camps[index].respawnTick = world.tick + ticks(600)
       elif world.tick >= camp.respawnTick:
-        var blocked = false
-        for hero in world.heroes:
-          if hero.hp > 0 and hero.state != Dying and
-            within(hero.position, camp.center, CampRespawnRadius):
-              blocked = true
-              break
-        if not blocked:
-          world.camps[index].respawnTick = world.tick + ticks(1)
-          world.spawnCamp(index, targets)
+        world.spawnCamp(index, targets)
     elif camp.state == ReturningCamp and home:
       for unit in world.footmen.mitems:
         if unit.camp == index + 1 and unit.hp > 0:
@@ -4971,7 +5203,7 @@ proc updateFootman(world: World, footman: var Footman,
   if targetHero >= 0:
     let hero = world.heroes[targetHero]
     if hero.state == Dying or hero.hp <= 0 or
-        not visible(world, footman.team, hero.position) or
+        not world.revealed(footman.team, hero) or
         not within(
           footman.position,
           hero.position,
@@ -5024,7 +5256,7 @@ proc updateFootman(world: World, footman: var Footman,
       if (distance < bestSquared or (distance == bestSquared and
         targetFootman < 0 and bestId != 0 and targetBefore(hero.position,
           hero.id, bestPosition, bestId, footman.team))) and
-        visible(world, footman.team, hero.position):
+        world.revealed(footman.team, hero):
           bestSquared = distance
           bestId = hero.id
           bestPosition = hero.position
@@ -5071,13 +5303,13 @@ proc updateFootman(world: World, footman: var Footman,
           within(
             footman.position,
             targetPosition,
-            footman.kind.footmanAttackRange
+            (if footman.siege: referenceDistance(690) else: footman.kind.footmanAttackRange)
           )
         elif targetBuilding >= 0:
           within(
             footman.position,
             targetPosition,
-            max(TowerSiegeRange, footman.kind.footmanAttackRange)
+            max(TowerSiegeRange, (if footman.siege: referenceDistance(690) else: footman.kind.footmanAttackRange))
           )
         else: true
     if not inRange:
@@ -5103,18 +5335,21 @@ proc updateFootman(world: World, footman: var Footman,
             origin: footman.position,
             position: targetPosition
           )
-        if targetFootman >= 0:
-          world.hitTarget(UnitHit, world.footmen[targetFootman].id,
-            FootmanDamage + footman.ranger.auraDamage, footman.id)
-        elif targetHero >= 0:
-          world.hitTarget(UnitHit, world.heroes[targetHero].id,
-            FootmanDamage + footman.ranger.auraDamage, footman.id)
-        elif targetBuilding >= 0:
-          world.hitTarget(StructureHit, world.buildings[targetBuilding].id,
-            FootmanDamage + footman.ranger.auraDamage, footman.id)
+        let roll = world.rng.below(if footman.siege: 12 elif footman.kind == RangedCreep: 6 elif footman.empowered: 9 else: 5)
+        let
+          id = if targetFootman >= 0: world.footmen[targetFootman].id
+               elif targetHero >= 0: world.heroes[targetHero].id
+               elif targetBuilding >= 0: world.buildings[targetBuilding].id
+               else: world.forts[fortIndex].id
+          damage = footman.unitDamage + roll + footman.ranger.auraDamage
+        if footman.kind == RangedCreep:
+          world.towerShots.add TowerShot(sourceId: footman.id, targetId: id,
+            damage: damage, team: footman.team, started: world.tick,
+            position: footman.position, previous: footman.position, laneShot: true)
         else:
-          world.hitTarget(GodHit, world.forts[fortIndex].id,
-            FootmanDamage + footman.ranger.auraDamage, footman.id)
+          let kind = if targetFootman >= 0 or targetHero >= 0: UnitHit
+                     elif targetBuilding >= 0: StructureHit else: GodHit
+          world.hitTarget(kind, id, damage, footman.id)
       if footman.swingTicks >= duration:
         startSwing(world, footman)
       footman.animClip = footman.swingClip
@@ -5232,7 +5467,9 @@ proc applyBuyback*(world: World, heroId: int32): bool =
     price = world.buybackPrice(heroId)
   when defined(replayEvents):
     let beforeGold = hero.gold
+  hero.buybackReady = world.tick + ticks(360)
   hero.gold -= price
+  hero.reliableGold = max(0, hero.reliableGold - price)
   when defined(replayEvents):
     world.valueEvent(
       GoldSpent,
@@ -5462,6 +5699,8 @@ proc regenHeroMana(world: World, hero: Hero, tick: int32) =
     let amount = fractionalRegen(1 + intelligence div 100 * 4 + (if hero.class==IronGuardian and hero.abilityLevels[PassiveAbility]>0:1 else:0) + (if hero.winter.auraRank>0:Winterwell.abilitySpec(hero.winter.auraRank).bonusPercent else:0), tick)
     if amount > 0: world.restoreMana(hero, amount, hero.id, Regeneration, 0)
     return
+  if hero.attributeLevel > 0:
+    world.restoreMana(hero, fractionalRegen(hero.attributeLevel * 8, tick), hero.id, Regeneration, 0)
   if rateDelta(4, tick) > 0 and hero.mana < hero.maxMana:
     world.restoreMana(hero, 1, hero.id, Regeneration, 0)
 
@@ -5510,6 +5749,8 @@ proc recoverHero(world: World, hero: Hero) =
     let strength = referenceAttribute(r.strength, r.strengthGrowth, hero.level)+hero.trainedAttributes*100
     let amount = fractionalRegen((if r.baseHealthRegenHundredths>0:r.baseHealthRegenHundredths else:25) + strength div 100 * 3, world.tick)
     if amount > 0: world.healHero(hero, amount, hero.id, Regeneration, 0)
+  elif hero.attributeLevel > 0:
+    world.healHero(hero, fractionalRegen(hero.attributeLevel * 6, world.tick), hero.id, Regeneration, 0)
   if health > 0:
     world.healHero(hero, health, hero.id, Regeneration, 0)
   if mana > 0:
@@ -5535,6 +5776,17 @@ proc rewardDeath(world: World, target, source: int32) =
     return
   let creep = world.footmanIndex(target)
   if creep >= 0:
+    if world.footmen[creep].echoEnds > 0: return
+    if world.footmen[creep].boss:
+      world.relicDrop = world.footmen[creep].position
+      world.relicExpires = world.tick + ticks(360)
+      let slayer = world.heroIndex(source)
+      if slayer >= 0:
+        for i, ally in world.heroes:
+          if ally.team == world.heroes[slayer].team:
+            ally.gold += 200
+            ally.reliableGold += 200
+            world.stats.add(i, GoldMetric, 200)
     world.gainCreepRewards(world.footmen[creep], source)
     return
   let killer = world.heroIndex(source)
@@ -5547,6 +5799,7 @@ proc rewardDeath(world: World, target, source: int32) =
     position =
       if victim >= 0: world.heroes[victim].position
       else: world.buildings[world.buildingIndex(target)].position
+  world.heroes[killer].reliableGold += gold
   world.gainRewards(world.heroes[killer], xp, gold, target, position)
   world.stats.add(killer, GoldMetric, gold)
 
@@ -5683,7 +5936,7 @@ proc hitTarget(
     if cause == AbilityEffect:
       let spec = BaseAbilitySpecs[Ability(detail)]
       world.applyControl(target, spec.control, spec.controlTicks, source, detail)
-    let killed = world.heroes[victim].hp <= 0
+    let killed = world.heroes[victim].hp <= 0 and recipient.relicUntil <= world.tick
     world.stats.hitHero(if deny: -1 else:killer, victim, world.tick, TickRateNumerator, killed, TickRateDenominator)
     if killed:
       world.clearGrudgesFor(source)
@@ -5701,8 +5954,14 @@ proc hitTarget(
   of StructureHit:
     let building = world.buildingIndex(target)
     if building >= 0 and world.buildings[building].hp > 0:
+      let i = world.heroIndex(source)
+      let deny = i >= 0 and world.heroes[i].team == world.buildings[building].team
+      if deny and (cause != BasicAttack or not world.canDeny(world.heroes[i], target)): return
       world.damageBuilding(building, damage, source, cause, detail)
-      if world.buildings[building].hp <= 0:
+      if deny and world.buildings[building].hp <= 0:
+        world.denyEffects.add DenyEffect(heroId: source, victimId: target,
+          position: world.buildings[building].position)
+      elif world.buildings[building].hp <= 0:
         world.rewardDeath(target, source)
   of GodHit:
     for i, fort in world.forts:
@@ -5853,7 +6112,13 @@ proc die(world: World, hero: Hero) =
   hero.venom=VenomStatus()
   world.clearVenomTarget(hero.id)
   hero.controls = default(typeof(hero.controls))
-  inc hero.deaths
+  hero.river.active = NoRune
+  hero.river.drinkTicks = 0
+  hero.reviving = hero.relicUntil > world.tick
+  hero.relicUntil = 0
+  if not hero.reviving:
+    hero.gold -= min(max(0, hero.gold - hero.reliableGold), 30 * hero.level.int)
+    inc hero.deaths
   hero.deathTicks = 0
   hero.targetFootmanId = 0
   hero.targetHeroId = 0
@@ -5978,6 +6243,61 @@ proc canHitTarget(
     else: position
   within(hero.position, aim, range) and world.visible(hero.team, position)
 
+proc releaseRune(world: World, hero: Hero, rune: Rune) =
+  if rune == Echoes:
+    for direction in [-1, 1]:
+      var mob = Footman(team: hero.team, lane: hero.lane, id: world.nextFootmanId,
+        echoEnds: world.tick + ticks(75), echoHp: max(1'i32, hero.maxHp div 3),
+        echoDamage: max(1'i32, hero.heroAttackDamage div 3), swingTicks: -1)
+      inc world.nextFootmanId
+      mob.hp = mob.echoHp
+      mob.place(hero.position)
+      mob.facing = heading(direction.int32, 0)
+      mob.advanceWaypoints()
+      world.footmen.add mob
+    return
+  hero.river.active = rune
+  hero.river.buffTicks = ticks(if rune == Concealment: 45 else: 30)
+
+proc updateRiver(world: World) =
+  let clock = world.battleTick
+  if (clock == 1 and not world.drafting) or clock mod ticks(120) == 0:
+    if world.rune == NoRune:
+      var riverRng = initRng(world.matchSeed, 0x52554e45'u64 + uint64(clock div ticks(120)))
+      let side = if riverRng.below(2) == 0: -1 else: 1
+      var tile: NavTile
+      if nearestNavTile(mapTiles() div 2 + side * 15, mapTiles() div 2 + side * 15,
+          0, tile, @[], false):
+        world.runePoint = worldPoint(pathPoint(tile.layer, tile.x, tile.z))
+        world.rune = Rune(1 + riverRng.below(5))
+  for hero in world.heroes:
+    if hero.hp <= 0: continue
+    if hero.river.buffTicks > 0:
+      dec hero.river.buffTicks
+      if hero.river.buffTicks == 0: hero.river.active = NoRune
+    if hero.river.active == Renewal:
+      world.healHero(hero, rateDelta(100, world.tick), hero.id, Regeneration, 0)
+      world.restoreMana(hero, rateDelta(67, world.tick), hero.id, Regeneration, 0)
+    if hero.river.drinkTicks > 0:
+      let t = ticks(3) - hero.river.drinkTicks
+      template dose(n: int32): int32 = (t + 1) * n div ticks(3) - t * n div ticks(3)
+      world.healHero(hero, dose(135), hero.id, Regeneration, 0)
+      world.restoreMana(hero, dose(70), hero.id, Regeneration, 0)
+      dec hero.river.drinkTicks
+    if hero.river.stored != NoRune:
+      dec hero.river.storageTicks
+      if hero.river.storageTicks <= 0:
+        world.releaseRune(hero, hero.river.stored)
+        hero.river.stored = NoRune
+    if RiverFlask in hero.inventory and hero.inOwnSpawn: hero.river.charges = 3
+    if world.rune != NoRune and within(hero.position, world.runePoint, WorldScale):
+      if RiverFlask in hero.inventory and hero.river.stored == NoRune:
+        hero.river.stored = world.rune
+        hero.river.storageTicks = ticks(120)
+        hero.river.charges = 3
+      else: world.releaseRune(hero, world.rune)
+      world.rune = NoRune
+
 proc applyUseItem*(
     world: World,
     heroId, slotId: int32,
@@ -6034,6 +6354,37 @@ proc applyUseItem*(
     return world.finishAction(
       heroId, ActionUseItem, slotId, slotId, targetId, ActionInvalidPoint
     )
+  if item == RiverFlask:
+    let user = world.heroes[index]
+    if user.river.stored != NoRune:
+      world.releaseRune(user, user.river.stored)
+      user.river.stored = NoRune
+    elif user.river.charges > 0 and user.river.drinkTicks == 0:
+      dec user.river.charges
+      user.river.drinkTicks = ticks(3)
+    else:
+      return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId, ActionNoCharges)
+    return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId, NoActionError)
+  if item in {WatchWard, RevealWard}:
+    let user = world.heroes[index]
+    world.wards.add Ward(position: user.position, team: user.team,
+      detecting: item == RevealWard,
+      expires: world.tick + ticks(if item == WatchWard: 360 else: 180))
+    world.consumeItem(user, slot)
+    return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId, NoActionError)
+  if item in {ArcaneSpellbook, AbyssalPearl}:
+    let user = world.heroes[index]
+    if user.equipmentReady[item] > world.tick:
+      return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId, ActionCooldown)
+    user.equipmentReady[item] = world.tick + spec.cooldownTicks
+    if item == AbyssalPearl:
+      user.grove.repelTicks = max(user.grove.repelTicks, ticks(5))
+    else:
+      for ally in world.heroes:
+        if ally.team == user.team and ally.hp > 0 and
+            within(user.position, ally.position, referenceDistance(600)):
+          world.restoreMana(ally, 135, heroId, ItemEffect, item.ord.int32)
+    return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId, NoActionError)
   if spec.kind != Consumable:
     return world.finishAction(
       heroId,
@@ -6269,7 +6620,7 @@ proc spellTarget*(world: World, id: int32, value: var WorldObject): bool =
   let hero = heroIndex(world, id)
   if hero >= 0:
     let target = world.heroes[hero]
-    value = WorldObject(id: id, team: target.team, position: target.position,
+    value = WorldObject(id: id, kind: HeroObjectKind, team: target.team, position: target.position,
       hp: target.hp, alive: target.hp > 0 and target.state != Dying)
     return true
   let footman = footmanIndex(world, id)
@@ -7783,7 +8134,7 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   else:
     var target: WorldObject
     if not world.spellTarget(spell.targetId,target) or not target.alive or
-        not world.visible(hero.team,target.position) or hero.mana < spec.manaCost or
+        not world.objectVisibleTo(hero.team, target) or hero.mana < spec.manaCost or
         (not spell.ability.selfCastThroughImmunity and world.spellBlocked(spell.targetId,spell.ability)):
       spell.resolved = true
       hero.castPoseUntil = 0
@@ -8170,7 +8521,7 @@ proc aimAbility*(
     if selected != 0:
       var target: WorldObject
       if not world.spellTarget(selected, target) or not target.alive or
-        not world.visible(hero.team, target.position):
+        not world.objectVisibleTo(hero.team, target):
           return ActionTargetUnavailable
       if ability!=Riftspikes and not spec.canTarget(target.faction == hero.team.ord.int32):
         return ActionTargetUnavailable
@@ -8261,6 +8612,7 @@ proc castAbility(
       if world.spellBlocked(targetId,CausticBolts):return ActionTargetUnavailable
     let victim = world.heroIndex(targetId)
     let creep = world.footmanIndex(targetId)
+    if victim >= 0 and not world.revealed(hero.team, world.heroes[victim]): return ActionTargetUnavailable
     if (victim < 0 and creep < 0) or not world.isEnemyTarget(hero,targetId):
       return ActionTargetUnavailable
     if not world.applyAttackTarget(hero.id,targetId): return hero.lastActionError
@@ -8307,6 +8659,7 @@ proc castAbility(
     millisecondsToTicks(500) else: spec.castTicks)
   spell.released = spec.targetKind == LegacySpellTarget
   if not spell.released:
+    if hero.river.active == Concealment: hero.river.active = NoRune
     hero.castSerial = hero.castSerial +% 1
     spell.serial = hero.castSerial
   snapFacing(hero.body, hero.facing,
@@ -8518,6 +8871,8 @@ proc applyStop*(world: World, heroId: int32): bool =
 proc applyReplayAction*(world: World, action: ReplayAction): bool {.discardable.} =
   ## Applies one recorded bot command without requiring its private VM.
   case action.kind
+  of ActionFortify:
+    world.applyFortify(action.heroId)
   of ActionStop:
     applyStop(world, action.heroId)
   of ActionWalkTo:
@@ -8667,7 +9022,7 @@ proc nearestEnemy(
     let squared = distanceSquared(hero.position, other.position)
     if (squared < bestSquared or (squared == bestSquared and
       targetBefore(other.position, other.id, bestPosition, result, hero.team))) and
-      visible(world, hero.team, other.position):
+      world.revealed(hero.team, other):
         bestSquared = squared
         bestPosition = other.position
         result = other.id
@@ -8719,7 +9074,11 @@ proc updateHero(world: World, hero: Hero) =
     hero.animClip = heroDeathClip
     hero.animTicks = min(hero.deathTicks, HeroDeathTicks)
     if hero.respawnTicks() == 0:
+      let point = hero.position
       world.respawn(hero)
+      if hero.reviving:
+        hero.reviving = false
+        hero.place(point)
     return
 
   if hero.hp <= 0:
@@ -8823,13 +9182,13 @@ proc updateHero(world: World, hero: Hero) =
       if targetHero >= 0:
         let other = world.heroes[targetHero]
         if (other.team == hero.team and not world.canDeny(hero,other.id)) or other.state == Dying or
-            other.hp <= 0 or not visible(world, hero.team, other.position):
+            other.hp <= 0 or not world.revealed(hero.team, other):
           targetHero = -1
     if targetFootman < 0 and targetHero < 0:
       targetBuilding = buildingIndex(world, hero.attackObjectId)
       if targetBuilding >= 0:
         let tower {.cursor.} = world.buildings[targetBuilding]
-        if tower.team == hero.team or not buildingExposed(world, tower) or
+        if (tower.team == hero.team and not world.canDeny(hero, tower.id)) or not buildingExposed(world, tower) or
             not visible(world, hero.team, tower.position):
           targetBuilding = -1
     if targetFootman < 0 and targetHero < 0 and targetBuilding < 0:
@@ -8960,6 +9319,7 @@ proc updateHero(world: World, hero: Hero) =
       if not hero.damageLanded and
           hero.swingTicks >= world.heroHitTicks(hero):
         hero.damageLanded = true
+        if hero.river.active == Concealment: hero.river.active = NoRune
         var damage = hero.heroAttackDamage
         if hero.class.heroSpec.reference.enabled:
           let r = hero.class.heroSpec.reference
@@ -9111,6 +9471,16 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.draftOrder.len)
   for index in world.draftOrder:
     hash.addHashy(index)
+  for team in Team:
+    hash.addHashy(world.glyphReady[team])
+    hash.addHashy(world.fortifiedUntil[team])
+  for courier in world.couriers: hash.addHashy(courier)
+  for ward in world.wards: hash.addHashy(ward)
+  hash.addHashy(world.relicExpires)
+  hash.addHashy(world.runePoint)
+  hash.addHashy(world.rune.ord)
+  hash.addHashy(world.relicDrop)
+  hash.addHashy(world.waveNumber)
   hash.addHashy(world.spawnTimerTicks)
   hash.addHashy(world.heroTurnTicks)
   hash.addHashy(world.heroTurnStart)
@@ -9163,6 +9533,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(tower.id)
     hash.addHashy(tower.team.ord)
     hash.addHashy(tower.lane)
+    hash.addHashy(tower.rangedHall)
     hash.addHashy(tower.tier.ord)
     hash.addHashy(tower.position)
     hash.addHashy(tower.facing)
@@ -9208,6 +9579,12 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.totalXp)
     hash.addHashy(hero.creepXpRemainder)
     hash.addHashy(hero.gold)
+    hash.addHashy(hero.reviving)
+    hash.addHashy(hero.river)
+    hash.addHashy(hero.relicUntil)
+    hash.addHashy(hero.buybackReady)
+    hash.addHashy(hero.reliableGold)
+    for ready in hero.equipmentReady: hash.addHashy(ready)
     hash.addHashy(hero.deaths)
     hash.addHashy(hero.state.ord)
     hash.addHashy(hero.waypointIndex)
@@ -9292,10 +9669,19 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(camp.targetId)
     hash.addHashy(camp.respawnTick)
     hash.addHashy(camp.lastSeenTick)
+    hash.addHashy(camp.boss)
     hash.addHashy(camp.started)
   hash.addHashy(world.footmen.len)
   for footmanSlot in 0 ..< world.footmen.len:
     let footman {.cursor.} = world.footmen[footmanSlot]
+    hash.addHashy(footman.empowered)
+    hash.addHashy(footman.boss)
+    hash.addHashy(footman.echoEnds)
+    hash.addHashy(footman.echoDamage)
+    hash.addHashy(footman.echoHp)
+    hash.addHashy(footman.siege)
+    hash.addHashy(footman.upgrades)
+    hash.addHashy(footman.mega)
     hash.addHashy(footman.id)
     hash.addHashy(footman.kind.ord)
     hash.addHashy(footman.camp)
@@ -9376,6 +9762,7 @@ proc stateHash*(game: Game): uint64 =
   for shot in world.towerShots:
     hash.addHashy(shot.sourceId)
     hash.addHashy(shot.targetId)
+    hash.addHashy(shot.laneShot)
     hash.addHashy(shot.damage)
     hash.addHashy(shot.rimeRank)
     hash.addHashy(shot.causticRank)
@@ -9481,8 +9868,36 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
           spawnWave(world)
 
   world.tick = world.tick +% 1
+  if world.relicExpires > world.tick:
+    for hero in world.heroes:
+      if hero.hp > 0 and within(hero.position, world.relicDrop, WorldScale):
+        hero.relicUntil = world.relicExpires
+        world.relicExpires = 0
+        break
+  if world.preparationTicksLeft == 0: world.updateRiver()
+  world.updateCouriers()
+  world.updateWards()
+  let elapsedMs = world.battleTick.int64 * TickMilliseconds
+  if elapsedMs > 0 and elapsedMs mod 1000 < TickMilliseconds:
+    for fort in world.forts.mitems:
+      if fort.hp > 0: fort.hp = min(FortHp, fort.hp + 3)
+  if elapsedMs > 0 and elapsedMs mod 800 < TickMilliseconds:
+    for i, hero in world.heroes:
+      inc hero.gold
+      world.stats.add(i, GoldMetric, 1)
   world.collectingHits = true
   for footman in world.footmen.mitems:
+    if footman.echoEnds > 0 and world.tick >= footman.echoEnds: footman.hp = 0
+    if footman.boss and footman.hp > 0 and elapsedMs mod 1000 < TickMilliseconds:
+      footman.hp = min(footman.unitMaxHp, footman.hp + 20)
+    if footman.camp == 0 and footman.hp > 0 and not footman.siege:
+      if elapsedMs > 0 and elapsedMs mod 450000 < TickMilliseconds:
+        let before = footman.unitMaxHp
+        footman.upgrades = min(30'i32, int32(elapsedMs div 450000))
+        footman.hp += footman.unitMaxHp - before
+      let period = if footman.kind == MeleeCreep: 2000 else: 500
+      if (world.battleTick mod period) * TickMilliseconds mod period < TickMilliseconds:
+        if footman.hp < footman.unitMaxHp: inc footman.hp
     world.tickGroveStatus(footman)
     footman.ranger.splinterTicks = max(0'i32,footman.ranger.splinterTicks - 1)
     footman.ranger.slowTicks = max(0'i32,footman.ranger.slowTicks - 1)
@@ -9795,6 +10210,7 @@ proc newGame*(
     var point = worldPoint(map.layout.spawns[team.ord])
     point.y = fixedSurfaceHeight(point, team)
     world.heroSpawns[team.ord] = point
+  var hallSeen: array[Team, array[3, bool]]
   for i, site in map.layout.barracks:
     var
       position = worldPoint(site.position)
@@ -9802,7 +10218,7 @@ proc newGame*(
     position.y = fixedSurfaceHeight(position, Team(site.team))
     spawn.y = fixedSurfaceHeight(spawn, Team(site.team))
     world.buildings.add Building(
-      kind: BarracksBuilding,
+      kind: BarracksBuilding, rangedHall: hallSeen[Team(site.team)][site.lane],
       id: FirstBarracksId + int32(i),
       team: Team(site.team), lane: site.lane,
       position: position, spawn: spawn,
@@ -9810,6 +10226,7 @@ proc newGame*(
         site.facing.z - site.position.z),
       hp: BarracksHitPoints, maxHp: BarracksHitPoints
     )
+    hallSeen[Team(site.team)][site.lane] = true
   for team in Team:
     for i, site in map.layout.guards[team.ord]:
       var position = worldPoint(site.position)

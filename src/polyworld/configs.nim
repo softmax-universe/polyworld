@@ -25,7 +25,7 @@ type
     when Clock == ThirtyMillisecondClock:
       # Defaults rounded up to whole 30 ms steps. Other games keep 24 Hz.
       maxTicks*: int32 = 40_000
-      spawnIntervalTicks*: int32 = 667
+      spawnIntervalTicks*: int32 = 1000
     else:
       maxTicks*: int32 = DefaultDurationTicks
       spawnIntervalTicks*: int32 = DefaultSpawnIntervalTicks

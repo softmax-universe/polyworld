@@ -15,7 +15,7 @@ const
   ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 168'u16
+  ReplayGameVersion* = 169'u16
   ActionWalkTo* = 1'u8
   ActionAttackTarget* = 2'u8
   ActionBuyItem* = 3'u8
@@ -36,6 +36,7 @@ const
   ActionHumanChat* = 25'u8
   ActionPolicyChat* = 26'u8
   ActionSystemNotice* = 27'u8
+  ActionFortify* = 28'u8
   MaxReplayBytes* = 64 * 1024 * 1024
   MaxReplayActions* = 10_000_000
   MaxReplayHashes* = 100_000_000
@@ -106,7 +107,7 @@ proc isGameplayAction*(action: ReplayAction): bool =
     ActionAttackMove, ActionCastTarget, ActionCastPoint, ActionUseItemAt,
     ActionLevelAbility, ActionBuyback, ActionDraft, ActionStop, ActionSellItem,
     ActionSwapItems, ActionQueueWalkTo, ActionQueueAttackMove,
-    ActionQueueAttackTarget
+    ActionQueueAttackTarget, ActionFortify
   }
 
 proc initReplayData*(

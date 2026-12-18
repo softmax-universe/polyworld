@@ -57,7 +57,7 @@ block:
     game = denyGame()
     world = game.world
     hero = world.heroes[0]
-  for health in [60'i32, 31, 30, 29, 1, 0]:
+  for health in [550'i32, 276, 275, 274, 1, 0]:
     world.footmen[0].hp = health
     let expected = health > 0 and health < FootmanHp div 2
     doAssert world.canDeny(hero, 1000) == expected
@@ -193,6 +193,7 @@ block:
     enemy = world.heroes[5]
     gold = hero.gold
     enemyGold = enemy.gold
+  enemy.class = VanguardKnight
   enemy.hp = enemy.maxHp
   enemy.state = Marching
   enemy.controls[StunControl].ends = 100_000
@@ -203,7 +204,7 @@ block:
   doAssert world.applyAttackTarget(hero.id, 1000)
   game.tickUntilHit()
   doAssert hero.gold == gold and hero.totalXp == 0
-  doAssert enemy.gold == enemyGold and enemy.totalXp == CreepNearbyXp
+  doAssert enemy.gold == enemyGold and enemy.totalXp == 36
   doAssert world.rewardEffects.len == 1
   doAssert world.rewardEffects[0].heroId == enemy.id
   doAssert world.rewardEffects[0].gold == 0
@@ -221,7 +222,7 @@ block:
   for tick in 0 ..< 60:
     game.tickWorld(nil)
     hashes.add game.stateHash()
-  doAssert world.footmen[0].hp <= 0
+  doAssert world.footmen.len == 0 or world.footmen[0].hp <= 0
   world.restore(initial)
   doAssert world.applyReplayAction(action)
   for expected in hashes:
@@ -237,5 +238,24 @@ block:
   world.denyEffects = @[DenyEffect(heroId: hero.id, victimId: 1000)]
   world.restore(snapshot)
   doAssert world.denyEffects.len == 0 and game.stateHash() == before
+
+block structures:
+  let g = newGame(generateMap(54), ticks(30), 10, false, ReplayData(), drafting = false)
+  let w = g.world
+  let id = w.buildings[0].id
+  let h = w.heroes[w.buildings[0].team.ord * 5]
+  w.buildings[0].hp = 1
+  doAssert w.canDeny(h, id)
+  doAssert w.applyReplayAction(ReplayAction(kind: ActionFortify, heroId: h.id))
+  doAssert not w.applyFortify(w.heroes[h.team.ord * 5 + 1].id)
+  w.hitTarget(StructureHit, id, 100, h.id)
+  doAssert w.buildings[0].hp == 1
+  w.tick += ticks(5)
+  w.hitTarget(StructureHit, id, 100, h.id)
+  doAssert w.buildings[0].hp <= 0 and w.denyEffects.len == 1
+  doAssert h.gold == 603
+  doAssert w.backdoorProtected(h.team, h.position)
+  w.footmen.add Footman(team: Team(1 - h.team.ord), position: h.position, hp: 1)
+  doAssert not w.backdoorProtected(h.team, h.position)
 
 echo "Deny simulation tests passed"

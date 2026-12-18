@@ -19,6 +19,7 @@ proc campGame(size = defaultConfig().mapSize): Game =
     hero.state = Dying
     hero.deathTicks = -100_000
   result.world.syncBuildings()
+  result.world.tick = ticks(30) - 1
   result.tickWorld(nil)
 
 proc member(world: World, camp: int, leader = false): int =
@@ -53,12 +54,13 @@ for size in [defaultConfig().mapSize]:
   let
     game = campGame(size)
     world = game.world
-  doAssert world.camps.len == 14
+  doAssert world.camps.len == 15 and world.camps[^1].boss
   var
     tiers: array[3, int]
     ids: HashSet[int32]
   for index, camp in world.camps:
     doAssert camp.started, "Camp did not fit: " & $size & " " & $index
+    if camp.boss: continue
     inc tiers[camp.tier - 1]
     doAssert camp.count in camp.tier .. (if camp.tier == 3: 5 else: camp.tier + 1)
     let pair = world.camps[index xor 1]
@@ -238,16 +240,18 @@ block:
   world.camps.setLen(1)
   world.footmen.setLen(0)
   world.camps[0].state = EmptyCamp
-  world.camps[0].respawnTick = world.tick + 1
+  world.tick = ticks(60) - 1
   var creep = Footman(id: world.nextFootmanId, team: RedTeam,
     hp: 10_000, kind: MeleeCreep, swingTicks: -1)
   inc world.nextFootmanId
-  creep.place(center)
+  creep.place(WorldPoint(x: center.x + CampRespawnRadius + 1, y: center.y, z: center.z))
   creep.controls[StunControl] =
     ControlTimer(started: world.tick, ends: world.tick + 100)
   world.footmen.add creep
   game.tickWorld(nil)
   doAssert world.footmen.len == world.camps[0].count + 1
+  world.footmen[0].place(world.footmen[1].position)
+  game.tickWorld(nil)
   doAssert world.camps[0].state == FightingCamp
   doAssert world.camps[0].targetId == creep.id
 
@@ -334,12 +338,14 @@ block:
       unit.hp = 0
   game.tickWorld(nil)
   let deadline = world.camps[0].respawnTick
-  doAssert deadline == world.tick + CampRespawnTicks
-  for tick in 0 ..< CampRespawnTicks:
+  doAssert deadline == ticks(60)
+  for tick in world.tick ..< deadline:
     game.tickWorld(nil)
   doAssert world.tick == deadline
   doAssert world.camps[0].state == EmptyCamp
   hero.place(WorldPoint(x: center.x + CampRespawnRadius + WorldScale, y: center.y, z: center.z))
+  world.tick = ticks(120) - 1
+  hero.place(world.forts[0].center)
   game.tickWorld(nil)
   doAssert world.camps[0].state == RestingCamp
   for unit in world.footmen:
@@ -499,7 +505,7 @@ next i
   game.runBotDecisions()
   let vm = game.heroVms[0]
   doAssert not vm.failed, vm.lastError
-  doAssert vm.runtime.getGlobal("camps") == 14
+  doAssert vm.runtime.getGlobal("camps") == 15
   doAssert vm.runtime.getGlobal("tier") == world.camps[0].tier
   doAssert vm.runtime.getGlobal("x") ==
     mapCoordinate(world.camps[0].center.x, hero.team)

@@ -24,7 +24,7 @@ for rate in [1'i32, 4, 7, 100]:
 
 let defaults = GotaConfig()
 doAssert defaults.maxTicks == 40000
-doAssert defaults.spawnIntervalTicks == 667
+doAssert defaults.spawnIntervalTicks == ticks(30)
 let snake = parseConfig("{\"max_ticks\":100,\"spawn_interval_ticks\":50}")
 doAssert snake.maxTicks == 100 and snake.spawnIntervalTicks == 50
 let options = parseGameOptions(@["--seconds", "3"])
@@ -38,10 +38,10 @@ doAssert raw.maximumTicks == 100 and raw.seconds == 3
 
 # Existing tuning keeps its speed in tiles/second to within integer rounding.
 let speed = VanguardKnight.heroMovePerTick(1).float64 * TickRate
-let oldSpeed = 7138.0 * 24
+let oldSpeed = 295.0 * 60000 / 128
 doAssert abs(speed - oldSpeed) < TickRate
 let period = VanguardKnight.heroAttackTicks.float64 * 0.03
-doAssert abs(period - 27.0 / 24) <= 0.015
+doAssert abs(period - 1.7) <= 0.03
 
 # Rational rates survive the room wire format and affect immutable setup hashes.
 let room = RoomMessage(kind: CreateRoom, tickRate: 100,

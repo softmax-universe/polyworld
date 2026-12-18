@@ -974,7 +974,9 @@ proc runGraphics*(
     ## Makes the leader visibly larger without duplicating model assets.
     if unit.critterActive:
       1'f
-    elif unit.leader:
+    elif unit.siege or unit.boss:
+      1.75'f
+    elif unit.leader or unit.mega:
       1.35'f
     else:
       1'f
@@ -1019,6 +1021,9 @@ proc runGraphics*(
       return true
     let viewingTeam = Team(viewMode - 1)
     team == viewingTeam or visible(run.world, viewingTeam, position)
+
+  proc visibleInView(hero: Hero): bool =
+    viewMode == 0 or run.world.revealed(Team(viewMode - 1), hero)
 
   proc visibleInView(unit: Footman): bool =
     ## Neutral units are only visible through the selected team's actual LOS.
@@ -1095,7 +1100,7 @@ proc runGraphics*(
     ## Labels living visible heroes using their bot execution slot.
     for slot, hero in run.world.heroes:
       if slot >= run.config.players.len or hero.state == Dying or hero.hp <= 0 or
-        not visibleInView(hero.team, hero.position):
+        not visibleInView(hero):
           continue
       let anchor = unitRenderPoint(hero.id, hero.position) + vec3(0, 2.4'f, 0)
       worldBarRenderer.addText(
@@ -1153,7 +1158,7 @@ proc runGraphics*(
     renderer.clear()
     for hero in run.world.heroes:
       if hero.state == Dying or hero.hp <= 0 or
-          not visibleInView(hero.team, hero.position):
+          not visibleInView(hero):
         continue
       let
         health = max(hero.hp, 0'i32).float32
@@ -1307,7 +1312,7 @@ proc runGraphics*(
         bestDistance = distance
         result = candidateId
     for hero in run.world.heroes:
-      if hero.state == Dying or not visibleInView(hero.team, hero.position):
+      if hero.state == Dying or not visibleInView(hero):
         continue
       let
         model = heroRenderModel(hero)
@@ -1563,6 +1568,12 @@ proc runGraphics*(
           return
         if shopOpen and not PauseInput.matches(button):
           return
+        if button == KeyU and not repeatedPress:
+          queueLevelAbility(run.world.heroes[options.playerSlot - 1].id, AttributeTrainingSlot)
+          return
+        if button == KeyJ and not repeatedPress:
+          queueFortify(run.world.heroes[options.playerSlot - 1].id)
+          return
         if AttackMoveInput.matches(button) and
           not window.actionDown(ControlInput):
             heldRightMove = false
@@ -1686,7 +1697,7 @@ proc runGraphics*(
     )
     if hero.id == 0 or
       (viewMode != 0 and hero.team != Team(viewMode - 1)) or
-      not visibleInView(hero.team, hero.position):
+      not visibleInView(hero):
         return
     var moves, attacks: seq[Vec3]
     let half = (mapTiles() div 2).float32
@@ -1742,7 +1753,7 @@ proc runGraphics*(
   proc selectionTarget(id: int32): SelectionTarget =
     ## Returns current rendering and camera data for one selectable object.
     let hero = heroById(run.world, id)
-    if hero.id != 0 and visibleInView(hero.team, hero.position):
+    if hero.id != 0 and visibleInView(hero):
       return SelectionTarget(
         found: true,
         position: unitRenderPoint(hero.id, hero.position),
@@ -1942,7 +1953,7 @@ proc runGraphics*(
       directorSubjects.add Subject(
         id: hero.id, owner: int32(hero.slot),
         position: unitRenderPoint(hero.id, hero.position),
-        height: 0.9, radius: 1.2, visible: visibleInView(hero.team, hero.position),
+        height: 0.9, radius: 1.2, visible: visibleInView(hero),
         alive: hero.hp > 0 and hero.state != Dying,
         hp: hero.hp, maxHp: hero.maxHp, complete: true,
         participant: max(hero.targetHeroId, hero.targetBuildingId),
@@ -3145,7 +3156,7 @@ proc runGraphics*(
             )
             inc count
           for heroIndex, hero in run.world.heroes:
-            if not visibleInView(hero.team, hero.position):
+            if not visibleInView(hero):
               heroTrails[heroIndex] = default(array[2, WeaponTrail])
               continue
             let
@@ -3483,6 +3494,30 @@ proc runGraphics*(
               sk.theme.defaultTextColor, "H1", CenterAlign
             )
           if matchMenu == HiddenMatchMenu:
+            proc mapLabel(point: WorldPoint, label: string) =
+              let clip = viewProjection * vec4(renderPoint(point), 1)
+              if clip.w <= 0 or abs(clip.z) > clip.w: return
+              let pos = vec2(clip.x / clip.w * 0.5'f + 0.5'f,
+                0.5'f - clip.y / clip.w * 0.5'f) * window.size.vec2 / sk.uiScale
+              sk.drawLabel(label, pos - vec2(72, 24), vec2(144, 24),
+                sk.theme.defaultTextColor, "Small", CenterAlign)
+            for mob in run.world.footmen:
+              if mob.boss and mob.hp > 0 and visibleInView(mob):
+                mapLabel(mob.position, "River Guardian")
+            if run.world.relicExpires > run.world.tick and (viewMode == 0 or
+                run.world.visible(Team(viewMode - 1), run.world.relicDrop)):
+              mapLabel(run.world.relicDrop, "Revival Relic")
+            if run.world.rune != NoRune and (viewMode == 0 or
+                run.world.visible(Team(viewMode - 1), run.world.runePoint)):
+              mapLabel(run.world.runePoint, $run.world.rune)
+            for team, courier in run.world.couriers:
+              if courier.cargo != NoItem and courier.ready <= run.world.tick and
+                  visibleInView(team, courier.position):
+                mapLabel(courier.position, "Courier")
+            for ward in run.world.wards:
+              if viewMode == 0 or viewMode == ward.team.ord + 1 or
+                  run.world.detects(Team(viewMode - 1), ward.position):
+                mapLabel(ward.position, if ward.detecting: "Reveal Ward" else: "Watch Ward")
             sk.drawRewardTexts(rewardTexts, viewProjection, window.size.vec2)
             drawUi(
               sk,

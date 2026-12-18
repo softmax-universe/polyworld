@@ -30,7 +30,8 @@ block authoritativeShop:
   for client in clients: client.opened()
   exchange()
   clients[0].send(RoomMessage(kind: CreateRoom, name: "Shop QA", number: 10,
-    tickRate: 24, payload: parseConfig("{\"maxTicks\":48}").toJson()))
+    tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator),
+    payload: parseConfig("{\"maxTicks\":48}").toJson()))
   exchange()
   clients[1].send(RoomMessage(kind: JoinRoom, room: clients[0].snapshot.room))
   exchange()
@@ -63,7 +64,7 @@ block authoritativeShop:
   exchange()
   let initial = sessions[0].game.world.clone()
   proc step() =
-    now += 1.0 / 24
+    now += TickRateDenominator.float64 / TickRateNumerator.float64
     relay.advance(now)
     exchange()
     for i, session in sessions:
@@ -121,20 +122,20 @@ block authoritativeShop:
     beforeDamage = hero.heroAttackDamage
     beforeArtifacts = hero.gold
     guestBefore = guest.gold
-  var artifactCost, artifactDamage: int32
+  # The final purchase consumes both components and credits their full cost.
+  let artifactCost = Worldbreaker.itemSpec.cost
+  let artifactDamage = Worldbreaker.itemSpec.damage
   for item in [StormcoilMaul, AbyssalPearl, Worldbreaker]:
     queueBuyItem(hero.id, item.ord.int32)
-    artifactCost += item.itemSpec.cost
-    artifactDamage += item.itemSpec.damage
   sessions[0].flushSubmissions()
   queueBuyItem(guest.id, Worldbreaker.ord.int32)
   sessions[1].flushSubmissions()
   doAssert hero.heroAttackDamage == beforeDamage
   exchange()
   for i in 0 ..< 3: step()
-  doAssert hero.inventory[2] == StormcoilMaul
-  doAssert hero.inventory[3] == AbyssalPearl
-  doAssert hero.inventory[4] == Worldbreaker
+  doAssert hero.inventory[2] == Worldbreaker
+  doAssert hero.inventory[3] == NoItem
+  doAssert hero.inventory[4] == NoItem
   doAssert hero.gold == beforeArtifacts - artifactCost
   doAssert hero.heroAttackDamage == beforeDamage + artifactDamage
   doAssert guest.inventory[0] == Worldbreaker
@@ -142,21 +143,21 @@ block authoritativeShop:
   for session in sessions:
     doAssert session.game.world.heroes[0].heroAttackDamage ==
       beforeDamage + artifactDamage
-  queueSwapItems(hero.id, 4, 5)
-  queueSellItem(hero.id, 2)
+  queueSwapItems(hero.id, 2, 5)
+  queueSellItem(hero.id, 1)
   queueBuyItem(hero.id, Worldbreaker.ord.int32)
   sessions[0].flushSubmissions()
   queueSellItem(guest.id, 0)
   sessions[1].flushSubmissions()
   exchange()
   for i in 0 ..< 3: step()
-  doAssert hero.inventory[4] == NoItem
+  doAssert hero.inventory[1] == NoItem
   doAssert hero.inventory[5] == Worldbreaker
   doAssert hero.inventory[2] == NoItem
   doAssert hero.heroAttackDamage == beforeDamage + artifactDamage -
-    StormcoilMaul.itemSpec.damage
+    KnightArmor.itemSpec.damage
   doAssert hero.gold == beforeArtifacts - artifactCost +
-    StormcoilMaul.itemSpec.cost div 2
+    KnightArmor.itemSpec.cost div 2
   doAssert hero.lastActionError == ActionAlreadyEquipped
   doAssert guest.inventory[0] == NoItem
   doAssert guest.gold == guestBefore - Worldbreaker.itemSpec.cost div 2

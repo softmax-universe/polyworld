@@ -159,7 +159,7 @@ type
     ManaPotion,
     StormcoilMaul,
     AbyssalPearl,
-    Worldbreaker
+    Worldbreaker, WatchWard, RevealWard
   ItemKind* = enum
     Consumable, Equipment
   RecoveryKind* = enum
@@ -760,13 +760,17 @@ const
     ItemSpec(
       name: "Worldbreaker", icon: "ashbloom_scythe",
       kind: Equipment, cost: 3000, damage: 85
-    )
+    ),
+    ItemSpec(name: "Watch Ward", icon: "amethyst_wand", kind: Consumable, cost: 150),
+    ItemSpec(name: "Reveal Ward", icon: "sapphire_ring", kind: Consumable, cost: 200)
   ]
 
 const ArtifactItems* = [StormcoilMaul, AbyssalPearl, Worldbreaker]
 
 const ShopItems* = [
   HealthPotion, VitalityElixir, ManaPotion, ManaElixir, PoisonPotion,
+  WatchWard,
+  RevealWard,
   PortalScroll, SteelHelmet, SteelBuckler, LeatherGauntlets, RangerBoots,
   RubyAmulet, SapphireRing, CrimsonDagger, AmethystWand, SunsteelLongsword,
   RangerBow, IronbarkPauldrons, KnightArmor, ThornwoodStaff, BattleAxe,

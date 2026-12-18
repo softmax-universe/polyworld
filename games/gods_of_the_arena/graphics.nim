@@ -3459,6 +3459,17 @@ proc runGraphics*(
               sk.theme.defaultTextColor, "H1", CenterAlign
             )
           if matchMenu == HiddenMatchMenu:
+            proc mapLabel(point: WorldPoint, label: string) =
+              let clip = viewProjection * vec4(renderPoint(point), 1)
+              if clip.w <= 0 or abs(clip.z) > clip.w: return
+              let pos = vec2(clip.x / clip.w * 0.5'f + 0.5'f,
+                0.5'f - clip.y / clip.w * 0.5'f) * window.size.vec2 / sk.uiScale
+              sk.drawLabel(label, pos - vec2(72, 24), vec2(144, 24),
+                sk.theme.defaultTextColor, "Small", CenterAlign)
+            for ward in run.world.wards:
+              if viewMode == 0 or viewMode == ward.team.ord + 1 or
+                  run.world.detects(Team(viewMode - 1), ward.position):
+                mapLabel(ward.position, if ward.detecting: "Reveal Ward" else: "Watch Ward")
             sk.drawRewardTexts(rewardTexts, viewProjection, window.size.vec2)
             drawUi(
               sk,

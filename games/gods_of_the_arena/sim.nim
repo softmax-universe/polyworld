@@ -59,6 +59,11 @@ type
     x*, y*, z*: int32
   Heading* = object
     x*, z*: int32
+  Ward* = object
+    position*: WorldPoint
+    team*: Team
+    detecting*: bool
+    expires*: int32
   Camp* = object
     center*: WorldPoint
     tier*, count*, appearance*: int
@@ -410,6 +415,7 @@ type
     heroTurnStart*: int
     teamHeroKills*: array[2, int]
     teamHeroDeaths*: array[2, int]
+    wards*: seq[Ward]
     teamVisible*: array[2, seq[uint8]]
     teamExplored*: array[2, seq[uint8]]
     visionCache: array[2, ref VisionCache]
@@ -858,7 +864,27 @@ proc fillVisionKeys(world: World, dest: var seq[int32]) =
 proc heroIndex*(world: World, id: int32): int
 proc footmanIndex(world: World, id: int32): int
 
+proc detects*(world: World, team: Team, point: WorldPoint): bool =
+  for ward in world.wards:
+    if ward.team == team and ward.detecting and ward.expires > world.tick and
+        within(point, ward.position, referenceDistance(950)): return true
+
+proc updateWards(world: World) =
+  for i in countdown(world.wards.high, 0):
+    let ward = world.wards[i]
+    if world.tick >= ward.expires:
+      world.wards.delete(i)
+    elif world.detects(Team(1 - ward.team.ord), ward.position):
+      for hero in world.heroes:
+        if hero.hp > 0 and hero.team != ward.team and
+            within(hero.position, ward.position, referenceDistance(150)):
+          world.wards.delete(i)
+          break
+
 iterator spellVision(world: World, team: Team): tuple[position:WorldPoint, range:int32] =
+  for ward in world.wards:
+    if ward.team == team and not ward.detecting and ward.expires > world.tick:
+      yield (ward.position, referenceDistance(1600))
   for spell in world.casts:
     let caster = world.heroIndex(spell.heroId)
     if caster < 0 or world.heroes[caster].team != team: continue
@@ -5504,6 +5530,13 @@ proc applyUseItem*(
     return world.finishAction(
       heroId, ActionUseItem, slotId, slotId, targetId, ActionInvalidPoint
     )
+  if item in {WatchWard, RevealWard}:
+    let user = world.heroes[index]
+    world.wards.add Ward(position: user.position, team: user.team,
+      detecting: item == RevealWard,
+      expires: world.tick + ticks(if item == WatchWard: 360 else: 180))
+    world.consumeItem(user, slot)
+    return world.finishAction(heroId, ActionUseItem, slotId, slotId, targetId, NoActionError)
   if item in {ArcaneSpellbook, AbyssalPearl}:
     let user = world.heroes[index]
     if user.equipmentReady[item] > world.tick:
@@ -7535,6 +7568,7 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.draftOrder.len)
   for index in world.draftOrder:
     hash.addHashy(index)
+  for ward in world.wards: hash.addHashy(ward)
   hash.addHashy(world.spawnTimerTicks)
   hash.addHashy(world.heroTurnTicks)
   hash.addHashy(world.heroTurnStart)
@@ -7871,6 +7905,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
           spawnWave(world)
 
   world.tick = world.tick +% 1
+  world.updateWards()
   let elapsedMs = world.battleTick.int64 * TickMilliseconds
   if elapsedMs > 0 and elapsedMs mod 1000 < TickMilliseconds:
     for fort in world.forts.mitems:

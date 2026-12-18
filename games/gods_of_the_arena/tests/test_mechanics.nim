@@ -40,3 +40,14 @@ block buyback:
   h.level = 20
   w.tick = ticks(2400)
   doAssert w.buybackPrice(h.id) == 1350
+
+block detection:
+  let g = arena()
+  let w = g.world
+  let h = w.heroes[0]
+  doAssert w.applyBuyItem(h.id, RevealWard.ord)
+  doAssert w.applyUseItem(h.id, 0)
+  doAssert w.detects(h.team, h.position)
+  w.wards.add Ward(team: Team(1 - h.team.ord), position: h.position, expires: 100)
+  g.tickWorld(nil)
+  doAssert w.wards.len == 1 and w.wards[0].detecting

@@ -322,6 +322,10 @@ proc itemDetails*(item: Item): DetailTooltip =
       result.description = "Activate to restore 135 mana to nearby allies and yourself."
     for part in item.components:
       result.rows.add ("Consumes", part.itemSpec.name)
+  elif item == WatchWard:
+    result.description = "Place at your feet to grant team vision for 6 minutes."
+  elif item == RevealWard:
+    result.description = "Place at your feet to reveal hidden wards for 3 minutes. Approach a revealed ward to remove it."
   elif item == PortalScroll:
     result.description = "Double-click or double-tap its key to return home. " &
       "Otherwise, teleport near a living allied tower. Distant aims " &

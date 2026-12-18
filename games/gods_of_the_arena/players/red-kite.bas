@@ -706,27 +706,20 @@ sub inventory()
       inventorySlot(id) = itemSlot
       if itemCooldown(itemSlot) = 0 and inOwnSpawn() = 0 then
         consume = 0
-        if id = 1 and selfMaxHp - selfHp >= 60 then
+        if id = 1 and selfMaxHp - selfHp >= 60 and worldTick >= balmReady then
           consume = threatDistance > 100 and worldTick - hurtTick > (1030 \ tickMilliseconds)
-        elseif id = 2 and selfHp * 2 < selfMaxHp then
-          consume = 1
-        elseif id = 22 and selfMaxMana - selfMana >= 45 then
+        elseif id = 22 and selfMaxMana - selfMana >= 45 and worldTick >= phialReady then
           consume = threatDistance > 100 and worldTick - hurtTick > (1030 \ tickMilliseconds)
-        elseif id = 3 and selfMana * 3 < selfMaxMana then
-          consume = bestId <> 0
-        ' N53b: tools/poison_throws.nim on the red-kite:v59 batches: 11-13 of our
-        ' 12-16 doses per game land on heroes above 150 hp, doses are held only
-        ' 15-27 % of the game and 0.1-0.7 throws finish a hero; Coach's and
-        ' BeWellBot's seats hold doses 65-70 % of the game and land 5-8 throws
-        ' per game at <= 35 hp (each a 150-XP last hit). Throw only when the
-        ' targeted hero is within two doses of death (hp <= 70).
-        elseif id = 4 and bestKind = 2 and selfTarget = bestId and bestId <> 0 and bestHp <= 70 then
-          consume = bestDistance <= attackRange * attackRange
         end if
         if consume then
           accepted = useItem(itemSlot)
           actionError = lastActionError()
           if accepted then
+            if id = 1 then
+              balmReady = worldTick + (10029 \ tickMilliseconds)
+            else
+              phialReady = worldTick + (30029 \ tickMilliseconds)
+            end if
             owned(id) = owned(id) - 1
             if owned(id) = 0 then
               emptySlots = emptySlots + 1
@@ -740,51 +733,24 @@ sub inventory()
   if canShop() = 0 then
     exit sub
   end if
-  ' Reserve three slots for recovery and travel, two for useful equipment,
-  ' and one for a role-specific burst consumable. Stacks top up on return.
+  ' Reserve slots for recovery, travel and equipment.
   budget = selfGold
-  ' N127 (exchange_split on the 160 n102 tapes): the leader's Crossbowman opens
-  ' with a Crimson Dagger (+8 damage) in 80 / 80 games; its level 1-5 basic
-  ' hits on heroes do 54 v our 38 and it wins 2.02 v 1.18 kill exchanges.
-  ' Buy the Dagger first, in the slot the two Poison Potions used.
   if role = 1 then
-    buy(11, 110, 1)
+    buy(11, 450, 1)
   end if
-  buy(8, 100, 1)
-  buy(1, 30, 2)
-  buy(21, 100, 2)
-  buy(22, 45, 2)
+  buy(8, 450, 1)
+  buy(1, 100, 2)
+  buy(21, 135, 2)
+  buy(22, 50, 2)
   if role = 0 or role = 4 then
-    buy(16, 160, 1)
-    buy(2, 75, 2)
+    buy(16, 950, 1)
+    buy(2, 350, 1)
   elseif role = 1 then
-    buy(19, 180, 1)
+    buy(19, 2100, 1)
+    buy(4, 53, 1)
   else
-    buy(20, 190, 1)
-  end if
-  ' N15: there is no natural regeneration and the hoarded gold (1,500-4,800
-  ' unspent at L9+) buys nothing, so top the potion stack up to eight after
-  ' the standard kit, keeping the next buyback price in reserve.
-  ' A buyback leaves the keep within two or three decisions, so fill the
-  ' stack in one decision instead of one potion per decision.
-  for topUp = 1 to 6
-    if budget >= 100 * (selfDeaths + 1) + 30 then
-      buy(1, 30, 8)
-    end if
-  next topUp
-  ' N53: BeWellBot's Warlock and Coach's Arcanist throw 33-48 Poison Potions
-  ' (id 4, 40 gold, 35 damage at once on the current attack target within
-  ' basic-attack range, no cooldown) per game for 7.5-12.9 hero kills; our
-  ' ranged Mage / Support seats bought none (the Mana Elixir held the slot).
-  ' They now keep four doses, bought only from gold above the next buyback
-  ' price (N52's unreserved purchase starved buybacks), and throw one every
-  ' decision at the enemy hero they are attacking (inventory()).
-  if attackRange >= 3 and role <> 1 then
-    for poisonUp = 1 to 4
-      if budget >= 100 * (selfDeaths + 1) + 40 then
-        buy(4, 40, 4)
-      end if
-    next poisonUp
+    buy(12, 450, 1)
+    buy(3, 875, 1)
   end if
 end sub
 

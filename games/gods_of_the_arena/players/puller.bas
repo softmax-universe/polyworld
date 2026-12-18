@@ -537,21 +537,20 @@ sub inventory()
       inventorySlot(id) = itemSlot
       if itemCooldown(itemSlot) = 0 and inOwnSpawn() = 0 then
         consume = 0
-        if id = 1 and selfMaxHp - selfHp >= 60 then
+        if id = 1 and selfMaxHp - selfHp >= 60 and worldTick >= balmReady then
           consume = threatDistance > 100 and worldTick - hurtTick > (1030 \ tickMilliseconds)
-        elseif id = 2 and selfHp * 2 < selfMaxHp then
-          consume = 1
-        elseif id = 22 and selfMaxMana - selfMana >= 45 then
+        elseif id = 22 and selfMaxMana - selfMana >= 45 and worldTick >= phialReady then
           consume = threatDistance > 100 and worldTick - hurtTick > (1030 \ tickMilliseconds)
-        elseif id = 3 and selfMana * 3 < selfMaxMana then
-          consume = bestId <> 0
-        elseif id = 4 and selfTarget = bestId and bestId <> 0 and pullStage = 0 and pullWaiting = 0 then
-          consume = bestDistance <= attackRange * attackRange
         end if
         if consume then
           accepted = useItem(itemSlot)
           actionError = lastActionError()
           if accepted then
+            if id = 1 then
+              balmReady = worldTick + (10029 \ tickMilliseconds)
+            else
+              phialReady = worldTick + (30029 \ tickMilliseconds)
+            end if
             owned(id) = owned(id) - 1
             if owned(id) = 0 then
               emptySlots = emptySlots + 1
@@ -565,22 +564,21 @@ sub inventory()
   if canShop() = 0 then
     exit sub
   end if
-  ' Reserve three slots for recovery and travel, two for useful equipment,
-  ' and one for a role-specific burst consumable. Stacks top up on return.
+  ' Reserve slots for recovery, travel and equipment.
   budget = selfGold
-  buy(8, 100, 1)
-  buy(1, 30, 2)
-  buy(21, 100, 2)
-  buy(22, 45, 2)
+  buy(8, 450, 1)
+  buy(1, 100, 2)
+  buy(21, 135, 2)
+  buy(22, 50, 2)
   if role = 0 or role = 4 then
-    buy(16, 160, 1)
-    buy(2, 75, 2)
+    buy(16, 950, 1)
+    buy(2, 350, 1)
   elseif role = 1 then
-    buy(19, 180, 1)
-    buy(4, 40, 2)
+    buy(19, 2100, 1)
+    buy(4, 53, 1)
   else
-    buy(20, 190, 1)
-    buy(3, 90, 2)
+    buy(12, 450, 1)
+    buy(3, 875, 1)
   end if
 end sub
 

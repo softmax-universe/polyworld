@@ -1884,10 +1884,20 @@ proc findPath(
     elif approaching:
       pathApproachOrigin = approachOrigin
       pathApproachFootprint = approachFootprint
-      query.walkable = lvdApproachWalkable
-      if not preview: query.enterCost = lvdPathEnterCost
-      query.clearance = lvdApproachClearance
-      fillTilePath(query, pathTiles)
+      if flatTerrainReady(w.map.side, w.map.side):
+        fillFlatApproachTilePath(
+          query, w.map.passable, w.blocker, w.occupancy,
+          ignoreId, (if preview: 0'i32 else: OccupiedTilePenalty),
+          approachOrigin.x.int, approachOrigin.y.int,
+          approachOrigin.x.int + approachFootprint.width.int,
+          approachOrigin.y.int + approachFootprint.depth.int,
+          pathTiles
+        )
+      else:
+        query.walkable = lvdApproachWalkable
+        if not preview: query.enterCost = lvdPathEnterCost
+        query.clearance = lvdApproachClearance
+        fillTilePath(query, pathTiles)
     elif flatTerrainReady(w.map.side, w.map.side):
       fillFlatTilePath(query, w.map.passable, w.blocker, w.occupancy,
         ignoreId, (if preview: 0'i32 else: OccupiedTilePenalty), pathTiles)

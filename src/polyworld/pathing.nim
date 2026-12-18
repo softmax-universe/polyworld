@@ -523,6 +523,270 @@ proc fillFlatTilePath*(
   terrainSpace.fillFlatTilePath(query, passable, blockers, occupants,
     ignoreOccupant, occupiedCost, tiles)
 
+type
+  FlatApproachScratch = object
+    spacePtr: pointer
+    width, depth: int
+    seams: seq[uint16]
+    seen: seq[uint32]
+    costs: seq[int64]
+    cameFrom: seq[int32]
+    priorities: seq[uint64]
+    heap: seq[uint64]
+    generation: uint32
+
+var flatApproachScratch: FlatApproachScratch
+
+const FlatEightOffsets = [
+  (0, -1), (1, -1), (1, 0), (1, 1),
+  (0, 1), (-1, 1), (-1, 0), (-1, -1)
+]
+
+proc flatHeapPush(heap: var seq[uint64], value: uint64) {.inline.} =
+  var i = heap.len
+  heap.add value
+  while i > 0:
+    let parent = (i - 1) shr 1
+    if heap[parent] <= value:
+      break
+    heap[i] = heap[parent]
+    i = parent
+  heap[i] = value
+
+proc flatHeapPop(heap: var seq[uint64]): uint64 {.inline.} =
+  result = heap[0]
+  let last = heap.pop()
+  if heap.len == 0:
+    return
+  var i = 0
+  let n = heap.len
+  while true:
+    let left = (i shl 1) + 1
+    if left >= n:
+      break
+    let right = left + 1
+    let smallest = if right < n and heap[right] < heap[left]: right else: left
+    if last <= heap[smallest]:
+      break
+    heap[i] = heap[smallest]
+    i = smallest
+  heap[i] = last
+
+proc flatAdjacentConnected(x, z, dx, dz: int): bool {.inline.} =
+  let
+    dirX = if dx > 0: 0 else: 2
+    dirZ = if dz > 0: 1 else: 3
+  if dx == 0:
+    let link = edgeLink(0, x, z, dirZ)
+    return link.open and link.layer == 0 and link.x == x and link.z == z + dz
+  if dz == 0:
+    let link = edgeLink(0, x, z, dirX)
+    return link.open and link.layer == 0 and link.x == x + dx and link.z == z
+  let
+    viaX = edgeLink(0, x, z, dirX)
+    viaZ = edgeLink(0, x, z, dirZ)
+  if not (viaX.open and viaX.layer == 0 and viaZ.open and viaZ.layer == 0):
+    return false
+  let
+    viaXZ = edgeLink(0, viaX.x, viaX.z, dirZ)
+    viaZX = edgeLink(0, viaZ.x, viaZ.z, dirX)
+  viaXZ.open and viaXZ.layer == 0 and viaXZ.x == x + dx and viaXZ.z == z + dz and
+    viaZX.open and viaZX.layer == 0 and viaZX.x == x + dx and viaZX.z == z + dz
+
+proc flatApproachSeamMask(index, x, z, width, depth: int): uint16 {.inline.} =
+  result = flatApproachScratch.seams[index]
+  if result != 0:
+    return
+  result = 256'u16
+  for direction, offset in FlatEightOffsets:
+    let
+      (dx, dz) = offset
+      nextX = x + dx
+      nextZ = z + dz
+    if nextX >= 0 and nextX < width and nextZ >= 0 and nextZ < depth and
+        flatAdjacentConnected(x, z, dx, dz):
+      result = result or (1'u16 shl direction)
+  flatApproachScratch.seams[index] = result
+
+proc fillFlatApproachTilePath*(
+    query: PathQuery,
+    passable: openArray[uint8], blockers, occupants: openArray[int32],
+    ignoreOccupant, occupiedCost: int32,
+    approachX0, approachZ0, approachX1, approachZ1: int,
+    tiles: var seq[PathTile]
+): PathSearch {.measure.} =
+  ## Fast flat-floor A* into a virtualized rectangular footprint, matching
+  ## `fillTilePath` with approach walkability and clearance callbacks bit-for-bit.
+  let
+    layer = layers[0]
+    width = layer.width
+    depth = layer.depth
+    cells = width * depth
+    spacePtr = cast[pointer](terrainSpace)
+  if query.startX < 0 or query.startX >= width or
+      query.startZ < 0 or query.startZ >= depth or
+      query.finishX < 0 or query.finishX >= width or
+      query.finishZ < 0 or query.finishZ >= depth:
+    tiles.setLen(0)
+    return
+  if flatApproachScratch.spacePtr != spacePtr or
+      flatApproachScratch.width != width or flatApproachScratch.depth != depth:
+    flatApproachScratch.spacePtr = spacePtr
+    flatApproachScratch.width = width
+    flatApproachScratch.depth = depth
+    flatApproachScratch.seams = newSeq[uint16](cells)
+    flatApproachScratch.seen = newSeq[uint32](cells)
+    flatApproachScratch.costs = newSeq[int64](cells)
+    flatApproachScratch.cameFrom = newSeq[int32](cells)
+    flatApproachScratch.priorities = newSeq[uint64](cells)
+    flatApproachScratch.generation = 0
+  let
+    walkable = addr layerWalkable[0]
+    startKey = query.startZ * width + query.startX
+    goalKey = query.finishZ * width + query.finishX
+    goalX = query.finishX
+    goalZ = query.finishZ
+    orthogonalCost =
+      if query.orthogonalCost > 0: query.orthogonalCost
+      else: PathUnitsPerTile
+    diagonalCost =
+      if query.diagonalCost > 0: query.diagonalCost
+      else: int32((int64(orthogonalCost) * 181) div 128)
+    diagHeuristic = min(int64(diagonalCost), 2 * int64(orthogonalCost))
+    orthHeuristic = int64(orthogonalCost)
+  template inApproach(x, z: int): bool =
+    x >= approachX0 and x < approachX1 and z >= approachZ0 and z < approachZ1
+  template tileOpen(key: int): bool =
+    passable[key] == 1'u8 and blockers[key] == 0'i32
+  template octile(x, z: int): int64 =
+    let
+      ax = abs(x - goalX)
+      az = abs(z - goalZ)
+    diagHeuristic * min(ax, az) + orthHeuristic * (max(ax, az) - min(ax, az))
+  let startOpen = walkable[][startKey] and
+    (inApproach(query.startX, query.startZ) or tileOpen(startKey))
+  if not startOpen:
+    tiles.setLen(0)
+    return
+  if startKey == goalKey:
+    result.complete = true
+    tiles.setLen(1)
+    tiles[0] = PathTile(layer: 0, x: query.startX.int32, z: query.startZ.int32)
+    return
+  if flatApproachScratch.generation == uint32.high:
+    for stamp in flatApproachScratch.seen.mitems:
+      stamp = 0
+    flatApproachScratch.generation = 1
+  else:
+    inc flatApproachScratch.generation
+  let
+    generation = flatApproachScratch.generation
+    offsets = [-width, 1 - width, 1, width + 1, width, width - 1, -1,
+      -width - 1]
+    seenArr = addr flatApproachScratch.seen
+    costsArr = addr flatApproachScratch.costs
+    cameFromArr = addr flatApproachScratch.cameFrom
+    prioArr = addr flatApproachScratch.priorities
+  flatApproachScratch.heap.setLen(0)
+  var
+    expansions = 0
+    found = false
+    bestKey = startKey
+    bestHeuristic = octile(query.startX, query.startZ)
+  seenArr[][startKey] = generation
+  costsArr[][startKey] = 0
+  cameFromArr[][startKey] = -1'i32
+  let startEntry = (bestHeuristic.uint64 shl 32) or startKey.uint64
+  prioArr[][startKey] = startEntry
+  flatApproachScratch.heap.flatHeapPush(startEntry)
+  while flatApproachScratch.heap.len > 0 and
+      (query.maxExpansions == 0 or expansions < query.maxExpansions):
+    let
+      entry = flatApproachScratch.heap.flatHeapPop()
+      index = int(uint32(entry and 0xffffffff'u64))
+    if entry != prioArr[][index]:
+      continue
+    inc expansions
+    if index == goalKey:
+      found = true
+      break
+    let
+      x = index mod width
+      z = index div width
+      seams = flatApproachSeamMask(index, x, z, width, depth)
+      currentCost = costsArr[][index]
+      fromApproach = inApproach(x, z)
+    for direction in 0 ..< 8:
+      if (seams and (1'u16 shl direction)) == 0:
+        continue
+      let
+        (dx, dz) = FlatEightOffsets[direction]
+        diagonal = dx != 0 and dz != 0
+        stepCost = if diagonal: diagonalCost else: orthogonalCost
+        nextKey = index + offsets[direction]
+        seen = seenArr[][nextKey] == generation
+        baseCost = currentCost + int64(stepCost)
+      if seen and costsArr[][nextKey] <= baseCost:
+        continue
+      let
+        nextX = x + dx
+        nextZ = z + dz
+        entering = inApproach(nextX, nextZ)
+      if fromApproach and not entering:
+        continue
+      if not walkable[][nextKey] or (not entering and not tileOpen(nextKey)):
+        continue
+      if diagonal:
+        let
+          keyX = index + dx
+          keyZ = index + dz * width
+        if not walkable[][keyX] or not walkable[][keyZ]:
+          continue
+        if entering:
+          if (not inApproach(nextX, z) and not tileOpen(keyX)) or
+              (not inApproach(x, nextZ) and not tileOpen(keyZ)):
+            continue
+        else:
+          if not tileOpen(keyX) or not tileOpen(keyZ):
+            continue
+      var nextCost = baseCost
+      let occupant = occupants[nextKey]
+      if occupant != 0 and occupant != ignoreOccupant:
+        nextCost += occupiedCost
+        if seen and costsArr[][nextKey] <= nextCost:
+          continue
+      seenArr[][nextKey] = generation
+      costsArr[][nextKey] = nextCost
+      cameFromArr[][nextKey] = index.int32
+      let guess = octile(nextX, nextZ)
+      if query.partial and (guess < bestHeuristic or
+          (guess == bestHeuristic and nextKey < bestKey)):
+        bestHeuristic = guess
+        bestKey = nextKey
+      let nextEntry = ((nextCost + guess).uint64 shl 32) or nextKey.uint64
+      prioArr[][nextKey] = nextEntry
+      flatApproachScratch.heap.flatHeapPush(nextEntry)
+  result.expansions = expansions
+  result.complete = found
+  if not found and not query.partial:
+    tiles.setLen(0)
+    return
+  var cursor = if found: goalKey else: bestKey
+  tiles.setLen(0)
+  while cursor >= 0:
+    tiles.add PathTile(
+      layer: 0,
+      x: int32(cursor mod width),
+      z: int32(cursor div width)
+    )
+    cursor = int(cameFromArr[][cursor])
+  var left = 0
+  var right = tiles.len - 1
+  while left < right:
+    swap(tiles[left], tiles[right])
+    inc left
+    dec right
+
 proc findTilePath*(query: PathQuery): PathSearch =
   ## Finds a route with the requested costs, occupancy, and expansion budget.
   terrainSpace.findTilePath(query)

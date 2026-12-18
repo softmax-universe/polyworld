@@ -139,3 +139,40 @@ base, spells, abilities, replays, host, controls, tooltips, observations and
 Frost Warden passed (11 modules total), plus the native GotA build. Archive
 hash, script constants/guards, original icon paths and guide synchronization
 were verified. The existing colorful Endless Winter icon was visually checked.
+
+
+## Soul Tithe conversion follow-up — gameplay 136
+
+KUO runs at spell effect. Above the existing caster-life guard it reads both
+the creep's current UNIT_STATE_LIFE and the caster's learned A053 rank, then
+adds `life × rank × 0.15` mana before killing the creep. The old adapter used
+the creep's displayed integer HP and the rank captured at order start.
+
+Soul Tithe now captures learned rank at release and calculates conversion from
+real creep life, including its 1/10000-HP damage remainder. It floors only after
+applying the percentage, retaining GotA's existing integer mana-grant adapter.
+For example, 99.9999 HP at rank four yields 59 whole mana, rather than treating
+the creep as 100 HP and granting 60. Whole-health conversions are unchanged.
+Damage to the creep and training during windup both affect the released cast;
+training afterward cannot retroactively change its grant.
+
+The source can retain fractional mana, whereas this adapter still floors each
+grant into the existing integer pool; fractional mana accumulation is not
+claimed as reproduced. The 25 mana cost is rank-independent. Cooldown still
+uses the shared cast-start specification, with native mid-windup training
+behavior unverified. The greater-than-one caster-life guard, ordinary targeting,
+sacrifice rewards, stats and skill gates remain unchanged. Existing colorful
+original art is reused. Gameplay version 136 excludes older-rule replays; the
+tape container remains 9.
+
+Regressions cover all four ranks at integer HP and fractional deficits of
+0.0001 and 0.9999 HP. Further cases damage a creep and train into ranks 2/3/4
+during windup, check no early effect, exact mana and sacrifice on release,
+no retroactive grant after further training, and exact pending-cast restore/hash
+replay. The fractional conversion regression fails before the fix and passes
+afterward.
+
+Conversion validation passed: Frost Regent, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks and Embermaw
+(12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
+synchronization were verified. No reference archive or extracted source is tracked.

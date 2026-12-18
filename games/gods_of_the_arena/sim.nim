@@ -6223,7 +6223,8 @@ proc resolveFrostSpell(world: World, spell: var SpellCast): bool =
     if int64(hero.hp) * 10000 - hero.damageRemainder <= 10000: return
     let creep = world.footmanIndex(spell.targetId)
     if creep < 0 or world.footmen[creep].camp != 0: return
-    let mana = world.footmen[creep].hp * 15 * spell.level div 100
+    let life=max(0'i64,int64(world.footmen[creep].hp)*10000-world.footmen[creep].damageRemainder)
+    let mana=int32(life*15*spell.level div 1000000)
     # A sacrifice grants no gold or kill XP. It does not use the deny hit path.
     world.footmen[creep].hp = 0
     world.footmen[creep].state = Dying
@@ -7576,6 +7577,9 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   if hero.class == Ranger:
     hero.refreshRangerAuraValue()
     world.rebuildRangerAuraRecipients()
+  if spell.ability==BoneMarionette:
+    # KUO reads the learned sacrifice rank at spell effect.
+    spell.level=hero.abilityLevels[PassiveAbility]
   if spell.ability==WingedBoot:
     # JC3 stores the learned rank at spell effect for JB3's attack budget.
     spell.level=hero.abilityLevels[SecondaryAbility]

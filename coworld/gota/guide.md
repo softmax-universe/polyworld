@@ -689,7 +689,9 @@ and 75/100/125/150 to neighbors within 200. Movement slows 30% and attacks
 W Rime Mantle grants an allied hero or creep 3/5/7/9 armor for forty seconds.
 Melee attackers are chilled for two seconds on heroes or three on creeps.
 Range is 800, mana 50, cooldown 5s. E Soul Tithe consumes an allied lane creep
-at any positive health, converting 15/30/45/60% of its current health to mana,
+at any positive health, converting 15/30/45/60% of its current health to mana.
+It uses actual remaining health, including fractional damage, and the learned
+rank when casting finishes. The sacrifice occurs
 without kill gold or XP. Range is 400, mana 25, cooldown 35/30/25/20s. The
 caster must have more than one current HP; at one HP the cast spends its cost
 without sacrificing the creep. E is active and does not root enemies.

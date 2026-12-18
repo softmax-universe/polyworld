@@ -258,4 +258,45 @@ for sample in [(1'i32,0'i32,false),(2'i32,9999'i32,true)]:
   doAssert (w.footmen[0].hp==0)==sample[2]
   doAssert w.heroes[0].mana==1000-25+(if sample[2]:330 else:0)
 
+echo "Checking sacrifice conversion uses real current creep life"
+for rank in 1'i32 .. 4:
+  for fraction in [0'i32,1'i32,9999'i32]:
+    let w=fixture()
+    w.heroes[0].mana=1000
+    w.heroes[0].abilityLevels[PassiveAbility]=rank
+    w.footmen.add Footman(id:1000,team:RedTeam,hp:100,damageRemainder:fraction,
+      position:WorldPoint(x:referenceDistance(100)))
+    doAssert w.invoke(PassiveAbility,1000)
+    w.advance(millisecondsToTicks(400))
+    let expected=15*rank-(if fraction>0:1'i32 else:0'i32)
+    doAssert w.heroes[0].mana==1000-25+expected
+    doAssert w.footmen[0].hp==0 and w.footmen[0].state==Dying
+for rank in 2'i32 .. 4:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.level=7;h.abilityLevels=[0'i32,0,rank-1,0];h.mana=1000
+  w.footmen.add Footman(id:1000,team:RedTeam,hp:550,
+    position:WorldPoint(x:referenceDistance(100)))
+  let windup=BoneMarionette.abilitySpec(rank).castTicks
+  doAssert w.invoke(PassiveAbility,1000)
+  w.advance(windup div 2)
+  w.footmen[0].hp=100;w.footmen[0].damageRemainder=1
+  let pending=w.clone()
+  doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  w.advance(windup-windup div 2-1)
+  doAssert h.mana==1000 and w.footmen[0].hp==100
+  w.advance(1)
+  doAssert h.mana==1000-25+15*rank-1
+  doAssert w.footmen[0].hp==0
+  if rank<4:doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  w.advance(1)
+  doAssert h.mana==1000-25+15*rank-1
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  w.advance(windup-windup div 2)
+  if rank<4:doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  w.advance(1)
+  doAssert Game(world:w).stateHash()==hash
+
 echo "Frost Regent checks passed"

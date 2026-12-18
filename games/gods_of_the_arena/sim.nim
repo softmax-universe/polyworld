@@ -7576,6 +7576,9 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   if hero.class == Ranger:
     hero.refreshRangerAuraValue()
     world.rebuildRangerAuraRecipients()
+  if spell.ability in {CircuitSurge,SkyfireBolt,TempestReckoning}:
+    # MZ3/MG3/M73 assign helper rank at spell effect, before chain limits.
+    spell.level=hero.abilityLevels[slot]
   world.releaseStormSpell(spell)
   if spell.ability in {AfterlightSickle,WitheringIdol}:
     # MY3/MN3 compute coil amounts and shield capacity at spell effect.

@@ -379,4 +379,52 @@ block:
   doAssert w.heroes[1].hp<10000 # Already-selected initial victim.
   doAssert w.footmen[0].hp==10000 # Further hops still require visibility.
 
+echo "Checking lightning helpers capture rank and chain limit at release"
+for slot in [PrimaryAbility,SecondaryAbility,UltimateAbility]:
+  let lastRank=if slot==UltimateAbility:3'i32 else:4'i32
+  for rank in 2'i32 .. lastRank:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.level=16;h.abilityLevels=[0'i32,0,0,0]
+    h.abilityLevels[slot]=rank-1
+    if slot==PrimaryAbility:
+      for i in 1 .. 17:
+        w.footmen.add Footman(id:1000+i.int32,team:BlueTeam,hp:10000,
+          position:WorldPoint(z:referenceDistance(300)))
+    let ability=heroAbility(h.class,slot)
+    let spec=ability.abilitySpec(rank)
+    let windup=spec.castTicks
+    doAssert w.applyCastTarget(h.id,slot.ord.int32,if slot==UltimateAbility:h.id else:101'i32)
+    w.advance(windup div 2)
+    let pending=w.clone()
+    doAssert w.applyLevelAbility(h.id,slot.ord.int32)
+    w.advance(windup-windup div 2)
+    doAssert w.casts[0].released and w.casts[0].level==rank
+    doAssert w.heroes[1].hp==10000 and w.heroes[2].hp==10000
+    if rank<lastRank:doAssert w.applyLevelAbility(h.id,slot.ord.int32)
+    let travel=millisecondsToTicks(250*(if slot==PrimaryAbility:spec.extraTargets+1 else:1))
+    w.advance(travel)
+    doAssert w.heroes[1].hp==10000-spec.damage*75 div 100
+    if slot==PrimaryAbility:
+      var hit=1
+      for unit in w.footmen:
+        if unit.hp<10000:
+          inc hit
+          doAssert unit.hp==10000-spec.damage
+      doAssert hit==spec.extraTargets+1
+      doAssert w.heroes[2].hp==10000 # Outside the chain neighborhood.
+    elif slot==SecondaryAbility:
+      doAssert w.heroes[2].hp==10000
+      doAssert w.footmen[0].hp==10000
+    else:
+      doAssert w.heroes[2].hp==10000-spec.damage*75 div 100
+      doAssert w.footmen[0].hp==10000 # Global helper targets heroes only.
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    doAssert w.applyLevelAbility(h.id,slot.ord.int32)
+    w.advance(windup-windup div 2)
+    if rank<lastRank:doAssert w.applyLevelAbility(h.id,slot.ord.int32)
+    w.advance(travel)
+    doAssert Game(world:w).stateHash()==hash
+
 echo "Stormcaller tests passed"

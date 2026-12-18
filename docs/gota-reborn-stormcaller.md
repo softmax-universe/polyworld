@@ -226,3 +226,38 @@ Stormcaller, content, base, spells, abilities, replays, host, controls, tooltips
 observations, attacks and Iron Guardian passed (12 modules total), plus the
 native GotA build. Archive hash, A1FM's damage/target fields, Hmbr attributes,
 original card assets and embedded guide synchronization were verified.
+
+
+## Helper release-rank follow-up — gameplay 134
+
+MZ3 reads A020 rank at spell effect when assigning A1FM to the chain helper.
+MG3 likewise assigns A05S from the current A0JC rank. M73 maps the ordinary
+A29G release rank to A05S ranks 5–7 for global strikes. These helpers retain
+those assigned ranks; later training of the hero does not change them.
+The old port froze the active ranks when the 0.4s windup began.
+
+Circuit Surge, Skyfire Bolt and Tempest Reckoning now capture effect rank when
+casting finishes, before helper setup. This fixes damage on all three and the
+chain's 5/7/9/15-target limit. Training during windup strengthens that cast;
+training after release cannot strengthen it or extend an existing chain.
+Stormfield already reads its current passive rank at release and is unchanged.
+The independent stun carrier, fixed reveals, quarter-second damage clocks,
+chain selection and global hero cohort retain their existing adapters. Stats,
+normal rank tables and unlocks are preserved, with existing colorful icons.
+
+This establishes the scripts' helper-rank selection. Mana payment still uses
+the shared cast-start specification; native cost selection when trained during
+windup remains unverified. Native chain timing/ordering limitations described
+above also remain. Gameplay version 134 excludes older-rule replays; the tape
+container remains 9.
+
+Regressions train Q/W into ranks 2/3/4 and R into 2/3 during windup, then train
+again after release when possible. They verify no early damage, correct delayed
+damage, full chain damage with the exact target cap in a crowded group, global
+hero-only targeting and exact pending-cast restore/hash replay. The new release-
+rank regression fails on the old snapshot and passes after this correction.
+
+Release-rank validation passed: Stormcaller, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks and Duskwarden
+(12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
+synchronization were verified. No reference archive or extracted source is tracked.

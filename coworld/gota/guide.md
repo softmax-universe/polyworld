@@ -926,6 +926,8 @@ Q/W/R releases, including enemies in fog; buildings are excluded. R Tempest
 Reckoning is self-cast and strikes enemy heroes globally for 225/350/475 magical
 damage while revealing their locations. Mana 225/325/450, cooldown 90s.
 Q/W/R have a 0.4s cast point followed by a 0.25s native chain damage delay.
+Damage and Circuit Surge’s target limit capture learned rank when casting
+finishes; later training cannot change a released spell.
 Q/W/E rank gates are 1/3/5/7; R 6/11/16. Ordinary hero levels do not amplify
 spell damage. Spell immunity blocks damage; the self-cast R is still usable.
 See [the port notes](../../docs/gota-reborn-stormcaller.md) for native vision,

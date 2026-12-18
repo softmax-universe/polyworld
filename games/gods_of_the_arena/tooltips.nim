@@ -115,18 +115,18 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Damage per explosion",$spec.damage)
   of CircuitSurge:
     result.subtitle=rankLabel & " / Selected enemy / Chained lightning"
-    result.description="Strikes the selected enemy, then jumps to nearby visible enemies within 500 reference units. Each enemy is hit once for full magical damage. Each jump takes a quarter second."
+    result.description="Strikes the selected enemy, then jumps to nearby visible enemies within 500 reference units. Each enemy is hit once for full magical damage. Each jump takes a quarter second. Damage and target limit capture the learned rank when casting finishes."
     result.rows.add ("Maximum targets",$(spec.extraTargets+1))
   of SkyfireBolt:
     result.subtitle=rankLabel & " / Selected enemy / Brief stun"
-    result.description="Calls down delayed magical lightning with a tiny stun carried by a fast homing strike. The strike follows moving targets; the damage lands on its separate quarter-second clock. Reveals a fixed 1000-reference-unit area around the target for three seconds. Cannot target the ground."
+    result.description="Calls down delayed magical lightning with a tiny stun carried by a fast homing strike. The strike follows moving targets; the damage lands on its separate quarter-second clock. Reveals a fixed 1000-reference-unit area around the target for three seconds. Damage captures the learned rank when casting finishes. Cannot target the ground."
   of Stormfield:
     result.subtitle=rankLabel & " / Passive / Current-health damage"
     result.description="Each successful spell release shocks living enemy units within 1025 reference units, including those in fog. Deals a percentage of current life as magical damage. Buildings are excluded."
     result.rows.add ("Current health damage",$spec.bonusPercent & "%")
   of TempestReckoning:
     result.subtitle=rankLabel & " / Self cast / Global enemy heroes"
-    result.description="Strikes all living enemy heroes across the arena, revealing a fixed area around each for three seconds. Does not damage creeps or buildings. Magical damage is blocked by spell immunity."
+    result.description="Strikes all living enemy heroes across the arena, revealing a fixed area around each for three seconds. Damage captures the learned rank when casting finishes. Does not damage creeps or buildings. Magical damage is blocked by spell immunity."
   of CausticBolts:
     result.subtitle=rankLabel & " / Attack modifier / Autocast"
     result.description="Adds one physical damage to an ordinary attack and poisons its target for two seconds, slowing movement and attacks. Mana is paid when fired. Right-click toggles autocast; a manual shot can reach 600 reference units. Poison does not stack with itself and can finish its victim. Repeated hits refresh it without delaying the next pulse."

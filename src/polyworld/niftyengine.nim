@@ -29,6 +29,97 @@ type
     model: Node
     scale: float32
 
+proc makeSkyGradientImage(): Image =
+  ## Builds a smooth vertical bluish sky gradient tuned so the 3rd-person
+  ## horizon-to-upper-sky view shows a rich clear blue fading to bright horizon mist.
+  const Height = 256
+  result = newImage(1, Height)
+  let
+    zenith = vec3(58'f32, 126'f32, 214'f32)
+    upperSky = vec3(104'f32, 170'f32, 236'f32)
+    lowSky = vec3(166'f32, 208'f32, 244'f32)
+    horizon = vec3(214'f32, 234'f32, 250'f32)
+    nadir = vec3(196'f32, 214'f32, 232'f32)
+  for y in 0 ..< Height:
+    let t = y.float32 / float32(Height - 1)
+    let c =
+      if t < 0.30'f32:
+        mix(zenith, upperSky, t / 0.30'f32)
+      elif t < 0.44'f32:
+        mix(upperSky, lowSky, (t - 0.30'f32) / 0.14'f32)
+      elif t < 0.52'f32:
+        mix(lowSky, horizon, (t - 0.44'f32) / 0.08'f32)
+      else:
+        mix(horizon, nadir, (t - 0.52'f32) / 0.48'f32)
+    result.data[y] = rgbx(c.x.uint8, c.y.uint8, c.z.uint8, 255'u8)
+
+proc makeSkyDome(): Node =
+  ## Builds an inward-facing UV sphere for a smooth 3D bluish sky gradient.
+  const
+    Stacks = 24
+    Slices = 32
+    Radius = 160.0'f32
+  var
+    points: seq[Vec3]
+    normals: seq[Vec3]
+    uvs: seq[Vec2]
+    indices: seq[uint16]
+  for i in 0 .. Stacks:
+    let
+      v = i.float32 / Stacks.float32
+      phi = v * PI.float32
+      sinPhi = sin(phi)
+      cosPhi = cos(phi)
+    for j in 0 .. Slices:
+      let
+        u = j.float32 / Slices.float32
+        theta = u * 2.0'f32 * PI.float32
+        dir = vec3(sinPhi * cos(theta), cosPhi, sinPhi * sin(theta))
+      points.add(dir * Radius)
+      normals.add(-dir)
+      uvs.add(vec2(u, v))
+  let ring = Slices + 1
+  for i in 0 ..< Stacks:
+    for j in 0 ..< Slices:
+      let
+        a = uint16(i * ring + j)
+        b = uint16((i + 1) * ring + j)
+        c = uint16((i + 1) * ring + j + 1)
+        d = uint16(i * ring + j + 1)
+      # Inward-facing winding
+      indices.add([a, c, b, a, d, c])
+  let sampler = TextureSampler(
+    magFilter: LinearMagFilter,
+    minFilter: LinearMinFilter,
+    wrapS: RepeatWrap,
+    wrapT: ClampToEdgeWrap
+  )
+  let mat = Material(
+    name: "sky_dome_mat",
+    baseColor: makeSkyGradientImage(),
+    baseColorSampler: sampler,
+    baseColorFactor: color(1, 1, 1, 1),
+    roughnessFactor: 1.0'f32,
+    metallicFactor: 0.0'f32,
+    doubleSided: true
+  )
+  let prim = Primitive(
+    points: points,
+    normals: normals,
+    uvs: uvs,
+    indices16: indices,
+    material: mat,
+    mode: TrianglesMode
+  )
+  result = Node(
+    name: "sky_dome",
+    visible: true,
+    scale: vec3(1, 1, 1),
+    rot: quat(0, 0, 0, 1),
+    mat: mat4(),
+    mesh: Mesh(name: "sky_dome_mesh", primitives: @[prim])
+  )
+
 proc makeStudioGridImage(): Image =
   ## Builds a crisp 256x256 tileable prototype studio grid texture.
   const Size = 256
@@ -333,9 +424,11 @@ proc runEngine*(options: EngineOptions) =
 
   var unitCube = makeUnitCube()
   var gridGround = makeGridGround()
+  var skyDome = makeSkyDome()
   defer:
     unitCube.clearModelGpu()
     gridGround.clearModelGpu()
+    skyDome.clearModelGpu()
 
   var gpuAssets = loadGpuAssets(vm)
   defer:
@@ -469,6 +562,14 @@ proc runEngine*(options: EngineOptions) =
       vm.scene.skyB.float32 / 255.0'f32,
       1.0'f32
     ))
+
+    # Pass 0: Unlit bluish sky gradient dome centered on the camera.
+    let savedLighting = scene.toon.lighting
+    scene.toon.lighting = UnlitLighting
+    scene.toon.tint = color(1, 1, 1, 1)
+    scene.toon.transform = translate(eye)
+    scene.toon.draw(skyDome)
+    scene.toon.lighting = savedLighting
 
     # Pass 1: Static level scenery (ground, boxes, static models).
     for cmd in vm.scene.commands:

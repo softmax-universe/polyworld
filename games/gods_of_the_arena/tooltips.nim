@@ -129,7 +129,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.description="Strikes all living enemy heroes across the arena, revealing a fixed area around each for three seconds. Does not damage creeps or buildings. Magical damage is blocked by spell immunity."
   of CausticBolts:
     result.subtitle=rankLabel & " / Attack modifier / Autocast"
-    result.description="Adds one physical damage to an ordinary attack and poisons its target for two seconds, slowing movement and attacks. Mana is paid when fired. Right-click toggles autocast; a manual shot can reach 600 reference units. Poison does not stack with itself and can finish its victim."
+    result.description="Adds one physical damage to an ordinary attack and poisons its target for two seconds, slowing movement and attacks. Mana is paid when fired. Right-click toggles autocast; a manual shot can reach 600 reference units. Poison does not stack with itself and can finish its victim. Repeated hits refresh it without delaying the next pulse."
     result.rows.add ("Poison damage per second",$spec.damage)
     result.rows.add ("Movement and attack slow",$spec.slowPercent & "%")
     result.rows.add ("Orb cooldown",seconds(spec.cooldownTicks))

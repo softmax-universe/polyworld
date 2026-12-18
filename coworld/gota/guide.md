@@ -866,17 +866,24 @@ See [the port notes](../../docs/gota-reborn-iron-guardian.md) for costs and limi
 ## Venom Archer poison kit
 
 Venom Archer is class ID 11; `HeroClassCount` is 15 while match seats remain 10.
+Primary agility is 21 + 2.5/level, strength 20 + 1.9 and intelligence 15 + 1.8.
+At levels 1/25, HP is 530/1385, mana 195/754 and average ordinary damage
+45/105. Movement is 285 reference units/s and base attack range 575 units.
 Q Caustic Bolts is an autocast attack modifier: self-target toggles it, enemy
 selection orders one manually enhanced attack (600 range instead of 575).
 It costs 20 mana per fired attack, adds 1 physical damage, then deals
 10/16/22/28 magical damage per second for two seconds and slows attack and
 movement by 10/20/30/40%. Cooldowns are 4/3/0/0 seconds; repeated hits refresh
-rather than stack poison. Passive W Withering Venom snapshots flat attack
+rather than stack poison, preserving the existing pulse phase. Passive W
+Withering Venom snapshots flat attack
 bonus from five target-health bands, doubling at 80/60/40/20% life; the maximum
 is 40/80/120/160 against heroes and half against other targets, rounded down.
 Passive E Barbed Scales grants 10/15/20/25% additional magic resistance;
 enemy nonbuilding damage sources receive 10/15/20/25 magical damage per second
 and matching attack/movement slows. Refresh preserves the first source/rank.
+The shared scheduler processes all due pulses before expiry. Retaliation uses
+its existing strict deadline: a pulse at four seconds is allowed, with cleanup
+on the following callback when no refresh has extended it.
 R Virulent Sting is a homing projectile: five one-second pulses of 60/100/145
 magical damage, initial 40/60/80% attack/movement slow recovering over five
 seconds. Slows affect immune units, damage does not. Afflicted allied heroes

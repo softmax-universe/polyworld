@@ -286,4 +286,42 @@ block:
   w.restore(c)
   doAssert w.heroes[0].mana==1000 and w.heroes[0].ranger.manualArrowTarget==e.id
 
+echo "Checking every due poison pulse before expiry and retaliation cleanup"
+for kind in [CausticBolts,BarbedScales,VirulentSting]:
+  for rank in 1'i32 .. (if kind==VirulentSting:3'i32 else:4'i32):
+    let w=fixture()
+    w.applyVenomPoison(kind,100,101,rank)
+    let started=w.tick
+    let count=if kind==CausticBolts:2'i32 elif kind==BarbedScales:4'i32 else:5'i32
+    w.heroes[0].hp=0;w.heroes[0].state=Dying
+    let snapshot=w.clone()
+    w.tick=started+millisecondsToTicks(count*1000+100)
+    w.updateVenomMechanics()
+    let expected=int64(kind.abilitySpec(rank).damage)*count*7500
+    doAssert (10000'i64-w.heroes[1].hp)*10000+w.heroes[1].damageRemainder==expected
+    if kind==BarbedScales:
+      doAssert w.venomPoisons.len==1 and w.venomPoisons[0].pulses==4
+      doAssert w.heroes[1].venom.moveSlow==kind.abilitySpec(rank).slowPercent
+    else:
+      doAssert w.venomPoisons.len==0 and w.heroes[1].venom.moveSlow==0
+    let hash=Game(world:w).stateHash()
+    w.updateVenomMechanics()
+    doAssert Game(world:w).stateHash()==hash # Same step cannot spend pulses twice.
+    w.restore(snapshot)
+    w.tick=started+millisecondsToTicks(count*1000+100);w.updateVenomMechanics()
+    doAssert Game(world:w).stateHash()==hash
+    if kind==BarbedScales:
+      w.tick=started+millisecondsToTicks(5000);w.updateVenomMechanics()
+      doAssert w.venomPoisons.len==0 and w.heroes[1].venom.moveSlow==0
+      doAssert (10000'i64-w.heroes[1].hp)*10000+w.heroes[1].damageRemainder==expected
+block:
+  let w=fixture()
+  w.applyVenomPoison(CausticBolts,100,101,1)
+  w.advance(millisecondsToTicks(1500))
+  w.applyVenomPoison(CausticBolts,100,101,1)
+  let expires=w.venomPoisons[0].ends
+  w.tick=expires;w.updateVenomMechanics()
+  doAssert w.venomPoisons.len==0
+  doAssert (10000'i64-w.heroes[1].hp)*10000+w.heroes[1].damageRemainder==3*10*7500
+
 echo "Venom Archer tests passed"

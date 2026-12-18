@@ -7639,13 +7639,15 @@ proc updateVenomMechanics*(world:World) =
     let serial=if h>=0:world.heroes[h].venom.dispelSerial else:world.footmen[c].venom.dispelSerial
     if poison.kind==CausticBolts and (serial!=poison.dispelSerial or world.spellImmune(poison.target)):continue
     let spec=poison.kind.abilitySpec(poison.rank)
-    if world.tick>=poison.next:
-      if poison.kind==BarbedScales and (poison.next>poison.ends or world.spellImmune(poison.target)):continue
-      if poison.next<=poison.ends:
-        if not world.spellImmune(poison.target):pending.add (poison.source,poison.target,spec.damage,poison.kind)
-        inc poison.pulses
-        poison.next=poison.started+millisecondsToTicks(1000*(poison.pulses+1))
-    if poison.kind!=BarbedScales and world.tick>=poison.ends:continue
+    if poison.kind==BarbedScales and world.tick>=poison.next and world.spellImmune(poison.target):continue
+    while world.tick>=poison.next and poison.next<=poison.ends:
+      if not world.spellImmune(poison.target):pending.add (poison.source,poison.target,spec.damage,poison.kind)
+      inc poison.pulses
+      poison.next=poison.started+millisecondsToTicks(1000*(poison.pulses+1))
+    if poison.kind==BarbedScales:
+      # SA4 removes the helper on the first callback strictly after its deadline.
+      if world.tick>=poison.next and poison.next>poison.ends:continue
+    elif world.tick>=poison.ends:continue
     var slow=spec.slowPercent
     if poison.kind==VirulentSting:
       let elapsed=(world.tick-poison.started)*TickMilliseconds div 1000

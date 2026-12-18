@@ -2,9 +2,10 @@
 
 The approved Viper mapping becomes **Venom Archer**, class ID 11, with
 **Caustic Bolts**, **Withering Venom**, **Barbed Scales** and **Virulent Sting**.
-There are 12 draft choices / 48 core abilities and ten match seats. Gameplay
-version is 104; the replay container remains version 9. Existing enum IDs remain
-unchanged. Default five-player team rosters remain unchanged.
+The original core port brought the roster to 12 choices / 48 abilities; all
+fifteen approved core kits have since been ported, with ten match seats. The
+core port used gameplay 104; poison scheduling uses 121. The replay container
+remains 9 and existing enum IDs are preserved.
 
 ## Authority and source traces
 
@@ -137,3 +138,41 @@ single-target ultimate; their mirrored sources remain identical.
 
 Validation completed: 40 relevant test modules and the native GotA build pass.
 Scoped new-art image, color, manifest hash, catalog coverage and LFS checks pass.
+
+## Poison scheduling follow-up — gameplay 121
+
+The poison updater previously processed only one due callback before checking
+expiry. If several seconds were due in one update, it could discard Caustic
+Bolts or Virulent Sting with scheduled pulses still unprocessed, or delay
+Barbed Scales' remaining callbacks across later updates. The scheduler now
+processes every due pulse up to the existing deadline before removing a timer.
+Each callback remains anchored to its original start and pulse count.
+
+This preserves the port's existing two one-second Q pulses and five R pulses,
+using A09V/A080's authored DPS, durations and the documented native-clock
+interpretation. SA4 explicitly compares its stored deadline with a strict
+less-than test before damage; E still allows its fourth callback at the
+four-second deadline and removes the helper on the following callback if
+unrefreshed. Its current first source/rank, refresh phase, ordinary-dispel and
+immunity behavior are unchanged. Refreshing Q extends duration without delaying
+the next pulse. Caster death does not cancel a released poison.
+
+All due damage uses the existing collected-hit phase after timer compaction.
+A time jump does not reconstruct intervening actor history: callbacks share the
+published life/immunity state. Exact native floating timer boundaries, same-
+frame dispel/death ordering, and native AEpa/AEsh pulse/refresh priority remain
+adapters. No authored damage, speed, mana, cooldown or rank-gate numbers change.
+
+The tooltip/reference card clarify Q refresh phase and the BASIC guide includes
+current stats and callback behavior. Existing original colorful ability icons
+remain in use. The downloaded archive, raw extracts, terrain and artwork stay
+out of the repository.
+
+Follow-up validation: the overdue-pulse regression failed on the old updater
+and now passes across all Q/E/R ranks. Checks cover expiry damage totals,
+strict retaliation cleanup, caster death, same-step idempotence, refresh-phase
+retention and snapshot/hash reproduction. Venom Archer, content, base, spells,
+abilities, replays, host, controls, tooltips, observations, attacks, Duskwarden
+and Grove Sentinel passed (13 modules total), as did the native GotA build.
+Archive hash, EC77 attributes, A09V/A080 damage fields, SA4's deadline test,
+existing original card assets and embedded guide synchronization were verified.

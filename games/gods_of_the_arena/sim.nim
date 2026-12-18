@@ -13,11 +13,11 @@ import
   bassy, fixxy,
   polyworld/[bodies, hashes, metrics, noises, pathing, profiles, rngs, tapes,
     visions, mailboxes],
-  chats, content, events, motions, progression, targets,
+  chats, combat, content, events, motions, progression, targets,
   maps,
   replays
 
-export events, HeroMaxLevel, progression
+export combat, events, HeroMaxLevel, progression
 
 ## Deterministic animation slots shared by every backend.
 
@@ -225,6 +225,7 @@ type
     guardian*: GuardianStatus
     venom*: VenomStatus
     winter*: WinterStatus
+    combat*: CombatProfile
     hexState*: HexState
     controls*: array[ControlEffect, ControlTimer]
 
@@ -327,6 +328,7 @@ type
     guardian*: GuardianStatus
     venom*: VenomStatus
     winter*: WinterStatus
+    combat*: CombatProfile
     hexState*: HexState
     vitalFailures*: int32
     cinder*: CinderStatus
@@ -1885,30 +1887,25 @@ proc scarDamage*(world:World,source,target:int32):int32 =
 proc emberAttackSpeed(hero:Hero):int32 =
   if hero.ember.tempoTicks>0 or (hero.ember.tempoSwing and hero.swingTicks>=0):40000 else:0
 
-proc negativeArmorScale*(armorHundredths:int32):int64 =
-  ## Native 2 - 0.94^(-armor), using integer exponentiation at 1e9 precision.
-  const Scale=1000000000'i64
-  var power=max(0'i32,-armorHundredths)
-  var base=999381437'i64
-  var remaining=Scale
-  while power>0:
-    if (power and 1)!=0:remaining=remaining*base div Scale
-    base=base*base div Scale
-    power=power shr 1
-  2*Scale-remaining
+proc defenseClass*(unit: Footman): Defense =
+  if unit.combat.enabled: return unit.combat.defense
+  if unit.echoEnds > 0: return HeroDefense
+  if unit.siege: return Fortified
+  if unit.camp > 0: return HeavyArmor
+  Unarmored
 
-type
-  Weapon* = enum HeroWeapon, NormalWeapon, PierceWeapon, SiegeWeapon
-  Defense* = enum HeroDefense, Unarmored, Fortified
-
-const AttackPercent*: array[Weapon, array[Defense, int32]] = [
-  [100'i32, 100, 50], [75'i32, 100, 70],
-  [50'i32, 150, 35], [75'i32, 100, 150]]
+proc defenseClass*(hero: Hero): Defense =
+  if hero.combat.enabled: hero.combat.defense else: HeroDefense
 
 proc weapon(world: World, source: int32): Weapon =
   if world.buildingIndex(source) >= 0: return SiegeWeapon
   let i = world.footmanIndex(source)
-  if i < 0: return HeroWeapon
+  if i < 0:
+    let hero = world.heroIndex(source)
+    if hero >= 0 and world.heroes[hero].combat.enabled: return world.heroes[hero].combat.weapon
+    return HeroWeapon
+  if world.footmen[i].combat.enabled: return world.footmen[i].combat.weapon
+  if world.footmen[i].boss: return ChaosWeapon
   if world.footmen[i].siege: return SiegeWeapon
   if world.footmen[i].kind == RangedCreep: PierceWeapon else: NormalWeapon
 
@@ -1943,9 +1940,9 @@ proc applyDamage[T: Hero | Footman](
       if target.camp == 0:
         armor = (if target.kind == MeleeCreep: 200'i32 else: 0'i32)
         if target.empowered: armor += 100
+    if target.combat.enabled: armor = target.combat.armorHundredths
     if cause == BasicAttack:
-      const defense = when T is Hero: HeroDefense else: Unarmored
-      scaledDamage = scaledDamage * AttackPercent[world.weapon(source)][defense] div 100
+      scaledDamage = scaledDamage * AttackPercent[world.weapon(source)][target.defenseClass] div 100
     if target.frost.armorTicks > 0:
       armor += (1 + 2 * target.frost.armorRank) * 100
       let attacker = world.heroIndex(source)
@@ -1959,21 +1956,14 @@ proc applyDamage[T: Hero | Footman](
     armor += target.veil.loomArmor
     if target.guardian.callTicks>0:armor+=4000
     if target.grove.guardTicks > 0: armor += 100000
-    if armor > 0:
-      # Preserve fractional damage across hits instead of rounding every hit.
-      scaledDamage = max(0'i64, scaledDamage * 10000 div (10000 + 6 * armor))
-    elif armor < 0:
-      let scale=negativeArmorScale(armor)
-      scaledDamage=scaledDamage div 1000000000*scale +
-        scaledDamage mod 1000000000*scale div 1000000000
-  when T is Hero:
-    if cause == AbilityEffect and detail in 0'i32 .. Ability.high.ord.int32 and
+    scaledDamage = mitigateArmor(scaledDamage, armor)
+  if cause == AbilityEffect and detail in 0'i32 .. Ability.high.ord.int32 and
       BaseAbilitySpecs[Ability(detail)].damageKind == MagicDamage and
       not (Ability(detail) == AfterlightSickle and source == target.id):
-        # Hero column of the map's active Magic/Spells damage row is 0.75.
-        scaledDamage = scaledDamage * 75 div 100
-        if target.class==VenomArcher and target.abilityLevels[PassiveAbility]>0:
-          scaledDamage=scaledDamage*(100-BarbedScales.abilitySpec(target.abilityLevels[PassiveAbility]).bonusPercent) div 100
+    scaledDamage = scaledDamage * AttackPercent[SpellsWeapon][target.defenseClass] div 100
+    when T is Hero:
+      if target.class==VenomArcher and target.abilityLevels[PassiveAbility]>0:
+        scaledDamage=scaledDamage*(100-BarbedScales.abilitySpec(target.abilityLevels[PassiveAbility]).bonusPercent) div 100
   when T is Hero:
     if target.class==VenomArcher and scaledDamage>0 and cause!=Execution:
       world.venomRetaliate(target.id,source)
@@ -9781,6 +9771,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.night)
     hash.addHashy(hero.ember)
     hash.addHashy(hero.guardian)
+    hash.addHashy(hero.combat)
     hash.addHashy(hero.hexState)
     hash.addHashy(hero.winter)
     hash.addHashy(hero.venom)
@@ -9923,6 +9914,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.night)
     hash.addHashy(footman.ember)
     hash.addHashy(footman.guardian)
+    hash.addHashy(footman.combat)
     hash.addHashy(footman.hexState)
     hash.addHashy(footman.winter)
     hash.addHashy(footman.venom)

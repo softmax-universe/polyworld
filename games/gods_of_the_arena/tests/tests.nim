@@ -6,6 +6,7 @@ import
   test_audio,
   test_andre,
   test_attacks,
+  test_damage_matrix,
   test_artifacts,
   test_artifact_bots,
   test_base,

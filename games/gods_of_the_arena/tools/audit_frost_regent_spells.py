@@ -31,7 +31,7 @@ echo $rows
 '''
 
 
-def load_reference():
+def load_reference(unit_id='Ulic'):
     if hashlib.sha256((REFERENCE / 'DotA v6.78c.w3x').read_bytes()).hexdigest() != SHA256:
         raise ValueError('Reference archive SHA-256 mismatch')
     extracted = REFERENCE / 'extracted'
@@ -39,7 +39,7 @@ def load_reference():
         (extracted / 'Units/AbilityData.json').read_text())}
     modifications = json.loads((extracted / 'ability-modifications.json').read_text())
     weapon = next(row for row in json.loads(
-        (extracted / 'Units/UnitWeapons.json').read_text()) if row['unitWeapID'] == 'Ulic')
+        (extracted / 'Units/UnitWeapons.json').read_text()) if row['unitWeapID'] == unit_id)
     return abilities, modifications, weapon
 
 

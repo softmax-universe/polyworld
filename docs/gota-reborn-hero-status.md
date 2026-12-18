@@ -80,6 +80,11 @@ adds 92 checks of normal-rank costs, cooldowns, ranges, cast points, gates and
 selected damage fields against extracted ability/helper records. It does not
 broaden the general 482-check audit's scope or establish native runtime parity.
 
+The [Cinderweaver spell/helper audit](gota-reborn-cinderweaver.md#repeatable-spell-and-passive-helper-audit)
+adds 143 checks of normal active spell fields, unlocks, delayed-stun fields,
+wave damage cap and twelve stack-buff helpers. Like the Frost Regent tool,
+it supplements functional tests rather than claiming native runtime parity.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

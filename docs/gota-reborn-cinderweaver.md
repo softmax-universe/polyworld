@@ -213,3 +213,53 @@ replays, host, controls, tooltips, observations, attacks, Hexcaster and Venom
 Archer (13 modules), plus the native GotA build. The archive SHA-256, A01F's
 normal-rank wave values and embedded guide synchronization were verified.
 The reference archive and raw extracted content remain ignored and untracked.
+
+
+## Repeatable spell and passive-helper audit
+
+Run from the repository root:
+
+```sh
+python3 games/gods_of_the_arena/tools/audit_cinderweaver_spells.py
+```
+
+This adds **143 checks** across all fifteen normal skill ranks. The tool uses
+the hash-pinned map archive and ignored extracted records, compiles current
+Cinderweaver spell tables, then compares active mana costs, cooldowns, ranges,
+cast windups, damage and all four skills' unlocks with A01F/A027/A18X/A01P.
+H004's UnitWeapons castpt supplies the unit cast point. Emberwake's nominal
+wave cap is checked against A01F DataB; Flare Pillar's extra delay and stun use
+A027 DataC and HeroDur. Seconds round upward to the existing 30ms grid and
+ranges retain the existing 128-reference-units-per-tile conversion.
+
+The passive checks compare each rank's per-stack attack/movement percentages
+at one, two and three stacks with the twelve Ablo helpers selected by AU3/B13.
+Each helper's HeroDur also checks the shared refresh duration. This checks
+40/55/70/85% attack speed, 4/5/6/7% movement per stack and seven-second duration
+without treating the unused AEev carrier's evasion fields as passive values.
+The carrier's binary Eev1 rows 5–8 remain outside its normal four-rank kit.
+There are no normal-rank binary overrides on the checked records; new ones
+cause an explicit failure requiring reconciliation. Unused extended rows do
+not replace normal values.
+
+This checks compiled content and selected object fields, not every scripted
+or native rule. AU3 helper transitions, spell-effect subscription, stack caps,
+rank changes, wave geometry/budget allocation, interruption and native damage
+ordering remain covered by the source traces and functional tests above. It
+does not authenticate each extracted file against the archive or resolve
+arbitrary unit binary overrides. No new reference art or raw exports are
+committed. Intermediate source, binaries, JSON and per-auditor compiler caches
+remain in ignored project tmp directories.
+
+Validation includes sixteen in-memory negative checks for active/passive field
+drift, missing spells, changed helper values, wrong caster cast points and
+unsupported normal helper overrides. An irrelevant extended passive row is
+accepted. Reference files are never modified by these checks. No gameplay
+values, spell names, icons or replay version change in this verification work.
+
+The Cinderweaver functional test passes, as do all 143 new checks, Frost Regent's
+92 checks and the general 482-check roster audit. Running the three auditors
+concurrently exposed their shared Nim cache for temporary programs all named
+dump. Each auditor now uses its own ignored scratch compiler cache; concurrent
+validation passes after that fix. The compiler-cache correction is committed
+separately from the new Cinderweaver audit.

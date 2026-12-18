@@ -913,10 +913,12 @@ Bolts recalculate it even within that 0.35s lock. Each calculation keeps its own
 0.35s expiry, so an earlier expiry can clear a newer bonus.
 Passive E Barbed Scales grants 10/15/20/25% additional magic resistance;
 enemy nonbuilding damage sources receive 10/15/20/25 magical damage per second
-and matching attack/movement slows. Refresh preserves the first source/rank.
-The shared scheduler processes all due pulses before expiry. Retaliation uses
-its existing strict deadline: a pulse at four seconds is allowed, with cleanup
-on the following callback when no refresh has extended it. Retaliation created
+and matching attack/movement slows. Hits strictly before the shared deadline
+refresh the existing timer, preserving its source/rank. Hits at or after the
+deadline create another timer with its own source, rank and pulse phase; both
+read the refreshed deadline. A pulse at four seconds is allowed. An expired
+callback clears the shared deadline and slow helpers; other timers clean up on
+their own callbacks unless another hit extends the deadline first. Retaliation created
 by damage from an already-dead attacker keeps its timer: dead pulses are lost,
 and an early revival or buyback receives only the remaining pulses. A later
 death cancels it.

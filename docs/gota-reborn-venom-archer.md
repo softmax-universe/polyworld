@@ -87,14 +87,16 @@ The source's MHI test is its magic-immunity predicate. Retaliation is registered
 before supported shield absorption for positive incoming damage; native zero-hit,
 owned-dummy, illusion-owner and special unit-category behavior remains unverified.
 
-SB4 uses a global per-victim deadline, not a timer per caster. Refresh extends
-the deadline while preserving the first source, rank and pulse phase. SA4 checks
-once per second and removes the helpers if the deadline is **strictly earlier**
-than the callback or the target is immune. Thus the deterministic adapter permits
-a fourth pulse exactly at four seconds, removing its slow on the next callback
-if no refresh occurs. Native floating timer boundaries and a possible late-refresh
-window can differ. Caster death does not cancel a released timer. E's magic
-resistance remains a passive separate from the removable retaliation status.
+SB4 uses a global per-victim deadline. A hit strictly before that deadline
+extends it while preserving the existing timer's source, rank and pulse phase.
+A hit at or after the deadline creates another timer, even if the previous
+timer has not cleaned up. The timers then read the same refreshed deadline.
+SA4 checks once per second and removes the shared helpers and clears that
+deadline if it is **strictly earlier** than the callback or the target is immune.
+Thus an unrefreshed timer permits a fourth pulse at four seconds, then cleans up
+on its next callback. See the gameplay-144 follow-up for the overlapping case.
+Caster death does not cancel a released timer. E's magic resistance remains a
+passive separate from the removable retaliation status.
 
 ### Homing ultimate and native engine interpretation
 
@@ -259,3 +261,46 @@ The buyback fixture now expects the already implemented reference cooldown,
 recharge and spent-charge preservation; its affected checks passed on rerun.
 Archive SHA-256 and embedded guide synchronization were verified. No reference
 archive or extracted source is tracked.
+
+
+## Shared retaliation deadline follow-up — gameplay 144
+
+SB4 compares the shared target deadline with `now` using strict `>` for a
+refresh. At equality or later it creates another one-second SA4 timer and stores
+that timer's caster/rank. Both old and new timers read the newly extended target
+deadline. The old port used `>=` and retained only one timer; even a later hit
+before cleanup failed to extend the old timer's deadline.
+
+Barbed Scales now preserves independent pulse phases, sources and ranks while
+sharing the deadline. Each SA4 cleanup clears the shared deadline and all slow
+helpers. Other timers remain registered until their own callbacks; a new hit
+before one of those callbacks can extend the shared deadline again, allowing
+that older timer to resume damage without restoring its removed helper.
+Normal pre-deadline refresh still retains the first source/rank. Immunity and
+future deaths retain their existing cancellation rules, including posthumous
+creation and early revival. Sources may die without cancelling their timers.
+
+Overdue retaliation callbacks run in scheduled order, with stable timer order
+for equal ticks. They use GotA's current actor/immunity state and collected
+combat model, not reconstructed historical state or native event ordering.
+The existing 30ms quantization is retained. The A23U/V/W/X spellbook helpers
+contain A23P/Q/R/S slows with the same B0EA buff. GotA represents active helpers
+with one strongest nonstacking slow; historical cross-rank aura priority and
+refresh/linger timing remain an explicit native-engine adapter. This correction
+establishes script timer/deadline/cleanup behavior, not those engine details.
+
+No hero stats, learned-rank damage tables, training gates, names or colorful
+original icons change. Gameplay version 144 rejects older-rule replays; the
+tape container remains 9. The reference archive and raw extracts stay ignored.
+
+Regressions cover all four E ranks, hits before/at/after expiry, both orderings
+of a boundary hit and pending callback, independent damage/source/phase,
+nonstacking slow, shared cleanup, a new hit between cleanup callbacks, immunity,
+and helper/deadline snapshot hashes. Existing posthumous/buyback tests remain.
+
+Validation: Venom Archer, content, base, spells, abilities, replays, host,
+controls, tooltips, observations, attacks, buybacks and Grove Sentinel passed
+(13 modules), plus the native GotA build. The boundary regression failed before
+the fix and passed afterward. The archive SHA-256, SB4/SA4 strict comparisons,
+four-second GJI constant and embedded guide synchronization were verified.
+No reference archive, raw export, source or artwork is tracked.

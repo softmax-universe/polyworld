@@ -108,6 +108,7 @@ type
     source*, target*, rank*, started*, next*, ends*, pulses*, dispelSerial*: int32
     kind*: Ability
     awaitsRevival*: bool # Retaliation registered after the recipient was already dead.
+    scalesHelper*, retaliationDone*: bool
   VenomBonusClear* = object
     source*, ends*: int32
   GuardianStatus* = object
@@ -7676,19 +7677,30 @@ proc applyVenomPoison*(world:World,kind:Ability,source,target,rank:int32) =
     if h>=0:world.heroes[h].venom.strikeTicks=spec.durationTicks
     else:world.footmen[c].venom.strikeTicks=spec.durationTicks
   let serial=if h>=0:world.heroes[h].venom.dispelSerial else:world.footmen[c].venom.dispelSerial
+  if kind==BarbedScales:
+    # SB4 refreshes only while the shared target deadline is strictly future.
+    # At/after that boundary it creates another timer, even before SA4 cleanup.
+    var refresh=false
+    for old in world.venomPoisons:
+      if old.target==target and old.kind==BarbedScales and not old.retaliationDone and old.ends>world.tick:
+        refresh=true
+    for old in world.venomPoisons.mitems:
+      if old.target==target and old.kind==BarbedScales:
+        old.ends=world.tick+spec.durationTicks
+    if refresh:return
   for i in 0 ..< world.venomPoisons.len:
     var old=world.venomPoisons[i]
-    if old.target==target and old.kind==kind and old.ends>=world.tick:
+    if kind!=BarbedScales and old.target==target and old.kind==kind and old.ends>=world.tick:
       old.ends=world.tick+spec.durationTicks
-      if kind!=BarbedScales:
-        old.source=source
-        old.rank=rank
-        old.dispelSerial=serial
+      old.source=source
+      old.rank=rank
+      old.dispelSerial=serial
       world.venomPoisons[i]=old
       return
   world.venomPoisons.add VenomPoison(source:source,target:target,rank:rank,kind:kind,
     started:world.tick,next:world.tick+millisecondsToTicks(1000),
     ends:world.tick+spec.durationTicks,dispelSerial:serial,
+    scalesHelper:kind==BarbedScales,
     awaitsRevival:kind==BarbedScales and
       (if h>=0:world.heroes[h].hp<=0 or world.heroes[h].state==Dying
        else:world.footmen[c].hp<=0 or world.footmen[c].state==Dying))
@@ -7725,6 +7737,32 @@ proc updateVenomMechanics*(world:World) =
     creep.venom.moveSlow=0;creep.venom.attackSlow=0;creep.venom.strikeTicks=0
   var write=0
   var pending:seq[tuple[source,target,damage:int32,kind:Ability]]
+  # SA4 timers have independent pulse phases but share one target deadline.
+  # Process overdue callbacks in deadline order so one cleanup clears the
+  # shared deadline/helpers before a later timer callback evaluates them.
+  while true:
+    var due = -1
+    for i,poison in world.venomPoisons:
+      if poison.kind==BarbedScales and not poison.retaliationDone and poison.next<=world.tick and
+          (due<0 or poison.next<world.venomPoisons[due].next):due=i
+    if due<0:break
+    let poison=world.venomPoisons[due]
+    let h=world.heroIndex(poison.target)
+    let c=world.footmanIndex(poison.target)
+    let alive=(h>=0 and world.heroes[h].hp>0 and world.heroes[h].state!=Dying) or
+      (c>=0 and world.footmen[c].hp>0 and world.footmen[c].state!=Dying)
+    if (h<0 and c<0) or (not alive and not poison.awaitsRevival) or
+        poison.next>poison.ends or world.spellImmune(poison.target):
+      world.venomPoisons[due].retaliationDone=true
+      for other in world.venomPoisons.mitems:
+        if other.kind==BarbedScales and other.target==poison.target:
+          other.ends=0
+          other.scalesHelper=false
+    else:
+      if alive:
+        pending.add (poison.source,poison.target,poison.kind.abilitySpec(poison.rank).damage,poison.kind)
+      inc world.venomPoisons[due].pulses
+      world.venomPoisons[due].next=poison.started+millisecondsToTicks(1000*(poison.pulses+2))
   for read in 0 ..< world.venomPoisons.len:
     var poison=world.venomPoisons[read]
     let h=world.heroIndex(poison.target)
@@ -7739,16 +7777,13 @@ proc updateVenomMechanics*(world:World) =
     let serial=if h>=0:world.heroes[h].venom.dispelSerial else:world.footmen[c].venom.dispelSerial
     if poison.kind==CausticBolts and (serial!=poison.dispelSerial or world.spellImmune(poison.target)):continue
     let spec=poison.kind.abilitySpec(poison.rank)
-    if poison.kind==BarbedScales and world.tick>=poison.next and world.spellImmune(poison.target):continue
-    while world.tick>=poison.next and poison.next<=poison.ends:
+    if poison.retaliationDone:continue
+    while poison.kind!=BarbedScales and world.tick>=poison.next and poison.next<=poison.ends:
       if not world.spellImmune(poison.target):pending.add (poison.source,poison.target,spec.damage,poison.kind)
       inc poison.pulses
       poison.next=poison.started+millisecondsToTicks(1000*(poison.pulses+1))
-    if poison.kind==BarbedScales:
-      # SA4 removes the helper on the first callback strictly after its deadline.
-      if world.tick>=poison.next and poison.next>poison.ends:continue
-    elif world.tick>=poison.ends:continue
-    var slow=spec.slowPercent
+    if poison.kind!=BarbedScales and world.tick>=poison.ends:continue
+    var slow=if poison.kind==BarbedScales:0'i32 else:spec.slowPercent
     if poison.kind==VirulentSting:
       let elapsed=(world.tick-poison.started)*TickMilliseconds div 1000
       slow=spec.slowPercent*max(0'i32,5-elapsed) div 5
@@ -7762,6 +7797,23 @@ proc updateVenomMechanics*(world:World) =
     world.venomPoisons[write]=poison
     inc write
   world.venomPoisons.setLen(write)
+  for i,poison in world.venomPoisons:
+    if poison.kind!=BarbedScales or not poison.scalesHelper:continue
+    var first=true
+    var slow=0'i32
+    for j,other in world.venomPoisons:
+      if other.kind==BarbedScales and other.scalesHelper and other.target==poison.target:
+        if j<i:first=false
+        slow=max(slow,other.kind.abilitySpec(other.rank).slowPercent)
+    if not first:continue
+    let h=world.heroIndex(poison.target)
+    let c=world.footmanIndex(poison.target)
+    if h>=0 and world.heroes[h].hp>0 and world.heroes[h].state!=Dying:
+      world.heroes[h].venom.moveSlow+=slow
+      world.heroes[h].venom.attackSlow+=slow
+    elif c>=0 and world.footmen[c].hp>0 and world.footmen[c].state!=Dying:
+      world.footmen[c].venom.moveSlow+=slow
+      world.footmen[c].venom.attackSlow+=slow
   for hit in pending:
     world.hitTarget(UnitHit,hit.target,hit.damage,hit.source,AbilityEffect,hit.kind.ord.int32)
 

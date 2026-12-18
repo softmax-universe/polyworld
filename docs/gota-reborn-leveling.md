@@ -127,7 +127,8 @@ follow-up used version 108;
 [Venom Archer’s manual bonus callbacks](gota-reborn-venom-archer.md) used version 140;
 [Venom Archer’s posthumous retaliation](gota-reborn-venom-archer.md) used version 141;
 [Rime Huntress’s persistent proximity helper](gota-reborn-rime-huntress.md) used version 142;
-[Grove Sentinel’s creep regeneration cap](gota-reborn-grove-sentinel.md) advances gameplay version to 143;
+[Grove Sentinel’s creep regeneration cap](gota-reborn-grove-sentinel.md) used version 143;
+[Venom Archer’s shared retaliation deadline](gota-reborn-venom-archer.md) advances gameplay version to 144;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

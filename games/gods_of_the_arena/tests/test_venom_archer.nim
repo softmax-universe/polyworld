@@ -468,4 +468,108 @@ for kind in [CausticBolts,VirulentSting]:
   w.advance(1)
   doAssert w.venomPoisons.len==0
 
+echo "Checking retaliation strict refresh boundary and shared timer deadline"
+for rank in 1'i32 .. 4:
+  for offset in [0'i32,1]:
+    let w=fixture()
+    w.applyVenomPoison(BarbedScales,100,101,rank)
+    let deadline=w.venomPoisons[0].ends
+    w.tick=deadline+offset
+    w.updateVenomMechanics()
+    let oldPulses=w.venomPoisons[0].pulses
+    w.applyVenomPoison(BarbedScales,105,101,rank)
+    doAssert w.venomPoisons.len==2
+    doAssert w.venomPoisons[0].source==100 and w.venomPoisons[1].source==105
+    doAssert w.venomPoisons[0].ends==w.venomPoisons[1].ends
+    let snapshot=w.clone()
+    let before=int64(w.heroes[1].hp)*10000-w.heroes[1].damageRemainder
+    w.advance(millisecondsToTicks(1000))
+    let after=int64(w.heroes[1].hp)*10000-w.heroes[1].damageRemainder
+    doAssert before-after==2'i64*BarbedScales.abilitySpec(rank).damage*7500
+    doAssert w.venomPoisons[0].pulses==oldPulses+1
+    doAssert w.heroes[1].venom.moveSlow==BarbedScales.abilitySpec(rank).slowPercent
+    let hash=Game(world:w).stateHash()
+    w.restore(snapshot)
+    w.advance(millisecondsToTicks(1000))
+    doAssert Game(world:w).stateHash()==hash
+
+echo "Checking a hit at the boundary before that tick's pending callback"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  w.applyVenomPoison(BarbedScales,100,101,rank)
+  let deadline=w.venomPoisons[0].ends
+  w.advance(deadline-w.tick-1)
+  w.tick=deadline
+  w.applyVenomPoison(BarbedScales,105,101,rank)
+  doAssert w.venomPoisons.len==2
+  w.updateVenomMechanics()
+  doAssert w.venomPoisons[0].pulses==4 and w.venomPoisons[1].pulses==0
+  doAssert w.heroes[1].venom.moveSlow==BarbedScales.abilitySpec(rank).slowPercent
+
+echo "Checking pre-deadline refresh retains source/rank and late cleanup clears shared helpers"
+for rank in 1'i32 .. 4:
+  block:
+    let w=fixture()
+    w.applyVenomPoison(BarbedScales,100,101,rank)
+    let deadline=w.venomPoisons[0].ends
+    w.advance(deadline-w.tick-1)
+    let phase=w.venomPoisons[0].next
+    w.applyVenomPoison(BarbedScales,105,101,1)
+    doAssert w.venomPoisons.len==1
+    doAssert w.venomPoisons[0].source==100 and w.venomPoisons[0].rank==rank
+    doAssert w.venomPoisons[0].next==phase and w.venomPoisons[0].ends>deadline
+  block:
+    let w=fixture()
+    w.applyVenomPoison(BarbedScales,100,101,1)
+    let firstDeadline=w.venomPoisons[0].ends
+    w.advance(firstDeadline-w.tick+1)
+    w.applyVenomPoison(BarbedScales,105,101,rank)
+    let sharedDeadline=w.venomPoisons[1].ends
+    w.advance(sharedDeadline-w.tick)
+    doAssert w.venomPoisons.len==2
+    let cleanup=w.venomPoisons[0].next
+    doAssert cleanup<w.venomPoisons[1].next
+    w.advance(cleanup-w.tick)
+    doAssert w.venomPoisons.len==1
+    doAssert w.venomPoisons[0].ends==0 and not w.venomPoisons[0].scalesHelper
+    doAssert w.heroes[1].venom.moveSlow==0 and w.heroes[1].venom.attackSlow==0
+    let remaining=w.venomPoisons[0].next
+    let snapshot=w.clone()
+    let hash=Game(world:w).stateHash()
+    w.venomPoisons[0].scalesHelper=true
+    doAssert Game(world:w).stateHash()!=hash
+    w.restore(snapshot)
+    doAssert Game(world:w).stateHash()==hash
+    w.advance(remaining-w.tick)
+    doAssert w.venomPoisons.len==0
+    # A new hit before that remaining callback restores the shared deadline;
+    # the old timer can pulse again, without restoring its removed helper.
+    w.restore(snapshot)
+    w.applyVenomPoison(BarbedScales,100,101,1)
+    doAssert w.venomPoisons.len==2
+    doAssert not w.venomPoisons[0].scalesHelper and w.venomPoisons[1].scalesHelper
+    let before=int64(w.heroes[1].hp)*10000-w.heroes[1].damageRemainder
+    w.advance(remaining-w.tick)
+    let after=int64(w.heroes[1].hp)*10000-w.heroes[1].damageRemainder
+    doAssert before-after==int64(BarbedScales.abilitySpec(rank).damage)*7500
+    doAssert w.heroes[1].venom.moveSlow==10
+    let replayHash=Game(world:w).stateHash()
+    w.restore(snapshot)
+    w.applyVenomPoison(BarbedScales,100,101,1)
+    w.advance(remaining-w.tick)
+    doAssert Game(world:w).stateHash()==replayHash
+
+block:
+  let w=fixture()
+  w.applyVenomPoison(BarbedScales,100,101,1)
+  w.advance(w.venomPoisons[0].ends-w.tick+1)
+  w.applyVenomPoison(BarbedScales,105,101,4)
+  w.heroes[1].grove.repelTicks=ticks(5)
+  let cleanup=w.venomPoisons[0].next
+  w.advance(cleanup-w.tick)
+  doAssert w.venomPoisons.len==1 and w.venomPoisons[0].ends==0
+  doAssert w.heroes[1].venom.moveSlow==0
+  w.advance(w.venomPoisons[0].next-w.tick)
+  doAssert w.venomPoisons.len==0
+
 echo "Venom Archer tests passed"

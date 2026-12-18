@@ -1,5 +1,8 @@
 # Small neutral camp combat — gameplay 186
 
+Update: [gameplay 187](gota-reborn-large-camps.md) extends physical profiles to
+medium and large camps and renames the shared selection field `poolVariant`.
+
 The largest remaining ordinary-jungle mismatch was the generic camp actor:
 small camps used one or two tier-scaled melee units rather than the reference
 creature groups. This change ports six small-camp compositions and the ten

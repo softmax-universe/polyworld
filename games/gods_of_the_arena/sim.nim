@@ -87,7 +87,7 @@ type
     state*: CampState
     targetId*, respawnTick*, lastSeenTick*: int32
     started*: bool
-    smallVariant*: int32 = -1
+    poolVariant*: int32 = -1
 
   HeroVm* = ref object
     output*: PrintProc
@@ -5367,9 +5367,8 @@ proc initCamps(world: World, map: MapData) =
       world.camps[index].tier = tier
       world.camps[index].count = count
       world.camps[index].appearance = appearance
-      if tier == 1:
-        world.camps[index].smallVariant = 0
-        world.camps[index].count = SmallCampMembers[world.camps[index].smallVariant].len
+      world.camps[index].poolVariant = 0
+      world.camps[index].count = campMembers(tier, 0).len
 
   # A separate neutral objective on walkable ground off the middle lane.
   var pit: NavTile
@@ -5390,12 +5389,12 @@ proc updateBossProgression*(world: World) =
 proc spawnCamp(world: World, index: int, targets: TargetSpace) =
   ## Places a mirrored group on open camp tiles with fresh lifetime IDs.
   var camp = world.camps[index]
-  if camp.smallVariant >= 0:
+  if camp.poolVariant >= 0:
     # Use a paired seed/minute roll, preserving generated-map symmetry.
     var poolRng = initRng(int32((world.matchSeed.int64 + (index div 2).int64 * 104729 +
       (max(0'i32, world.battleTick) div ticks(60)).int64 * 7919) mod int32.high))
-    camp.smallVariant = poolRng.below(6)
-    camp.count = SmallCampMembers[camp.smallVariant].len
+    camp.poolVariant = poolRng.below(camp.tier.campPoolSize)
+    camp.count = campMembers(camp.tier, camp.poolVariant).len
   let
     team =
       if camp.center.x < 0 or (camp.center.x == 0 and camp.center.z < 0):
@@ -5431,7 +5430,7 @@ proc spawnCamp(world: World, index: int, targets: TargetSpace) =
       return
     occupied.add PathTile(layer: tile.layer.int32,
       x: tile.x.int32, z: tile.z.int32)
-    let species = if camp.smallVariant >= 0: SmallCampMembers[camp.smallVariant][slot] else: LegacyNeutral
+    let species = if camp.poolVariant >= 0: campMembers(camp.tier, camp.poolVariant)[slot] else: LegacyNeutral
     let leader = slot == 0 and (camp.boss or camp.count > 1)
     var unit = Footman(
       id: world.nextFootmanId + slot.int32,
@@ -5459,7 +5458,7 @@ proc spawnCamp(world: World, index: int, targets: TargetSpace) =
   for i in first ..< world.footmen.len:
     let unit {.cursor.} = world.footmen[i]
     targets.insert(i, unit.position.x, unit.position.z)
-  world.camps[index].smallVariant = camp.smallVariant
+  world.camps[index].poolVariant = camp.poolVariant
   world.camps[index].count = camp.count
   world.camps[index].started = true
   world.camps[index].state = RestingCamp
@@ -5486,6 +5485,28 @@ proc returnCamp(world: World, index: int) =
   ## Clears combat before walking home; only the boss adapter clears controls.
   world.camps[index].state = ReturningCamp
   world.camps[index].targetId = 0
+  if not world.camps[index].boss:
+    # Reuse the camp's original home slots without forcing guards to cross
+    # through one another in narrow generated corridors. Strict improvement
+    # and stable lifetime-ID order make the reassignment deterministic.
+    var members: seq[int]
+    for i, unit in world.footmen:
+      if unit.camp == index + 1 and unit.hp > 0: members.add i
+    members.sort(proc(a, b: int): int = cmp(world.footmen[a].id, world.footmen[b].id))
+    for pass in 0..<members.len:
+      var changed = false
+      for a in 0..<members.len:
+        for b in a+1..<members.len:
+          let i = members[a]
+          let j = members[b]
+          let before = distanceSquared(world.footmen[i].position, world.footmen[i].home) +
+            distanceSquared(world.footmen[j].position, world.footmen[j].home)
+          let after = distanceSquared(world.footmen[i].position, world.footmen[j].home) +
+            distanceSquared(world.footmen[j].position, world.footmen[i].home)
+          if after < before:
+            swap(world.footmen[i].home, world.footmen[j].home)
+            changed = true
+      if not changed: break
   for unit in world.footmen.mitems:
     if unit.camp == index + 1 and unit.hp > 0:
       unit.targetId = 0
@@ -10382,7 +10403,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(camp.center)
     hash.addHashy(camp.tier)
     hash.addHashy(camp.count)
-    hash.addHashy(camp.smallVariant)
+    hash.addHashy(camp.poolVariant)
     hash.addHashy(camp.appearance)
     hash.addHashy(camp.state.ord)
     hash.addHashy(camp.targetId)

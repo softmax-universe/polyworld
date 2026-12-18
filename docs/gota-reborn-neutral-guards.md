@@ -65,8 +65,9 @@ adapter; it is not identified with the native no-hit GuardReturnTime timer.
 
 At gameplay 182, ordinary neutral species, regeneration, abilities and bounties
 remained generic-tier adapters. [Gameplay 186](gota-reborn-small-camps.md) adds
-ten small-camp physical profiles, native regeneration and bounty dice. Medium
-and large camps and creature spell kits remain separate work. The guard change
+ten small-camp physical profiles, native regeneration and bounty dice. [Gameplay 187](gota-reborn-large-camps.md) adds medium/large physical profiles
+and lets returning ordinary guards exchange their original formation slots
+to avoid corridor jams. Creature spell kits remain separate work. The guard change
 removed the invented full reset.
 Boss leash/immunity/full-reset policy remains pending its own region audit.
 Seed generation, camp spawn blocking, stacking deadlines and placement remain.

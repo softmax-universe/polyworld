@@ -65,7 +65,7 @@ block:
   g.tickWorld(nil)
   var groups=0
   for i,camp in w.camps:
-    if camp.smallVariant<0:continue
+    if camp.tier!=1 or camp.poolVariant<0:continue
     inc groups
     var kinds:seq[NeutralKind]
     for unit in w.footmen:
@@ -73,9 +73,9 @@ block:
         kinds.add unit.neutral
         doAssert unit.hp==unit.unitMaxHp
         doAssert unit.combat.enabled
-    doAssert kinds==SmallCampMembers[camp.smallVariant]
+    doAssert kinds==SmallCampMembers[camp.poolVariant]
     doAssert camp.count==kinds.len
-    doAssert w.camps[i xor 1].smallVariant==camp.smallVariant
+    doAssert w.camps[i xor 1].poolVariant==camp.poolVariant
   doAssert groups==6
   let saved=w.clone()
   var sawReroll=false
@@ -84,10 +84,10 @@ block:
     w.tick=ticks(minute*60)-1
     g.tickWorld(nil)
     for i,camp in w.camps:
-      if camp.smallVariant>=0:
-        doAssert camp.count==SmallCampMembers[camp.smallVariant].len
-        doAssert w.camps[i xor 1].smallVariant==camp.smallVariant
-        sawReroll=sawReroll or camp.smallVariant!=saved.camps[i].smallVariant
+      if camp.tier==1 and camp.poolVariant>=0:
+        doAssert camp.count==SmallCampMembers[camp.poolVariant].len
+        doAssert w.camps[i xor 1].poolVariant==camp.poolVariant
+        sawReroll=sawReroll or camp.poolVariant!=saved.camps[i].poolVariant
   doAssert sawReroll
   let after=g.stateHash()
   w.restore(saved)

@@ -99,7 +99,8 @@ block stacking:
     mob.position.x += 6 * WorldScale
   w.tick = ticks(60) - 1
   g.tickWorld(nil)
-  doAssert w.footmen.len == n * 2
+  doAssert w.footmen.len == n + w.camps[0].count
+  doAssert w.camps[0].count == campMembers(w.camps[0].tier, w.camps[0].poolVariant).len
   w.footmen.setLen(0)
   w.wards.add Ward(position: w.camps[0].center, expires: ticks(180))
   w.tick = ticks(120) - 1

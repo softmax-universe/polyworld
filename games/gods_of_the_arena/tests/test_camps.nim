@@ -60,8 +60,8 @@ for size in [defaultConfig().mapSize]:
     doAssert camp.started, "Camp did not fit: " & $size & " " & $index
     if camp.boss: continue
     inc tiers[camp.tier - 1]
-    if camp.smallVariant >= 0:
-      doAssert camp.count == SmallCampMembers[camp.smallVariant].len
+    if camp.poolVariant >= 0:
+      doAssert camp.count == campMembers(camp.tier, camp.poolVariant).len
     else:
       doAssert camp.count in camp.tier .. (if camp.tier == 3: 5 else: camp.tier + 1)
     let pair = world.camps[index xor 1]
@@ -113,6 +113,10 @@ for team in Team:
   doAssert world.footmen[index].targetHeroId == hero.id
 
   let before = world.footmen[index].hp
+  var homeSlots: seq[tuple[x, y, z: int32]]
+  for mob in world.footmen:
+    if mob.camp == 1: homeSlots.add (mob.home.x, mob.home.y, mob.home.z)
+  homeSlots.sort()
   world.applyControl(unit.id, RootControl, 100)
   doAssert world.footmen[index].controls[RootControl].ends > world.tick
   hero.place(world.forts[hero.team.ord].center)
@@ -128,7 +132,13 @@ for team in Team:
     game.tickWorld(nil)
   doAssert world.camps[0].state == RestingCamp,
     "Guards should settle after controls expire and they walk home"
-  doAssert world.footmen[index].hp == before
+  var returnedSlots: seq[tuple[x, y, z: int32]]
+  for mob in world.footmen:
+    if mob.camp == 1: returnedSlots.add (mob.home.x, mob.home.y, mob.home.z)
+  returnedSlots.sort()
+  doAssert returnedSlots == homeSlots, "Returning formations preserve their original home slots"
+  doAssert world.footmen[index].hp >= before
+  doAssert world.footmen[index].hp <= min(unit.unitMaxHp, before + 11)
 
 echo "Testing proximity wakes camps for heroes and creeps on either team"
 for team in Team:
@@ -327,7 +337,9 @@ block:
       (if i == 0: pool * 15 div 100 else: 0)
     doAssert hero.totalXp * 6000 + hero.creepXpRemainder == expected
   doAssert world.heroes[5].totalXp == 0
-  doAssert killer.gold - gold == NeutralGold[unit.campTier - 1]
+  let bounty = unit.neutral.neutralSpec
+  doAssert killer.gold - gold in bounty.bountyBase + bounty.bountyDice ..
+    bounty.bountyBase + bounty.bountyDice * bounty.bountySides
 
 echo "Testing full-clear cooldown, exact hero blocking radius, and fresh IDs"
 block:
@@ -384,7 +396,7 @@ block:
   doAssert value.camp == 1
   doAssert value.class == world.camps[0].tier
 
-echo "Testing leaders pay double and partial clears never refill"
+echo "Testing leader XP, species bounties and partial clears"
 block:
   let
     game = campGame()
@@ -402,7 +414,9 @@ block:
   world.footmen[index].hp = 1
   game.poison(hero, index)
   doAssert hero.totalXp == 2 * NeutralXp[unit.campTier - 1]
-  doAssert hero.gold - gold == 2 * NeutralGold[unit.campTier - 1]
+  let bounty = unit.neutral.neutralSpec
+  doAssert hero.gold - gold in bounty.bountyBase + bounty.bountyDice ..
+    bounty.bountyBase + bounty.bountyDice * bounty.bountySides
   hero.place(world.forts[hero.team.ord].center)
   for tick in 0 ..< CampRespawnTicks + ticks(1):
     game.tickWorld(nil)

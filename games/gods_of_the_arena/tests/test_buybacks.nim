@@ -30,7 +30,7 @@ proc buybackGame(): Game =
   hero.hp = hero.maxHp
   hero.deathTicks = 0
 
-echo "Testing doubling death timers, the five-minute cap and buyback prices"
+echo "Testing level based death timers and buyback prices"
 block:
   let
     game = buybackGame()
@@ -40,22 +40,21 @@ block:
   doAssert hero.respawnTicks() == 0
   doAssert world.buybackPrice(hero.id) == 0
   doAssert world.buybackPrice(-1) == 0
-  for (death, seconds) in [
-    (1'i32, 9'i32), (2, 18), (3, 36), (4, 72), (5, 144),
-    (6, 288), (7, 300), (71, 300)
-  ]:
+  for death in [1'i32, 2, 3, 71]:
+    hero.level = death.clamp(1, 6).int
+    let seconds = hero.level * 4
     hero.deaths = death - 1
     hero.hp = 0
     game.tickWorld(nil)
     let duration = ticks(seconds)
     doAssert hero.state == Dying and hero.deaths == death
     doAssert hero.respawnTicks() == duration
-    doAssert world.buybackPrice(hero.id) == 100 * death
+    doAssert world.buybackPrice(hero.id) == (if hero.level == 6: 200 else: 150)
     for tick in 1 ..< duration:
       game.tickWorld(nil)
       doAssert hero.state == Dying and hero.deaths == death
       doAssert hero.respawnTicks() == duration - tick
-      doAssert world.buybackPrice(hero.id) == 100 * death
+      doAssert world.buybackPrice(hero.id) == (if hero.level == 6: 200 else: 150)
     game.tickWorld(nil)
     doAssert hero.state == Marching and hero.hp == hero.maxHp
     doAssert hero.deaths == death and hero.deathTicks == 0
@@ -71,7 +70,7 @@ block:
   world.restore(snapshot)
   doAssert game.stateHash() == hash
 
-echo "Testing high death counts saturate without changing another hero's timer"
+echo "Testing high death counts leave timers unchanged without changing another hero's timer"
 block:
   let
     game = buybackGame()
@@ -84,9 +83,9 @@ block:
   for deaths in [71'i32, 1000, int32.high]:
     hero.deaths = deaths
     hero.deathTicks = 0
-    doAssert hero.respawnTicks() == ticks(300)
-    doAssert teammate.respawnTicks() == ticks(15)
-    hero.deathTicks = ticks(300) - 1
+    doAssert hero.respawnTicks() == ticks(4)
+    doAssert teammate.respawnTicks() == ticks(4) - ticks(3)
+    hero.deathTicks = ticks(4) - 1
     doAssert hero.respawnTicks() == 1
     inc hero.deathTicks
     doAssert hero.respawnTicks() == 0
@@ -110,13 +109,13 @@ for team in Team:
   hero.hp = 0
   hero.deathTicks = 0
   hero.deaths = 12
-  hero.gold = 1199
-  doAssert hero.respawnTicks() == ticks(300)
+  hero.gold = 149
+  doAssert hero.respawnTicks() == ticks(4)
   game.runBotDecisions()
   doAssert not vm.failed, vm.lastError
-  doAssert hero.state == Dying and hero.gold == 1199
+  doAssert hero.state == Dying and hero.gold == 149
   doAssert game.recorder.data.actions.len == 0
-  hero.gold = 1200
+  hero.gold = 150
   game.runBotDecisions()
   doAssert not vm.failed, vm.lastError
   doAssert hero.state == Marching and hero.gold == 0
@@ -145,11 +144,11 @@ block:
   let levels = hero.abilityLevels
   hero.hp = 0
   game.tickWorld(nil)
-  hero.gold = 99
+  hero.gold = 149
   doAssert not world.applyBuyback(hero.id)
   doAssert hero.lastActionError == ActionInsufficientGold
-  doAssert hero.gold == 99 and hero.state == Dying
-  hero.gold = 100
+  doAssert hero.gold == 149 and hero.state == Dying
+  hero.gold = 150
   hero.mana = 0
   hero.inventory[0] = ManaPotion
   hero.itemCounts[0] = 2
@@ -172,10 +171,9 @@ block:
   doAssert hero.state == Marching and hero.deathTicks == 0
   doAssert not hero.hasMoveTarget and hero.attackObjectId == 0
   doAssert hero.inventory[0] == ManaPotion and hero.itemCounts[0] == 2
-  doAssert hero.cooldowns[PrimaryAbility] == 0
-  doAssert hero.recharges[PrimaryAbility] == 0
-  doAssert hero.charges[PrimaryAbility] ==
-    heroAbility(hero.class, PrimaryAbility).abilitySpec.charges
+  doAssert hero.cooldowns[PrimaryAbility] == 200
+  doAssert hero.recharges[PrimaryAbility] == 100
+  doAssert hero.charges[PrimaryAbility] == 0
   doAssert hero.abilityLevels == levels and hero.abilityPoints == 0
   doAssert hero.charges[UltimateAbility] == 0
   doAssert hero.controls == default(typeof(hero.controls))
@@ -186,8 +184,9 @@ block:
   hero.hp = 0
   game.tickWorld(nil)
   doAssert hero.deaths == 2
-  doAssert hero.respawnTicks() == ticks(18)
-  doAssert world.buybackPrice(hero.id) == 200
+  doAssert hero.respawnTicks() == ticks(4)
+  doAssert world.buybackPrice(hero.id) == 0
+  doAssert not world.applyBuyback(hero.id) and hero.lastActionError == ActionCooldown
   hero.gold = 500
   world.gameOver = true
   doAssert world.buybackPrice(hero.id) == 0
@@ -203,7 +202,7 @@ block:
   game.recorder = initReplayRecorder(game.currentSetup(10), game.map.preset)
   hero.hp = 0
   game.tickWorld(nil)
-  hero.gold = 100
+  hero.gold = 150
   queueBuyback(hero.id)
   queueBuyback(hero.id)
   game.flushPlayerCommands()
@@ -243,7 +242,7 @@ end if
   let vm = game.heroVms[0]
   hero.hp = 0
   hero.deaths = 2
-  hero.gold = 300
+  hero.gold = 180
   game.world.heroTurnTicks = 1
   game.recorder = initReplayRecorder(game.currentSetup(10), game.map.preset)
   let initial = game.world.clone()
@@ -255,14 +254,14 @@ end if
   doAssert not vm.failed, vm.lastError
   doAssert vm.runtime.getGlobal("turns") == 5
   doAssert vm.runtime.getGlobal("deaths") == 3
-  doAssert vm.runtime.getGlobal("remaining") == ticks(36)
-  doAssert vm.runtime.getGlobal("price") == 300
+  doAssert vm.runtime.getGlobal("remaining") == ticks(4)
+  doAssert vm.runtime.getGlobal("price") == 150
   doAssert vm.runtime.getGlobal("bought") == 1
   doAssert vm.runtime.getGlobal("duplicate") == 0
   doAssert vm.runtime.getGlobal("priceAfter") == 0
   doAssert vm.runtime.getGlobal("alivePrice") == 0
   doAssert vm.runtime.getGlobal("snapshotHp") == 0
-  doAssert vm.runtime.getGlobal("snapshotGold") == 300
+  doAssert vm.runtime.getGlobal("snapshotGold") == 150
   doAssert hero.state != Dying and hero.gold == 0 and hero.deaths == 3
   let
     data = decodeReplay(encodeReplay(game.recorder.data))

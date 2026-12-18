@@ -182,6 +182,7 @@ type
     creepXpRemainder*: int
       ## Carries fractional shared creep XP between deaths.
     gold*: int
+    buybackReady*: int32
     reliableGold*: int
     equipmentReady*: array[Item, int32]
     deaths*: int32
@@ -617,9 +618,6 @@ const
   HeroMeleeAttackMoveRange* = 480_000'i32
     ## Attack-move melee chase radius, much larger than idle aggro.
   HeroLanes = [0, 0, 1, 2, 2]
-  HeroRespawnTicks = ticks(8)
-  HeroMaxRespawnTicks = ticks(5 * 60)
-  HeroBuybackGold = 100'i32
   FootmanGoldReward = 15
   HeroXpReward = 150
   HeroGoldReward = 100
@@ -3808,17 +3806,10 @@ proc purchaseReason*(world: World, heroId, itemId: int32): string =
   world.purchaseError(heroId, itemId).actionErrorMessage()
 
 proc respawnTicks*(hero: Hero): int32 =
-  ## Doubles each hero's death delay up to five minutes, including animation.
-  if hero.state != Dying:
-    return 0
-  var
-    duration = HeroDeathTicks + HeroRespawnTicks
-    deaths = max(1'i32, hero.deaths)
-  # Stop at the cap before doubling can overflow, even for huge death counts.
-  while deaths > 1 and duration < HeroMaxRespawnTicks:
-    duration = min(HeroMaxRespawnTicks, duration * 2)
-    dec deaths
-  int32(clamp(int64(duration) - int64(hero.deathTicks), 0'i64, int32.high.int64))
+  ## Time dead includes the death animation.
+  if hero.state != Dying: return 0
+  let duration = ticks(4 * max(1, hero.level))
+  int32(clamp(duration.int64 - hero.deathTicks, 0'i64, int32.high.int64))
 
 proc buybackPrice*(world: World, heroId: int32): int32 =
   ## Returns this dead hero's gold price, or zero when buyback is unavailable.
@@ -3827,7 +3818,11 @@ proc buybackPrice*(world: World, heroId: int32): int32 =
   let index = world.heroIndex(heroId)
   if index < 0 or world.heroes[index].state != Dying or world.gameOver:
     return 0
-  max(1'i32, world.heroes[index].deaths) * HeroBuybackGold
+  let hero = world.heroes[index]
+  if hero.buybackReady > world.tick: return 0
+  let minutes = max(0'i32, world.battleTick) div ticks(60)
+  let nominal = 100 + 3 * hero.level * hero.level div 2 + 15 * minutes
+  min(3000, (nominal div 50 + 1) * 50).int32
 
 proc buybackError(world: World, heroId: int32): ActionError =
   ## Validates a buyback without changing the hero or spending gold.
@@ -3840,6 +3835,7 @@ proc buybackError(world: World, heroId: int32): ActionError =
     return ActionMatchEnded
   if world.heroes[index].state != Dying:
     return ActionNotDead
+  if world.heroes[index].buybackReady > world.tick: return ActionCooldown
   if world.heroes[index].gold < world.buybackPrice(heroId):
     return ActionInsufficientGold
   NoActionError
@@ -4801,6 +4797,7 @@ proc applyBuyback*(world: World, heroId: int32): bool =
     price = world.buybackPrice(heroId)
   when defined(replayEvents):
     let beforeGold = hero.gold
+  hero.buybackReady = world.tick + ticks(360)
   hero.gold -= price
   hero.reliableGold = max(0, hero.reliableGold - price)
   when defined(replayEvents):
@@ -7607,6 +7604,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.totalXp)
     hash.addHashy(hero.creepXpRemainder)
     hash.addHashy(hero.gold)
+    hash.addHashy(hero.buybackReady)
     hash.addHashy(hero.reliableGold)
     for ready in hero.equipmentReady: hash.addHashy(ready)
     hash.addHashy(hero.deaths)

@@ -29,3 +29,14 @@ block recipe:
   doAssert h.gold == 0 and SapphireRing notin h.inventory
   doAssert w.applyUseItem(h.id, 0) and w.spellImmune(h.id)
   doAssert not w.applyUseItem(h.id, 0)
+
+block buyback:
+  let w = arena().world
+  let h = w.heroes[0]
+  h.state = Dying
+  h.level = 6
+  w.tick = ticks(600)
+  doAssert w.buybackPrice(h.id) == 350
+  h.level = 20
+  w.tick = ticks(2400)
+  doAssert w.buybackPrice(h.id) == 1350

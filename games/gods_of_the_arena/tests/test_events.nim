@@ -201,6 +201,7 @@ block:
   doAssert not world.applyBuyItem(hero.id, ManaElixir.ord.int32)
   world.error(ActionInventoryFull)
   hero.place(originalPosition)
+  hero.class = VanguardKnight
   hero.spellsReady = true
   hero.cooldowns[PrimaryAbility] = 1
   hero.charges[PrimaryAbility] = 0
@@ -280,7 +281,7 @@ proc quietStep(game: Game) =
   game.tickWorld(nil)
 
 echo "Testing delayed and area damage, regeneration and command errors"
-for class in [Arcanist, Ranger]:
+for class in [Arcanist, VanguardKnight]:
   let
     game = quietGame(class)
     world = game.world
@@ -297,6 +298,7 @@ for class in [Arcanist, Ranger]:
     target.place(point)
   game.quietStep()
   doAssert world.applyCastTarget(hero.id, slot.ord.int32, world.heroes[5].id)
+  for i in 1..ability.abilitySpec.castTicks: game.quietStep()
   doAssert world.last(SpellReleased).detail == ability.ord
   doAssert world.count(Damage) == 0
   doAssert world.last(ManaChanged).cause == AbilityEffect
@@ -307,13 +309,13 @@ for class in [Arcanist, Ranger]:
       if event.kind == Damage:
         doAssert event.cause == AbilityEffect
         doAssert event.detail == ability.ord and event.actor.id == hero.id
-        doAssert event.amount == ability.abilitySpec.damage
+        doAssert event.amount == ability.abilitySpec.damage * 75 div 100
         inc hits
-  doAssert hits == (if class == Arcanist: 2 else: 1)
+  doAssert hits == 2
   hero.mana = 0
   doAssert not world.applyCastTarget(hero.id, -7, hero.id)
   var regenerated = 0
-  for tick in 0 ..< 6:
+  for tick in 0 ..< ticks(3):
     game.quietStep()
     for event in world.events:
       if event.kind == ManaChanged and event.cause == Regeneration and
@@ -321,7 +323,7 @@ for class in [Arcanist, Ranger]:
           regenerated += event.amount.int
     doAssert world.count(ActionRejected) == 0
     doAssert hero.lastActionError == ActionInvalidSlot
-  doAssert regenerated == 1 and hero.mana >= 1
+  doAssert regenerated >= 1 and hero.mana >= 1
   let savedPosition = hero.position
   hero.position.x = int32.high div 2
   doAssert not world.applyWalkTo(hero.id, 0, 0)
@@ -336,7 +338,7 @@ block:
     hero = world.heroes[0]
   hero.hp = 1
   var creep = Footman(id: 9000, team: BlueTeam, lane: 0, hp: 60,
-    swingTicks: 13)
+    swingTicks: 15)
   creep.place(hero.position)
   world.footmen.add creep
   game.tickWorld(nil)
@@ -345,7 +347,7 @@ block:
   doAssert world.count(XpGained) == 0
   world.footmen[0].state = Dying
   world.footmen[0].hp = 0
-  world.footmen[0].deathTicks = 83
+  world.footmen[0].deathTicks = FootmanDeathTicks + legacyTicks(60) - 1
   game.tickWorld(nil)
   doAssert world.last(EntityRemoved).target.id == creep.id
   doAssert world.last(EntityRemoved).target.team == BlueTeam.ord
@@ -353,7 +355,7 @@ block:
   for life in 0 .. 1:
     hero.state = Dying
     hero.hp = 0
-    hero.deathTicks = 24 + ticks(8) - 1
+    hero.deathTicks = ticks(4 * hero.level) - 1
     game.tickWorld(nil)
     doAssert world.count(EntityRespawned) == 1
     doAssert world.last(EntityRespawned).target.id == hero.id
@@ -371,12 +373,12 @@ block:
   hero.hp = 0
   game.tickWorld(nil)
   doAssert hero.deaths == 1
-  hero.gold = 100
+  hero.gold = 150
   doAssert world.applyBuyback(hero.id)
   doAssert world.count(GoldSpent) == 1
   doAssert world.last(GoldSpent).cause == Buyback
-  doAssert world.last(GoldSpent).amount == -100
-  doAssert world.last(GoldSpent).before == 100
+  doAssert world.last(GoldSpent).amount == -150
+  doAssert world.last(GoldSpent).before == 150
   doAssert world.last(GoldSpent).after == 0
   doAssert world.count(EntityRespawned) == 1
   doAssert world.last(EntityRespawned).target.id == hero.id

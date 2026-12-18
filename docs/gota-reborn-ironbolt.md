@@ -136,3 +136,40 @@ replays, host, controls, tooltips, observations and Stormbound Knight passed
 (11 modules total), plus the native GotA build. The added death/catch-up
 regression passed a final dedicated rerun. Archive hash, source attributes,
 existing original icon paths and embedded guide synchronization were verified.
+
+
+## Final Verdict release-position follow-up — gameplay 146
+
+The ordinary ultimate A04P uses native AHtb. Its three authored casting times
+are 1.7/1.65/1.5 seconds, with the hero's existing 0.3s cast-point adapter.
+The inherited HumanAbilityFunc AHtb entry sets `Missilespeed=1000` and
+`MissileHoming=1`. Its normal damage remains 355/505/655, and its hero/nonhero
+stun duration is 0.01s. These fields come from the local reference map, not a
+later version or replacement spell table.
+
+Final Verdict's existing homing adapter now initializes origin and position
+from Ironbolt when aiming successfully finishes. Previously it retained the
+cast-start position, so displacement during the long windup changed the apparent
+launch point and could produce an early or late interrupt/damage arrival.
+The released shot still homes on its original target and survives caster death;
+later caster movement does not move the launched missile. Ordinary interruption,
+resource payment, damage ranks, cooldowns, sight and learned-level gates are
+unchanged, as are the original names and colorful ability painting.
+
+This corrects the adapter's planar launch position. It does not claim native
+launch-height/animation offsets, substep missile motion, mid-windup native
+resource/rank selection, or exact historical event ordering. The existing
+30ms travel/arrival quantization and cast-time interpretation remain in use.
+Gameplay version 146 rejects older-rule replays; the tape container remains 9.
+
+The new regression fails on the previous cast-start launch position. At every
+ultimate rank it displaces the caster toward/away from the victim during aim,
+checks no premature release or resource spending, the live launch point and
+first step, exact adapter arrival/damage/stun, survival after later caster
+displacement/death, and pending-cast snapshot/hash reproduction.
+
+Release-position validation passed: Ironbolt, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks, Veilbinder and Nightveil
+(13 modules), plus the native GotA build. The archive SHA-256, A04P's normal
+rank tables and unlock metadata, inherited AHtb missile metadata and embedded
+guide synchronization were verified. No reference map or extracted content is tracked.

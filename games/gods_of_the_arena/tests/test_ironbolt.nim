@@ -230,4 +230,41 @@ block:
   doAssert w.casts[0].resolved and w.casts[0].bouncesLeft==9
   doAssert w.heroes[1].hp==10000-9*36
 
+echo "Checking Final Verdict launches at the live release position for every rank"
+for rank in 1'i32 .. 3:
+  for offset in [-250'i32,250]:
+    let w=fixture()
+    let h=w.heroes[0]
+    let e=w.heroes[1]
+    h.abilityLevels[UltimateAbility]=rank
+    e.position=WorldPoint(x:referenceDistance(1000))
+    let spec=ClockworkCharge.abilitySpec(rank)
+    doAssert w.applyCastTarget(h.id,UltimateAbility.ord.int32,e.id)
+    let half=spec.castTicks div 2
+    w.advance(half)
+    h.position=WorldPoint(x:referenceDistance(offset))
+    let pending=w.clone()
+    w.advance(spec.castTicks-half-1)
+    doAssert not w.casts[0].released and h.mana==5000 and e.hp==10000
+    w.advance(1)
+    doAssert w.casts[0].released and w.casts[0].origin==h.position
+    doAssert w.casts[0].position.x==h.position.x+referenceStep(1000)
+    doAssert h.mana==5000-spec.manaCost and h.cooldowns[UltimateAbility]==spec.cooldownTicks
+    let distance=referenceDistance(1000-offset)
+    let travel=(distance+referenceStep(1000)-1) div referenceStep(1000)
+    # The launched missile does not follow later caster displacement/death.
+    h.position.x=referenceDistance(7000);h.hp=0;h.state=Dying
+    w.advance(travel-2)
+    doAssert not w.casts[0].resolved and e.hp==10000
+    w.advance(1)
+    doAssert w.casts[0].resolved and e.controls[StunControl].ends>w.tick
+    doAssert (10000'i64-e.hp)*10000+e.damageRemainder==int64(spec.damage)*7500
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    w.advance(spec.castTicks-half)
+    let restored=w.heroes[0]
+    restored.position.x=referenceDistance(7000);restored.hp=0;restored.state=Dying
+    w.advance(travel-1)
+    doAssert Game(world:w).stateHash()==hash
+
 echo "Ironbolt checks passed"

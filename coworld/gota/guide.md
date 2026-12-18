@@ -674,8 +674,9 @@ E Farwatch passively adds 75/150/225/300 attack range, for totals of
 R Final Verdict deals 355/505/655 magical damage with a brief interrupt,
 175/275/375 mana, cooldown 20/15/10s and range 2000/2500/3000. Its aim
 lasts 2/1.95/1.8s including the unit cast point. Orders, stun, silence and death
-can cancel aim before release without spending resources. Released homing
-missiles survive caster death. Q/W/E rank gates are 1/3/5/7, R 6/11/16;
+can cancel aim before release without spending resources. The 1000-speed
+homing missile launches from the caster’s position when aiming finishes;
+later caster movement or death does not move or cancel the launched shot. Q/W/E rank gates are 1/3/5/7, R 6/11/16;
 spell damage follows learned rank without automatic hero-level amplification.
 See [port notes](../../docs/gota-reborn-ironbolt.md) for native RNG/vision limits.
 

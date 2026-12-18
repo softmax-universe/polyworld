@@ -7653,6 +7653,10 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     spell.level=hero.abilityLevels[PrimaryAbility]
     spell.origin=hero.position
     spell.position=hero.position
+  if spell.ability==ClockworkCharge:
+    # A04P inherits AHtb's homing missile; launch after the completed aim.
+    spell.origin=hero.position
+    spell.position=hero.position
   if spell.ability==MothHex:
     # A0NQ's native homing carrier launches when the cast releases. NE4's
     # independent poison clock still starts at this same spell-effect event.

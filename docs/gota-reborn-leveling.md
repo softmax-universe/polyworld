@@ -129,7 +129,8 @@ follow-up used version 108;
 [Rime Huntress’s persistent proximity helper](gota-reborn-rime-huntress.md) used version 142;
 [Grove Sentinel’s creep regeneration cap](gota-reborn-grove-sentinel.md) used version 143;
 [Venom Archer’s shared retaliation deadline](gota-reborn-venom-archer.md) used version 144;
-[Veilbinder’s carrier release position](gota-reborn-veilbinder.md) advances gameplay version to 145;
+[Veilbinder’s carrier release position](gota-reborn-veilbinder.md) used version 145;
+[Ironbolt’s ultimate release position](gota-reborn-ironbolt.md) advances gameplay version to 146;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

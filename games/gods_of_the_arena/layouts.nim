@@ -4,7 +4,7 @@ import
   std/math,
   vmath,
   polyworld/[gameuis, stackpanels],
-  content, shopcatalog
+  content, draftcatalog, shopcatalog
 
 const
   PanelScore* = vec2(298, 104)
@@ -13,7 +13,7 @@ const
   PanelMinimap* = vec2(256, 256)
   PanelDetails* = vec2(859, 242)
   PanelInventory* = vec2(252, 243)
-  PanelDraft = vec2(1048, 632)
+  PanelDraft = vec2(1048, 748)
   HeroCardSize = vec2(100, 126)
   HeroGap = 4.0'f
   HeroTeamGap = 34.0'f
@@ -52,7 +52,8 @@ type
   DraftPanels* = object
     panel*, title*, status*, footer*, selection*, role*, confirm*: GameUiPanel
     deadline*: GameUiPanel
-    heroes*: array[10, GameUiPanel]
+    groups*: array[DraftGroupCounts.len, GameUiPanel]
+    heroes*: array[HeroClassCount, GameUiPanel]
 
 proc draftScale*(size: Vec2): float32 =
   ## Enlarges the picker by half while fitting within the window.
@@ -62,17 +63,19 @@ proc draftScale*(size: Vec2): float32 =
   )
 
 proc draftPanels*(size: Vec2): DraftPanels =
-  ## Centers a compact five-column hero grid beneath the current picker.
+  ## Groups the complete roster by primary attribute in three labeled rows.
   const
     Gap = 12.0'f
-    CardHeight = 224.0'f
+    CardHeight = 158.0'f
+    GroupHeight = 26.0'f
     HeaderHeight = 96.0'f
     FooterHeight = 76.0'f
   let
     width = min(PanelDraft.x, size.x - 48)
-    cardWidth = floor((width - Gap * 4) / 5)
-    gridWidth = cardWidth * 5 + Gap * 4
-    gridHeight = CardHeight * 2 + Gap
+    cardWidth = floor((width - Gap * (DraftColumns - 1).float32) / DraftColumns.float32)
+    gridWidth = cardWidth * DraftColumns.float32 + Gap * (DraftColumns - 1).float32
+    gridHeight = (GroupHeight + CardHeight) * DraftGroupCounts.len.float32 +
+      Gap * (DraftGroupCounts.len - 1).float32
   result.panel.size = vec2(
     gridWidth, HeaderHeight + gridHeight + FooterHeight
   )
@@ -84,7 +87,18 @@ proc draftPanels*(size: Vec2): DraftPanels =
   result.deadline.origin.x += floor((result.deadline.size.x - 320) / 2)
   result.deadline.size.x = 320
   let grid = rows.takeRow(gridHeight, 20)
-  grid.stackGrid(vec2(cardWidth, CardHeight), 5, vec2(Gap), result.heroes)
+  var index = 0
+  var y = grid.origin.y
+  for group, count in DraftGroupCounts:
+    result.groups[group] = GameUiPanel(origin: vec2(grid.origin.x, y),
+      size: vec2(gridWidth, GroupHeight))
+    y += GroupHeight
+    for column in 0 ..< count:
+      result.heroes[index] = GameUiPanel(
+        origin: vec2(grid.origin.x + column.float32 * (cardWidth + Gap), y),
+        size: vec2(cardWidth, CardHeight))
+      inc index
+    y += CardHeight + Gap
   result.footer = rows.takeRest()
   var footer = result.footer.stack(RightToLeft)
   result.confirm = footer.takeColumn(240, 24)

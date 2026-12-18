@@ -1,7 +1,7 @@
 import
   pixie, silky, vmath, windy,
   polyworld/[inputs, chrome, configs, gameuis, sounds],
-  assets, content, controls, game, layouts, presets, sim
+  assets, content, controls, draftcatalog, game, layouts, presets, sim
 
 const
   Gold = rgbx(248, 199, 85, 255)
@@ -9,10 +9,8 @@ const
   White = rgbx(241, 244, 250, 255)
   CardFill = rgbx(24, 36, 49, 255)
   CardHover = rgbx(35, 49, 64, 255)
-  DraftClasses = [
-    VanguardKnight, DeathKnight, Ranger, Crossbowman, Arcanist,
-    FrostRegent, DruidWarden, Warlock, DemonHunter, Berserker
-  ]
+  GroupColors = [rgbx(237, 157, 118, 255), rgbx(136, 213, 162, 255),
+    rgbx(162, 185, 252, 255)]
 
 type DraftCardState = enum
   PickedCard, WaitingCard, ReadyCard, SelectedCard
@@ -101,6 +99,9 @@ proc drawDraft*(sk: Silky, window: Window, size: Vec2, playing: bool) =
   if not ownTurn or
     (selectedClass >= 0 and not world.heroAvailable(selectedClass)):
       selectedClass = -1
+  for group, heading in layout.groups:
+    sk.drawLabel(DraftGroupNames[group], heading.origin, heading.size,
+      GroupColors[group], "Small")
   for i, class in DraftClasses:
     let
       card = layout.heroes[i]
@@ -128,6 +129,7 @@ proc drawDraft*(sk: Silky, window: Window, size: Vec2, playing: bool) =
       portraitOrigin = card.origin + vec2(
         (card.size.x - portraitSize) / 2, card.size.y - 32 - portraitSize
       )
+      nameFont = if class.heroSpec.name.len > 16: "Small" else: "Bold"
       label = GameUiPanel(
         origin: card.origin + vec2(4, card.size.y - 32),
         size: vec2(card.size.x - 8, 28)
@@ -146,9 +148,10 @@ proc drawDraft*(sk: Silky, window: Window, size: Vec2, playing: bool) =
       vec2(portraitSize),
       portraitTint
     )
-    sk.drawLabel(class.heroSpec.name, label.origin, label.size,
+    sk.drawLabel(sk.fittedLabel(class.heroSpec.name, label.size.x, nameFont),
+      label.origin, label.size,
       if state in {ReadyCard, SelectedCard}: White else: Muted,
-      "Bold", CenterAlign)
+      nameFont, CenterAlign)
     if state == SelectedCard:
       let badge = GameUiPanel(
         origin: card.origin + vec2(6), size: vec2(card.size.x - 12, 24)

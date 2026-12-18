@@ -127,7 +127,7 @@ proc measureRecordingDraft(start: cdouble): cdouble {.importc, nodecl.}
 proc emscripten_async_call(fn: proc(arg: pointer) {.cdecl.}, arg: pointer, delay: cint) {.importc, nodecl.}
 
 var
-  started, changed, storageFailed: bool
+  started, changed: bool
   writer, sender: Task
   waitForRejoin: bool
   snapshots: seq[Snapshot]
@@ -142,7 +142,7 @@ proc reportUpload*(message: string) =
 
 proc recordingUploadsEnabled*(): bool = started and recordingEnabled() != 0
 proc canCheckpoint*(id: string): bool =
-  id != slowDraft and not storageFailed and recordingUploadsEnabled() and recordingLocks() != 0
+  id != slowDraft and recordingUploadsEnabled() and recordingLocks() != 0
 
 proc takeCheckpointRequest*(): bool =
   ## The next game update owns the snapshot. Never re-enter the game from JS.
@@ -195,8 +195,9 @@ iterator deliver(): int {.closure.} =
       changed = true
     else:
       listing = waitFor(Outbox.beginFileList(DefaultReceiver))
-      if listing.error.len > 0: storageFailed = true
-    var retry = false
+    # A blocked database can recover. A new write restarts delivery even
+    # after these startup retries run out.
+    var retry = listing.error.len > 0 and failures < 3
     for entry in listing.entries:
       let id = entry.name
       if id in rejected or (entry.metadata == "relay" and waitForRejoin): continue
@@ -244,6 +245,12 @@ iterator deliver(): int {.closure.} =
     elif not changed:
       return
 
+proc releaseDraft(id: string, index: int) =
+  drafts.delete(index)
+  recordingUnlock(id.cstring, 1)
+  changed = true
+  schedule(sender, deliver)
+
 iterator persist(): int {.closure.} =
   while snapshots.len > 0:
     let job = snapshots[0]
@@ -259,17 +266,21 @@ iterator persist(): int {.closure.} =
       if bytes.len notin 1..MaxUploadBytes: raise newException(ValueError, "Invalid size")
     except CatchableError:
       if job.draft and previous < 0: recordingUnlock(job.id.cstring, 1)
+      if not job.draft and previous >= 0: releaseDraft(job.id, previous)
       reportUpload "Polyworld could not encode a recording."
       continue
     let marker = if not job.draft: "" elif job.relay: "relay" else: "draft"
-    let write = Outbox.beginFileWrite(DefaultReceiver, job.id, bytes, marker, Budget)
+    # A best-effort draft must not trigger quota retries that discard
+    # completed matches. The normal directory cap still applies.
+    var limits = Budget
+    limits.evictOldestOnQuota = not job.draft
+    let write = Outbox.beginFileWrite(DefaultReceiver, job.id, bytes, marker, limits)
     # Only measure main-thread work. IndexedDB may take arbitrarily longer.
     if job.draft and measureRecordingDraft(began) > 16:
       slowDraft = job.id
       reportUpload "Polyworld paused checkpoints for this match to protect frame time."
     let written = waitFor(write)
     if written.error.len > 0:
-      storageFailed = true
       reportUpload "Polyworld recording storage unavailable."
       if job.draft:
         if previous < 0: recordingUnlock(job.id.cstring, 1)
@@ -278,16 +289,18 @@ iterator persist(): int {.closure.} =
       # transactions fail, keep the recoverable checkpoint as the sole copy.
       if previous >= 0:
         let removed = waitFor(Outbox.beginFileRemove(DefaultReceiver, job.id))
-        if removed.error.len > 0: continue
+        if removed.error.len > 0:
+          releaseDraft(job.id, previous)
+          continue
       unsaved = move bytes
     elif job.draft:
       if previous < 0: drafts.add job.id
       continue
     if previous >= 0:
-      drafts.delete(previous)
-      recordingUnlock(job.id.cstring, 1)
-    changed = true
-    schedule(sender, deliver)
+      releaseDraft(job.id, previous)
+    else:
+      changed = true
+      schedule(sender, deliver)
 
 proc rejoinElapsed(arg: pointer) {.cdecl.} =
   waitForRejoin = false

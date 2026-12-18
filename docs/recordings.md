@@ -96,8 +96,12 @@ or advance a match.
   completed tape replaces the draft before delivery. Web Locks protect
   active drafts from other tabs. The game requests a checkpoint after
   30 seconds, then at most once a minute during ordinary play, and when
-  hidden. A slow checkpoint suspends further drafts for that match. A new
-  tab gives a returning room host two minutes to reclaim its draft.
+  hidden. Above 32,768 commands or 262,144 ticks it skips periodic copies
+  during play. Hiding the tab can still trigger a save. A draft that costs
+  over 16 ms pauses further drafts for that match. Storage failures leave
+  later attempts enabled. A draft never triggers extra evictions to recover
+  browser quota. A new tab gives a returning room host two minutes to
+  reclaim its draft.
   Without Web Locks, only final recordings are queued. Without writable
   storage, one pending recording can retry in memory while the tab stays
   open. Browser shutdown never waits for the network.

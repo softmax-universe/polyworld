@@ -326,7 +326,7 @@ when not defined(headless):
         output = sessionOptions.launchBotPrinter())
       when not defined(emscripten):
         play.recorder = app.beginReplayRecording(
-          match.initialSeats, match.seed, match.setupMessages)
+          match.initialSeats, match.seed, match.setupMessages, match.humanSeat)
       botClock = initBotClock()
       orbit = initSeatOrbit(layout.balconies[match.viewedSeat].yaw)
       play.resetTable()
@@ -395,7 +395,7 @@ when not defined(headless):
         humanSeat: app.configuredHumanSeat,
         bots: loadBots(app.configuredBotSources))
       when not defined(emscripten):
-        play.recorder = app.beginReplayRecording(match.initialSeats, seed)
+        play.recorder = app.beginReplayRecording(match.initialSeats, seed, human = match.humanSeat)
       for bot in match.bots:
         if bot != nil:
           bot.output = sessionOptions.launchBotPrinter()

@@ -1,5 +1,5 @@
 ## Local agents send from outside the tick loop. Apply only on a live decision.
-import polyworld/agentseats
+import polyworld/[agentseats, recordings]
 import agentplay, controls, sim
 when defined(agentServer):
   import std/[os, strutils]
@@ -9,6 +9,7 @@ when defined(agentServer):
 var
   activeGame: Game
   localAide, localExternal: AgentSeat
+  aidePlayer, externalPlayer: int
   pending: seq[PlayerCommand]
   playing: bool
 
@@ -33,9 +34,20 @@ proc localPlayer*(game: Game, player: int, external: bool): AgentSeat =
     seat = directPlayer(game, player, queue)
     canAct = seat.available
   seat.available = proc(): bool = playing and game == activeGame and canAct()
-  if external: localExternal = seat
-  else: localAide = seat
+  if external:
+    localExternal = seat
+    externalPlayer = player
+  else:
+    localAide = seat
+    aidePlayer = player
   seat
+
+proc markLocalAgents*(session: var Recording, game: Game) =
+  if activeGame != game: return
+  if localExternal != nil:
+    session.markDirect(externalPlayer, false, localExternal.activity, game.brains.len)
+  if localAide != nil:
+    session.markDirect(aidePlayer, true, localAide.activity, game.brains.len)
 
 proc pumpLocalPlayers*(game: Game, live: bool) =
   if activeGame == nil: return

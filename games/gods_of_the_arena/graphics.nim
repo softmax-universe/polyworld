@@ -22,7 +22,7 @@ import
 when defined(emscripten):
   {.emit: "#include <emscripten.h>".}
 else:
-  import polyworld/replaysaves, replaylibraries
+  import polyworld/recordings, polyworld/replaysaves, replaylibraries
 
 const GotaLakeWater = block:
   ## The arena's lakes: the engine's lake preset, tuned for the arena.
@@ -379,7 +379,13 @@ proc runGraphics*(
     saveError: string
     chat: ChatEditor
   when not defined(emscripten):
-    var replaySaving: ReplaySaveState
+    var
+      replaySaving: ReplaySaveState
+      session = beginRecording(options.playerSlot.int - 1,
+        if network == nil: nil else: network.client)
+    defer:
+      if run != nil and not run.replayMode and run.recorder != nil and run.recordingError.len == 0:
+        session.finish(run.recorder.data, false, encodeReplay)
 
     proc saveToLibrary() =
       ## Saves each recorded state once, sharing manual and automatic saves.
@@ -1431,6 +1437,8 @@ proc runGraphics*(
     if run.replayMode or not run.finished():
       return
     when not defined(emscripten):
+      if run.recorder != nil and run.recordingError.len == 0:
+        session.finish(run.recorder.data, true, encodeReplay)
       if replaySaving.beginAutomaticReplaySave(saveAutomatically, true):
         try:
           saveToLibrary()

@@ -204,7 +204,8 @@ proc runDuel*(app: App) =
     ## Deals the exact setup that the local replay will reproduce.
     game = newGame(seats, seed, recordEvents = true)
     when not defined(emscripten) and not defined(backendBench):
-      play.recorder = app.beginReplayRecording(seats, seed, setupMessages)
+      play.recorder = app.beginReplayRecording(seats, seed, setupMessages,
+        human = if sessionOptions.human: 0 else: -1)
       setupMessages.setLen(0)
     play.resetTable()
     phase = PlayGame

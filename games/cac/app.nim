@@ -15,7 +15,7 @@ when defined(cacWebAtlasCheck):
   import tools/webatlas
 
 when not defined(emscripten):
-  import polyworld/replaysaves, core/replays, replaylibraries, replaysettings
+  import polyworld/[recordings, replaysaves], core/replays, replaylibraries, replaysettings
   export replaysettings
 
 const
@@ -70,6 +70,7 @@ type
       unsavedReplays*: seq[ReplayData]
       recording*: ReplayRecorder
       replaySaving: ReplaySaveState
+      session: Recording
       explicitReplaySaved: bool
 
 const DefaultBots* = ["archer.bas", "warrior.bas", "mage.bas",
@@ -265,10 +266,13 @@ when not defined(emscripten):
     app.recording = if app.replay == nil: recorder else: nil
     app.replaySaveError = ""
     app.replaySaving.resetReplaySave()
+    app.session = Recording()
+    if app.network != nil and app.recording != nil:
+      app.session = beginRecording(client = app.network.client)
     app.explicitReplaySaved = false
 
   proc beginReplayRecording*(app: App, seats: openArray[Seat],
-      seed: int64, messages: openArray[ReplayAction] = []): ReplayRecorder =
+      seed: int64, messages: openArray[ReplayAction] = [], human = -1): ReplayRecorder =
     ## Records the exact decks and public names used to start a local match.
     app.useReplayRecording()
     if app.replay != nil:
@@ -291,6 +295,7 @@ when not defined(emscripten):
     for message in messages:
       result.record(message)
     app.recording = result
+    app.session = beginRecording(human)
 
   proc saveCurrentReplay*(app: App): string =
     ## Saves a completed action prefix once, sharing manual and automatic saves.
@@ -307,6 +312,8 @@ when not defined(emscripten):
 
   proc updateReplaySaving*(app: App, completed: bool) =
     ## Saves a completed match before the player leaves its result screen.
+    if completed and app.replay == nil and app.recording != nil:
+      app.session.finish(app.recording.data, true, encodeReplay)
     if app.options.common.recordPath.len > 0:
       if completed and app.replay == nil and app.recording != nil and
           not app.explicitReplaySaved:
@@ -323,6 +330,8 @@ when not defined(emscripten):
 
   proc finishReplayRecording*(app: App) =
     ## Preserves failed exit saves for retry after the renderer has cleaned up.
+    if app.replay == nil and app.recording != nil:
+      app.session.finish(app.recording.data, false, encodeReplay)
     if app.options.common.recordPath.len > 0:
       if app.replay == nil and app.recording != nil and
           not app.explicitReplaySaved:

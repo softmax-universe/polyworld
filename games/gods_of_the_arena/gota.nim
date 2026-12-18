@@ -1,10 +1,21 @@
 ## Gods of the Arena executable entry point.
 
+when not defined(emscripten) and not defined(coworld):
+  import polyworld/recordings
+
 when defined(headless):
   import game
   initializeOptions()
   initializeMatch()
+  when not defined(coworld):
+    import replays
+    startRecordings()
+    var session = beginRecording(options.playerSlot.int - 1)
   runHeadless()
+  when not defined(coworld):
+    if not run.replayMode and run.recorder != nil:
+      session.finish(run.recorder.data, true, encodeReplay)
+    finishRecordings()
   when defined(coworld):
     import polyworld/coworld
     import sim
@@ -20,6 +31,8 @@ else:
     assets, game, graphics, frontend, pointers, settings
   initializeOptions()
   configureCapture(options.capture, "games/gods_of_the_arena/gota_shot.png")
+  when not defined(emscripten) and not defined(backendBench):
+    if not captureActive(): startRecordings()
   configureSoundLaunch(captureActive() or options.soundMuted,
     captureActive() or options.soundOverride)
   try:
@@ -44,3 +57,4 @@ else:
     releaseCursorConfinement()
     releaseGotaCapture()
     closeSounds()
+    when not defined(emscripten): finishRecordings()

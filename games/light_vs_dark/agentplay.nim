@@ -1,5 +1,5 @@
 import std/[json, unicode]
-import jsony, polyworld/[agentseats, rooms, roomclients, mailboxes]
+import jsony, polyworld/[recordings, agentseats, rooms, roomclients, mailboxes]
 import bots, content, controls, mappings, multiplayer, presets, replays, sim
 
 proc roomSetup*(count, limit, seed: int): RoomMessage =
@@ -141,3 +141,6 @@ proc attach*(client: RoomClient, slot: int, sources: seq[string]): AgentMatch =
   result.resume = proc() = match.resumeControllers()
   result.finished = proc(): bool = match.finished
   result.save = proc(path: string) = saveReplay(path, match.game.recorder.data)
+  result.record = proc(session: var Recording, completed: bool) =
+    if match.game.recorder != nil:
+      session.finish(match.game.recorder.data, completed, encodeReplay)

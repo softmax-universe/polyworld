@@ -8,6 +8,8 @@ import ../core/[sim, sessions, bots, match, replays]
 
 when defined(coworld):
   import polyworld/coworld
+else:
+  import polyworld/recordings
 
 type
   HeadlessArgs* = object
@@ -146,6 +148,10 @@ proc runHeadless*() =
   for player, bot in bots:
     for problem in bot.deckProblems:
       echo "player ", player, " illegal deck: ", problem
+  when not defined(coworld):
+    startRecordings()
+    defer: finishRecordings()
+    var session = beginRecording()
   var played = initBotMatch(seated, options.seed.int64, bots,
     options.maximumTicks.uint32, recorder)
   played.scriptError = proc(player: int, message: string) =
@@ -153,6 +159,8 @@ proc runHeadless*() =
   var pacer = initTickPacer(options.headlessTickRate)
   while played.step():
     pacer.pace()
+  when not defined(coworld):
+    session.finish(recorder.data, true, encodeReplay)
   if options.recordPath.len > 0:
     saveReplay(options.recordPath, recorder.data)
   echo "Match ", played.outcomeLabel, " after ", played.tick, " ticks, ",

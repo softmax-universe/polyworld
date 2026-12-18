@@ -201,7 +201,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Critical multiplier",number(spec.bonusPercent.float/100) & "x")
   of MothHex:
     result.subtitle = rankLabel & " / Selected enemy / Delayed physical poison"
-    result.description = "Starts with a 33% movement slow. Higher ranks add a 66% slow after one second; ranks three and four stun after two. Eight physical poison pulses follow. The visible bolt also briefly interrupts on arrival."
+    result.description = "Starts with a 33% movement slow. Higher ranks add a 66% slow after one second; ranks three and four stun after two. Eight physical poison pulses follow. The visible bolt briefly interrupts on arrival, even if the poison has already ended."
     result.rows.add ("Physical damage per pulse",$spec.damage)
     result.rows.add ("Poison pulses","8")
   of DreadTotem:

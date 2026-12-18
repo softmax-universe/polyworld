@@ -347,4 +347,42 @@ block:
   doAssert w.heroes[2].damageRemainder==5000
   doAssert w.heroes[5].damageRemainder==7000 and w.heroes[6].damageRemainder==9000
 
+echo "Checking independent late poison carrier and completed timer at every rank"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  let enemy=w.heroes[3]
+  w.heroes[0].abilityLevels[PrimaryAbility]=rank
+  w.heroes[0].position=WorldPoint(x:referenceDistance(-7500),z:referenceDistance(-7500))
+  enemy.position=WorldPoint(x:referenceDistance(-7400),z:referenceDistance(-7500))
+  doAssert w.applyCastTarget(100,PrimaryAbility.ord.int32,enemy.id)
+  w.advance(millisecondsToTicks(300))
+  doAssert w.casts.len==1 and not w.casts[0].carrierHit
+  enemy.position=WorldPoint(x:referenceDistance(7500),z:referenceDistance(7500))
+  let delay=if rank==1:0 elif rank==2:1 else:2
+  w.advance(ticks(8+delay))
+  doAssert w.casts.len==1 and not w.casts[0].resolved
+  doAssert not w.casts[0].carrierHit
+  doAssert enemy.hp==10000-8*8*rank
+  doAssert w.casts[0].periodicDone
+  let completedHash=Game(world:w).stateHash()
+  w.casts[0].periodicDone=false
+  doAssert Game(world:w).stateHash()!=completedHash
+  w.casts[0].periodicDone=true
+  let snapshot=w.clone()
+  w.heroes[0].abilityLevels[PrimaryAbility]=4
+  w.advance(ticks(1))
+  doAssert enemy.hp==10000-8*8*rank
+  var arrivalSteps=0'i32
+  while not w.casts[0].carrierHit and arrivalSteps<ticks(20):
+    w.advance(1)
+    inc arrivalSteps
+  doAssert w.casts[0].carrierHit and w.casts[0].resolved
+  doAssert enemy.controls[StunControl].ends>w.tick
+  doAssert enemy.hp==10000-8*8*rank
+  let hash=Game(world:w).stateHash()
+  w.restore(snapshot)
+  w.heroes[0].abilityLevels[PrimaryAbility]=4
+  w.advance(ticks(1)+arrivalSteps)
+  doAssert Game(world:w).stateHash()==hash
+
 echo "Veilbinder checks passed"

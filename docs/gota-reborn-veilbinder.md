@@ -211,3 +211,31 @@ base, spells, abilities, replays, host, controls, tooltips, observations and
 attacks passed (11 modules total), as did the native GotA build. Archive hash,
 source comparisons, original card image paths and embedded guide synchronization
 were verified. The downloaded archive and extracted source remain untracked.
+
+
+## Independent poison carrier follow-up — gameplay 124
+
+The downloaded map's NE4 creates a standalone one-second trigger and ND4
+removes that trigger at its last damage callback. Neither function cancels the
+native AHtb carrier. Previously our combined cast resolved both paths when
+the poison finished, erasing a bolt still chasing a teleported target.
+
+The port now tracks periodic completion separately from carrier impact. A late
+bolt can still deliver its brief interrupt after all eight poison pulses.
+Learning another rank after periodic completion cannot restart the destroyed
+timer. Completion is included in replay hashes and clones. Gameplay version
+124 rejects older gameplay tapes; the container remains version 9.
+
+Regression coverage launches a legal cast before teleporting its target across
+the 128×128 map at every rank. It checks eight physical pulses, independent
+late arrival, no extra pulses after rank upgrades, hash sensitivity, and exact
+restore/replay results. The historical native carrier's lifetime and disjoint
+rules have not been runtime-verified; this retains the existing homing adapter
+rather than claiming those details are reproduced.
+
+Validation passed: Veilbinder, content, base, spells, abilities, replays, host,
+controls, tooltips, observations, attacks and Duskwarden (12 modules), plus
+the native GotA executable build. The long-teleport regression failed before
+the fix and passes afterward. The downloaded archive hash remains unchanged;
+the archive and extracted source are ignored and untracked. Existing original
+colorful icons are reused.

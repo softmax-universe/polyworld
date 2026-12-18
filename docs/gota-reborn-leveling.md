@@ -107,7 +107,8 @@ follow-up used version 108;
 [Iron Guardian’s curse scheduling](gota-reborn-iron-guardian.md) used version 120;
 [Venom Archer’s poison scheduling](gota-reborn-venom-archer.md) used version 121;
 [Duskwarden’s Coil boundary](gota-reborn-duskwarden.md) used version 122;
-[Stormcaller’s chain catch-up](gota-reborn-stormcaller.md) advances gameplay version to 123;
+[Stormcaller’s chain catch-up](gota-reborn-stormcaller.md) used version 123;
+[Veilbinder’s independent poison carrier](gota-reborn-veilbinder.md) advances gameplay version to 124;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

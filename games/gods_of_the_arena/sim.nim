@@ -354,6 +354,7 @@ type
     bouncesLeft*, bouncePauseSteps*, serial*: int32
     effectStarted*, effectStep*: int32
     carrierHit*: bool
+    periodicDone*: bool # Scripted timer completion is independent of the carrier.
     waveDamageSpent*: int64 # Nominal wave damage in ten-thousandths of one HP.
     hitIds*: seq[int32] # Per-wave victims; pierces each eligible unit once.
 
@@ -6556,13 +6557,13 @@ proc advanceVenomThread(world:World,spell:var SpellCast) =
       world.applyControl(target.id,StunControl,millisecondsToTicks(10),spell.heroId,MothHex.ord.int32)
     else:spell.position=spell.position+scaledPlanar(target.position-spell.position,step)
   let elapsed=(world.tick-spell.effectStarted)*TickMilliseconds
-  while elapsed >= (spell.effectStep+1)*1000:
+  while not spell.periodicDone and elapsed >= (spell.effectStep+1)*1000:
     inc spell.effectStep
     # The source re-reads rank on each periodic callback.
     let rank=world.heroes[caster].abilityLevels[PrimaryAbility]
     if rank<=0:
-      spell.resolved=true
-      return
+      spell.periodicDone=true
+      break
     if rank>=2 and spell.effectStep==1:world.venomSlow(target.id,66)
     if rank>=3 and spell.effectStep==2:
       world.applyControl(target.id,StunControl,ticks(1),spell.heroId,MothHex.ord.int32)
@@ -6570,9 +6571,11 @@ proc advanceVenomThread(world:World,spell:var SpellCast) =
     if spell.effectStep>delay:
       world.hitTarget(UnitHit,target.id,8*rank,spell.heroId,AbilityEffect,MothHex.ord.int32)
     if spell.effectStep==8+delay:
-      spell.resolved=true
-      spell.ends=world.tick+12
-      return
+      spell.periodicDone=true
+      break
+  if spell.periodicDone and spell.carrierHit:
+    spell.resolved=true
+    spell.ends=world.tick+12
 
 proc advanceTwilightLoom(world:World,spell:var SpellCast) =
   let caster=world.heroIndex(spell.heroId)
@@ -8972,6 +8975,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(spell.effectStep)
     hash.addHashy(spell.waveDamageSpent)
     hash.addHashy(spell.carrierHit)
+    hash.addHashy(spell.periodicDone)
     hash.addHashy(spell.hitIds.len)
     for id in spell.hitIds: hash.addHashy(id)
   hash.addHashy(world.towerShots.len)

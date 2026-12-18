@@ -777,7 +777,6 @@ const
   HeroMeleeAttackMoveRange* = 480_000'i32
     ## Attack-move melee chase radius, much larger than idle aggro.
   HeroLanes = [0, 0, 1, 2, 2]
-  HeroXpReward = 150
   TowerXpReward = 200
   GodXpReward* = 1000
   DecisionTicks = 1'i32
@@ -2816,6 +2815,25 @@ proc heroAssistGold*(level, recipients: int): int =
   of 3 .. 5: 6 * level
   else: 0
 
+proc nativeHeroKillXp*(level:int):int =
+  ## Inherited TFT defaults: the map does not override GrantHeroXP/A/B/C.
+  const Opening = [100,120,160,220,300]
+  let rank=clamp(level,1,HeroMaxLevel)
+  if rank<=Opening.len:Opening[rank-1] else:300+(rank-5)*100
+
+proc heroNearbyKillXp*(level,recipients:int):int =
+  ## Native shared award plus T11/TI1's per-recipient scripted supplement.
+  if recipients<=0:return 0
+  result=nativeHeroKillXp(level) div recipients
+  let supplement=case recipients
+    of 1:20*level+120
+    of 2:15*level+90
+    of 3:7*level+30
+    of 4:5*level+20
+    of 5:4*level+15
+    else:0
+  result+=supplement
+
 proc gainRewards(
     world: World, hero: Hero, xp, gold: int, victim: int32,
     position: WorldPoint,
@@ -2850,6 +2868,21 @@ proc gainRewards(
   if hero.level == HeroMaxLevel:
     hero.xp = 0
     hero.creepXpRemainder = 0
+
+proc heroKillXpShares(world:World,dead:Hero,team:Team):seq[int] =
+  ## I61/T01 select nearby living enemies; max-level heroes still drain shares.
+  ## Retain GotA's same-layer and simultaneous-combat alive-mask adapters.
+  var nearby:seq[int]
+  for i,hero in world.heroes:
+    let alive=if world.rewardAlive.len==world.heroes.len:world.rewardAlive[i]
+      else:hero.hp>0 and hero.state!=Dying
+    if hero.team==team and alive and hero.hexState.ticks==0 and
+        hero.navLayer==dead.navLayer and
+        within(hero.position,dead.position,referenceDistance(1225)):
+      nearby.add i
+  let xp=heroNearbyKillXp(dead.level,nearby.len)
+  result=newSeq[int](world.heroes.len)
+  for i in nearby:result[i]=xp
 
 proc gainCreepRewards(world: World, creep: Footman, source: int32) =
   if creep.ward: return # Do not invent a lane-creep bounty or XP for a ward.
@@ -6759,6 +6792,7 @@ proc rewardDeath(world: World, target, source: int32) =
   if firstBlood: world.firstBloodClaimed = true
   dead.killStreak = 0
   if killer >= 0: inc world.heroes[killer].killStreak
+  var killXp=world.heroKillXpShares(dead,team)
   # T11 executes before a team-unit kill is reassigned to one recent attacker.
   var assistants: seq[int]
   for i, ally in world.heroes:
@@ -6772,14 +6806,13 @@ proc rewardDeath(world: World, target, source: int32) =
   let assist = heroAssistGold(dead.level, assistants.len)
   for i in assistants:
     world.heroes[i].reliableGold += assist
-    world.gainRewards(world.heroes[i], 0, assist, target, dead.position, NearbyKill)
+    world.gainRewards(world.heroes[i], killXp[i], assist, target, dead.position, NearbyKill)
+    killXp[i]=0
     world.stats.add(i, GoldMetric, assist)
   if killer >= 0:
     let gold = bounty + (if firstBlood: 200 else: 0)
     world.heroes[killer].reliableGold += gold
-    # Native hero-kill XP remains unresolved. Keep XP migration separate.
-    world.gainRewards(world.heroes[killer], if teamKill: 0 else: HeroXpReward,
-      gold, target, dead.position)
+    world.gainRewards(world.heroes[killer], killXp[killer], gold, target, dead.position)
     world.stats.add(killer, GoldMetric, gold)
   else:
     let recipients = if recent.len > 1: recent else:
@@ -6793,7 +6826,7 @@ proc rewardDeath(world: World, target, source: int32) =
       let gold = bounty div recipients.len + (if firstBlood: 200 div recipients.len else: 0)
       for i in recipients:
         world.heroes[i].reliableGold += gold
-        world.gainRewards(world.heroes[i], 0, gold, target, dead.position)
+        world.gainRewards(world.heroes[i], killXp[i], gold, target, dead.position)
         world.stats.add(i, GoldMetric, gold)
 
   world.consumeAssistTrace(target, team, killer)

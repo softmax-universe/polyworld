@@ -59,6 +59,9 @@ for level in 1 .. 24:
   hero.xp = xpForNextLevel(level) - 1
   hero.totalXp = xpToReachLevel(level) + hero.xp
   hero.attackObjectId = victim.id
+  for ally in w.heroes:
+    if ally.id!=hero.id and ally.team==hero.team:
+      ally.hp=0;ally.state=Dying
   victim.place(hero.position)
   victim.hp = 1
   let points = hero.abilityPoints
@@ -69,8 +72,8 @@ for level in 1 .. 24:
   if hero.level == 25:
     doAssert hero.xp == 0 and hero.totalXp == 32400
   else:
-    doAssert hero.xp == 149 # Existing kill bounty; rewards are a separate migration.
-    doAssert hero.totalXp == xpToReachLevel(hero.level) + 149
+    doAssert hero.xp == 239 # Solo level-one kill: 100 native + 140 scripted.
+    doAssert hero.totalXp == xpToReachLevel(hero.level) + 239
   if level == 24:
     hero.attackObjectId = victim.id
     victim.hp = 1

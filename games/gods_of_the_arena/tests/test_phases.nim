@@ -110,11 +110,16 @@ for class in HeroClass:
       doAssert hero.hp <= 0, $class
       doAssert hero.state == Dying and hero.deaths == 1
       doAssert hero.level > 1, "The lethal exchange must grant kill XP."
-      doAssert hero.gold == 603 - 30 + 100
+      doAssert hero.gold == 603 - 30 + hero.reliableGold,
+        $class & " gold=" & $hero.gold & " level=" & $hero.level & " reliable=" & $hero.reliableGold
       doAssert game.world.deaths(hero.id) == 1
       let index = game.world.heroIndex(hero.id)
       doAssert game.world.stats.values[index][KillsMetric] == 1
       doAssert game.world.stats.values[index][LossesMetric] == 1
+    # Death costs precede deferred rewards, so both deaths cost level-one
+    # gold. The first deferred reward levels its winner before that hero
+    # supplies the next victim-level bounty. First blood is shared once.
+    doAssert red.reliableGold+blue.reliableGold == 209+218+200
     doAssert game.world.teamHeroKills == [1, 1]
     game.tickWorld(nil)
     doAssert red.deaths == 1 and blue.deaths == 1
@@ -155,7 +160,8 @@ for team in Team:
   game.tickWorld(nil)
   doAssert hero.hp <= 0 and hero.state == Dying
   doAssert game.world.buildings[0].hp <= 0
-  doAssert hero.gold == 603 - 30 + 75
+  doAssert hero.reliableGold == 264
+  doAssert hero.gold - (603 - 30 + 264) in 100..200
 
 echo "Testing command damage joins the same combat phase"
 for first in [0, 5]:
@@ -194,7 +200,7 @@ for first in [0, 1]:
     doAssert game.world.applyTargetHit(game.world.heroes[1 - first].id, 35)
   )
   doAssert game.world.deaths(blue.id) == 1
-  doAssert red.gold + ally.gold == 2 * 603 + 100
+  doAssert red.gold + ally.gold == 2 * 603 + 409 + 137
   var kills, assists: int64
   for i in 0 .. 1:
     kills += game.world.stats.values[i][KillsMetric]

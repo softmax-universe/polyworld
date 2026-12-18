@@ -1,5 +1,9 @@
 # Team-unit hero-kill economy — gameplay 174
 
+Follow-up: [gameplay 196](gota-reborn-hero-kill-xp.md) replaces the flat XP
+award with nearby native-plus-script sharing. Unresolved-XP statements below
+describe the original gold-only revision.
+
 Kills finished by lane creeps or towers now distribute the hero bounty instead
 of silently paying nobody. One recent hero attacker receives individual kill
 credit; multiple recent attackers split the bounty; with no recent attacker,

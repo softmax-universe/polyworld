@@ -39,6 +39,7 @@ import
   test_equipment_regen,
   test_reborn_items,
   test_hero_kill_gold,
+  test_hero_kill_xp,
   test_team_kill_gold,
   test_tower_economy,
   test_barracks_siege,

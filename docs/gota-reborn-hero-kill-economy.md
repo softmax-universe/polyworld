@@ -1,5 +1,9 @@
 # Player-credited hero-kill gold — gameplay 171
 
+Follow-up: [gameplay 196](gota-reborn-hero-kill-xp.md) replaces the flat XP
+award with nearby native-plus-script sharing. Unresolved-XP statements below
+describe the original gold-only revision.
+
 The largest directly traceable remaining core economy discrepancy was GotA's
 flat 100 gold per hero kill. Normal player-credited hero kills now use the
 6.78c map's level bounty, shutdown bonus, first-blood bonus and nearby assist

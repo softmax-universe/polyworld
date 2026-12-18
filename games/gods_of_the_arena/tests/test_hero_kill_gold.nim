@@ -46,7 +46,7 @@ for count in 1 .. 4:
   for i in 2 ..< w.heroes.len:
     doAssert w.heroes[i].gold==500+each
     doAssert w.heroes[i].reliableGold==each
-    doAssert w.heroes[i].totalXp==0 # XP remains a separate migration.
+    doAssert w.heroes[i].totalXp==heroNearbyKillXp(10,count+1)
   doAssert w.heroes[0].gold==500+290+200
 
 block:

@@ -38,7 +38,7 @@ for source in [1000'i32, 10]:
   doAssert w.stats.values[0][AssistsMetric] == 0
   doAssert w.teamHeroKills[RedTeam.ord] == 1 and w.firstBloodClaimed
   for i in 1..4: doAssert w.heroes[i].gold == 0
-  doAssert w.heroes[0].totalXp == 0 # Native XP migration is separate.
+  doAssert w.heroes[0].totalXp == 0 # Remote recent credit does not bypass XP range.
 
 echo "Checking split pools truncate separately and credit no individual killer"
 for count in 2..5:

@@ -99,7 +99,7 @@ for heroVictim in [false, true]:
   let effect = world.reward(100, victimId)
   doAssert effect.position == point
   doAssert effect.gold in (if heroVictim: 409..409 else: 364..464)
-  doAssert effect.xp == (if heroVictim: 150 else: 200)
+  doAssert effect.xp == (if heroVictim: 155 else: 200)
 
 echo "Testing reward effects clear across ticks and replay snapshots"
 block:

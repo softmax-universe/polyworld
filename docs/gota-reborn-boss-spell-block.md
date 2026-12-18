@@ -78,5 +78,5 @@ Related boss, combat, targeting, event, replay/host and hero suites plus the
 native game build cover shared casting and presentation paths.
 
 Unresolved encounter work includes exact native boss AI/reset behavior and
-later drops. Hero-kill XP still needs reconciliation of the authored script
-supplement with native engine awards.
+later drops. [Gameplay 196](gota-reborn-hero-kill-xp.md) adds shared hero-kill XP with
+inherited default awards, the script supplement and documented engine limits.

@@ -85,7 +85,7 @@ block:
   doAssert world.events[death.related].kind == Damage
   doAssert world.events[reward.related].kind == Death
   doAssert reward.actor.id == victim.id and reward.target.id == hero.id
-  doAssert reward.amount == 150 and world.last(GoldGained).amount == 409
+  doAssert reward.amount == 155 and world.last(GoldGained).amount == 409
   doAssert ally.gold == 137 and ally.reliableGold == 137
   doAssert world.count(LevelChanged) > 1
   doAssert world.count(HealthAdjusted) == world.count(LevelChanged)

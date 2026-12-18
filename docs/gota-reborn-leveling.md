@@ -120,7 +120,8 @@ follow-up used version 108;
 [Duskwarden’s coil/shell release ranks](gota-reborn-duskwarden.md) used version 133;
 [Stormcaller’s helper release ranks](gota-reborn-stormcaller.md) used version 134;
 [Embermaw’s release-time attack budget](gota-reborn-embermaw.md) used version 135;
-[Frost Regent’s real-life sacrifice conversion](gota-reborn-frost-regent.md) advances gameplay version to 136;
+[Frost Regent’s real-life sacrifice conversion](gota-reborn-frost-regent.md) used version 136;
+[Frost Regent’s orb release snapshot](gota-reborn-frost-regent.md) advances gameplay version to 137;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

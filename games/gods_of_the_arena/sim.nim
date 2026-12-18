@@ -7577,6 +7577,11 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   if hero.class == Ranger:
     hero.refreshRangerAuraValue()
     world.rebuildRangerAuraRecipients()
+  if spell.ability==BoundVoid:
+    # ET4 saves the learned rank and creates the orb at the release location.
+    spell.level=hero.abilityLevels[UltimateAbility]
+    spell.origin=hero.position
+    spell.position=hero.position
   if spell.ability==BoneMarionette:
     # KUO reads the learned sacrifice rank at spell effect.
     spell.level=hero.abilityLevels[PassiveAbility]

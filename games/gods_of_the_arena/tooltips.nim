@@ -344,7 +344,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Health converted", $(15 * max(1'i32, rank)) & "%")
   of BoundVoid:
     result.subtitle = rankLabel & " / Selected enemy"
-    result.description = "Launches a slowing orb that damages an enemy, then bounces to another nearby visible enemy. It briefly pauses between bounces and can revisit earlier targets."
+    result.description = "Launches a slowing orb that damages an enemy, then bounces to another nearby visible enemy. Launch position and damage rank capture the caster’s state when casting finishes; later movement or training cannot change that orb. It briefly pauses between bounces and can revisit earlier targets."
     result.rows.add ("Additional bounces", "10")
   else: discard
   if spec.damage > 0:

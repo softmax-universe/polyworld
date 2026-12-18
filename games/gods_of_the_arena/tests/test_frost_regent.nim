@@ -299,4 +299,49 @@ for rank in 2'i32 .. 4:
   w.advance(1)
   doAssert Game(world:w).stateHash()==hash
 
+echo "Checking Endless Winter captures release position and trained rank"
+for rank in 2'i32 .. 3:
+  for displacement in [300'i32,-200'i32]:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.level=16;h.abilityLevels=[0'i32,0,0,rank-1]
+    w.heroes[1].position=WorldPoint(x:referenceDistance(400))
+    w.heroes[2].team=BlueTeam
+    w.stats.teams[2]=BlueTeam.ord
+    w.heroes[2].hp=10000;w.heroes[2].maxHp=10000
+    w.heroes[2].position=WorldPoint(x:referenceDistance(500))
+    let windup=BoundVoid.abilitySpec(rank).castTicks
+    doAssert w.invoke(UltimateAbility,105)
+    w.advance(windup div 2)
+    h.position.x=referenceDistance(displacement)
+    let releasePoint=h.position
+    let pending=w.clone()
+    doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+    w.advance(windup-windup div 2)
+    doAssert w.casts[0].released and w.casts[0].level==rank
+    doAssert w.casts[0].origin==releasePoint and w.casts[0].position==releasePoint
+    doAssert w.casts[0].effectStep==0 and w.heroes[1].hp==10000
+    if rank<3:doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+    h.position.x=referenceDistance(-1000)
+    let travel=if displacement==300:5'i32 else:30'i32
+    w.advance(travel-1)
+    doAssert w.heroes[1].hp==10000
+    w.advance(1)
+    let damage=BoundVoid.abilitySpec(rank).damage*75 div 100
+    doAssert w.heroes[1].hp==10000-damage
+    doAssert w.heroes[2].hp==10000
+    var bounceSteps=0'i32
+    while w.heroes[2].hp==10000 and bounceSteps<ticks(2):
+      w.advance(1)
+      inc bounceSteps
+    doAssert w.heroes[2].hp==10000-damage
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+    w.advance(windup-windup div 2)
+    if rank<3:doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+    w.heroes[0].position.x=referenceDistance(-1000)
+    w.advance(travel+bounceSteps)
+    doAssert Game(world:w).stateHash()==hash
+
 echo "Frost Regent checks passed"

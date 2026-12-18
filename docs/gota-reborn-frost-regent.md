@@ -176,3 +176,36 @@ Conversion validation passed: Frost Regent, content, base, spells, abilities,
 replays, host, controls, tooltips, observations, attacks and Embermaw
 (12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
 synchronization were verified. No reference archive or extracted source is tracked.
+
+
+## Endless Winter release-state follow-up — gameplay 137
+
+ET4 runs at spell effect, reads the ordinary A05T rank, creates its e009 orb at
+the caster's current coordinates and saves the rank on EN4's trigger. The old
+adapter retained rank and position from the start of the 0.4s windup instead.
+
+Endless Winter now captures both when casting finishes. External displacement
+during windup changes its launch position; a legal ultimate upgrade changes
+its damage rank. Moving the caster or training again after release cannot
+relocate or strengthen that orb, including later bounces. The 20ms callback
+clock, 13.5-unit motion, pre-move arrival test, ten skipped bounce callbacks,
+600-radius candidate search and eleven-impact budget are unchanged. Stats,
+normal rank tables and level gates are retained, with existing colorful art.
+
+This establishes the script's orb setup. Mana payment and cooldown still use
+the shared cast-start specification; native carrier resource selection after
+mid-windup training is not runtime-verified. Existing movement, targeting,
+native enumeration/RNG and event-ordering adapters remain. Gameplay version
+137 excludes older-rule replays; the tape container remains 9.
+
+Regressions train into ultimate ranks 2/3 while displacing the caster both
+toward and away from the selected enemy. They verify release coordinates/rank,
+no release-step movement, changed first-impact time, damage on the primary and
+subsequent victim, independence from later caster movement and training, and
+exact pending-cast restore/hash replay. The release-rank regression fails on
+the old implementation and passes with this correction.
+
+Orb release-state validation passed: Frost Regent, content, base, spells,
+abilities, replays, host, controls, tooltips, observations, attacks and Embermaw
+(12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
+synchronization were verified. No reference archive or extracted source is tracked.

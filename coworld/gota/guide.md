@@ -701,7 +701,9 @@ search within 600 of each target. Targets may be revisited, excluding the
 immediately previous target. Range is 750, mana 200/325/500 and cooldown
 145/115/60s. Its scripted 20ms callbacks move 13.5 units when farther than 20
 from the target; arrival is checked before movement. Ten callbacks are skipped
-between bounces. Released orbs survive caster death. Callbacks resolve on the
+between bounces. Launch position and damage rank capture the caster’s state
+when casting finishes; later caster movement or training cannot change that orb.
+Released orbs survive caster death. Callbacks resolve on the
 30ms simulation clock without interval drift. All four abilities are active,
 with a 0.4s cast point. Q/W/E rank gates are 1/3/5/7, R 6/11/16; hero levels
 do not amplify spells automatically.

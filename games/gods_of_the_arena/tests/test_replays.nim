@@ -9,9 +9,10 @@ import
 let setup = Setup(
   mapSeed: 2026,
   mapHash: 0x123456789ABCDEF0'u64,
-  tickRate: uint16(TickRate),
+  tickRate: uint16(TickRateNumerator),
+  tickRateDenominator: uint16(TickRateDenominator),
   gridTiles: 116,
-  spawnIntervalTicks: uint32(TickRate) * 10,
+  spawnIntervalTicks: uint32(ticks(10)),
   maximumTicks: 20,
   heroes: @[
     ReplayHero(
@@ -99,7 +100,7 @@ block:
   let
     draft = initReplayRecorder(draftSetup)
     maximum = setup.maximumTicks.int + setup.heroes.len * DraftPickTicks +
-      30 * TickRate
+      ticks(30)
   draft.recordWalkTo(maximum.uint32, 100, 64, 42)
   for tick in 1 .. maximum:
     draft.recordHash(tick.uint64)

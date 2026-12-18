@@ -39,7 +39,7 @@ proc expectRejected(fixture: GenericFixture, connection: int,
   doAssert rejected
 
 proc newGenericFixture(payload = "{\"arbitrary\":[1,null,\"duration-is-private\"]}",
-    occupied = true): GenericFixture =
+    occupied = true, numerator = 24'u32, denominator = 1'u32): GenericFixture =
   ## Creates an unregistered game with three identified room participants.
   result.relay = Relay()
   for connection in 1 .. 3:
@@ -47,7 +47,7 @@ proc newGenericFixture(payload = "{\"arbitrary\":[1,null,\"duration-is-private\"
       name: "Participant " & $connection))
     discard result.drain()
   result.send(1, RoomMessage(kind: CreateRoom, name: "Opaque configuration",
-    number: 3, tickRate: 24, payload: payload))
+    number: 3, tickRate: numerator, tickRateDenominator: denominator, payload: payload))
   result.room = result.relay.rooms[0]
   for connection in 2 .. 3:
     result.send(connection, RoomMessage(kind: JoinRoom, room: result.room.id))
@@ -276,3 +276,15 @@ block:
   doAssert not client.takeRejected(rejected)
 
 echo "Generic relay boundaries passed"
+
+echo "Testing fractional room rates pace exact 30 ms simulation steps"
+block:
+  let fixture = newGenericFixture(numerator = 100, denominator = 3)
+  fixture.start()
+  doAssert fixture.room.tick == 0
+  doAssert fixture.room.deadline == 0.03
+  fixture.relay.advance(0.029)
+  doAssert fixture.room.tick == 0
+  fixture.relay.advance(0.03)
+  doAssert fixture.room.tick == 1
+  doAssert fixture.room.deadline == 0.06

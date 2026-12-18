@@ -37,6 +37,7 @@ type
     buckets: array[MetricSeconds, MetricBucket]
   MatchMetrics* = ref object
     tickRate*: int32
+    tickRateDenominator*: int32
     players: seq[MetricPlayer]
     completedTick: int32
   MetricFrame* = object
@@ -44,6 +45,7 @@ type
     rows*: seq[MetricRow]
   MetricHistory* = object
     tickRate*: int32
+    tickRateDenominator*: int32
     interval*: int32
     frames*: seq[MetricFrame]
 
@@ -80,7 +82,7 @@ proc add*(stats: CombatStats, slot: int, kind: MetricKind,
     stats.values[slot][kind] += amount
 
 proc hitHero*(stats: CombatStats, attacker, victim: int,
-    tick, tickRate: int32, killed: bool) =
+    tick, tickRate: int32, killed: bool, denominator = 1'i32) =
   ## Tracks enemy damage and awards a death, finishing blow, and assists.
   if stats == nil or victim < 0 or victim >= stats.values.len:
     return
@@ -96,15 +98,15 @@ proc hitHero*(stats: CombatStats, attacker, victim: int,
       stats.add(attacker, KillsMetric)
   for slot in 0 ..< count:
     let hit = stats.hits[victim * count + slot]
-    if slot != attacker and hit >= 0 and tick - hit <= tickRate * 10 and
+    if slot != attacker and hit >= 0 and int64(tick - hit) * denominator <= int64(tickRate) * 10 and
       stats.teams[slot] != stats.teams[victim]:
         stats.add(slot, AssistsMetric)
     stats.hits[victim * count + slot] = -1
 
-proc newMetrics*(count: int, tickRate: int32): MatchMetrics =
+proc newMetrics*(count: int, tickRate: int32, denominator = 1'i32): MatchMetrics =
   ## Creates bounded integer counters for the configured seats.
-  assert count >= 0 and count <= MaxMetricPlayers and tickRate > 0
-  result = MatchMetrics(tickRate: tickRate, completedTick: -1)
+  assert count >= 0 and count <= MaxMetricPlayers and tickRate > 0 and denominator > 0
+  result = MatchMetrics(tickRate: tickRate, tickRateDenominator: denominator, completedTick: -1)
   result.players.setLen(count)
   for player in result.players.mitems:
     player.row.hasApm = true
@@ -136,7 +138,7 @@ proc setRtsStats*(metrics: MatchMetrics, slot: int,
 
 proc bucketIndex(metrics: MatchMetrics, slot: int, tick: int32): int =
   ## Rotates one second bucket without retaining an unbounded event log.
-  let second = max(tick - 1, 0) div metrics.tickRate
+  let second = int32(max(tick - 1, 0).int64 * metrics.tickRateDenominator div metrics.tickRate)
   result = int(second mod MetricSeconds)
   if metrics.players[slot].buckets[result].second != second:
     metrics.players[slot].buckets[result] = MetricBucket(second: second)
@@ -166,13 +168,13 @@ proc decision*(metrics: MatchMetrics, slot: int, tick: int32,
   metrics.players[slot].buckets[index].instructions += max(instructions, 0)
   metrics.players[slot].buckets[index].budget += budget
 
-proc finalRow*(row: MetricRow, tick, tickRate: int32): MetricRow =
+proc finalRow*(row: MetricRow, tick, tickRate: int32, denominator = 1'i32): MetricRow =
   ## Converts lifetime totals into final CPU and command-rate averages.
   result = row
   result.values[CpuMetric] =
     if row.budget > 0: row.instructions * 100 div row.budget else: 0
   result.values[ApmMetric] =
-    if tick > 0: row.commands * 60 * tickRate div tick else: 0
+    if tick > 0: row.commands * 60 * tickRate div (tick.int64 * denominator) else: 0
 
 proc read*(metrics: MatchMetrics, slot: int, tick: int32,
     final = false): MetricRow =
@@ -181,8 +183,8 @@ proc read*(metrics: MatchMetrics, slot: int, tick: int32,
     return
   result = metrics.players[slot].row
   if final:
-    return result.finalRow(tick, metrics.tickRate)
-  let second = max(tick - 1, 0) div metrics.tickRate
+    return result.finalRow(tick, metrics.tickRate, metrics.tickRateDenominator)
+  let second = int32(max(tick - 1, 0).int64 * metrics.tickRateDenominator div metrics.tickRate)
   var instructions, budget, commands: int64
   for bucket in metrics.players[slot].buckets:
     if bucket.second == second:
@@ -193,8 +195,8 @@ proc read*(metrics: MatchMetrics, slot: int, tick: int32,
         commands += bucket.commands
   result.values[CpuMetric] =
     if budget > 0: instructions * 100 div budget else: 0
-  let elapsed = min(max(tick, 1), MetricSeconds * metrics.tickRate)
-  result.values[ApmMetric] = commands * 60 * metrics.tickRate div elapsed
+  let elapsed = min(max(tick, 1), MetricSeconds * metrics.tickRate div metrics.tickRateDenominator)
+  result.values[ApmMetric] = commands * 60 * metrics.tickRate div (elapsed.int64 * metrics.tickRateDenominator)
 
 proc capture*(history: var MetricHistory, metrics: MatchMetrics,
     tick: int32, force = false) =
@@ -205,9 +207,14 @@ proc capture*(history: var MetricHistory, metrics: MatchMetrics,
     return
   if history.interval == 0:
     history.tickRate = metrics.tickRate
-    history.interval = metrics.tickRate
+    history.tickRateDenominator = metrics.tickRateDenominator
+    history.interval = (metrics.tickRate + metrics.tickRateDenominator - 1) div metrics.tickRateDenominator
   if not force and history.frames.len > 0 and tick mod history.interval != 0:
     return
+  # A forced save sample is a provisional end point. Once play continues,
+  # replace it so fresh playback produces the same canonical sample sequence.
+  if history.frames.len > 1 and history.frames[^1].tick mod history.interval != 0:
+    history.frames.setLen(history.frames.len - 1)
   if history.frames.len >= MaxMetricSamples:
     var write = 1
     for i in countup(2, history.frames.high, 2):
@@ -245,7 +252,7 @@ proc withTelemetry*(row: MetricRow, history: MetricHistory,
   let source =
     if final:
       history.frames[index].rows[slot].finalRow(
-        history.frames[index].tick, history.tickRate
+        history.frames[index].tick, history.tickRate, history.tickRateDenominator
       )
     else:
       history.frames[index].rows[slot]
@@ -279,18 +286,19 @@ proc replayMetrics*(history: MetricHistory): ReplayMetrics =
     result.frames.add sample
   let last = history.frames[^1]
   for row in last.rows:
-    result.final.add row.finalRow(last.tick, history.tickRate).telemetryRow()
+    result.final.add row.finalRow(last.tick, history.tickRate, history.tickRateDenominator).telemetryRow()
 
 proc validate*(metrics: ReplayMetrics, players: int, tickRate: int32,
-    lastTick: int) =
+    lastTick: int, denominator = 1'i32) =
   ## Checks replay telemetry against its owning roster and action timeline.
   if metrics.frames.len == 0:
     if metrics != ReplayMetrics():
       fail("empty replay telemetry has unexpected data")
     return
   if players <= 0 or players > MaxMetricPlayers or
+    denominator <= 0 or
     metrics.tickRate != tickRate or tickRate <= 0 or tickRate > 1000 or
-    metrics.interval < tickRate or metrics.frames.len > MaxMetricSamples or
+    metrics.interval.int64 * denominator < tickRate or metrics.frames.len > MaxMetricSamples or
     metrics.final.len != players:
       fail("replay telemetry dimensions do not match the recording")
   var previous = -1'i32

@@ -56,6 +56,7 @@ const
     "match.battleTick",
     "match.maxTicks",
     "match.tickRate",
+    "match.tickMilliseconds",
     "match.seed",
     "match.waveTicks",
     "match.waveIntervalTicks",
@@ -579,7 +580,8 @@ proc refreshStructures*(game: Game, index: int) =
   put("match.tick", world.tick)
   put("match.battleTick", world.battleTick())
   put("match.maxTicks", game.config.maxTicks)
-  put("match.tickRate", TickRate)
+  put("match.tickRate", Fixed(int32(65536'i64 * TickRateNumerator div TickRateDenominator)))
+  put("match.tickMilliseconds", TickMilliseconds)
   put("match.seed", cast[int32](game.config.seed))
   put("match.waveTicks", world.spawnTimerTicks)
   put("match.waveIntervalTicks", world.spawnIntervalTicks)

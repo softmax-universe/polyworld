@@ -388,7 +388,7 @@ sub economy()
   next slot
   if healSlot >= 0 and self.inOwnSpawn = 0 then
     if items(healSlot).cooldownTicks = 0 and self.maxHp - self.hp >= 70 and threatDistance > 64 then
-      if match.tick - hurtTick > match.tickRate then
+      if match.tick - hurtTick > (1030 \ match.tickMilliseconds) then
         accepted = useItem(healSlot)
       end if
     end if
@@ -466,7 +466,7 @@ if self.hp <= 0 then
   retreat = 0
   resumeTarget = 0
   price = self.buybackPrice
-  if price > 0 and self.respawnTicks > match.tickRate * 25 then
+  if price > 0 and self.respawnTicks > ((25 * 1000 + 29) \ match.tickMilliseconds) then
     if self.gold >= price + 200 then
       accepted = buyback()
     end if
@@ -609,7 +609,7 @@ if retreat = 0 and portalSlot >= 0 and self.controls.rootTicks = 0 then
     dx = myX - homeX
     dy = myY - homeY
     if dx * dx + dy * dy > 625 and self.hp * 100 >= self.maxHp * 60 then
-      if self.portalCooldownTicks = 0 and threatDistance > 225 and match.tick - hurtTick > match.tickRate * 2 then
+      if self.portalCooldownTicks = 0 and threatDistance > 225 and match.tick - hurtTick > ((2 * 1000 + 29) \ match.tickMilliseconds) then
         if useItemAt(portalSlot, homeX, homeY) then
           end
         end if

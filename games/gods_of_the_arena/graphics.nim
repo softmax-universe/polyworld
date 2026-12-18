@@ -808,7 +808,7 @@ proc runGraphics*(
     1.0'f32 + min(hero.level - 1, 10).float32 * 0.025'f32
 
   const
-    SeekCheckpointTicks = TickRate * 10
+    SeekCheckpointTicks = ticks(10)
     HeroWorldBarScale = 0.75'f
     HeroWorldBarWidth = 1.75'f * HeroWorldBarScale
     TowerWorldBarWidth = 2.4'f32
@@ -917,7 +917,7 @@ proc runGraphics*(
         let
           progress = clamp(1 - (hero.castPoseUntil.float32 -
             run.world.tick.float32 - animationAlpha) /
-            (TickRate div 2).float32, 0.0'f, 1.0'f)
+            (millisecondsToTicks(500)).float32, 0.0'f, 1.0'f)
           phase = min(int(progress * 3), 2)
         result.clip = heroCastClips[hero.class][phase]
         result.time = min(progress * 3 - phase.float32, 0.999'f) *
@@ -1170,8 +1170,7 @@ proc runGraphics*(
       renderer.addControlIcons(anchor + vec3(0, 0.85'f, 0), hero.controls)
       if hero.portalEnds > run.world.tick:
         renderer.addText(
-          portalLabels[clamp((hero.portalEnds - run.world.tick - 1) div
-            TickRate, 0, 2)],
+          portalLabels[clamp(wholeSeconds(hero.portalEnds - run.world.tick - 1), 0, 2)],
           anchor + vec3(0, 0.5'f, 0)
         )
         renderer.addResourceBars(
@@ -2433,7 +2432,7 @@ proc runGraphics*(
     if issueGroundOrder(viewProjection, attackMoveArmed) and
       not attackMoveArmed and not window.actionDown(ShiftInput):
         heldRightMove = true
-        nextRightMoveTick = run.world.tick + max(1, TickRate div 10)
+        nextRightMoveTick = run.world.tick + max(1, millisecondsToTicks(100))
     attackMoveArmed = holdingAttackMove()
 
   proc updateHeldMovement(viewProjection: Mat4, inputFocused = window.focused) =
@@ -2458,7 +2457,7 @@ proc runGraphics*(
         return
     if run.world.tick < nextRightMoveTick:
       return
-    nextRightMoveTick = run.world.tick + max(1, TickRate div 10)
+    nextRightMoveTick = run.world.tick + max(1, millisecondsToTicks(100))
     issueGroundOrder(viewProjection, false, repeated = true)
 
   proc updateAim(viewProjection: Mat4) =
@@ -2569,7 +2568,7 @@ proc runGraphics*(
 
   ## Frame
 
-  const SimulationStep = 1.0'f32 / TickRate.float32
+  const SimulationStep = TickMilliseconds.float32 / 1000.0'f32
 
   var lastFrameTime = epochTime()
 
@@ -2753,7 +2752,7 @@ proc runGraphics*(
 
   when defined(frameBench):
     # Start the measured match after drafting and preparation on every backend.
-    for i in 0 ..< 135 * TickRate.int:
+    for i in 0 ..< int(ticks(135)):
       advanceGame()
 
   let cleanScreenshot = captureActive() and existsEnv("CLEAN_SCREENSHOT")
@@ -2827,7 +2826,7 @@ proc runGraphics*(
   when defined(backendBench):
     # Start the matched renderer workload after drafting and initial movement.
     if network == nil and not run.replayMode:
-      for _ in 0 ..< 120 * TickRate:
+      for _ in 0 ..< ticks(120):
         if run.world.gameOver:
           break
         advanceGame()
@@ -2935,7 +2934,7 @@ proc runGraphics*(
               selectedIds = @[primaryId]
               focusPlayerHero = true
       if network != nil and not network.isSpectator:
-        connection.stats.tickRate = int(TickRate)
+        connection.stats.tickRate = TickRate
         connection.pump()
         if network.returnedToLobby():
           leaveMatch = true
@@ -2958,7 +2957,7 @@ proc runGraphics*(
           var packet: RoomMessage
           let started = epochTime()
           while not network.finished and
-            connection.takeTick(packet, int(TickRate)):
+            connection.takeTick(packet, TickRate):
               advanceRenderedSimulation(packet)
               inc connection.stats.playedTicks
               networkElapsed = 0
@@ -3012,7 +3011,7 @@ proc runGraphics*(
       if network != nil and not network.isSpectator:
         if connection.stats.smoothPlayback and connection.playback.started:
           networkElapsed = connection.playback.elapsed(
-            networkTime(), int(TickRate)
+            networkTime(), TickRate
           ).float32
         renderAlpha = clamp(networkElapsed / SimulationStep, 0.0'f, 1.0'f)
         animationAlpha = if active: renderAlpha else: 0

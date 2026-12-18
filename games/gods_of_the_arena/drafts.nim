@@ -62,7 +62,7 @@ proc drawDraft*(sk: Silky, window: Window, size: Vec2, playing: bool) =
       not run.historyPlayback
     canPick = ownTurn and playing
     accent = teamColor(active.team)
-    secondsLeft = (world.draftTicksLeft() + TickRate - 1) div TickRate
+    secondsLeft = remainingSeconds(world.draftTicksLeft())
     name = sk.fittedLabel(playerName(activeIndex), 280, "Bold")
     status =
       (if not playing: "Draft paused"

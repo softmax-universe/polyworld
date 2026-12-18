@@ -49,6 +49,7 @@ type
     public*, paused*: bool
     phase*: RoomPhase
     revision*, match*, tickRate*, tick*: uint32
+    tickRateDenominator*: uint32 = 1
     payload*: string
     seats*: seq[Seat]
     participants*: seq[uint32]
@@ -203,7 +204,7 @@ proc state*(relay: Relay, room: RelayRoom): RoomMessage =
   result = RoomMessage(
     kind: RoomState, room: room.id, name: room.name,
     participant: room.owner, revision: room.revision, phase: room.phase,
-    match: room.match, tickRate: room.tickRate, payload: room.payload,
+    match: room.match, tickRate: room.tickRate, tickRateDenominator: room.tickRateDenominator, payload: room.payload,
     # Lobby snapshots expose visibility; match snapshots expose pause state.
     flag: (if room.phase == Lobby: room.public else: room.paused),
     seats: room.seats
@@ -343,7 +344,7 @@ proc resumeTimeline(relay: Relay, room: RelayRoom) =
   ## Starts issuing ticks again from the retained edge when someone returns.
   if room.reconnectUntil > 0:
     room.reconnectUntil = 0
-    room.deadline = relay.now + 1.0 / float64(room.tickRate)
+    room.deadline = relay.now + float64(room.tickRateDenominator) / float64(room.tickRate)
 
 proc hello(relay: Relay, connection: int, message: RoomMessage, now: float64) =
   ## Binds a new connection or restores an existing participant securely.
@@ -553,12 +554,13 @@ proc receive*(
     if guest.room.len > 0 or relay.rooms.len >= MaxRooms:
       reject("Leave the current room or free server room capacity first")
     if message.number notin 1'u32 .. uint32(MaxSeats) or
-      message.tickRate notin 1'u32 .. 120'u32 or not message.name.validName:
+      message.tickRate notin 1'u32 .. 120'u32 or
+      message.tickRateDenominator notin 1'u32 .. 120'u32 or not message.name.validName:
         reject("Invalid room settings")
     let room = RelayRoom(
       id: relay.newRoomId(), name: message.name, identity: guest.identity,
       owner: guest.id, public: message.flag, phase: Lobby, revision: 1,
-      tickRate: message.tickRate, payload: message.payload,
+      tickRate: message.tickRate, tickRateDenominator: message.tickRateDenominator, payload: message.payload,
       seats: newSeq[Seat](int(message.number)), participants: @[guest.id]
     )
     guest.room = room.id
@@ -623,17 +625,20 @@ proc receive*(
       reject("Only the owner can change room settings")
     if message.number notin 1'u32 .. uint32(MaxSeats) or
         message.tickRate notin 1'u32 .. 120'u32 or
+      message.tickRateDenominator notin 1'u32 .. 120'u32 or
         not message.name.validName or message.payload.len > MaxPayloadBytes:
       reject("Invalid room settings")
     if room.phase != Lobby and
         (message.kind != ResizeRoom or message.payload != room.payload or
-          message.tickRate != room.tickRate):
+          message.tickRate != room.tickRate or
+          message.tickRateDenominator != room.tickRateDenominator):
       reject("Running game setup is immutable")
     room.seats.setLen(int(message.number))
     room.name = message.name
     room.payload = message.payload
     room.public = message.flag
     room.tickRate = message.tickRate
+    room.tickRateDenominator = message.tickRateDenominator
     if room.requiresChosenDecks:
       for id in room.participants: relay.guest(id).ready = false
     relay.logEvent("room.configured", connection, room)
@@ -711,7 +716,7 @@ proc receive*(
     room.phase = Playing
     room.paused = false
     room.detail = ""
-    room.deadline = now + 1.0 / float64(room.tickRate)
+    room.deadline = now + float64(room.tickRateDenominator) / float64(room.tickRate)
     relay.broadcast(room, room.initial)
     relay.status(room)
     relay.logEvent("match.started", connection, room,
@@ -846,7 +851,7 @@ proc receive*(
         "Match paused by " & guest.name & " at tick " & $room.tick
       else:
         "Resuming match"
-    room.deadline = now + 1.0 / float64(room.tickRate)
+    room.deadline = now + float64(room.tickRateDenominator) / float64(room.tickRate)
     relay.status(room)
   of AbortMatch:
     if (guest.id == room.owner or room.controls(guest.id)) and
@@ -911,12 +916,12 @@ proc advance*(relay: Relay, now: float64) =
         room.phase = Waiting
         room.detail = reason
         relay.status(room)
-      room.deadline = now + 1.0 / float64(room.tickRate)
+      room.deadline = now + float64(room.tickRateDenominator) / float64(room.tickRate)
       continue
     if room.phase == Waiting:
       room.phase = Playing
       room.detail = ""
-      room.deadline = now + 1.0 / float64(room.tickRate)
+      room.deadline = now + float64(room.tickRateDenominator) / float64(room.tickRate)
       relay.status(room)
     if now < room.deadline:
       continue
@@ -944,7 +949,7 @@ proc advance*(relay: Relay, now: float64) =
       # Slow controllers, like spectators, pull bounded history batches.
       if guest.applied + CatchupBatch >= room.tick:
         relay.send(guest, packet)
-    room.deadline = now + 1.0 / float64(room.tickRate)
+    room.deadline = now + float64(room.tickRateDenominator) / float64(room.tickRate)
   for i in countdown(relay.rooms.high, 0):
     # send() may retire a backpressured connection during this scheduler pass.
     discard relay.closeIfUnwatched(relay.rooms[i])

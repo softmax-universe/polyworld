@@ -33,7 +33,7 @@ doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
 let game = Game(world: World(phase: Playing, heroes: @[
   Hero(id: 101, team: RedTeam), Hero(id: 105, team: BlueTeam)
 ]))
-game.replayData.config.maxTicks = 600 * TickRate
+game.replayData.config.maxTicks = ticks(600)
 game.world.tick = game.config.maxTicks
 game.world.teamHeroKills = [18, 18]
 

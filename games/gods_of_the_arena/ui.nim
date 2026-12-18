@@ -106,7 +106,7 @@ proc preparationHudText*(world: World): string =
   ## Round up applied simulation ticks, never wall time or render interpolation.
   let ticks = world.preparationTicksLeft()
   if ticks > 0:
-    let seconds = (ticks + TickRate - 1) div TickRate
+    let seconds = remainingSeconds(ticks)
     result = "PREPARATION " & $(seconds div 60) & ":" &
       align($(seconds mod 60), 2, '0')
 
@@ -1101,7 +1101,7 @@ proc drawCooldownSweep(
 
 proc cooldownSeconds(remaining: int32): int32 =
   ## Rounds remaining ticks up to whole seconds for the HUD.
-  (remaining + TickRate - 1) div TickRate
+  remainingSeconds(remaining)
 
 proc drawAbilityKey(
     sk: Silky,

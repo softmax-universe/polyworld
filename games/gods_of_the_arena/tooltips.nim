@@ -96,8 +96,8 @@ proc abilityDetails*(ability: Ability, rank: int32,
     cooldown = spec.cooldownTicks
     recharge = spec.rechargeTicks
   when defined(gotaTestRoom):
-    cooldown = min(cooldown, TickRate)
-    recharge = min(recharge, TickRate)
+    cooldown = min(cooldown, ticks(1))
+    recharge = min(recharge, ticks(1))
   result.rows.add ("Mana cost", $spec.manaCost)
   result.rows.add ("Max charges", $spec.charges)
   result.rows.add ("Cast cooldown", seconds(cooldown))
@@ -183,7 +183,7 @@ proc itemDetails*(item: Item): DetailTooltip =
     result.rows.add ("Recovery", "Instant")
   if spec.cooldownTicks > 0:
     let cooldown =
-      when defined(gotaTestRoom): min(spec.cooldownTicks, TickRate)
+      when defined(gotaTestRoom): min(spec.cooldownTicks, ticks(1))
       else: spec.cooldownTicks
     result.rows.add ("Cooldown", seconds(cooldown))
     if spec.heal > 0 or spec.restore > 0:

@@ -231,7 +231,7 @@ block:
   var preview: SpellCast
   doAssert world.aimAbility(hero, PrimaryAbility, 105, hero.position,
     preview) == ActionOutOfRange
-  world.applyControl(hero.id, RootControl, TickRate)
+  world.applyControl(hero.id, RootControl, ticks(1))
   doAssert not world.applyCastTarget(hero.id, 0, 105)
   world.error(ActionRooted)
   hero.controls[RootControl].ends = 0
@@ -353,7 +353,7 @@ block:
   for life in 0 .. 1:
     hero.state = Dying
     hero.hp = 0
-    hero.deathTicks = 24 + 8 * TickRate - 1
+    hero.deathTicks = 24 + ticks(8) - 1
     game.tickWorld(nil)
     doAssert world.count(EntityRespawned) == 1
     doAssert world.last(EntityRespawned).target.id == hero.id

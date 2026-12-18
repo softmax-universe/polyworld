@@ -33,6 +33,7 @@ type
     ## The game's own playback must consume every action and check every hash.
     appId*, shortName*: string
     gameVersion*, tapeVersion*, tickRate*: uint16
+    tickRateDenominator*: uint16 = 1
     seed*: int32
     maxTicks*: uint32
     seatCount*, totalTicks*: int
@@ -145,7 +146,7 @@ proc buildRecording(bytes: string, request: RecordingRequest,
   for seat, kind in request.seats:
     seats.add %*{"seat": seat, "kind": $kind}
   if replay.tickRate > 0:
-    identity["tickRateHz"] = %replay.tickRate
+    identity["tickRateHz"] = %(replay.tickRate.float64 / replay.tickRateDenominator.float64)
   let
     metadata = %*{
       "name": header.game, "gameVersion": replay.gameVersion,
@@ -167,7 +168,7 @@ proc buildRecording(bytes: string, request: RecordingRequest,
     # A turn-based tape has no physical time base. Leave timestamps tied and
     # retain its exact native order in the sequence and worldTick fields.
     let tsMs = request.startedAtMs +
-      (if replay.tickRate > 0: tick.int64 * 1000 div replay.tickRate.int64 else: 0'i64)
+      (if replay.tickRate > 0: tick.int64 * 1000 * replay.tickRateDenominator.int64 div replay.tickRate.int64 else: 0'i64)
     if tsMs > MaxTimestampMs:
       fail("Recording timestamps exceed the supported range.")
     inc sequence

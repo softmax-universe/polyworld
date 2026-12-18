@@ -3,7 +3,7 @@ import
 
 const
   SharedTickRate* = 24'i32
-    ## Simulation ticks per second used by every Polyworld game.
+    ## Default simulation ticks per second; games may select another clock.
   DefaultMinutes* = 20'i32
     ## Default match length in minutes.
   DefaultDurationTicks* = DefaultMinutes * 60 * SharedTickRate
@@ -15,11 +15,20 @@ type
   PlayerConfig* = object
     name*: string
 
-  MatchConfig*[Preset, Draft = void] = object
+  MatchClock* = enum
+    DefaultMatchClock, ThirtyMillisecondClock
+
+  MatchConfig*[Preset, Draft = void;
+      Clock: static[MatchClock] = DefaultMatchClock] = object
     players*: seq[PlayerConfig]
     seed*: int32 = 2026
-    maxTicks*: int32 = DefaultDurationTicks
-    spawnIntervalTicks*: int32 = DefaultSpawnIntervalTicks
+    when Clock == ThirtyMillisecondClock:
+      # Defaults rounded up to whole 30 ms steps. Other games keep 24 Hz.
+      maxTicks*: int32 = 40_000
+      spawnIntervalTicks*: int32 = 667
+    else:
+      maxTicks*: int32 = DefaultDurationTicks
+      spawnIntervalTicks*: int32 = DefaultSpawnIntervalTicks
     playerSlot*: int32
     dayCount*: int32
     headlessTickRate*: int32
@@ -31,8 +40,8 @@ type
 
   GameConfig* = MatchConfig[void]
 
-proc renameHook*[Preset, Draft](
-    value: var MatchConfig[Preset, Draft], fieldName: var string
+proc renameHook*[Preset, Draft; Clock: static[MatchClock]](
+    value: var MatchConfig[Preset, Draft, Clock], fieldName: var string
 ) =
   ## Maps the platform's snake case config fields to Nim field names.
   var
@@ -46,7 +55,7 @@ proc renameHook*[Preset, Draft](
       upper = false
   fieldName = name
 
-proc gameConfig*[Preset, Draft](config: MatchConfig[Preset, Draft]): GameConfig =
+proc gameConfig*(config: auto): GameConfig =
   ## Copies the shared match settings without game-specific map parameters.
   GameConfig(
     players: config.players,

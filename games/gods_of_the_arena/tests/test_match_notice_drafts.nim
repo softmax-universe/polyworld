@@ -9,7 +9,7 @@ for mode in DraftMode:
         ReplayData(), draftMode = mode, activeSeats = active)
       game.networked = true
       game.recorder = initReplayRecorder(
-        currentSetup(game, uint32(182 * TickRate)))
+        currentSetup(game, uint32(ticks(182))))
       game.world.camps.setLen(0)
       while game.world.phase == Drafting:
         doAssert game.matchNoticeTick() == 0
@@ -25,7 +25,7 @@ for mode in DraftMode:
           game.networkActions.add [invalid, action, action]
         game.tickWorld(nil)
         doAssert not game.matchNoticeDue()
-      let due = game.world.draftTicks + PreparationTicks + 2 * TickRate
+      let due = game.world.draftTicks + PreparationTicks + ticks(2)
       doAssert game.matchNoticeTick() == due.uint32
       var notices = 0
       while game.world.tick <= due:
@@ -34,6 +34,6 @@ for mode in DraftMode:
           inc notices
           doAssert game.world.tick == due
           doAssert game.config.maxTicks - game.world.battleTick() ==
-            180 * TickRate
+            ticks(180)
       doAssert notices == 1
 echo "PASS 36 actual drafts, sparse seats, draft modes, early and timeout picks"

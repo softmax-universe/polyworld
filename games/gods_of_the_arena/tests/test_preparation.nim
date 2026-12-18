@@ -7,7 +7,7 @@ proc draftedGame(): Game =
   ## Completes a full draft without advancing the preparation countdown.
   result = newGame(
     generateMap(2026),
-    10 * TickRate,
+    ticks(10),
     10,
     false,
     ReplayData()
@@ -95,10 +95,10 @@ for team in Team:
     x = mapCoordinate(start.x)
     z = mapCoordinate(start.z)
   doAssert game.world.applyWalkTo(hero.id, x + 2, z)
-  for i in 0 ..< TickRate:
+  for i in 0 ..< ticks(1):
     game.tickWorld(nil)
   doAssert hero.position != start, "Preparation must not freeze walking"
-  doAssert game.world.preparationTicksLeft() == PreparationTicks - TickRate
+  doAssert game.world.preparationTicksLeft() == PreparationTicks - ticks(1)
 
 echo "Testing countdown and creep timing survive clone/restore and hash"
 block:

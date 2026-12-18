@@ -1,3 +1,5 @@
+import ../timing
+
 import
   std/[json, math, os, random, strutils],
   jsony,
@@ -158,7 +160,15 @@ proc value*(source: string, lever: Lever): int =
   let (first, last) = bounds(source, lever)
   let text = source[first ..< last].strip.replace("_", "")
   if text == "TickRate":
-    return 24
+    return int(ticks(1))
+  for wrapper in ["legacyTicks", "legacyStep", "ticks", "millisecondsToTicks"]:
+    if text.startsWith(wrapper & "(") and text.endsWith(")"):
+      let count = text[wrapper.len + 1 ..< text.len - 1].parseInt
+      case wrapper
+      of "legacyTicks": return int(legacyTicks(count))
+      of "legacyStep": return int(legacyStep(count))
+      of "ticks": return int(ticks(count))
+      else: return int(millisecondsToTicks(count))
   try:
     result = text.parseInt
   except ValueError:

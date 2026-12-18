@@ -187,13 +187,13 @@ sub askAdvice()
     exit sub
   end if
   stage$ = "early laning and farming"
-  if selfLevel >= 6 or worldTick >= tickRate * 180 then
+  if selfLevel >= 6 or worldTick >= ((180 * 1000 + 29) \ tickMilliseconds) then
     stage$ = "mid game rotations and objectives"
   end if
-  if selfLevel >= 12 or worldTick >= tickRate * 600 then
+  if selfLevel >= 12 or worldTick >= ((600 * 1000 + 29) \ tickMilliseconds) then
     stage$ = "late game and finishing the enemy god"
   end if
-  summary$ = "Stage: " + stage$ + ". Elapsed seconds:" + str$(worldTick / tickRate)
+  summary$ = "Stage: " + stage$ + ". Elapsed seconds:" + str$(worldTick / (1030 \ tickMilliseconds))
   summary$ = summary$ + ". Player:" + str$(mailboxSelf()) + ", team:" + str$(selfTeam)
   summary$ = summary$ + ", class:" + str$(selfClass) + ", role:" + str$(heroRole(selfClass))
   summary$ = summary$ + ", level:" + str$(selfLevel) + ", gold:" + str$(selfGold)
@@ -229,9 +229,9 @@ sub askAdvice()
   oracleCriterion("lane", "bottom", "Use the bottom outer lane.")
   request = oracleAsk()
   if request > 0 then
-    nextAdvice = worldTick + tickRate * 15
+    nextAdvice = worldTick + ((15 * 1000 + 29) \ tickMilliseconds)
   else
-    nextAdvice = worldTick + tickRate * 5
+    nextAdvice = worldTick + ((5 * 1000 + 29) \ tickMilliseconds)
   end if
 end sub
 
@@ -280,7 +280,7 @@ if request > 0 then
   elseif status = -1 then
     print "JEV unavailable: ", llmError$(request)
     request = 0
-    nextAdvice = worldTick + tickRate * 5
+    nextAdvice = worldTick + ((5 * 1000 + 29) \ tickMilliseconds)
   end if
 end if
 

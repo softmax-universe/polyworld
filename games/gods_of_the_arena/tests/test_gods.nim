@@ -94,7 +94,7 @@ for defender in Team:
       doAssert world.forts[defender.ord].hp < FortHp
     let hp = world.forts[defender.ord].hp
     doAssert world.applyAttackTarget(hero.id, fort.id)
-    for tick in 0 ..< TickRate * 2:
+    for tick in 0 ..< ticks(2):
       game.tickWorld(nil)
     if survivors > 0:
       doAssert world.forts[defender.ord].hp == hp
@@ -117,7 +117,7 @@ for size in [defaultConfig().mapSize]:
     creep.place(fort.center)
     creep.waypointIndex = creep.creepWaypoints().len
     world.footmen.add creep
-    for tick in 0 ..< TickRate * 8:
+    for tick in 0 ..< ticks(8):
       game.tickWorld(nil)
     doAssert world.forts[defender.ord].hp == FortHp
     var damaged = false
@@ -130,7 +130,7 @@ for size in [defaultConfig().mapSize]:
       if building.guardsGod and building.team == defender:
         building.hp = 0
     world.syncBuildings()
-    for tick in 0 ..< TickRate * 20:
+    for tick in 0 ..< ticks(20):
       game.tickWorld(nil)
     doAssert world.forts[defender.ord].hp < FortHp
 
@@ -148,7 +148,7 @@ for attacker in Team:
     for building in world.buildings.mitems:
       building.hp = 0
     world.syncBuildings()
-    world.tick = 5 * 60 * TickRate - 1
+    world.tick = ticks(5 * 60) - 1
     world.forts[defender.ord].hp = 1
     for hero in world.heroes:
       hero.totalXp = 2000

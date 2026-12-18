@@ -19,8 +19,8 @@ let sources = newHudSources(art)
 sources.addDefaultFonts()
 run = newGame(generateMap(7), 100000, 10, false, ReplayData(), drafting = false)
 run.networked = true
-run.world.tick = 258 * TickRate
-run.replayData.config.maxTicks = 1200 * TickRate
+run.world.tick = ticks(258)
+run.replayData.config.maxTicks = ticks(1200)
 run.replayData.config.players.setLen(10)
 options.playerSlot = 6
 let
@@ -101,10 +101,10 @@ proc verifyScoreboard(size: IVec2): Image =
   try:
     result = render()
     doAssert result.data == render().data, "An unchanged scoreboard is stable"
-    run.replayData.config.maxTicks += TickRate
+    run.replayData.config.maxTicks += ticks(1)
     let nextTimer = render()
     assertChangesInside(result, nextTimer, slots.headline, scale, "Timer")
-    run.replayData.config.maxTicks -= TickRate
+    run.replayData.config.maxTicks -= ticks(1)
     inc run.world.teamHeroKills[BlueTeam.ord]
     let nextKills = render()
     assertChangesInside(result, nextKills, slots.kills, scale, "Team kills")

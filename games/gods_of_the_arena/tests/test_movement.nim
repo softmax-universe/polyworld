@@ -57,7 +57,7 @@ block:
   world.restore(snapshot)
   doAssert world.heroes[0].movePath == expected
 
-echo "Testing heroes reverse direction within three simulation ticks"
+echo "Testing heroes reverse direction within 125 ms"
 block:
   let
     game = arena()
@@ -79,7 +79,7 @@ block:
     )
   doAssert offset != FixedVec2Zero
   hero.body.facing = wrapAngle(motions.angle(offset) + FixedPi)
-  for i in 0 ..< 3:
+  for i in 0 ..< millisecondsToTicks(125):
     game.tickWorld(nil)
   doAssert hero.position.x != origin.x or hero.position.z != origin.z,
     "The hero should finish turning and begin moving within 125 ms"

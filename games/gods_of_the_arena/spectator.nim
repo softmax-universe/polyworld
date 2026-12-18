@@ -1,9 +1,9 @@
 ## Packet archive and local replay cursor for seatless network viewers.
 ## RoomClient.applied is the durable received cursor here, never the playhead.
 import polyworld/[rooms, roomclients, mailboxes]
-import multiplayer, sim
+import content, multiplayer, sim
 
-const SpectatorCheckpointTicks* = 24 * 10
+const SpectatorCheckpointTicks* = ticks(10)
 
 type
   SpectatorCheckpoint = object

@@ -24,7 +24,7 @@ include bots
 const
   GotaFeatureCount* {.intdefine.} = 8
   GotaActionCount* {.intdefine.} = 8
-  ScoreTicksPerMinute = int64(TickRate * 60)
+  ScoreTicksPerMinute = int64(ticks(60))
   ScoreDenominator = 5 * ScoreTicksPerMinute * 1000
   GotaSourceCommit {.strdefine.} = ""
   TeamSize = 5

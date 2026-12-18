@@ -104,7 +104,7 @@ for team in Team:
   game.poison(hero, index)
   doAssert world.camps[0].state == FightingCamp
   doAssert world.footmen[index].hp < unit.hp
-  for tick in 0 ..< 2 * TickRate:
+  for tick in 0 ..< ticks(2):
     game.tickWorld(nil)
   doAssert hero.hp < hero.maxHp
   doAssert world.footmen[index].targetHeroId == hero.id
@@ -118,7 +118,7 @@ for team in Team:
   if world.camps[0].state == ReturningCamp:
     world.applyControl(unit.id, StunControl, 100)
     doAssert world.footmen[index].controls[StunControl].ends == 0
-  for tick in 0 ..< 10 * TickRate:
+  for tick in 0 ..< ticks(10):
     game.tickWorld(nil)
   doAssert world.camps[0].state == RestingCamp
   doAssert world.footmen[index].hp == unit.unitMaxHp
@@ -394,7 +394,7 @@ block:
   doAssert hero.totalXp == 2 * NeutralXp[unit.campTier - 1]
   doAssert hero.gold - gold == 2 * NeutralGold[unit.campTier - 1]
   hero.place(world.forts[hero.team.ord].center)
-  for tick in 0 ..< CampRespawnTicks + TickRate:
+  for tick in 0 ..< CampRespawnTicks + ticks(1):
     game.tickWorld(nil)
   var survivors = 0
   for other in world.footmen:
@@ -455,7 +455,7 @@ for team in Team:
   doAssert world.camps[0].state == FightingCamp
   doAssert world.camps[0].targetId == id
   doAssert world.footmanById(id).targetId != 0
-  for tick in 0 ..< 2 * TickRate:
+  for tick in 0 ..< ticks(2):
     game.tickWorld(nil)
   doAssert world.footmanById(id).hp < 10_000
   var wounded = false

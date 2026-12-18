@@ -37,7 +37,7 @@ proc matchResult*(game: Game, heroId = 0'i32): MatchResult =
   var ticks = max(0'i32, world.battleTick())
   if game.config.maxTicks > 0:
     ticks = min(ticks, game.config.maxTicks)
-  let seconds = ticks div TickRate
+  let seconds = wholeSeconds(ticks)
   result.duration = $(seconds div 60) & ":" &
     align($(seconds mod 60), 2, '0')
   if world.draw or not world.gameOver:

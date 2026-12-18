@@ -1,7 +1,7 @@
 import std/times
 import jsony
 import polyworld/[rooms, relays, roomclients, player, tapes, mailboxes, metrics]
-import ../[bots, maps, multiplayer, replays, sim, spectator]
+import ../[content, bots, maps, multiplayer, replays, sim, spectator]
 
 var relay = Relay()
 var clients: seq[RoomClient]
@@ -32,7 +32,8 @@ proc connect(): RoomClient =
 let owner = connect()
 let viewer = connect()
 owner.send(RoomMessage(kind: CreateRoom, name: "Stream", number: 10,
-  tickRate: 24, flag: true,
+  tickRate: uint32(TickRateNumerator),
+  tickRateDenominator: uint32(TickRateDenominator), flag: true,
   payload: parseConfig("{\"maxTicks\":1200,\"draftMode\":\"open\"}").toJson()))
 exchange()
 viewer.send(RoomMessage(kind: JoinRoom, room: owner.snapshot.room))
@@ -63,7 +64,7 @@ for i in 0 ..< 720:
     doAssert controller.game.sendChat(0, 1, "Buffered mailbox") == 1
     controller.flushSubmissions()
     exchange()
-  now += 1.0 / 24
+  now += 0.030001
   relay.advance(now)
   exchange()
   var packet: RoomMessage
@@ -73,20 +74,20 @@ for i in 0 ..< 720:
 doAssert stream.receivedEnd == 720
 doAssert watched.game.world.tick == 0
 p.sync(0, stream.receivedEnd, false)
-for frame in 0 ..< 24:
-  p.startFrame(1.0'f32 / 24, 24)
+for frame in 0 ..< 102:
+  p.startFrame(0.03'f32, TickRate)
   while p.shouldTick(epochTime()):
     stream.advance()
     p.sync(watched.game.world.tick, stream.receivedEnd, false)
-doAssert watched.game.world.tick == 24, "Burst must play at 24 ticks/sec"
-doAssert watched.game.history.frames[^1].tick == 24
+doAssert watched.game.world.tick == 102, "Burst must play one tick per 30 ms frame, got " & $watched.game.world.tick
+doAssert watched.game.history.frames[^1].tick == 102
 # Cross the first-traversal frontier again after a short rewind; later ticks
 # must keep counting once, not suppress all commands after any seek.
 stream.restoreTo(12)
-while watched.game.world.tick < 24: stream.advance()
+while watched.game.world.tick < 102: stream.advance()
 p.pause()
 for i in 0 ..< 24:
-  now += 1.0 / 24
+  now += 0.030001
   relay.advance(now)
   exchange()
   var packet: RoomMessage
@@ -94,8 +95,8 @@ for i in 0 ..< 24:
   stream.receive()
   exchange()
 doAssert stream.receivedEnd == 744
-doAssert watched.game.world.tick == 24
-p.sync(24, stream.receivedEnd, false)
+doAssert watched.game.world.tick == 102
+p.sync(102, stream.receivedEnd, false)
 p.skipToEnd()
 doAssert p.targetTick == 744
 while watched.game.world.tick < p.targetTick: stream.advance()
@@ -112,7 +113,8 @@ doAssert chatActions[0].text == "Buffered mailbox"
 doAssert actions == controller.game.recorder.data.actions
 doAssert watched.game.history.frames.len == controller.game.history.frames.len,
   "First spectator traversal must sample every metrics interval"
-doAssert watched.game.history.frames[^1].tick == 744
+doAssert watched.game.history.frames[^1].tick ==
+  744 div watched.game.history.interval * watched.game.history.interval
 let history = watched.game.history
 var rows: seq[MetricRow]
 var commands = 0'i64

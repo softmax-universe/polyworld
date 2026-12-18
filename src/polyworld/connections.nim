@@ -201,7 +201,7 @@ proc pump*(connection: Connection) =
 proc takeTick*(
   connection: Connection,
   packet: var RoomMessage,
-  tickRate: int
+  tickRate: float64
 ): bool =
   ## Consumes authoritative ticks at a steady rate when smoothing is enabled.
   connection.playback.takeTick(

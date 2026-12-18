@@ -24,7 +24,7 @@ type
   NetworkStats* = ref object
     active*: bool
     smoothPlayback*: bool
-    tickRate*: int
+    tickRate*: float64
     playedTicks*: uint64
     lagMs*, jitterMs*: int
     sentBytes*, receivedBytes*, sentPackets*, receivedPackets*: uint64
@@ -118,7 +118,7 @@ proc takeTick*(
   client: RoomClient,
   packet: var RoomMessage,
   now: float64,
-  tickRate: int,
+  tickRate: float64,
   smooth: bool
 ): bool =
   ## Paces live ticks without delaying control packets or history catch-up.
@@ -146,7 +146,7 @@ proc takeTick*(
     playback.interval = interval
     playback.started = true
 
-proc elapsed*(playback: TickPlayback, now: float64, tickRate: int): float64 =
+proc elapsed*(playback: TickPlayback, now: float64, tickRate: float64): float64 =
   ## Scales visual interpolation with the adaptive playback interval.
   if playback.interval == 0:
     return 0

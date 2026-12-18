@@ -280,7 +280,7 @@ block:
   restored.charges[PrimaryAbility] = 0
   restored.state = Dying
   restored.hp = 0
-  restored.deathTicks = 24 + 8 * TickRate - 1
+  restored.deathTicks = 24 + ticks(8) - 1
   game.step(2)
   doAssert restored.hp > 0 and restored.abilityPoints == 0
   doAssert restored.abilityLevels == [1'i32, 0, 0, 0]

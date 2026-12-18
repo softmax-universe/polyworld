@@ -50,7 +50,7 @@ proc impact(game: Game, target: int32) =
   game.world.rebuildVision()
   doAssert game.world.applyAttackTarget(hero.id, target)
   let before = hero.attacksLanded
-  for tick in 0 ..< TickRate * 4:
+  for tick in 0 ..< ticks(4):
     game.tickWorld(nil)
     if hero.attacksLanded > before:
       break
@@ -175,7 +175,7 @@ for protected in [false, true]:
     world.rebuildVision()
     doAssert not world.fortExposed(BlueTeam)
     doAssert world.applyAttackTarget(hero.id, world.forts[1].id)
-    for tick in 0 ..< TickRate * 2:
+    for tick in 0 ..< ticks(2):
       game.tickWorld(nil)
     doAssert world.forts[1].hp == FortHp
   else:
@@ -198,7 +198,7 @@ block:
   world.rebuildVision()
   doAssert not world.buildingExposed(world.buildings[1])
   doAssert world.applyAttackTarget(hero.id, 11)
-  for tick in 0 ..< TickRate * 2:
+  for tick in 0 ..< ticks(2):
     game.tickWorld(nil)
   doAssert world.buildings[1].hp == TowerHitPoints[InnerTower]
   doAssert world.buildings[0].hp == TowerHitPoints[OuterTower]

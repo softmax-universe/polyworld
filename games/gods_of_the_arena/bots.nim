@@ -539,7 +539,8 @@ proc initHeroHost(
   discard result.addData("mapHeight", mapTiles().int32)
   discard result.addData("mapLayers", layers.len.int32)
   discard result.addData("worldScale", WorldScale)
-  discard result.addData("tickRate", TickRate)
+  discard result.addData("tickRate", Fixed(int32(65536'i64 * TickRateNumerator div TickRateDenominator)))
+  discard result.addData("tickMilliseconds", TickMilliseconds)
   for kind in TerrainKind:
     discard result.addData($kind, kind.ord.int32)
   for (name, layer) in [

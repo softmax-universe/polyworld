@@ -219,7 +219,7 @@ proc checkHostObservations() =
   doAssert buildingIndex >= 0 and fortIndex >= 0 and creepIndex >= 0
   doAssert vm.objectIndex(hidden.id) == -1
   doAssert vm.runtime.getGlobal("scale") == 60_000
-  doAssert vm.runtime.getGlobal("ticksPerSecond") == 24
+  doAssert vm.runtime.getGlobalValue("ticksPerSecond").asFixed == Fixed(int32(65536'i64 * TickRateNumerator div TickRateDenominator))
   doAssert vm.runtime.getGlobal("speed") ==
     heroMovePerTick(VanguardKnight, 3) + RangerBoots.itemSpec.movePerTick
   doAssert vm.runtime.getGlobal("attackRange") ==
@@ -609,7 +609,7 @@ block:
   doAssert game.heroVms[0].runtime.getGlobal("accepted") == 1
   doAssert hero.hasQueuedCast and game.world.casts.len == 0
   doAssert hero.mana == mana and hero.charges[PrimaryAbility] == spec.charges
-  for tick in 0 ..< 10 * TickRate:
+  for tick in 0 ..< ticks(10):
     game.tickWorld(nil)
     if game.world.casts.len > 0:
       break
@@ -636,7 +636,7 @@ block:
     removeDir(directory)
   writeFile(path, "glory = selfInfo(10)\n")
   game.loadBots([BotGroup(path: path, count: 10)])
-  world.tick = 15120
+  world.tick = ticks(630)
   world.draftTicks = 120
   for hero in world.heroes:
     hero.totalXp = 3150

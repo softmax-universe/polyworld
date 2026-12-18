@@ -130,9 +130,10 @@ proc prepareNetworkMatch*(
 ): NetworkMatch =
   ## Loads only locally owned policies and builds the shared initial world.
   let snapshot = client.setupSnapshot()
-  if snapshot.tickRate != uint32(TickRate) or
+  if snapshot.tickRate != uint32(TickRateNumerator) or
+    snapshot.tickRateDenominator != uint32(TickRateDenominator) or
     snapshot.seats.len != HeroClassCount:
-      reject("GotA requires ten seats and 24 ticks per second")
+      reject("GotA requires ten seats and an exact 30 ms tick")
   var config = parseConfig(snapshot.payload)
   config.playerSlot = 0
   config.players = newSeq[PlayerConfig](HeroClassCount)
@@ -408,7 +409,7 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage, localPlayback = fa
   client.appliedTick(packet.tick)
   if packet.seats.len > 0:
     session.seats = packet.seats
-  if packet.tick mod uint32(TickRate) == 0:
+  if packet.tick mod uint32(TickRateNumerator) == 0:
     client.send(RoomMessage(
       kind: ReportHash, match: client.match, tick: packet.tick,
       hash: game.networkHash()

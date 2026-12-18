@@ -118,7 +118,7 @@ block:
   # game that starts mutating terrain mid-run has to revisit how the map is
   # fingerprinted.
   let mapBefore = run.map.hash
-  for _ in 0 ..< TickRate * 10:
+  for _ in 0 ..< ticks(10):
     advanceGame()
   doAssert run.map.hash == mapBefore, "terrain changed during simulation"
 
@@ -369,6 +369,10 @@ block:
   run.world.heroes[blue].attackObjectId = run.world.heroes[red].id
   run.world.heroes[blue].hp = run.world.heroes[blue].maxHp div 2
   run.world.heroes[blue].mana = run.world.heroes[blue].maxMana
+  # A prior combat scenario may leave the selected caster disabled.
+  run.world.heroes[blue].controls = default(typeof(run.world.heroes[blue].controls))
+  run.world.heroes[blue].castPoseUntil = 0
+  run.world.heroes[blue].portalEnds = 0
   for slot in HeroAbilitySlot:
     run.world.heroes[blue].cooldowns[slot] = 0
     run.world.heroes[blue].charges[slot] =
@@ -383,13 +387,16 @@ block:
     else:
       run.world.heroes[blue].id
   )
-  run.world.heroTurnTicks = 1
-  advanceGame()
+  # Test the human command independently of bot orders, including cast windup.
+  run.flushPlayerCommands()
+  let delay = heroAbility(run.world.heroes[blue].class, PrimaryAbility).abilitySpec.castTicks
+  for _ in 0 .. delay:
+    run.tickWorld(nil)
   var used = false
   for slot in HeroAbilitySlot:
     if run.world.heroes[blue].cooldowns[slot] > 0:
       used = true
-  doAssert used, "the selected hero did not spend an ability"
+  doAssert used, "the selected hero did not spend an ability: " & $run.world.heroes[blue].lastActionError & " phase=" & $run.world.phase
 
 echo "Testing footmen walk out of the red base"
 block:
@@ -399,7 +406,7 @@ block:
   run.world.footmen.setLen(0)
   run.world.spawnTimerTicks = 1
   var spawned = false
-  for _ in 0 ..< TickRate:
+  for _ in 0 ..< ticks(1):
     advanceGame()
     if run.world.footmen.len > 0:
       spawned = true
@@ -417,7 +424,7 @@ block:
     startId = footman.id
     break
   doAssert startId != 0, "no living red footman after the first wave"
-  for _ in 0 ..< TickRate * 10:
+  for _ in 0 ..< ticks(10):
     advanceGame()
   var
     found = false
@@ -442,6 +449,8 @@ block:
   doAssert moved, "the tracked footman did not leave its spawn tile"
   doAssert outside, "the tracked footman never left the red fort walls"
 
+for vm in run.heroVms:
+  doAssert not vm.failed, vm.lastError
 echo "test_sim: all checks passed"
 
 echo "Testing team victories and timeout standings"
@@ -468,7 +477,7 @@ block:
     savedWorld = run.world.clone()
     heroId = run.world.heroes[0].id
   run.recorder = nil
-  run.metrics = newMetrics(run.world.heroes.len, TickRate)
+  run.metrics = newMetrics(run.world.heroes.len, ticks(1))
   run.world.heroes[0].state = Marching
   run.world.heroes[0].hp = run.world.heroes[0].maxHp
   queueUseItem(heroId, -1)

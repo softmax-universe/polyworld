@@ -118,7 +118,8 @@ TYPE MatchState
   tick AS INTEGER
   battleTick AS INTEGER
   maxTicks AS INTEGER
-  tickRate AS INTEGER
+  tickRate AS FIXED
+  tickMilliseconds AS INTEGER
   seed AS INTEGER
   waveTicks AS INTEGER
   waveIntervalTicks AS INTEGER

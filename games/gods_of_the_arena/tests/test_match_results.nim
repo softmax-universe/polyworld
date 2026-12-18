@@ -6,17 +6,17 @@ proc fixture(): Game =
   result = Game(world: World(phase: Playing, heroes: @[
     Hero(id: 101, team: RedTeam), Hero(id: 105, team: BlueTeam)
   ]))
-  result.replayData.config.maxTicks = 600 * TickRate
+  result.replayData.config.maxTicks = ticks(600)
 
 let game = fixture()
 doAssert not game.matchResult(101).finished
 game.world.phase = Drafting
-game.world.tick = 700 * TickRate
+game.world.tick = ticks(700)
 doAssert not game.matchResult(101).finished
 game.world.phase = Playing
-game.world.draftTicks = 60 * TickRate
+game.world.draftTicks = ticks(60)
 game.world.preparationTicks = PreparationTicks
-game.world.tick = 600 * TickRate
+game.world.tick = ticks(600)
 doAssert not game.matchResult(101).finished,
   "Drafting and preparation must not consume the battle time budget"
 game.world.tick = game.config.maxTicks + game.world.draftTicks + PreparationTicks

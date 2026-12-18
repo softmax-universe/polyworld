@@ -4,7 +4,7 @@ import content, sim
 
 proc respawnCountdown*(ticks: int32): string =
   ## Round upward so a positive remainder never appears as zero seconds.
-  let seconds = (max(0'i64, ticks.int64) + TickRate - 1) div TickRate
+  let seconds = remainingSeconds(max(0'i64, ticks.int64))
   $(seconds div 60) & ":" & align($(seconds mod 60), 2, '0')
 
 proc deathHudText*(world: World, playerSlot: int32, replayMode: bool,

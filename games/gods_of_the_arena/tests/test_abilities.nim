@@ -155,6 +155,6 @@ block:
   let
     world = itemWorld()
     hero = world.heroes[1]
-  doAssert world.heroAttackTicks(hero) == 27
+  doAssert world.heroAttackTicks(hero) == legacyTicks(27)
 
 echo "test_abilities: all checks passed"

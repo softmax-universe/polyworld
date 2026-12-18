@@ -8,7 +8,7 @@ proc roomSetup*(count, limit, seed: int): RoomMessage =
   config.seed = seed.int32
   if limit > 0: config.maxTicks = limit.int32
   RoomMessage(kind: CreateRoom, number: HeroClassCount.uint32,
-    tickRate: TickRate.uint32, payload: config.toJson())
+    tickRate: TickRateNumerator.uint32, tickRateDenominator: TickRateDenominator.uint32, payload: config.toJson())
 
 proc view(world: World, hero: Hero): JsonNode =
   result = %*{"hero":hero.id, "team": $hero.team, "phase": $world.phase,
@@ -104,7 +104,7 @@ proc attach*(client: RoomClient, slot: int, sources: seq[string]): AgentMatch =
     match = prepareNetworkMatch(client, sources)
     world = match.game.world
     p = client.packedPlayer(slot)
-    seat = AgentSeat(game: ReplayGame, mode: "continuous", maxAge: 10 * TickRate,
+    seat = AgentSeat(game: ReplayGame, mode: "continuous", maxAge: ticks(10),
       actions: %*{"commands":["draft","move","attackMove","attack","cast","castPoint",
         "level","stop","buy","buyback","sell","use","usePoint","swap"], "items":[],
         "mapSize":match.game.recorder.data.header.setup.gridTiles})

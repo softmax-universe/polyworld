@@ -1,7 +1,7 @@
 import
   bumpy, chroma, silky, vmath, windy,
   polyworld/rooms,
-  presets, generation/[maps, tiles]
+  presets, timing, generation/[maps, tiles]
 import polyworld/lobbies as sharedLobbies
 
 export sharedLobbies except LobbyUi
@@ -160,10 +160,10 @@ proc configPanel*(
     sk.lobbyNumber("Map seed", config.mapPreset.seed, p + vec2(0, 248),
       fieldWidth, 0, int32.high.int - 1, 1, enabled)
     sk.lobbyNumber("Max ticks", config.maxTicks, p + vec2(0, 292),
-      fieldWidth, 1440'i32, 43200'i32, 1440'i32, enabled)
+      fieldWidth, ticks(60), ticks(1800), ticks(60), enabled)
     sk.lobbyLabel("Spawn (ticks)", p + vec2(0, 336), 190)
     sk.lobbySelect(window, config.spawnIntervalTicks,
-      [240'i32, 480'i32, 720'i32, 960'i32],
+      [ticks(10), ticks(20), ticks(30), ticks(40)],
       p + vec2(196, 336), fieldWidth - 196, enabled)
     sk.lobbyLabel("Draft mode", p + vec2(0, 384), 190)
     ui.draft = DraftChoice(ord(config.draftMode))

@@ -427,7 +427,7 @@ for policy in [Policy, Policy.parentDir / "puller.bas"]:
   doAssert game.world.casts.len == 0
   let target = enemy.position
   var released = false
-  for i in 0 ..< 10 * TickRate:
+  for i in 0 ..< ticks(10):
     enemy.place(target)
     game.tickWorld(proc() = game.runBotDecisions())
     if game.world.casts.len > 0:

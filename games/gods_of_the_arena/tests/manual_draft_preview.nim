@@ -33,7 +33,7 @@ doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
 
 run = Game(world: World(phase: Drafting, draftMode: UniqueDraft,
   draftOrder: @[0, 5, 1, 6, 2, 7, 3, 8, 4, 9], draftTurn: 2,
-  draftTurnTicks: TickRate * 2))
+  draftTurnTicks: ticks(2)))
 for i in 0 ..< 10:
   run.world.heroes.add Hero(id: int32(100 + i),
     team: if i < 5: RedTeam else: BlueTeam, slot: int32(i mod 5))

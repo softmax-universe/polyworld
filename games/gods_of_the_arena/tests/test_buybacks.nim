@@ -47,7 +47,7 @@ block:
     hero.deaths = death - 1
     hero.hp = 0
     game.tickWorld(nil)
-    let duration = seconds * TickRate
+    let duration = ticks(seconds)
     doAssert hero.state == Dying and hero.deaths == death
     doAssert hero.respawnTicks() == duration
     doAssert world.buybackPrice(hero.id) == 100 * death
@@ -80,13 +80,13 @@ block:
   hero.state = Dying
   teammate.state = Dying
   teammate.deaths = 2
-  teammate.deathTicks = 3 * TickRate
+  teammate.deathTicks = ticks(3)
   for deaths in [71'i32, 1000, int32.high]:
     hero.deaths = deaths
     hero.deathTicks = 0
-    doAssert hero.respawnTicks() == 300 * TickRate
-    doAssert teammate.respawnTicks() == 15 * TickRate
-    hero.deathTicks = 300 * TickRate - 1
+    doAssert hero.respawnTicks() == ticks(300)
+    doAssert teammate.respawnTicks() == ticks(15)
+    hero.deathTicks = ticks(300) - 1
     doAssert hero.respawnTicks() == 1
     inc hero.deathTicks
     doAssert hero.respawnTicks() == 0
@@ -111,7 +111,7 @@ for team in Team:
   hero.deathTicks = 0
   hero.deaths = 12
   hero.gold = 1199
-  doAssert hero.respawnTicks() == 300 * TickRate
+  doAssert hero.respawnTicks() == ticks(300)
   game.runBotDecisions()
   doAssert not vm.failed, vm.lastError
   doAssert hero.state == Dying and hero.gold == 1199
@@ -186,7 +186,7 @@ block:
   hero.hp = 0
   game.tickWorld(nil)
   doAssert hero.deaths == 2
-  doAssert hero.respawnTicks() == 18 * TickRate
+  doAssert hero.respawnTicks() == ticks(18)
   doAssert world.buybackPrice(hero.id) == 200
   hero.gold = 500
   world.gameOver = true
@@ -255,7 +255,7 @@ end if
   doAssert not vm.failed, vm.lastError
   doAssert vm.runtime.getGlobal("turns") == 5
   doAssert vm.runtime.getGlobal("deaths") == 3
-  doAssert vm.runtime.getGlobal("remaining") == 36 * TickRate
+  doAssert vm.runtime.getGlobal("remaining") == ticks(36)
   doAssert vm.runtime.getGlobal("price") == 300
   doAssert vm.runtime.getGlobal("bought") == 1
   doAssert vm.runtime.getGlobal("duplicate") == 0

@@ -273,27 +273,27 @@ block:
     slot = PrimaryAbility
   doAssert game.ground(slot)
   doAssert hero.charges[slot] == 2
-  doAssert hero.cooldowns[slot] == 48 and hero.recharges[slot] == 288
+  doAssert hero.cooldowns[slot] == ticks(2) and hero.recharges[slot] == ticks(12)
   let mana = hero.mana
   doAssert not game.ground(slot)
   doAssert hero.mana == mana
-  game.step(47)
+  game.step(ticks(2) - 1)
   doAssert not game.ground(slot)
   game.step()
   doAssert game.ground(slot)
-  doAssert hero.charges[slot] == 1 and hero.recharges[slot] == 240
-  game.step(48)
+  doAssert hero.charges[slot] == 1 and hero.recharges[slot] == (ticks(12) - ticks(2))
+  game.step(ticks(2))
   doAssert game.ground(slot)
-  doAssert hero.charges[slot] == 0 and hero.recharges[slot] == 192
-  game.step(48)
+  doAssert hero.charges[slot] == 0 and hero.recharges[slot] == (ticks(12) - 2 * ticks(2))
+  game.step(ticks(2))
   doAssert not game.ground(slot)
-  game.step(143)
+  game.step(ticks(12) - 3 * ticks(2) - 1)
   doAssert hero.charges[slot] == 0
   game.step()
-  doAssert hero.charges[slot] == 1 and hero.recharges[slot] == 288
-  game.step(288)
-  doAssert hero.charges[slot] == 2 and hero.recharges[slot] == 288
-  game.step(288)
+  doAssert hero.charges[slot] == 1 and hero.recharges[slot] == ticks(12)
+  game.step(ticks(12))
+  doAssert hero.charges[slot] == 2 and hero.recharges[slot] == ticks(12)
+  game.step(ticks(12))
   doAssert hero.charges[slot] == 3 and hero.recharges[slot] == 0
 
 block:
@@ -301,10 +301,10 @@ block:
     game = spellGame(Ranger)
     hero = game.world.heroes[0]
   doAssert game.ground(PrimaryAbility)
-  game.step(288)
+  game.step(ticks(12))
   doAssert hero.charges[PrimaryAbility] == 3
   doAssert game.ground(PrimaryAbility)
-  doAssert hero.recharges[PrimaryAbility] == 288
+  doAssert hero.recharges[PrimaryAbility] == ticks(12)
 
 echo "Testing a delayed circle hits occupants at impact, not at cast time"
 block:
@@ -576,7 +576,7 @@ for class in HeroClass:
       charges = hero.charges
       items = hero.itemCounts
       mana = hero.mana
-    for tick in 0 ..< TickRate:
+    for tick in 0 ..< ticks(1):
       game.tickWorld(nil)
       doAssert game.world.casts.len == 0, $class
       doAssert hero.charges == charges, $class

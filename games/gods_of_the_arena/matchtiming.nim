@@ -16,5 +16,5 @@ proc remainingMatchTicks*(game: Game): int32 =
   max(cutoff - game.world.tick, 0)
 
 proc remainingMatchText*(game: Game): string =
-  let seconds = (game.remainingMatchTicks().int64 + TickRate - 1) div TickRate
+  let seconds = remainingSeconds(game.remainingMatchTicks().int64)
   $(seconds div 60) & ":" & align($(seconds mod 60), 2, '0')

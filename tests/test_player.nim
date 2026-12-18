@@ -262,3 +262,14 @@ block:
   doAssert not p.playing
 
 echo "Player tests passed"
+
+echo "Testing fractional tick rates do not lose frames to float32 division"
+block:
+  var p = initPlayer(live = true, durationTicks = 1000)
+  var played = 0'i32
+  for frame in 0 ..< 100:
+    p.startFrame(0.03'f32, 100.0 / 3.0)
+    while p.shouldTick(epochTime()):
+      inc played
+      p.sync(played, 1000, false)
+  doAssert played == 100

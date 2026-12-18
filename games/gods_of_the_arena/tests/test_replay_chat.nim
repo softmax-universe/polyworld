@@ -8,8 +8,8 @@ proc recording(maximumTicks = 8'u32): ReplayRecorder =
   ## Uses sparse hero IDs and mixed seat order to check sender resolution.
   result = initReplayRecorder(Setup(
     mapSeed: 2026, mapHash: 0x123456789ABCDEF0'u64,
-    tickRate: TickRate.uint16, gridTiles: 116,
-    spawnIntervalTicks: (TickRate * 10).uint32,
+    tickRate: TickRateNumerator.uint16, tickRateDenominator: TickRateDenominator.uint16, gridTiles: 116,
+    spawnIntervalTicks: (ticks(10)).uint32,
     maximumTicks: maximumTicks,
     heroes: @[
       ReplayHero(id: 108, team: 1, slot: 3, lane: 0,

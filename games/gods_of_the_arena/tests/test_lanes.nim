@@ -83,7 +83,7 @@ for size in [defaultConfig().mapSize]:
     for building in game.world.buildings.mitems:
       building.team = team
     var reached = newSeq[bool](game.world.footmen.len)
-    for tick in 0 ..< TickRate * 240:
+    for tick in 0 ..< ticks(240):
       game.tickWorld(nil)
       for i, creep in game.world.footmen:
         let tile = creep.standingTile()

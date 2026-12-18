@@ -80,7 +80,7 @@ for size in [defaultConfig().mapSize]:
       tower = world.buildingById(hero.portalTowerId)
       ends = hero.portalEnds
       casts = world.casts.len
-    doAssert ends == world.tick + 3 * TickRate
+    doAssert ends == world.tick + ticks(3)
     doAssert hero.itemCounts[0] == 2
     doAssert tower.team == team and tower.kind == TowerBuilding
     doAssert within(destination, tower.position,
@@ -100,7 +100,7 @@ for size in [defaultConfig().mapSize]:
     doAssert hero.portalEnds == 0
     doAssert within(hero.position, destination, 10)
     doAssert hero.velocity == Heading()
-    doAssert hero.portalCooldownEnds == world.tick + 60 * TickRate
+    doAssert hero.portalCooldownEnds == world.tick + ticks(60)
     let layer = layers[hero.navLayer]
     doAssert navigationOpen(hero.navLayer.int,
       mapCoordinate(hero.position.x).int + mapOrigin() - layer.originX,
@@ -151,9 +151,9 @@ for stun in [true, false]:
   doAssert world.applyUseItemAt(hero.id, 0, 0, 0)
   game.step(10)
   if stun:
-    world.applyControl(hero.id, StunControl, 4 * TickRate)
+    world.applyControl(hero.id, StunControl, ticks(4))
   else:
-    world.applyControl(hero.id, RootControl, 4 * TickRate)
+    world.applyControl(hero.id, RootControl, ticks(4))
   doAssert hero.portalEnds == 0
   doAssert hero.portalCooldownEnds == world.tick + PortalCooldownTicks
   doAssert hero.itemCounts[0] == 1

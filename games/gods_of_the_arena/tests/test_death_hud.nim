@@ -3,23 +3,24 @@ import ../[content, sim, deathhud]
 
 doAssert respawnCountdown(0) == "0:00"
 doAssert respawnCountdown(1) == "0:01"
-doAssert respawnCountdown(TickRate - 1) == "0:01"
-doAssert respawnCountdown(TickRate) == "0:01"
-doAssert respawnCountdown(TickRate + 1) == "0:02"
-doAssert respawnCountdown(35 * TickRate) == "0:35"
-doAssert respawnCountdown(60 * TickRate) == "1:00"
-doAssert respawnCountdown(65 * TickRate + 1) == "1:06"
-doAssert respawnCountdown(144 * TickRate) == "2:24"
-doAssert respawnCountdown(288 * TickRate) == "4:48"
-doAssert respawnCountdown(300 * TickRate) == "5:00"
-doAssert respawnCountdown(299 * TickRate + 1) == "5:00"
+doAssert respawnCountdown(32) == "0:01"
+doAssert respawnCountdown(33) == "0:01"
+doAssert respawnCountdown(34) == "0:01"
+doAssert respawnCountdown(35) == "0:02"
+doAssert respawnCountdown(1166) == "0:35"
+doAssert respawnCountdown(ticks(60)) == "1:00"
+doAssert respawnCountdown(2168) == "1:06"
+doAssert respawnCountdown(ticks(144)) == "2:24"
+doAssert respawnCountdown(ticks(288)) == "4:48"
+doAssert respawnCountdown(ticks(300)) == "5:00"
+doAssert respawnCountdown(ticks(299) + 1) == "5:00"
 doAssert respawnCountdown(-1) == "0:00"
 echo "Death HUD countdown boundaries passed"
 
 block:
   # Packed index 1 is a blue hero in stable seat 9, not hero id/index 1.
   let hero = Hero(id: 109, slot: 4, team: BlueTeam, state: Dying,
-    hp: 0, deaths: 12, deathTicks: 25 * TickRate)
+    hp: 0, deaths: 12, deathTicks: ticks(25))
   let other = Hero(id: 104, slot: 3, team: RedTeam, state: Marching, hp: 100)
   let world = World(phase: Playing, heroes: @[other, hero])
   doAssert deathHudText(world, 2, false) == "DEAD 4:35"
@@ -37,14 +38,14 @@ block:
     doAssert deathHudText(world, 2, false) == "DEAD 4:35"
   inc hero.deathTicks
   doAssert deathHudText(world, 2, false) == "DEAD 4:35"
-  hero.deathTicks = 300 * TickRate - 1
+  hero.deathTicks = ticks(300) - 1
   doAssert deathHudText(world, 2, false) == "DEAD 0:01"
-  hero.deathTicks = 300 * TickRate
+  hero.deathTicks = ticks(300)
   doAssert deathHudText(world, 2, false) == "DEAD 0:00"
   hero.state = Marching
   doAssert deathHudText(world, 2, false) == "", "Revival retires banner immediately"
   hero.state = Dying
-  hero.deathTicks = 25 * TickRate
+  hero.deathTicks = ticks(25)
   hero.gold = 1200
   doAssert world.applyBuyback(hero.id)
   doAssert deathHudText(world, 2, false) == "", "Authoritative buyback retires banner"

@@ -8,9 +8,10 @@ proc sampleReplay(): ReplayData =
   let recorder = initReplayRecorder(Setup(
     mapSeed: 2026,
     mapHash: 0x123456789ABCDEF0'u64,
-    tickRate: uint16(TickRate),
+    tickRate: uint16(TickRateNumerator),
+  tickRateDenominator: uint16(TickRateDenominator),
     gridTiles: 116,
-    spawnIntervalTicks: uint32(TickRate) * 10,
+    spawnIntervalTicks: uint32(ticks(10)),
     maximumTicks: 20,
     heroes: @[
       ReplayHero(id: 100, team: 0, slot: 0, lane: 0),

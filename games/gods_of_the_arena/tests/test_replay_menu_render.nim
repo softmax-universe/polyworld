@@ -45,7 +45,7 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
       name: "Arena match " & $(index + 1) & ".replay",
       modified: fromUnix(1795200000 - int64(index * 3600)),
       gameVersion: ReplayGameVersion,
-      ticks: TickRate * 60 * 12,
+      ticks: ticks(60) * 12,
       playable: true
     )
   entries[1].playable = false

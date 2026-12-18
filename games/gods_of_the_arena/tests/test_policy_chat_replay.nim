@@ -20,7 +20,7 @@ wend
 
 let
   map = generateMap(2026)
-  game = newGame(map, 10 * TickRate, 2, false, ReplayData(),
+  game = newGame(map, ticks(10), 2, false, ReplayData(),
     drafting = false)
 game.loadBotSources([Policy])
 game.recorder = initReplayRecorder(game.currentSetup(48), map.preset)
@@ -30,7 +30,7 @@ doAssert not game.heroVms[0].failed, game.heroVms[0].lastError
 doAssert game.heroVms[0].runtime.getGlobal("reacted") > 0
 let
   tape = decodeReplay(encodeReplay(game.recorder.data))
-  replay = newGame(map, 10 * TickRate, 0, true, tape)
+  replay = newGame(map, ticks(10), 0, true, tape)
 doAssert tape.actions.len >= 4 and tape.actions.len mod 4 == 0
 let sender = tape.header.setup.heroes[0].id
 for i in countup(0, tape.actions.high, 4):
@@ -66,7 +66,7 @@ doAssert replay.visibleReplayChat().len == 0,
 echo "PASS canonical Bassy chat order, recorded reactions, private-state isolation and replay hashes"
 
 block startupCommandsAtTickZero:
-  let startup = newGame(map, 10 * TickRate, 2, false, ReplayData(),
+  let startup = newGame(map, ticks(10), 2, false, ReplayData(),
     drafting = false)
   startup.loadBotSources([])
   startup.recorder = initReplayRecorder(startup.currentSetup(8), map.preset)
@@ -89,7 +89,7 @@ block startupCommandsAtTickZero:
   doAssert saved.actions.len == 4 and saved.actions[0].kind == ActionPolicyChat
   doAssert saved.actions[0].text == "initial"
   for index in 0 .. 2: doAssert saved.actions[index].tick == 0
-  let playback = newGame(map, 10 * TickRate, 0, true, saved)
+  let playback = newGame(map, ticks(10), 0, true, saved)
   let initial = playback.world.clone()
   playback.historyPlayback = true
   playback.replayPlayer = initReplayPlayer(saved)

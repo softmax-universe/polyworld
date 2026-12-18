@@ -26,8 +26,8 @@ proc fail(message: string) {.noreturn.} =
   ## Raises one replay-specific error.
   raise newException(ReplayError, message)
 
-proc validateConfig*[Preset, Draft](
-    config: MatchConfig[Preset, Draft], count: int, allowUnlimited = false
+proc validateConfig*(
+    config: auto, count: int, allowUnlimited = false
 ) =
   ## Checks match settings, accepting zero duration only for opted-in games.
   if config.players.len != count:

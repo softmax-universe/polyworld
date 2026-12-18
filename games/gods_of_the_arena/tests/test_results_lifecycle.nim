@@ -80,7 +80,7 @@ proc main() =
     ## Seeds active input and an old automatic rewind before completion.
     clearPlayerCommands()
     run = Game(world: World(phase: Playing))
-    run.replayData.config.maxTicks = 3 * TickRate
+    run.replayData.config.maxTicks = ticks(3)
     transport = initPlayer(
       live = true,
       durationTicks = run.config.maxTicks,
@@ -145,7 +145,7 @@ proc main() =
       transport.sync(run.world.tick, run.world.tick, run.finished())
       updateMatchResults()
       doAssert transport.takeRestore() == -1
-      transport.startFrame(1.0'f / 60, TickRate)
+      transport.startFrame(1.0'f / 60, ticks(1))
       doAssert not transport.shouldTick(0)
       doAssert run.world.tick == finalTick and matchMenu == MatchResults
       doAssert resultsInputReady,

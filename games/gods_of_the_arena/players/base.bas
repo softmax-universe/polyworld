@@ -202,7 +202,7 @@ sub readObject(index)
     end if
   elseif kind = 3 then
     score = score + 100
-    if hp <= self.attackDamage and self.attackCooldownTicks <= match.tickRate \ 2 then
+    if hp <= self.attackDamage and self.attackCooldownTicks <= floor((1030 \ match.tickMilliseconds) / 2) then
       score = score + 400
     end if
   elseif kind = 5 then
@@ -350,11 +350,11 @@ sub inventory()
       if items(itemSlot).cooldownTicks = 0 and self.inOwnSpawn = 0 then
         consume = 0
         if id = 1 and self.maxHp - self.hp >= 60 then
-          consume = threatDistance > 100 and match.tick - hurtTick > match.tickRate
+          consume = threatDistance > 100 and match.tick - hurtTick > (1030 \ match.tickMilliseconds)
         elseif id = 2 and self.hp * 2 < self.maxHp then
           consume = 1
         elseif id = 22 and self.maxMana - self.mana >= 45 then
-          consume = threatDistance > 100 and match.tick - hurtTick > match.tickRate
+          consume = threatDistance > 100 and match.tick - hurtTick > (1030 \ match.tickMilliseconds)
         elseif id = 3 and self.mana * 3 < self.maxMana then
           consume = bestId <> 0
         elseif id = 4 and self.targetId = bestId and bestId <> 0 then
@@ -425,7 +425,7 @@ sub dodgeWarnings()
       warningY = (originY + floor(side * spells(warning).position.y + .5))
       dx = myX - warningX
       dy = myY - warningY
-      if hostile and impact > 0 and impact <= match.tickRate * 3 then
+      if hostile and impact > 0 and impact <= ((3 * 1000 + 29) \ match.tickMilliseconds) then
         if dx * dx + dy * dy <= 9 then
           dodge = 1
           dodgeX = myX + 3
@@ -529,7 +529,7 @@ sub moveTo(goalX, goalY, marching)
     ' Try the lane center on the next decision rather than retrying a wall.
     crossedMiddle = 0
     blockedId = bestId
-    blockedUntil = match.tick + match.tickRate * 3
+    blockedUntil = match.tick + ((3 * 1000 + 29) \ match.tickMilliseconds)
   end if
 end sub
 
@@ -573,7 +573,7 @@ sub castAbilities()
           if bestDistance <= approachRange * approachRange then
             if bestDistance >= castMinimum(spellSlot) * castMinimum(spellSlot) then
               ' Save the last recharging charge for valuable targets.
-              if bestKind <> 3 or charges > 1 or recharge <= match.tickRate then
+              if bestKind <> 3 or charges > 1 or recharge <= (1030 \ match.tickMilliseconds) then
                 castId = bestId
               elseif bestHp <= damage then
                 castId = bestId
@@ -678,8 +678,8 @@ if initialized = 0 then
   crossedMiddle = 0
   retreating = 0
   ' Keep tactical lead times here; read current ranges from the host below.
-  castDelay(1) = 24
-  castDelay(3) = 24
+  castDelay(1) = 33
+  castDelay(3) = 33
   healRange = 0
   for spellSlot = 0 to 3
     castGround(spellSlot) = spellSlot = 1 or spellSlot = 3
@@ -689,31 +689,31 @@ if initialized = 0 then
     end if
   next spellSlot
   if self.class = VanguardKnight then
-    castDelay(1) = 12
-    castDelay(3) = 6
+    castDelay(1) = 17
+    castDelay(3) = 8
   elseif self.class = Arcanist then
-    castDelay(1) = 24
-    castDelay(3) = 36
+    castDelay(1) = 33
+    castDelay(3) = 50
   elseif self.class = DruidWarden then
-    castDelay(1) = 12
+    castDelay(1) = 17
   elseif self.class = DemonHunter then
-    castDelay(1) = 6
+    castDelay(1) = 8
     castGround(3) = 0
   elseif self.class = DeathKnight then
-    castDelay(3) = 12
+    castDelay(3) = 17
     castGround(3) = 0
     castMinimum(3) = 2 / 3
   elseif self.class = Crossbowman then
-    castDelay(1) = 12
+    castDelay(1) = 17
   elseif self.class = Lich then
     castGround(3) = 0
   elseif self.class = Warlock then
-    castDelay(1) = 18
+    castDelay(1) = 25
     castGround(1) = 0
     castGround(3) = 0
   elseif self.class = Berserker then
-    castDelay(1) = 12
-    castDelay(3) = 24
+    castDelay(1) = 17
+    castDelay(3) = 33
   end if
 end if
 
@@ -727,9 +727,9 @@ end if
 previousHits = self.attacksLanded
 previousX = myX
 previousY = myY
-if match.tick - progressTick > match.tickRate * 6 and self.targetId <> 0 then
+if match.tick - progressTick > ((6 * 1000 + 29) \ match.tickMilliseconds) and self.targetId <> 0 then
   blockedId = self.targetId
-  blockedUntil = match.tick + match.tickRate * 3
+  blockedUntil = match.tick + ((3 * 1000 + 29) \ match.tickMilliseconds)
   progressTick = match.tick
 end if
 
@@ -797,9 +797,9 @@ end if
 if bestId <> 0 then
   ' Finish a windup before kiting; never cancel every swing with movement.
   if bestKind = 2 and aimedAtUs > 0 and attackRange >= 3 then
-    if bestDistance < 4 and self.attackCooldownTicks > match.tickRate \ 2 then
+    if bestDistance < 4 and self.attackCooldownTicks > floor((1030 \ match.tickMilliseconds) / 2) then
       if self.attacksLanded > 0 and speed > 0 then
-        kiteStep = floor(self.moveSpeed * match.tickRate)
+        kiteStep = floor(self.moveSpeed * (1030 \ match.tickMilliseconds))
         if kiteStep < 1 then
           kiteStep = 1
         elseif kiteStep > 4 then
@@ -823,7 +823,7 @@ if bestId <> 0 then
     actionError = lastAction.error
     if accepted = 0 then
       blockedId = bestId
-      blockedUntil = match.tick + match.tickRate * 3
+      blockedUntil = match.tick + ((3 * 1000 + 29) \ match.tickMilliseconds)
     else
       orderMarch = -1
     end if

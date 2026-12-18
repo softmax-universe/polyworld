@@ -186,7 +186,7 @@ proc drawReplaySaveRetry*(sk: Silky, pending: bool): bool =
   ## Keeps the retry action in the same place on each game's desktop menu.
   pending and sk.lobbyButton("Retry saving replay", vec2(24, 64), 280)
 
-proc replayDetails*(entry: ReplayEntry, tickRate: int,
+proc replayDetails*(entry: ReplayEntry, tickRate: float64,
     lengthDisplay: ReplayLengthDisplay): string =
   ## Shows a recording's version and supported time or action-count measure.
   result = entry.modified.local.format("yyyy-MM-dd  HH:mm") &
@@ -194,7 +194,7 @@ proc replayDetails*(entry: ReplayEntry, tickRate: int,
   if entry.playable:
     case lengthDisplay
     of ReplayDuration:
-      let seconds = entry.ticks div tickRate
+      let seconds = int(entry.ticks.float64 / tickRate)
       result.add("  |  " & $(seconds div 60) & ":" &
         align($(seconds mod 60), 2, '0'))
     of ReplayActionCount:
@@ -220,7 +220,7 @@ proc chooseReplay*(ui: var ReplayBrowserUi, entries: openArray[ReplayEntry],
 proc drawReplayBrowser*(
   sk: Silky, window: Window, ui: var ReplayBrowserUi,
   entries: openArray[ReplayEntry], folder: string,
-  gameVersion: uint16, tickRate: int, message = "",
+  gameVersion: uint16, tickRate: float64, message = "",
   lengthDisplay = ReplayDuration, style = ReplayBrowserStyle(), useHudScale = false
 ): ReplayBrowserResult =
   ## Draws the library and returns file actions for the frontend to perform.
@@ -339,7 +339,7 @@ proc drawReplayBrowser*(
 
 proc drawReplayBrowser*(
   sk: Silky, window: Window, browser: var ReplayBrowserState,
-  gameVersion: uint16, tickRate: int, lengthDisplay = ReplayDuration,
+  gameVersion: uint16, tickRate: float64, lengthDisplay = ReplayDuration,
   style = ReplayBrowserStyle(), useHudScale = false
 ): ReplayBrowserResult =
   ## Renders the same controller state for every desktop replay library.

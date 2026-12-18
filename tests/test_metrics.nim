@@ -147,3 +147,16 @@ block:
   history.replayMetrics().validate(1, 1, 12_001)
   doAssert history.frameIndex(-1) == -1
   doAssert history.frameIndex(0) == 0
+
+echo "Testing fractional-clock save samples retire when live play continues"
+block:
+  let metrics = newMetrics(1, 100, 3)
+  var history: MetricHistory
+  history.capture(metrics, 0)
+  history.capture(metrics, 34)
+  history.capture(metrics, 48, force = true)
+  doAssert history.frames.len == 3 and history.frames[^1].tick == 48
+  history.capture(metrics, 68)
+  history.capture(metrics, 79, force = true)
+  doAssert history.frames.len == 4
+  doAssert history.frames[2].tick == 68 and history.frames[3].tick == 79

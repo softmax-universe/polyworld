@@ -490,7 +490,7 @@ proc runFrontend*() =
               joiningSeat.beginJoiningSeat()
               connection.client.send(RoomMessage(
                 kind: CreateRoom, name: roomName, number: HeroClassCount,
-                tickRate: uint32(TickRate), flag: publicRoom,
+                tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator), flag: publicRoom,
                 payload: config.toJson()
               ))
               lobbyUi.scroll = 0
@@ -669,7 +669,7 @@ proc runFrontend*() =
                   discard parseConfig(config.toJson())
                   client.send(RoomMessage(
                     kind: ConfigureRoom, name: matchName,
-                    number: HeroClassCount, tickRate: uint32(TickRate),
+                    number: HeroClassCount, tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator),
                     flag: publicRoom, payload: config.toJson()
                   ))
                   configPending = true

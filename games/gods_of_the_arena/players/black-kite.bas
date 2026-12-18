@@ -393,7 +393,7 @@ sub readObject(index)
       exit sub
     end if
     score = score + 100
-    if hp <= selfAttackDamage and selfAttackCooldown <= tickRate \ 2 then
+    if hp <= selfAttackDamage and selfAttackCooldown <= floor((1030 \ tickMilliseconds) / 2) then
       score = score + 400
     end if
   elseif kind = 5 then
@@ -603,11 +603,11 @@ sub inventory()
       if itemCooldown(itemSlot) = 0 and inOwnSpawn() = 0 then
         consume = 0
         if id = 1 and selfMaxHp - selfHp >= 60 then
-          consume = threatDistance > 100 and worldTick - hurtTick > tickRate
+          consume = threatDistance > 100 and worldTick - hurtTick > (1030 \ tickMilliseconds)
         elseif id = 2 and selfHp * 2 < selfMaxHp then
           consume = 1
         elseif id = 22 and selfMaxMana - selfMana >= 45 then
-          consume = threatDistance > 100 and worldTick - hurtTick > tickRate
+          consume = threatDistance > 100 and worldTick - hurtTick > (1030 \ tickMilliseconds)
         elseif id = 3 and selfMana * 3 < selfMaxMana then
           consume = bestId <> 0
         elseif id = 4 and selfTarget = bestId and bestId <> 0 then
@@ -698,7 +698,7 @@ sub dodgeWarnings()
       warningY = originY + side * spellY(warning)
       dx = myX - warningX
       dy = myY - warningY
-      if hostile and impact > 0 and impact <= tickRate * 3 then
+      if hostile and impact > 0 and impact <= ((3 * 1000 + 29) \ tickMilliseconds) then
         if dx * dx + dy * dy <= 9 then
           dodge = 1
           dodgeX = myX + 3
@@ -724,7 +724,7 @@ sub moveTo(goalX, goalY, marching)
     exit sub
   end if
   if goalX = orderX and goalY = orderY and marching = orderMarch then
-    if worldTick - orderTick < tickRate * 2 then
+    if worldTick - orderTick < ((2 * 1000 + 29) \ tickMilliseconds) then
       exit sub
     end if
   end if
@@ -799,7 +799,7 @@ sub moveTo(goalX, goalY, marching)
     ' Try the lane center on the next decision rather than retrying a wall.
     crossedMiddle = 0
     blockedId = bestId
-    blockedUntil = worldTick + tickRate * 3
+    blockedUntil = worldTick + ((3 * 1000 + 29) \ tickMilliseconds)
   end if
 end sub
 
@@ -835,7 +835,7 @@ sub spells()
           if bestDistance <= castRange(spellSlot) * castRange(spellSlot) then
             if bestDistance >= castMinimum(spellSlot) * castMinimum(spellSlot) then
               ' Save the last recharging charge for valuable targets.
-              if bestKind <> 3 or charges > 1 or recharge <= tickRate then
+              if bestKind <> 3 or charges > 1 or recharge <= (1030 \ tickMilliseconds) then
                 castId = bestId
               elseif bestHp <= damage then
                 castId = bestId
@@ -965,8 +965,8 @@ if initialized = 0 then
   castRange(1) = 1.5
   castRange(2) = 2.5
   castRange(3) = 2
-  castDelay(2) = 24
-  castDelay(3) = 24
+  castDelay(2) = 33
+  castDelay(3) = 33
   healRange = 4
   for spellSlot = 0 to 3
     castGround(spellSlot) = spellSlot >= 2
@@ -976,8 +976,8 @@ if initialized = 0 then
     healRange = 7 / 3
     castRange(2) = 7 / 3
     castRange(3) = 11 / 6
-    castDelay(2) = 12
-    castDelay(3) = 6
+    castDelay(2) = 17
+    castDelay(3) = 8
   elseif selfClass = Ranger then
     castRange(0) = 7
     castRange(1) = 6
@@ -987,8 +987,8 @@ if initialized = 0 then
     castRange(1) = 5.5
     castRange(2) = 6
     castRange(3) = 7
-    castDelay(2) = 48
-    castDelay(3) = 72
+    castDelay(2) = 67
+    castDelay(3) = 100
   elseif selfClass = DruidWarden then
     castRange(1) = 4
     castRange(2) = 4
@@ -996,12 +996,12 @@ if initialized = 0 then
   elseif selfClass = DemonHunter then
     castRange(2) = 2
     castRange(3) = 5
-    castDelay(2) = 6
+    castDelay(2) = 8
     castGround(3) = 0
   elseif selfClass = DeathKnight then
     castRange(2) = 8 / 3
     castRange(3) = 7 / 3
-    castDelay(3) = 12
+    castDelay(3) = 17
     castGround(3) = 0
     castMinimum(3) = 2 / 3
   elseif selfClass = Crossbowman then
@@ -1009,7 +1009,7 @@ if initialized = 0 then
     castRange(1) = 20 / 3
     castRange(2) = 6
     castRange(3) = 7.5
-    castDelay(2) = 12
+    castDelay(2) = 17
   elseif selfClass = Lich then
     castRange(0) = 6
     castRange(1) = 20 / 3
@@ -1026,8 +1026,8 @@ if initialized = 0 then
     castGround(3) = 0
   elseif selfClass = Berserker then
     castRange(3) = 13 / 6
-    castDelay(2) = 12
-    castDelay(3) = 48
+    castDelay(2) = 17
+    castDelay(3) = 67
   end if
 end if
 
@@ -1041,9 +1041,9 @@ end if
 previousHits = selfAttacksLanded
 previousX = myX
 previousY = myY
-if worldTick - progressTick > tickRate * 6 and selfTarget <> 0 then
+if worldTick - progressTick > ((6 * 1000 + 29) \ tickMilliseconds) and selfTarget <> 0 then
   blockedId = selfTarget
-  blockedUntil = worldTick + tickRate * 3
+  blockedUntil = worldTick + ((3 * 1000 + 29) \ tickMilliseconds)
   progressTick = worldTick
 end if
 
@@ -1199,9 +1199,9 @@ end if
 if bestId <> 0 then
   ' Finish a windup before kiting; never cancel every swing with movement.
   if bestKind = 2 and aimedAtUs > 0 and attackRange >= 3 then
-    if bestDistance < 4 and selfAttackCooldown > tickRate \ 2 then
+    if bestDistance < 4 and selfAttackCooldown > floor((1030 \ tickMilliseconds) / 2) then
       if selfAttacksLanded > 0 and speed > 0 then
-        kiteStep = (selfMoveSpeed * tickRate) \ worldScale
+        kiteStep = (selfMoveSpeed * 1000 \ tickMilliseconds) \ worldScale
         if kiteStep < 1 then
           kiteStep = 1
         elseif kiteStep > 4 then
@@ -1225,7 +1225,7 @@ if bestId <> 0 then
     actionError = lastActionError()
     if accepted = 0 then
       blockedId = bestId
-      blockedUntil = worldTick + tickRate * 3
+      blockedUntil = worldTick + ((3 * 1000 + 29) \ tickMilliseconds)
     else
       orderTick = 0
     end if
@@ -1256,13 +1256,13 @@ if tripCamp >= 0 then
   if tripDx * tripDx + tripDy * tripDy <= 36 then
     tripIdle = tripIdle + 1
     if tripIdle >= 2 then
-      campWait(tripCamp) = worldTick + tickRate * 75
+      campWait(tripCamp) = worldTick + ((75 * 1000 + 29) \ tickMilliseconds)
       tripDone = 1
     end if
   end if
   if tripDone then
     tripCamp = -1
-    tripCooldown = worldTick + tickRate * 5
+    tripCooldown = worldTick + ((5 * 1000 + 29) \ tickMilliseconds)
   else
     if worldTick - traceTick >= 240 then
       traceTick = worldTick
@@ -1310,7 +1310,7 @@ if tripCamp < 0 and worldTick >= tripCooldown and retreating = 0 then
       end if
     next tripScan
     if tripCamp >= 0 then
-      tripUntil = worldTick + tickRate * 90
+      tripUntil = worldTick + ((90 * 1000 + 29) \ tickMilliseconds)
       tripIdle = 0
       tripX = originX + side * campX(tripCamp)
       tripY = originY + side * campY(tripCamp)

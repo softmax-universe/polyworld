@@ -72,21 +72,21 @@ for size in [defaultConfig().mapSize]:
       doAssert hero.gold == gold and hero.itemCounts[0] == 2
       hero.hp = 1
       hero.mana = 0
-      game.step(TickRate)
-      doAssert hero.hp == 1 and hero.mana == TickRate div 6
+      game.step(ticks(1))
+      doAssert hero.hp == 1 and hero.mana == 4
     hero.enter(keep)
     doAssert hero.canShop and not hero.inOwnSpawn
     doAssert world.applyBuyItem(hero.id, ManaPotion.ord.int32)
     hero.hp = 1
-    game.step(TickRate)
+    game.step(ticks(1))
     doAssert hero.hp == 1
     hero.enter(spawn)
     hero.hp = 1
     hero.mana = 0
-    game.step(TickRate)
-    doAssert abs(hero.hp - (1 + hero.maxHp div SpawnRecoverySeconds)) <= 1
+    game.step(ticks(1))
+    doAssert abs(hero.hp - (1 + hero.maxHp * ticks(1) div ticks(SpawnRecoverySeconds))) <= 1
     doAssert hero.mana >= hero.maxMana div SpawnRecoverySeconds
-    game.step(4 * TickRate)
+    game.step(ticks(4))
     doAssert hero.hp == hero.maxHp and hero.mana == hero.maxMana
     hero.hp = 0
     doAssert not hero.canShop and not hero.inOwnSpawn
@@ -119,8 +119,8 @@ for item in [HealthPotion, VitalityElixir, ManaPotion, ManaElixir]:
   hero.mana = 0
   doAssert world.applyUseItem(hero.id, 0)
   doAssert hero.itemCounts[0] == 1
-  doAssert hero.itemCooldown(0, world.tick) == 10 * TickRate
-  doAssert hero.itemCooldown(1, world.tick) == 10 * TickRate
+  doAssert hero.itemCooldown(0, world.tick) == ticks(10)
+  doAssert hero.itemCooldown(1, world.tick) == ticks(10)
   doAssert not world.applyUseItem(hero.id, 1)
   doAssert hero.lastActionError == ActionCooldown
   doAssert hero.itemCounts[1] == 1
@@ -135,7 +135,7 @@ for item in [HealthPotion, VitalityElixir, ManaPotion, ManaElixir]:
   doAssert not world.applyUseItem(hero.id, 0)
   game.step(1)
   doAssert hero.hp == 1 + spec.heal
-  doAssert hero.mana == spec.restore + PotionCooldownTicks div 6
+  doAssert hero.mana == spec.restore + 40
   doAssert hero.recoveryItems[kind] == NoItem
   doAssert hero.itemCooldown(0, world.tick) == 0
   doAssert world.applyUseItem(hero.id, 0)
@@ -157,7 +157,7 @@ block:
   hero.mana = 0
   doAssert world.applyUseItem(hero.id, 0)
   doAssert world.applyUseItem(hero.id, 1)
-  game.step(TickRate)
+  game.step(ticks(1))
   doAssert hero.hp == 112
   let saved = world.clone()
   let savedHash = game.stateHash()
@@ -177,7 +177,7 @@ block:
     cell = 255
   doAssert world.applyUseItem(attacker.id, 0)
   doAssert target.recoveryItems == default(typeof(target.recoveryItems))
-  doAssert target.itemCooldown(0, world.tick) == 9 * TickRate
+  doAssert target.itemCooldown(0, world.tick) == ticks(9)
   when defined(replayEvents):
     var interruptions = 0
     for event in world.events:
@@ -187,7 +187,7 @@ block:
   attacker.state = Dying
   attacker.deathTicks = -100_000
   let hp = target.hp
-  game.step(TickRate)
+  game.step(ticks(1))
   doAssert target.hp == hp
 
 echo "Testing targeted potions validate allies and spend the owner's stack"
@@ -234,9 +234,9 @@ for item in [HealthPotion, VitalityElixir, ManaPotion, ManaElixir]:
   doAssert ally.potionCooldownEnds[kind] == 0
   if spec.recoveryTicks > 0:
     doAssert ally.recoverySources[kind] == hero.id
-    game.step(TickRate)
+    game.step(ticks(1))
     doAssert ally.hp == 100 + spec.heal div 10
-    doAssert ally.mana == spec.restore div 10 + TickRate div 6
+    doAssert ally.mana == spec.restore div 10 + 4
     when defined(replayEvents):
       var found = false
       for event in world.events:

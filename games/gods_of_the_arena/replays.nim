@@ -12,10 +12,10 @@ export fixxy
 
 const
   ReplayGame* = "gods_of_the_arena"
-  ReplayFormatVersion* = 8'u16
+  ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 89'u16
+  ReplayGameVersion* = 90'u16
   ActionWalkTo* = 1'u8
   ActionAttackTarget* = 2'u8
   ActionBuyItem* = 3'u8
@@ -54,6 +54,7 @@ type
     mapSeed*: int32
     mapHash*: uint64
     tickRate*: uint16
+    tickRateDenominator*: uint16 = 1
     gridTiles*: uint16
     spawnIntervalTicks*: uint32
     maximumTicks*: uint32
@@ -422,7 +423,8 @@ proc validate*(data: ReplayData) =
   let
     setup = data.header.setup
     totalTicks = setup.maximumReplayTicks()
-  if setup.tickRate != uint16(TickRate):
+  if setup.tickRate != uint16(TickRateNumerator) or
+    setup.tickRateDenominator != uint16(TickRateDenominator):
     fail("replay setup has an unsupported tick rate")
   if setup.gridTiles.int != data.config.mapPreset.mapSize:
     fail("replay setup has an unsupported map size")
@@ -487,7 +489,7 @@ proc validate*(data: ReplayData) =
     data.metrics.validate(
       setup.heroes.len,
       int32(data.header.setup.tickRate),
-      data.hashes.len
+      data.hashes.len, int32(data.header.setup.tickRateDenominator)
     )
   except MetricsError as error:
     fail(error.msg)

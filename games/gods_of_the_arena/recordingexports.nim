@@ -21,6 +21,7 @@ proc verifyGota*(bytes: string): VerifiedReplay =
     appId: "gods-of-the-arena", shortName: "gota",
     gameVersion: data.header.gameVersion, tapeVersion: data.header.formatVersion,
     seed: setup.mapSeed, maxTicks: setup.maximumTicks, tickRate: setup.tickRate,
+    tickRateDenominator: setup.tickRateDenominator,
     seatCount: setup.heroes.len, totalTicks: data.hashes.len,
     initialHash: initial, finalHash: gotaSim.stateHash(game), finished: game.finished(),
     timedOut: game.finished() and not game.world.gameOver)

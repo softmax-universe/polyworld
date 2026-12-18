@@ -1,7 +1,9 @@
 ## Deterministic Gods of the Arena hero classes and their integer tuning.
 ## Graphics attach models and portraits to these identities separately.
 
-import polyworld/[cli, fxshapes]
+import polyworld/fxshapes
+import timing
+export timing
 
 export fxshapes
 
@@ -15,11 +17,9 @@ const
     0, 90, 273, 522, 827, 1181, 1581, 2024, 2506, 3025,
     3581, 4171, 4794, 5449, 6135, 6851, 7596, 8370, 9171, 10000
   ]
-  TickRate* = SharedTickRate
-    ## Simulation ticks per second.
-  DraftPickTicks* = 10 * TickRate
+  DraftPickTicks* = ticks(10)
     ## Each human or bot gets ten simulation seconds to choose a hero.
-  PreparationTicks* = 30 * TickRate
+  PreparationTicks* = ticks(30)
     ## Live opening after all picks, before the first creep wave spawns.
 
 type
@@ -156,12 +156,12 @@ type
 
 const
   MaxItemStack* = 8
-  PotionCooldownTicks* = 10 * TickRate
-  PotionRecoveryTicks* = 10 * TickRate
+  PotionCooldownTicks* = ticks(10)
+  PotionRecoveryTicks* = ticks(10)
   PotionTargetRangeTiles* = 3
   SpawnRecoverySeconds* = 5
-  PortalChannelTicks* = 3 * TickRate
-  PortalCooldownTicks* = 60 * TickRate
+  PortalChannelTicks* = ticks(3)
+  PortalCooldownTicks* = ticks(60)
   HeroClassCount* = HeroClass.high.ord + 1
   HeroClassesPerTeam* = 5
   RedHeroClasses*: array[HeroClassesPerTeam, HeroClass] = [
@@ -189,10 +189,10 @@ const
       maxLevelMana: 401,
       baseDamage: 33,
       damagePerLevel: 12,
-      baseMovePerTick: 7_138,
-      movePerLevel: 40,
+      baseMovePerTick: legacyStep(7_138),
+      movePerLevel: legacyStep(40),
       attackRange: 70_000,
-      attackTicks: 27,
+      attackTicks: legacyTicks(27),
       abilities: [
         FirebrandSword, InfernoAegis, LionGuard, BlazingBlade
       ]
@@ -208,10 +208,10 @@ const
       maxLevelMana: 670,
       baseDamage: 21,
       damagePerLevel: 24,
-      baseMovePerTick: 7_069,
-      movePerLevel: 174,
+      baseMovePerTick: legacyStep(7_069),
+      movePerLevel: legacyStep(174),
       attackRange: 360_000,
-      attackTicks: 30,
+      attackTicks: legacyTicks(30),
       abilities: [
         VerdantArrow, RicochetDisc, DragonSight, StormEagle
       ]
@@ -226,10 +226,10 @@ const
       maxLevelMana: 773,
       baseDamage: 26,
       damagePerLevel: 10,
-      baseMovePerTick: 7_968,
-      movePerLevel: 71,
+      baseMovePerTick: legacyStep(7_968),
+      movePerLevel: legacyStep(71),
       attackRange: 300_000,
-      attackTicks: 30,
+      attackTicks: legacyTicks(30),
       abilities: [
         FrostLance, MeteorStrike, ManaCrystal, ArcaneMeteor
       ]
@@ -244,10 +244,10 @@ const
       maxLevelMana: 687,
       baseDamage: 24,
       damagePerLevel: 4,
-      baseMovePerTick: 8_306,
-      movePerLevel: 72,
+      baseMovePerTick: legacyStep(8_306),
+      movePerLevel: legacyStep(72),
       attackRange: 240_000,
-      attackTicks: 30,
+      attackTicks: legacyTicks(30),
       abilities: [
         HealingBloom, KindredWisps, NatureTalisman, GolemSeed
       ]
@@ -262,10 +262,10 @@ const
       maxLevelMana: 367,
       baseDamage: 29,
       damagePerLevel: 10,
-      baseMovePerTick: 7_718,
-      movePerLevel: 168,
+      baseMovePerTick: legacyStep(7_718),
+      movePerLevel: legacyStep(168),
       attackRange: 75_000,
-      attackTicks: 15,
+      attackTicks: legacyTicks(15),
       abilities: [
         VoidBlade, GaleSlash, ShadowCloak, ShadowComet
       ]
@@ -280,10 +280,10 @@ const
       maxLevelMana: 405,
       baseDamage: 36,
       damagePerLevel: 12,
-      baseMovePerTick: 6_722,
-      movePerLevel: 38,
+      baseMovePerTick: legacyStep(6_722),
+      movePerLevel: legacyStep(38),
       attackRange: 76_000,
-      attackTicks: 28,
+      attackTicks: legacyTicks(28),
       abilities: [
         AfterlightSickle, WitheringIdol, SanguineChalice, DarkEclipse
       ]
@@ -299,10 +299,10 @@ const
       maxLevelMana: 631,
       baseDamage: 19,
       damagePerLevel: 24,
-      baseMovePerTick: 6_791,
-      movePerLevel: 168,
+      baseMovePerTick: legacyStep(6_791),
+      movePerLevel: legacyStep(168),
       attackRange: 360_000,
-      attackTicks: 30,
+      attackTicks: legacyTicks(30),
       abilities: [
         SiegeScarab, LodestoneSurge, FinalMeasure, ClockworkCharge
       ]
@@ -317,10 +317,10 @@ const
       maxLevelMana: 830,
       baseDamage: 24,
       damagePerLevel: 10,
-      baseMovePerTick: 7_409,
-      movePerLevel: 59,
+      baseMovePerTick: legacyStep(7_409),
+      movePerLevel: legacyStep(59),
       attackRange: 330_000,
-      attackTicks: 30,
+      attackTicks: legacyTicks(30),
       abilities: [
         IceSpear, BoneMarionette, FrostSigil, BoundVoid
       ]
@@ -335,10 +335,10 @@ const
       maxLevelMana: 814,
       baseDamage: 26,
       damagePerLevel: 4,
-      baseMovePerTick: 7_578,
-      movePerLevel: 68,
+      baseMovePerTick: legacyStep(7_578),
+      movePerLevel: legacyStep(68),
       attackRange: 270_000,
-      attackTicks: 30,
+      attackTicks: legacyTicks(30),
       abilities: [
         MothHex, DreadTotem, AetherSiphon, VoidPortal
       ]
@@ -353,10 +353,10 @@ const
       maxLevelMana: 345,
       baseDamage: 41,
       damagePerLevel: 14,
-      baseMovePerTick: 8_033,
-      movePerLevel: 174,
+      baseMovePerTick: legacyStep(8_033),
+      movePerLevel: legacyStep(174),
       attackRange: 80_000,
-      attackTicks: 20,
+      attackTicks: legacyTicks(20),
       abilities: [
         MoltenFist, WingedBoot, RageCrucible, VolcanicEruption
       ]
@@ -366,247 +366,247 @@ const
     LionGuard: AbilitySpec(
       slot: PassiveAbility,
       name: "Lion Guard", icon: "lion_guard",
-      kind: Heal, cooldownTicks: 192, heal: 28
+      kind: Heal, cooldownTicks: legacyTicks(192), heal: 28
     ),
     FirebrandSword: AbilitySpec(
       slot: PrimaryAbility,
       name: "Firebrand Sword", icon: "firebrand_sword",
-      kind: Strike, cooldownTicks: 96, manaCost: 20,
+      kind: Strike, cooldownTicks: legacyTicks(96), manaCost: 20,
       range: 120_000, damage: 37,
-      control: StunControl, controlTicks: TickRate div 2
+      control: StunControl, controlTicks: millisecondsToTicks(500)
     ),
     InfernoAegis: AbilitySpec(
       slot: SecondaryAbility,
       name: "Inferno Aegis", icon: "inferno_aegis",
-      kind: Heal, cooldownTicks: 240, manaCost: 35, heal: 50
+      kind: Heal, cooldownTicks: legacyTicks(240), manaCost: 35, heal: 50
     ),
     BlazingBlade: AbilitySpec(
       slot: UltimateAbility,
       name: "Blazing Blade", icon: "blazing_blade",
-      kind: Strike, cooldownTicks: 480, manaCost: 70,
+      kind: Strike, cooldownTicks: legacyTicks(480), manaCost: 70,
       range: 180_000, damage: 204,
-      control: StunControl, controlTicks: TickRate
+      control: StunControl, controlTicks: ticks(1)
     ),
     DragonSight: AbilitySpec(
       slot: PassiveAbility,
       name: "Dragon Sight", icon: "dragon_sight",
-      kind: Strike, cooldownTicks: 216,
+      kind: Strike, cooldownTicks: legacyTicks(216),
       range: 420_000, damage: 10,
       damageRanks: [10, 19, 33, 47]
     ),
     VerdantArrow: AbilitySpec(
       slot: PrimaryAbility,
       name: "Verdant Arrow", icon: "verdant_arrow",
-      kind: Strike, cooldownTicks: 72, manaCost: 18,
+      kind: Strike, cooldownTicks: legacyTicks(72), manaCost: 18,
       range: 360_000, damage: 25,
       damageRanks: [25, 49, 85, 122]
     ),
     RicochetDisc: AbilitySpec(
       slot: SecondaryAbility,
       name: "Ricochet Disc", icon: "ricochet_disc",
-      kind: Strike, cooldownTicks: 192, manaCost: 32,
+      kind: Strike, cooldownTicks: legacyTicks(192), manaCost: 32,
       range: 390_000, damage: 35,
       damageRanks: [35, 66, 115, 165]
     ),
     StormEagle: AbilitySpec(
       slot: UltimateAbility,
       name: "Storm Eagle", icon: "storm_eagle",
-      kind: Strike, cooldownTicks: 576, manaCost: 80,
+      kind: Strike, cooldownTicks: legacyTicks(576), manaCost: 80,
       range: 480_000, damage: 110,
       damageRanks: [110, 250, 442, 0]
     ),
     ManaCrystal: AbilitySpec(
       slot: PassiveAbility,
       name: "Mana Crystal", icon: "mana_crystal",
-      kind: Restore, cooldownTicks: 144, restore: 28
+      kind: Restore, cooldownTicks: legacyTicks(144), restore: 28
     ),
     FrostLance: AbilitySpec(
       slot: PrimaryAbility,
       name: "Frost Lance", icon: "frost_lance",
-      kind: Strike, cooldownTicks: 96, manaCost: 28,
+      kind: Strike, cooldownTicks: legacyTicks(96), manaCost: 28,
       range: 330_000, damage: 41
     ),
     MeteorStrike: AbilitySpec(
       slot: SecondaryAbility,
       name: "Meteor Strike", icon: "meteor_strike",
-      kind: Strike, cooldownTicks: 216, manaCost: 53,
+      kind: Strike, cooldownTicks: legacyTicks(216), manaCost: 53,
       range: 360_000, damage: 69
     ),
     ArcaneMeteor: AbilitySpec(
       slot: UltimateAbility,
       name: "Arcane Meteor", icon: "arcane_meteor",
-      kind: Strike, cooldownTicks: 600, manaCost: 100,
+      kind: Strike, cooldownTicks: legacyTicks(600), manaCost: 100,
       range: 420_000, damage: 255
     ),
     NatureTalisman: AbilitySpec(
       slot: PassiveAbility,
       name: "Nature Talisman", icon: "nature_talisman",
-      kind: Heal, cooldownTicks: 192, heal: 22
+      kind: Heal, cooldownTicks: legacyTicks(192), heal: 22
     ),
     HealingBloom: AbilitySpec(
       slot: PrimaryAbility,
       name: "Thorn Bloom", icon: "healing_bloom",
-      kind: Heal, cooldownTicks: 168, manaCost: 30, heal: 150, damage: 37
+      kind: Heal, cooldownTicks: legacyTicks(168), manaCost: 30, heal: 150, damage: 37
     ),
     KindredWisps: AbilitySpec(
       slot: SecondaryAbility,
       name: "Kindred Renewal", icon: "kindred_wisps",
-      kind: Heal, cooldownTicks: 288, manaCost: 45, heal: 160, damage: 88
+      kind: Heal, cooldownTicks: legacyTicks(288), manaCost: 45, heal: 160, damage: 88
     ),
     GolemSeed: AbilitySpec(
       slot: UltimateAbility,
       name: "Golem Seed", icon: "golem_seed",
-      kind: Strike, cooldownTicks: 528, manaCost: 75,
+      kind: Strike, cooldownTicks: legacyTicks(528), manaCost: 75,
       range: 200_000, damage: 49,
-      control: RootControl, controlTicks: 2 * TickRate
+      control: RootControl, controlTicks: ticks(2)
     ),
     ShadowCloak: AbilitySpec(
       slot: PassiveAbility,
       name: "Shadow Cloak", icon: "shadow_cloak",
-      kind: Heal, cooldownTicks: 240, heal: 18
+      kind: Heal, cooldownTicks: legacyTicks(240), heal: 18
     ),
     VoidBlade: AbilitySpec(
       slot: PrimaryAbility,
       name: "Void Blade", icon: "void_blade",
-      kind: Strike, cooldownTicks: 80, manaCost: 16,
+      kind: Strike, cooldownTicks: legacyTicks(80), manaCost: 16,
       range: 90_000, damage: 39
     ),
     GaleSlash: AbilitySpec(
       slot: SecondaryAbility,
       name: "Gale Slash", icon: "gale_slash",
-      kind: Strike, cooldownTicks: 168, manaCost: 28,
+      kind: Strike, cooldownTicks: legacyTicks(168), manaCost: 28,
       range: 180_000, damage: 60,
-      control: RootControl, controlTicks: TickRate div 2
+      control: RootControl, controlTicks: millisecondsToTicks(500)
     ),
     ShadowComet: AbilitySpec(
       slot: UltimateAbility,
       name: "Shadow Comet", icon: "shadow_comet",
-      kind: Strike, cooldownTicks: 504, manaCost: 65,
+      kind: Strike, cooldownTicks: legacyTicks(504), manaCost: 65,
       range: 300_000, damage: 177
     ),
     SanguineChalice: AbilitySpec(
       slot: PassiveAbility,
       name: "Sanguine Chalice", icon: "sanguine_chalice",
-      kind: Heal, cooldownTicks: 192, heal: 83
+      kind: Heal, cooldownTicks: legacyTicks(192), heal: 83
     ),
     AfterlightSickle: AbilitySpec(
       slot: PrimaryAbility,
       name: "Afterlight Sickle", icon: "afterlight_sickle",
-      kind: Strike, cooldownTicks: 108, manaCost: 18,
+      kind: Strike, cooldownTicks: legacyTicks(108), manaCost: 18,
       range: 120_000, damage: 37,
-      control: RootControl, controlTicks: TickRate div 2
+      control: RootControl, controlTicks: millisecondsToTicks(500)
     ),
     WitheringIdol: AbilitySpec(
       slot: SecondaryAbility,
       name: "Withering Idol", icon: "withering_idol",
-      kind: Strike, cooldownTicks: 216, manaCost: 36,
+      kind: Strike, cooldownTicks: legacyTicks(216), manaCost: 36,
       range: 160_000, damage: 59
     ),
     DarkEclipse: AbilitySpec(
       slot: UltimateAbility,
       name: "Dark Eclipse", icon: "dark_eclipse",
-      kind: Strike, cooldownTicks: 624, manaCost: 80,
+      kind: Strike, cooldownTicks: legacyTicks(624), manaCost: 80,
       range: 140_000, damage: 121
     ),
     FinalMeasure: AbilitySpec(
       slot: PassiveAbility,
       name: "Final Measure", icon: "final_measure",
-      kind: Strike, cooldownTicks: 216,
+      kind: Strike, cooldownTicks: legacyTicks(216),
       range: 420_000, damage: 9,
       damageRanks: [9, 19, 36, 52]
     ),
     SiegeScarab: AbilitySpec(
       slot: PrimaryAbility,
       name: "Siege Scarab", icon: "siege_scarab",
-      kind: Strike, cooldownTicks: 120, manaCost: 22,
+      kind: Strike, cooldownTicks: legacyTicks(120), manaCost: 22,
       range: 400_000, damage: 23,
       damageRanks: [23, 47, 91, 130]
     ),
     LodestoneSurge: AbilitySpec(
       slot: SecondaryAbility,
       name: "Lodestone Surge", icon: "lodestone_surge",
-      kind: Strike, cooldownTicks: 240, manaCost: 40,
+      kind: Strike, cooldownTicks: legacyTicks(240), manaCost: 40,
       range: 360_000, damage: 31,
       damageRanks: [31, 63, 122, 175]
     ),
     ClockworkCharge: AbilitySpec(
       slot: UltimateAbility,
       name: "Clockwork Charge", icon: "clockwork_charge",
-      kind: Strike, cooldownTicks: 552, manaCost: 70,
+      kind: Strike, cooldownTicks: legacyTicks(552), manaCost: 70,
       range: 450_000, damage: 106,
       damageRanks: [106, 240, 470, 0]
     ),
     FrostSigil: AbilitySpec(
       slot: PassiveAbility,
       name: "Frost Sigil", icon: "frost_sigil",
-      kind: Strike, cooldownTicks: 192,
+      kind: Strike, cooldownTicks: legacyTicks(192),
       range: 360_000, damage: 14
     ),
     IceSpear: AbilitySpec(
       slot: PrimaryAbility,
       name: "Ice Spear", icon: "ice_spear",
-      kind: Strike, cooldownTicks: 96, manaCost: 30,
+      kind: Strike, cooldownTicks: legacyTicks(96), manaCost: 30,
       range: 400_000, damage: 49
     ),
     BoneMarionette: AbilitySpec(
       slot: SecondaryAbility,
       name: "Bone Marionette", icon: "bone_marionette",
-      kind: Strike, cooldownTicks: 216, manaCost: 48,
+      kind: Strike, cooldownTicks: legacyTicks(216), manaCost: 48,
       range: 300_000, damage: 49,
-      control: RootControl, controlTicks: 36
+      control: RootControl, controlTicks: legacyTicks(36)
     ),
     BoundVoid: AbilitySpec(
       slot: UltimateAbility,
       name: "Bound Void", icon: "bound_void",
-      kind: Strike, cooldownTicks: 648, manaCost: 110,
+      kind: Strike, cooldownTicks: legacyTicks(648), manaCost: 110,
       range: 390_000, damage: 262
     ),
     AetherSiphon: AbilitySpec(
       slot: PassiveAbility,
       name: "Aether Siphon", icon: "aether_siphon",
-      kind: Restore, cooldownTicks: 168, restore: 30
+      kind: Restore, cooldownTicks: legacyTicks(168), restore: 30
     ),
     MothHex: AbilitySpec(
       slot: PrimaryAbility,
       name: "Mending Hex", icon: "moth_hex",
-      kind: Heal, cooldownTicks: 96, manaCost: 24,
+      kind: Heal, cooldownTicks: legacyTicks(96), manaCost: 24,
       range: 360_000, damage: 35, heal: 220
     ),
     DreadTotem: AbilitySpec(
       slot: SecondaryAbility,
       name: "Dread Pact", icon: "dread_totem",
-      kind: Heal, cooldownTicks: 216, manaCost: 42,
+      kind: Heal, cooldownTicks: legacyTicks(216), manaCost: 42,
       range: 360_000, damage: 84, heal: 240,
-      control: SilenceControl, controlTicks: 2 * TickRate
+      control: SilenceControl, controlTicks: ticks(2)
     ),
     VoidPortal: AbilitySpec(
       slot: UltimateAbility,
       name: "Void Portal", icon: "void_portal",
-      kind: Strike, cooldownTicks: 576, manaCost: 90,
+      kind: Strike, cooldownTicks: legacyTicks(576), manaCost: 90,
       range: 300_000, damage: 47
     ),
     RageCrucible: AbilitySpec(
       slot: PassiveAbility,
       name: "Rage Crucible", icon: "rage_crucible",
-      kind: Heal, cooldownTicks: 192, heal: 20
+      kind: Heal, cooldownTicks: legacyTicks(192), heal: 20
     ),
     MoltenFist: AbilitySpec(
       slot: PrimaryAbility,
       name: "Molten Fist", icon: "molten_fist",
-      kind: Strike, cooldownTicks: 84, manaCost: 8,
+      kind: Strike, cooldownTicks: legacyTicks(84), manaCost: 8,
       range: 90_000, damage: 44
     ),
     WingedBoot: AbilitySpec(
       slot: SecondaryAbility,
       name: "Winged Boot", icon: "winged_boot",
-      kind: Strike, cooldownTicks: 192, manaCost: 12,
+      kind: Strike, cooldownTicks: legacyTicks(192), manaCost: 12,
       range: 210_000, damage: 35,
-      control: RootControl, controlTicks: TickRate * 3 div 4
+      control: RootControl, controlTicks: millisecondsToTicks(750)
     ),
     VolcanicEruption: AbilitySpec(
       slot: UltimateAbility,
       name: "Volcanic Eruption", icon: "volcanic_eruption",
-      kind: Strike, cooldownTicks: 480, manaCost: 24,
+      kind: Strike, cooldownTicks: legacyTicks(480), manaCost: 24,
       range: 130_000, damage: 188
     )
   ]
@@ -645,7 +645,7 @@ const
     ),
     ItemSpec(
       name: "Ranger Boots", icon: "ranger_boots",
-      kind: Equipment, cost: 100, movePerTick: 800
+      kind: Equipment, cost: 100, movePerTick: legacyStep(800)
     ),
     ItemSpec(
       name: "Ruby Amulet", icon: "ruby_amulet",
@@ -766,24 +766,24 @@ proc abilitySpec*(ability: Ability): AbilitySpec =
     result.casting = MeleeCast
   else:
     result.casting = ProjectileCast
-    result.projectileSpeed = 45_000
+    result.projectileSpeed = legacyStep(45_000)
   case ability
   of FirebrandSword, VerdantArrow, FrostLance, VoidBlade,
     AfterlightSickle, SiegeScarab, IceSpear, MothHex, MoltenFist:
       result.charges = 3
-      result.cooldownTicks = 2 * TickRate
-      result.rechargeTicks = 12 * TickRate
+      result.cooldownTicks = ticks(2)
+      result.rechargeTicks = ticks(12)
   else:
     discard
   case ability
   of FirebrandSword, AfterlightSickle:
     result.casting = MeleeCast
-    result.projectileSpeed = 0
+    result.projectileSpeed = legacyStep(0)
   of MothHex, DreadTotem:
     result.casting = ProjectileCast
-    result.projectileSpeed = 45_000
+    result.projectileSpeed = legacyStep(45_000)
     if ability == DreadTotem:
-      result.castTicks = 18
+      result.castTicks = legacyTicks(18)
   of BlazingBlade, GaleSlash:
     result.casting = AreaCast
     result.fromCaster = true
@@ -791,7 +791,7 @@ proc abilitySpec*(ability: Ability): AbilitySpec =
     result.area.shape = SectorFootprint
     result.area.radius = result.range
     result.area.angle = 120
-    result.castTicks = 6
+    result.castTicks = legacyTicks(6)
   of StormEagle, ClockworkCharge:
     result.casting = AreaCast
     result.fromCaster = true
@@ -800,14 +800,14 @@ proc abilitySpec*(ability: Ability): AbilitySpec =
     result.area.shape =
       if ability == StormEagle: LineFootprint else: CapsuleFootprint
     result.area.width = 90_000
-    result.castTicks = 24
+    result.castTicks = legacyTicks(24)
   of LodestoneSurge, WingedBoot:
     result.casting = AreaCast
     result.fromCaster = true
     result.effect = AoeConeShape
     result.area.shape = SectorFootprint
     result.area.radius = result.range
-    result.castTicks = 12
+    result.castTicks = legacyTicks(12)
   of InfernoAegis, DarkEclipse:
     result.casting = AreaCast
     result.fromCaster = true
@@ -819,15 +819,15 @@ proc abilitySpec*(ability: Ability): AbilitySpec =
       result.effect = AoeCircleShape
       result.area.shape = CircleFootprint
       result.area.innerRadius = 0
-    result.castTicks = 12
+    result.castTicks = legacyTicks(12)
   of MeteorStrike, ArcaneMeteor, VolcanicEruption:
     result.casting = AreaCast
     result.area.radius = if ability == ArcaneMeteor: 180_000 else: 120_000
     result.castTicks =
       case ability
-      of ArcaneMeteor: 36
-      of MeteorStrike: 24
-      else: 24
+      of ArcaneMeteor: legacyTicks(36)
+      of MeteorStrike: legacyTicks(24)
+      else: legacyTicks(24)
   of HealingBloom, KindredWisps:
     result.casting = AreaCast
     result.range = 360_000
@@ -837,12 +837,12 @@ proc abilitySpec*(ability: Ability): AbilitySpec =
         AoeCircleShape
       else:
         SphereShape
-    result.castTicks = 12
+    result.castTicks = legacyTicks(12)
   of RicochetDisc, GolemSeed, WitheringIdol, BoneMarionette,
     BoundVoid, VoidPortal:
       result.casting = AreaCast
       result.area.radius = 120_000
-      result.castTicks = 24
+      result.castTicks = legacyTicks(24)
       case ability
       of RicochetDisc:
         result.effect = DiscShape
@@ -867,7 +867,7 @@ proc abilitySpec*(ability: Ability): AbilitySpec =
   if ability == MoltenFist:
     result.manaCost = 0
   if result.casting == AreaCast:
-    result.projectileSpeed = 0
+    result.projectileSpeed = legacyStep(0)
     if result.range == 0:
       result.range = if result.fromCaster: result.area.radius else: 240_000
 
@@ -914,7 +914,7 @@ proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   result.restore = int32(int64(result.restore) * potency div 100)
   if level == 0:
     result.charges = 0
-    result.controlTicks = 0
+    result.controlTicks = legacyTicks(0)
 
 const AbilityIconKeys = block:
   var keys: array[Ability, string]

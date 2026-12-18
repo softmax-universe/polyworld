@@ -42,14 +42,14 @@ proc step(game: Game, ticks = 1'i32) =
 echo "Testing crowd control damage, fixed durations, and hostile impacts"
 for team in Team:
   for (class, slot, effect, duration, damage) in [
-    (VanguardKnight, PrimaryAbility, StunControl, TickRate div 2, 37'i32),
-    (VanguardKnight, UltimateAbility, StunControl, TickRate, 204'i32),
-    (DeathKnight, PrimaryAbility, RootControl, TickRate div 2, 37'i32),
-    (DemonHunter, SecondaryAbility, RootControl, TickRate div 2, 60'i32),
-    (Berserker, SecondaryAbility, RootControl, TickRate * 3 div 4, 35'i32),
-    (Warlock, SecondaryAbility, SilenceControl, 2 * TickRate, 84'i32),
-    (DruidWarden, UltimateAbility, RootControl, 2 * TickRate, 49'i32),
-    (Lich, SecondaryAbility, RootControl, TickRate * 3 div 2, 49'i32)
+    (VanguardKnight, PrimaryAbility, StunControl, millisecondsToTicks(500), 37'i32),
+    (VanguardKnight, UltimateAbility, StunControl, ticks(1), 204'i32),
+    (DeathKnight, PrimaryAbility, RootControl, millisecondsToTicks(500), 37'i32),
+    (DemonHunter, SecondaryAbility, RootControl, millisecondsToTicks(500), 60'i32),
+    (Berserker, SecondaryAbility, RootControl, millisecondsToTicks(750), 35'i32),
+    (Warlock, SecondaryAbility, SilenceControl, ticks(2), 84'i32),
+    (DruidWarden, UltimateAbility, RootControl, ticks(2), 49'i32),
+    (Lich, SecondaryAbility, RootControl, millisecondsToTicks(1500), 49'i32)
   ]:
     let
       game = controlGame(class, team)
@@ -136,9 +136,9 @@ for effect in StunControl .. RootControl:
   hero.itemCounts[0] = 2
   hero.portalEnds = world.tick + PortalChannelTicks
   hero.swingTicks = 3
-  world.applyControl(hero.id, effect, TickRate)
+  world.applyControl(hero.id, effect, ticks(1))
   let first = hero.controls[effect]
-  world.applyControl(hero.id, effect, TickRate div 2)
+  world.applyControl(hero.id, effect, millisecondsToTicks(500))
   doAssert hero.controls[effect] == first
   doAssert (hero.portalEnds == 0) == (effect != SilenceControl)
   doAssert (hero.swingTicks == -1) == (effect == StunControl)
@@ -158,8 +158,8 @@ for effect in StunControl .. RootControl:
   doAssert world.applyUseItem(hero.id, 0) == (effect != StunControl)
   world.tick = first.ends - 1
   doAssert hero.controls[effect].ends > world.tick
-  world.applyControl(hero.id, effect, TickRate)
-  doAssert hero.controls[effect].ends == world.tick + TickRate
+  world.applyControl(hero.id, effect, ticks(1))
+  doAssert hero.controls[effect].ends == world.tick + ticks(1)
   world.tick = hero.controls[effect].ends
   doAssert world.applyWalkTo(hero.id, x, y)
   hero.cooldowns[PassiveAbility] = 0
@@ -176,17 +176,17 @@ block:
   world.footmen.add Footman(id: 1000, team: BlueTeam, hp: 100)
   let initial = game.stateHash()
   for effect in StunControl .. RootControl:
-    world.applyControl(hero.id, effect, TickRate)
-    world.applyControl(1000, effect, TickRate)
-    world.applyControl(world.buildings[0].id, effect, TickRate)
-    world.applyControl(world.forts[0].id, effect, TickRate)
-    doAssert hero.controls[effect].ends == TickRate
-    doAssert world.footmen[0].controls[effect].ends == TickRate
+    world.applyControl(hero.id, effect, ticks(1))
+    world.applyControl(1000, effect, ticks(1))
+    world.applyControl(world.buildings[0].id, effect, ticks(1))
+    world.applyControl(world.forts[0].id, effect, ticks(1))
+    doAssert hero.controls[effect].ends == ticks(1)
+    doAssert world.footmen[0].controls[effect].ends == ticks(1)
   doAssert game.stateHash() != initial
   hero.hp = 0
   game.step()
   doAssert hero.controls == default(typeof(hero.controls))
-  world.applyControl(hero.id, RootControl, 10 * TickRate)
+  world.applyControl(hero.id, RootControl, ticks(10))
   doAssert hero.controls == default(typeof(hero.controls))
 
 echo "Testing roots hold paths and stuns cancel attacks without disabling attacks"
@@ -200,12 +200,12 @@ for effect in [StunControl, RootControl, SilenceControl]:
   let start = hero.position
   doAssert world.applyWalkTo(hero.id, mapCoordinate(start.x),
     mapCoordinate(start.z) + 4)
-  world.applyControl(hero.id, effect, 2 * TickRate)
-  for i in 1 ..< 2 * TickRate:
+  world.applyControl(hero.id, effect, ticks(2))
+  for i in 1 ..< ticks(2):
     game.tickWorld(nil)
   doAssert (hero.position == start) == (effect != SilenceControl)
   # Allow normal turning toward the saved destination after expiry.
-  for i in 0 ..< TickRate div 2:
+  for i in 0 ..< millisecondsToTicks(500):
     game.tickWorld(nil)
   doAssert hero.position != start, $effect & " " & $hero.hasMoveTarget &
     " " & $hero.movePath & " " & $world.tick & " " & $hero.controls
@@ -217,15 +217,15 @@ for effect in [StunControl, RootControl, SilenceControl]:
   var point = start
   point.z += 2 * WorldScale
   enemy.place(point)
-  world.applyControl(hero.id, effect, 4 * TickRate)
+  world.applyControl(hero.id, effect, ticks(4))
   hero.swingTicks = -1
   let attacks = hero.attacksLanded
-  for i in 0 ..< 3 * TickRate:
+  for i in 0 ..< ticks(3):
     enemy.hasMoveTarget = true
     game.tickWorld(nil)
   doAssert (hero.attacksLanded > attacks) == (effect != StunControl)
   if effect == StunControl:
-    for i in 0 ..< 3 * TickRate:
+    for i in 0 ..< ticks(3):
       enemy.hasMoveTarget = true
       game.tickWorld(nil)
     doAssert hero.attacksLanded > attacks
@@ -299,7 +299,7 @@ block:
   game.recorder = initReplayRecorder(game.currentSetup(100), game.map.preset)
   let initial = world.clone()
   var activeHash: uint64
-  for tick in 1 .. 60:
+  for tick in 1 .. 100:
     game.tickWorld(proc() =
       ## Records the same explicit cast that a policy would submit.
       if world.tick == 1:
@@ -309,7 +309,7 @@ block:
           enemy.id)
       world.heroTurnStart = (world.heroTurnStart + 1) mod world.heroes.len
     )
-    if tick == 30:
+    if tick == legacyTicks(30):
       doAssert enemy.controls[RootControl].ends > world.tick
       activeHash = game.stateHash()
   let
@@ -320,9 +320,9 @@ block:
   for pass in 0 .. 1:
     playback.world.restore(initial)
     playback.replayPlayer.syncCursor(0)
-    for tick in 1 .. 60:
+    for tick in 1 .. 100:
       playback.tickWorld(nil)
-      if tick == 30:
+      if tick == legacyTicks(30):
         doAssert playback.stateHash() == activeHash
     doAssert playback.hashCheck.mismatches == 0, playback.hashCheck.error
     doAssert playback.stateHash() == game.stateHash()

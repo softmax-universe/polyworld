@@ -5,13 +5,13 @@ proc fixture(limit: int32): Game =
   result.replayData.config.maxTicks = limit
 
 block configuredCutoff:
-  let game = fixture(367 * TickRate)
+  let game = fixture(ticks(367))
   doAssert game.remainingMatchText() == "6:07"
-  game.world.tick = 7 * TickRate + 1
+  game.world.tick = ticks(7) + 1
   doAssert game.remainingMatchText() == "6:00", "Round partial seconds up"
-  game.world.tick = 367 * TickRate
+  game.world.tick = ticks(367)
   doAssert game.remainingMatchText() == "0:00"
-  game.world.tick += TickRate
+  game.world.tick += ticks(1)
   doAssert game.remainingMatchText() == "0:00"
   game.world.tick = 0
   game.world.gameOver = true
@@ -19,11 +19,11 @@ block configuredCutoff:
 echo "PASS configured cutoff, minute formatting, partial seconds and game-over clamp"
 
 block preparationAndReplayCutoff:
-  let game = fixture(367 * TickRate)
+  let game = fixture(ticks(367))
   game.world.drafting = true
   doAssert game.remainingMatchText() == "6:37"
-  game.world.tick = 17 * TickRate
-  game.world.preparationTicks = 17 * TickRate
+  game.world.tick = ticks(17)
+  game.world.preparationTicks = ticks(17)
   doAssert game.remainingMatchText() == "6:20"
   game.world.tick = PreparationTicks
   game.world.preparationTicks = PreparationTicks

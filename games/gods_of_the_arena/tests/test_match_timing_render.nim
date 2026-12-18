@@ -14,7 +14,7 @@ let sources = newHudSources(newHudArt(2048))
 sources.addDefaultFonts()
 let sk = newHudUi(window, sources)
 run = Game(world: World(phase: Playing), history: MetricHistory())
-run.replayData.config.maxTicks = 367 * TickRate
+run.replayData.config.maxTicks = ticks(367)
 var framebuffer, texture: GLuint
 glGenFramebuffers(1, framebuffer.addr)
 glGenTextures(1, texture.addr)
@@ -41,14 +41,14 @@ doAssert window.focused, "Native fixture must own focused TAB input"
 window.state.buttonDown.incl(KeyTab)
 let shown = render()
 doAssert shown.ink > 1000, "Held TAB must execute the production render route"
-run.world.tick = TickRate
+run.world.tick = ticks(1)
 let next = render()
 doAssert shown.data != next.data, "Changing authoritative remaining time must change actual TAB pixels"
 doAssert next.data == render().data, "Paused tick cannot drift"
 run.world.gameOver = true
 let ended = render()
 doAssert ended.data != next.data
-run.world.tick = 900 * TickRate
+run.world.tick = ticks(900)
 doAssert ended.data == render().data, "Game-over timer stays zero beyond cutoff"
 glDeleteTextures(1, texture.addr)
 glDeleteFramebuffers(1, framebuffer.addr)

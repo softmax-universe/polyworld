@@ -60,3 +60,7 @@ games/crewrift/**/*.blend*
 games/crewrift/*_shot.png
 games/crewrift/emscripten/
 games/crewrift/profiles/
+
+# Warcraft reference maps are local inspection inputs, never repository assets.
+*.w3x
+*.w3m

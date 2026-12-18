@@ -239,7 +239,7 @@ buyReserve = 0
 buyWait = 2
 end if
 price = buybackPrice()
-if price > 0 and selfRespawnTicks > tickRate * buyWait then
+if price > 0 and selfRespawnTicks > ((buyWait * 1000 + 29) \ tickMilliseconds) then
 if selfGold >= price + buyReserve then
 buyback()
 end if
@@ -559,7 +559,7 @@ end if
 if id = harvestMob then
 if objectReturning(idx) <> 0 then
 harvestCamp = objectCamp(idx) + 1
-harvestUntil = worldTick + tickRate * 150
+harvestUntil = worldTick + ((150 * 1000 + 29) \ tickMilliseconds)
 harvestMob = 0
 if selfTarget = id then
 walkTo(selfX, selfY)
@@ -743,12 +743,12 @@ scanOffset = scanOffset + dhBuy - 48
 if scanOffset >= objects - 48 then
 scanOffset = 0
 end if
-if selfClass = DemonHunter and worldTick - hurtTick < tickRate * 2 then
+if selfClass = DemonHunter and worldTick - hurtTick < ((2 * 1000 + 29) \ tickMilliseconds) then
 dhHealUntil = 0
 laneUntil = 0
 end if
 if selfClass >= Arcanist and selfClass <> DeathKnight and selfClass <> Crossbowman then
-if worldTick - hurtTick < tickRate * 2 then
+if worldTick - hurtTick < ((2 * 1000 + 29) \ tickMilliseconds) then
 dhHealUntil = 0
 laneUntil = 0
 end if
@@ -758,9 +758,9 @@ harvestMob = nCampId
 harvestHp = nCampHp
 harvestTick = worldTick
 else
-if worldTick - harvestTick >= tickRate * 8 then
+if worldTick - harvestTick >= ((8 * 1000 + 29) \ tickMilliseconds) then
 harvestCamp = nChosenCamp + 1
-harvestUntil = worldTick + tickRate * 150
+harvestUntil = worldTick + ((150 * 1000 + 29) \ tickMilliseconds)
 harvestMob = 0
 nCampId = 0
 if selfRootTicks = 0 then
@@ -779,7 +779,7 @@ end if
 if active = 1 then
 if canShop() = 1 and selfClass = Crossbowman and initialized = 1 then
 initialized = 2
-if selfLevel = 1 and selfDeaths = 0 and worldTick < tickRate * 30 then
+if selfLevel = 1 and selfDeaths = 0 and worldTick < ((30 * 1000 + 29) \ tickMilliseconds) then
 buyItem(4)
 buyItem(4)
 buyItem(4)
@@ -824,9 +824,9 @@ end if
 end if
 if dhBuy = 0 and healSlot >= 0 and canShop() = 0 and selfMaxHp - selfHp >= 110 then
 if itemCooldown(healSlot) = 0 and recallHeroDistance > 100 and recallCreepDistance > 36 then
-if dhNeutralDistance > 64 and towerDistance > 100 and towerAggro = 0 and worldTick >= tfShotDebtUntil and worldTick - hurtTick >= tickRate * 2 then
+if dhNeutralDistance > 64 and towerDistance > 100 and towerAggro = 0 and worldTick >= tfShotDebtUntil and worldTick - hurtTick >= ((2 * 1000 + 29) \ tickMilliseconds) then
 if useItem(healSlot) = 1 then
-dhHealUntil = worldTick + tickRate * 10
+dhHealUntil = worldTick + ((10 * 1000 + 29) \ tickMilliseconds)
 laneUntil = 0
 healCount = healCount - 1
 end if
@@ -863,7 +863,7 @@ end if
 end if
 dhBuy = dhBuy + 1
 wend
-if selfLevel = 1 and selfDeaths = 0 and worldTick < tickRate * 30 then
+if selfLevel = 1 and selfDeaths = 0 and worldTick < ((30 * 1000 + 29) \ tickMilliseconds) then
 while healCount < 2 and budget >= 30
 if buyItem(1) = 1 then
 healCount = healCount + 1
@@ -980,9 +980,9 @@ end if
 end if
 if dhBuy = 0 and healSlot >= 0 and canShop() = 0 and selfMaxHp - selfHp >= 110 then
 if itemCooldown(healSlot) = 0 and recallHeroDistance > 100 and recallCreepDistance > 36 then
-if dhNeutralDistance > 64 and towerDistance > 100 and towerAggro = 0 and worldTick >= tfShotDebtUntil and worldTick - hurtTick >= tickRate * 2 then
+if dhNeutralDistance > 64 and towerDistance > 100 and towerAggro = 0 and worldTick >= tfShotDebtUntil and worldTick - hurtTick >= ((2 * 1000 + 29) \ tickMilliseconds) then
 if useItem(healSlot) = 1 then
-dhHealUntil = worldTick + tickRate * 10
+dhHealUntil = worldTick + ((10 * 1000 + 29) \ tickMilliseconds)
 laneUntil = 0
 healCount = healCount - 1
 end if
@@ -1019,7 +1019,7 @@ end if
 end if
 dhBuy = dhBuy + 1
 wend
-if selfLevel = 1 and selfDeaths = 0 and worldTick < tickRate * 30 then
+if selfLevel = 1 and selfDeaths = 0 and worldTick < ((30 * 1000 + 29) \ tickMilliseconds) then
 while healCount < 2 and budget >= 30
 if buyItem(1) = 1 then
 healCount = healCount + 1
@@ -1138,7 +1138,7 @@ s = s + 1
 wend
 if healSlot >= 0 and inOwnSpawn() = 0 then
 if itemCooldown(healSlot) = 0 and ((selfClass = Ranger and selfHp * 100 <= selfMaxHp * 60) or (selfClass <> Ranger and selfMaxHp - selfHp >= 70)) and threatDistance > 64 then
-if worldTick - hurtTick > tickRate then
+if worldTick - hurtTick > (1030 \ tickMilliseconds) then
 useItem(healSlot)
 end if
 end if
@@ -1290,10 +1290,10 @@ s = s + 1
 wend
 if healSlot >= 0 and inOwnSpawn() = 0 then
 if itemCooldown(healSlot) = 0 and selfMaxHp - selfHp >= 70 and threatDistance > 64 then
-if worldTick - hurtTick > tickRate then
+if worldTick - hurtTick > (1030 \ tickMilliseconds) then
 if selfClass = DruidWarden then
 if useItem(healSlot) = 1 then
-laneHealUntil = worldTick + tickRate * 10
+laneHealUntil = worldTick + ((10 * 1000 + 29) \ tickMilliseconds)
 end if
 else
 useItem(healSlot)
@@ -1493,7 +1493,7 @@ if selfHp * 100 < selfMaxHp * 65 then
 ccHeal = 0
 while ccHeal < 4
 if abilityLevel(ccHeal) > 0 and abilityHeal(ccHeal) > 0 and abilityCharges(ccHeal) > 0 then
-if abilityCooldown(ccHeal) <= tickRate * 2 and abilityManaCost(ccHeal) > ccReserve then
+if abilityCooldown(ccHeal) <= ((2 * 1000 + 29) \ tickMilliseconds) and abilityManaCost(ccHeal) > ccReserve then
 ccReserve = abilityManaCost(ccHeal)
 end if
 end if
@@ -1538,7 +1538,7 @@ if selfClass = Ranger or selfClass = Crossbowman then
 laneCurrent = 1
 end if
 end if
-if worldTick >= laneDecisionStart + tickRate * 12 and worldTick <= laneDecisionStart + tickRate * 35 then
+if worldTick >= laneDecisionStart + ((12 * 1000 + 29) \ tickMilliseconds) and worldTick <= laneDecisionStart + ((35 * 1000 + 29) \ tickMilliseconds) then
 if laneKnown >= 2 and retreat = 0 and selfHp * 2 >= selfMaxHp then
 if threatDistance > 100 and bestDistance > 144 then
 laneCurrentCount = laneCount1
@@ -1588,7 +1588,7 @@ end if
 end if
 end if
 end if
-if laneAssigned = 0 and worldTick >= laneDecisionStart + tickRate * 35 then
+if laneAssigned = 0 and worldTick >= laneDecisionStart + ((35 * 1000 + 29) \ tickMilliseconds) then
 laneAssigned = 1
 laneStored = lane
 end if
@@ -1618,7 +1618,7 @@ w = 0
 while w < warnings and w < 24
 dx = spellX(w) - selfX
 dy = spellY(w) - selfY
-if spellCasterId(w) <> selfId and dx * dx + dy * dy <= 64 and spellImpactTick(w) <= worldTick + tickRate then
+if spellCasterId(w) <> selfId and dx * dx + dy * dy <= 64 and spellImpactTick(w) <= worldTick + (1030 \ tickMilliseconds) then
 laneSafe = 0
 end if
 w = w + 1
@@ -1631,9 +1631,9 @@ resumeTarget = 0
 moveTick = worldTick
 else
 if worldTick < dhHealUntil then
-if selfHp + (dhHealUntil - worldTick) * 120 \ (tickRate * 10) >= selfMaxHp * laneAmount \ 100 then
+if selfHp + ((dhHealUntil - worldTick) * 120 \ ((10 * 1000 + 29) \ tickMilliseconds)) >= selfMaxHp * laneAmount \ 100 then
 if laneUntil = 0 then
-laneUntil = worldTick + tickRate * 10
+laneUntil = worldTick + ((10 * 1000 + 29) \ tickMilliseconds)
 end if
 if worldTick < laneUntil then
 if selfRootTicks = 0 then
@@ -1650,7 +1650,7 @@ end if
 end if
 if retreat = 1 and restock = 0 and homeThreat = 0 then
 if selfHp * 10 >= selfMaxHp * 8 and selfMana * 10 >= selfMaxMana * 4 and selfMana >= abilityManaCost(1) then
-if recallHeroDistance > 100 and recallCreepDistance > 36 and towerDistance > 100 and towerAggro = 0 and worldTick >= tfShotDebtUntil and worldTick - hurtTick >= tickRate * 2 then
+if recallHeroDistance > 100 and recallCreepDistance > 36 and towerDistance > 100 and towerAggro = 0 and worldTick >= tfShotDebtUntil and worldTick - hurtTick >= ((2 * 1000 + 29) \ tickMilliseconds) then
 if nCampId = 0 or nCampDistance > 64 then
 laneSafe = 1
 warnings = spellCount()
@@ -1661,7 +1661,7 @@ w = 0
 while w < warnings and w < 24
 dx = spellX(w) - selfX
 dy = spellY(w) - selfY
-if spellCasterId(w) <> selfId and dx * dx + dy * dy <= 64 and spellImpactTick(w) <= worldTick + tickRate then
+if spellCasterId(w) <> selfId and dx * dx + dy * dy <= 64 and spellImpactTick(w) <= worldTick + (1030 \ tickMilliseconds) then
 laneSafe = 0
 end if
 w = w + 1
@@ -1688,7 +1688,7 @@ w = 0
 while w < warnings and w < 24
 dx = spellX(w) - selfX
 dy = spellY(w) - selfY
-if spellCasterId(w) <> selfId and dx * dx + dy * dy <= 64 and spellImpactTick(w) <= worldTick + tickRate then
+if spellCasterId(w) <> selfId and dx * dx + dy * dy <= 64 and spellImpactTick(w) <= worldTick + (1030 \ tickMilliseconds) then
 laneSafe = 0
 end if
 w = w + 1
@@ -1701,9 +1701,9 @@ resumeTarget = 0
 moveTick = worldTick
 else
 if worldTick < dhHealUntil then
-if selfHp + (dhHealUntil - worldTick) * 120 \ (tickRate * 10) >= selfMaxHp * laneAmount \ 100 then
+if selfHp + ((dhHealUntil - worldTick) * 120 \ ((10 * 1000 + 29) \ tickMilliseconds)) >= selfMaxHp * laneAmount \ 100 then
 if laneUntil = 0 then
-laneUntil = worldTick + tickRate * 10
+laneUntil = worldTick + ((10 * 1000 + 29) \ tickMilliseconds)
 end if
 if worldTick < laneUntil then
 if selfRootTicks = 0 then
@@ -1757,7 +1757,7 @@ while w < warnings and w < 24
 dx = spellX(w) - selfX
 dy = spellY(w) - selfY
 if spellCasterId(w) <> selfId then
-if dx * dx + dy * dy <= 64 and spellImpactTick(w) <= worldTick + tickRate then
+if dx * dx + dy * dy <= 64 and spellImpactTick(w) <= worldTick + (1030 \ tickMilliseconds) then
 laneSafe = 0
 end if
 end if
@@ -1784,7 +1784,7 @@ end if
 s = 0
 while s < 4
 if abilityLevel(s) > 0 and abilityHeal(s) > 0 and abilityCharges(s) > 0 then
-if selfMana >= abilityManaCost(s) and abilityCooldown(s) <= tickRate * 8 then
+if selfMana >= abilityManaCost(s) and abilityCooldown(s) <= ((8 * 1000 + 29) \ tickMilliseconds) then
 laneCanHeal = 1
 if abilityCooldown(s) = 0 and abilityHeal(s) > laneAmount then
 if selfMaxHp - selfHp >= abilityHeal(s) / 2 then
@@ -1798,7 +1798,7 @@ s = s + 1
 wend
 if laneCanHeal = 1 then
 if laneUntil = 0 then
-laneUntil = worldTick + tickRate * 12
+laneUntil = worldTick + ((12 * 1000 + 29) \ tickMilliseconds)
 end if
 if worldTick < laneUntil then
 if laneSlot >= 0 and selfSilenceTicks = 0 then
@@ -1825,7 +1825,7 @@ end if
 end if
 if retreat = 1 and restock = 0 and homeThreat = 0 then
 if selfHp * 10 >= selfMaxHp * 8 and selfMana * 10 >= selfMaxMana * 4 and selfMana >= abilityManaCost(1) then
-if recallHeroDistance > 100 and recallCreepDistance > 36 and towerDistance > 100 and towerAggro = 0 and worldTick >= tfShotDebtUntil and worldTick - hurtTick >= tickRate * 2 then
+if recallHeroDistance > 100 and recallCreepDistance > 36 and towerDistance > 100 and towerAggro = 0 and worldTick >= tfShotDebtUntil and worldTick - hurtTick >= ((2 * 1000 + 29) \ tickMilliseconds) then
 if nCampId = 0 or nCampDistance > 64 then
 laneSafe = 1
 warnings = spellCount()
@@ -1836,7 +1836,7 @@ w = 0
 while w < warnings and w < 24
 dx = spellX(w) - selfX
 dy = spellY(w) - selfY
-if spellCasterId(w) <> selfId and dx * dx + dy * dy <= 64 and spellImpactTick(w) <= worldTick + tickRate then
+if spellCasterId(w) <> selfId and dx * dx + dy * dy <= 64 and spellImpactTick(w) <= worldTick + (1030 \ tickMilliseconds) then
 laneSafe = 0
 end if
 w = w + 1
@@ -1899,7 +1899,7 @@ dx = selfX - spawnX
 dy = selfY - spawnY
 if dx * dx + dy * dy > 256 and homeAnchorDistance <= 400 then
 if recallHeroDistance > 100 and recallCreepDistance > 36 and towerDistance > 100 then
-if towerAggro = 0 and worldTick - hurtTick >= tickRate then
+if towerAggro = 0 and worldTick - hurtTick >= (1030 \ tickMilliseconds) then
 warningSafe = 1
 warnings = spellCount()
 if warnings > 24 then
@@ -1909,7 +1909,7 @@ w = 0
 while w < warnings and w < 24
 dx = spellX(w) - selfX
 dy = spellY(w) - selfY
-if dx * dx + dy * dy <= 64 and spellImpactTick(w) <= worldTick + tickRate * 3 then
+if dx * dx + dy * dy <= 64 and spellImpactTick(w) <= worldTick + ((3 * 1000 + 29) \ tickMilliseconds) then
 warningSafe = 0
 end if
 w = w + 1
@@ -1943,7 +1943,7 @@ if ordinal <= 1 and homeEnemyHeroes > 0 and homeDefenders < 2 then
 dx = selfX - homeX
 dy = selfY - homeY
 if dx * dx + dy * dy > 625 and selfHp * 100 >= selfMaxHp * 60 then
-if selfPortalCooldown = 0 and threatDistance > 225 and worldTick - hurtTick > tickRate * 2 then
+if selfPortalCooldown = 0 and threatDistance > 225 and worldTick - hurtTick > ((2 * 1000 + 29) \ tickMilliseconds) then
 if useItemAt(portalSlot, homeX, homeY) = 1 then
 stopped = 1
 portalBusy = 1
@@ -2215,7 +2215,7 @@ if tfGap <= 121 then
 tfNearTowers = tfNearTowers + 1
 end if
 if tfFocus = selfId then
-tfShotDebtUntil = worldTick + tickRate * 2
+tfShotDebtUntil = worldTick + ((2 * 1000 + 29) \ tickMilliseconds)
 end if
 if tfFocus = 0 or tfFocus = selfId then
 if tfGap <= 100 and tfGap < tfThreatGap then
@@ -2366,7 +2366,7 @@ if selfClass <> DemonHunter and selfClass <> Berserker then
 if nPullStage > 0 then
 if stopped = 1 or retreat = 1 or selfHp * 2 < selfMaxHp or selfRootTicks > 0 then
 nPullStage = 0
-nPullReady = worldTick + tickRate * 20
+nPullReady = worldTick + ((20 * 1000 + 29) \ tickMilliseconds)
 end if
 end if
 if stopped = 0 then
@@ -2377,9 +2377,9 @@ nSafe = 1
 end if
 end if
 if nPullStage > 0 then
-if nSafe = 0 or worldTick >= nPullUntil or worldTick - nLastSeen > tickRate * 2 or nHandoff = 1 then
+if nSafe = 0 or worldTick >= nPullUntil or worldTick - nLastSeen > ((2 * 1000 + 29) \ tickMilliseconds) or nHandoff = 1 then
 nPullStage = 0
-nPullReady = worldTick + tickRate * 20
+nPullReady = worldTick + ((20 * 1000 + 29) \ tickMilliseconds)
 end if
 end if
 if nPullStage = 0 and nSafe = 1 and nCampId > 0 and nWaveId > 0 and nWaveCount >= 2 then
@@ -2397,7 +2397,7 @@ nPullX = nCampX
 nPullY = nCampY
 nPullCenterX = nCx
 nPullCenterY = nCy
-nPullUntil = worldTick + tickRate * 15
+nPullUntil = worldTick + ((15 * 1000 + 29) \ tickMilliseconds)
 nLastSeen = worldTick
 end if
 end if
@@ -2405,7 +2405,7 @@ end if
 if nPullStage > 0 then
 if nWaveId = 0 or nWaveCount < 2 then
 nPullStage = 0
-nPullReady = worldTick + tickRate * 20
+nPullReady = worldTick + ((20 * 1000 + 29) \ tickMilliseconds)
 else
 if nOnUs = 1 then
 nPullStage = 2
@@ -2438,11 +2438,11 @@ if walkTo(nGoalX, nGoalY) = 1 then
 stopped = 1
 else
 nPullStage = 0
-nPullReady = worldTick + tickRate * 20
+nPullReady = worldTick + ((20 * 1000 + 29) \ tickMilliseconds)
 end if
 else
 nPullStage = 0
-nPullReady = worldTick + tickRate * 20
+nPullReady = worldTick + ((20 * 1000 + 29) \ tickMilliseconds)
 end if
 end if
 end if
@@ -2651,7 +2651,7 @@ if selfClass = DemonHunter or selfClass = Berserker then
 if scoutUntil > 0 then
 if worldTick >= scoutUntil or nCampId > 0 or (bestId > 0 and bestDistance <= 144) or retreat = 1 or homeThreat > 0 then
 scoutUntil = 0
-scoutReady = worldTick + tickRate * 12
+scoutReady = worldTick + ((12 * 1000 + 29) \ tickMilliseconds)
 end if
 end if
 if stopped = 0 and retreat = 0 and restock = 0 and canShop() = 0 and selfRootTicks = 0 then
@@ -2676,7 +2676,7 @@ dy = nCy - (mapHeight - 1 - homeY)
 if score <= dx * dx + dy * dy then
 nCampScore = nGap
 scoutCamp = s
-scoutUntil = worldTick + tickRate * 8
+scoutUntil = worldTick + ((8 * 1000 + 29) \ tickMilliseconds)
 end if
 end if
 end if
@@ -2684,9 +2684,9 @@ s = s + 1
 wend
 if selfClass = DemonHunter and scoutUntil > worldTick then
 nPullCamp = scoutCamp + 1
-nPullReady = worldTick + tickRate * 60
+nPullReady = worldTick + ((60 * 1000 + 29) \ tickMilliseconds)
 end if
-scoutReady = worldTick + tickRate * 12
+scoutReady = worldTick + ((12 * 1000 + 29) \ tickMilliseconds)
 end if
 if scoutUntil > worldTick then
 nCx = campX(scoutCamp)
@@ -2695,7 +2695,7 @@ dx = nCx - selfX
 dy = nCy - selfY
 if dx * dx + dy * dy <= 16 then
 scoutUntil = 0
-scoutReady = worldTick + tickRate * 12
+scoutReady = worldTick + ((12 * 1000 + 29) \ tickMilliseconds)
 else
 if worldTick >= moveTick then
 if walkTo(nCx, nCy) = 1 then
@@ -2703,7 +2703,7 @@ moveTick = worldTick + 12
 stopped = 1
 else
 scoutUntil = 0
-scoutReady = worldTick + tickRate * 12
+scoutReady = worldTick + ((12 * 1000 + 29) \ tickMilliseconds)
 end if
 else
 stopped = 1

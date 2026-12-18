@@ -2,7 +2,7 @@ import content
 
 const
   ScoreName* = "Emmett's Glory"
-  TicksPerMinute = int64(TickRate * 60)
+  TicksPerMinute = int64(ticks(60))
 
 proc xpPerMinute*(xp, ticks: int): int =
   ## Returns whole lifetime XP per elapsed minute, or zero before time advances.

@@ -74,7 +74,7 @@ type
     loopHoldSeconds*: float32
       ## Real-time hold at the final tick before an automatic loop seek.
     loopHoldElapsed*: float32
-    tickRate: int32
+    tickRate: float64
     customSpeed: int32
 
 proc unlimitedLive(player: Player): bool =
@@ -238,7 +238,7 @@ proc loopHoldRemaining*(player: Player): float32 =
   else:
     0.0'f32
 
-proc startFrame*(player: var Player, dt: float32, tickRate: int32) =
+proc startFrame*(player: var Player, dt: float32, tickRate: float64) =
   ## Accounts realtime time when not catching up.
   player.tickRate = max(tickRate, 1)
   if player.reachedEnd and player.repeating and player.playing and
@@ -285,7 +285,7 @@ proc shouldTick*(
     return false
   if frameStart > 0 and epochTime() - frameStart >= CatchUpSeconds:
     return false
-  let step = 1.0'f32 / max(player.tickRate, 1).float32
+  let step = float32(1.0 / max(player.tickRate, 1.0))
   if player.accumulator >= step:
     player.accumulator -= step
     return true

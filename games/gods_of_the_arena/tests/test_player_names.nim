@@ -56,7 +56,8 @@ proc connect(fixture: NameFixture, name: string): RoomClient =
 proc createRoom(fixture: NameFixture, owner: RoomClient) =
   owner.send(RoomMessage(
     kind: CreateRoom, name: "Names: (exact) \"room\"", number: HeroClassCount,
-    tickRate: uint32(TickRate), flag: true,
+    tickRate: uint32(TickRateNumerator),
+  tickRateDenominator: uint32(TickRateDenominator), flag: true,
     payload: parseConfig("{\"maxTicks\":24,\"draftMode\":\"open\"}").toJson()
   ))
   fixture.exchange()

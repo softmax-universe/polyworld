@@ -35,7 +35,9 @@ type
     roomCode*: string
     seed*: int32
     tickRate*: int32 = SharedTickRate
-      ## Simulation ticks per second, configured by the game, not the command line.
+      ## Simulation frequency numerator, configured by the game.
+    tickRateDenominator*: int32 = 1
+      ## Frequency denominator; 100/3 means one tick every 30 ms.
     seconds*: int32
       ## Duration in seconds, kept in sync with `maximumTicks`.
     maximumTicks*: int32
@@ -219,20 +221,25 @@ proc parseWindowSize*(text, name: string): (int32, int32) =
 
 proc simulationTickRate(options: GameOptions): int32 =
   ## Uses the game's configured rate, including zero-initialized nested options.
-  if options.tickRate < 0:
+  if options.tickRate < 0 or options.tickRateDenominator < 0:
     cliFail("simulation tick rate must be positive")
   if options.tickRate == 0: SharedTickRate else: options.tickRate
 
-proc ticksFromCount(count: int32, scale: int64, name: string): int32 =
+proc ticksFromCount(count: int32, scale: int64, name: string, denominator = 1'i32): int32 =
   ## Converts a positive count into ticks without overflowing the stored range.
-  if scale <= 0 or count.int64 > int32.high.int64 div scale:
+  if scale <= 0 or scale > int64.high div max(1'i64, count.int64):
     cliFail(name & " is too large")
-  int32(count.int64 * scale)
+  let divisor = max(1, denominator).int64
+  let product = count.int64 * scale
+  let converted = product div divisor + int64(product mod divisor != 0)
+  if converted > int32.high:
+    cliFail(name & " is too large")
+  int32(converted)
 
 proc setMaximumTicks*(options: var GameOptions, ticks: int32) =
   ## Writes the canonical duration using this game's simulation tick rate.
   options.maximumTicks = ticks
-  options.seconds = ticks div options.simulationTickRate()
+  options.seconds = int32(ticks.int64 * max(1, options.tickRateDenominator).int64 div options.simulationTickRate())
 
 proc parseBoolean(text, name: string): bool =
   ## Parses the same explicit boolean vocabulary for every common switch.
@@ -342,12 +349,12 @@ proc takeCommonFlag*(
     case flag.name
     of "--seconds":
       options.setMaximumTicks(ticksFromCount(
-        count, options.simulationTickRate(), flag.name
+        count, options.simulationTickRate(), flag.name, options.tickRateDenominator
       ))
       options.specifiedFlags.incl SecondsFlag
     of "--minutes":
       options.setMaximumTicks(ticksFromCount(
-        count, 60'i64 * options.simulationTickRate(), flag.name
+        count, 60'i64 * options.simulationTickRate(), flag.name, options.tickRateDenominator
       ))
       options.specifiedFlags.incl MinutesFlag
     else:

@@ -421,8 +421,8 @@ const
   WaypointRadius* = 6 * WorldScale
   WaypointSpacing = 10 * WorldScale
   PathPointRadius = WorldScale div 3
-  ChasePathTicks = 6'i32
-  FailedPathTicks = TickRate
+  ChasePathTicks = legacyTicks(6)
+  FailedPathTicks = ticks(1)
   TowerHitPoints*: array[TowerTier, int32] = [1_900'i32, 2_600, 3_900]
   TowerDamages*: array[TowerTier, int32] = [36'i32, 48, 60]
   BarracksHitPoints* = 950'i32
@@ -431,9 +431,9 @@ const
     570_000,
     600_000
   ]
-  TowerAttackTicks* = TickRate
-  TowerShotStep* = 18 * WorldScale div TickRate
-  TowerImpactTicks* = TickRate div 2
+  TowerAttackTicks* = ticks(1)
+  TowerShotStep* = 18 * WorldScale * TickMilliseconds div 1000
+  TowerImpactTicks* = millisecondsToTicks(500)
   TowerSiegeRange* = 105_000'i32
 
 proc config*(game: Game): lent GotaConfig =
@@ -551,12 +551,12 @@ proc initTowers(world: World, map: MapData) =
 const
   FootmanHp* = 60'i32
   FootmanDamage* = 28'i32
-  FootmanMovePerTick* = 5_500'i32
+  FootmanMovePerTick* = legacyStep(5_500)
   FootmanBodyRadius = 0.22'fx
   HeroBodyRadius = 0.28'fx
-  BodyTurnRate = 0.35'fx
-  HeroTurnRate = 1.1'fx
-    ## A full 180-degree movement turn finishes within three ticks (125 ms).
+  BodyTurnRate = 0.252'fx
+  HeroTurnRate = 0.792'fx
+    ## A full 180-degree movement turn finishes at the original angular speed with a 30 ms step.
   FootmanSightRadius* = 5 * WorldScale
   HeroSightRadius* = 12 * WorldScale
   FootmanTowerSightRadius = 7 * WorldScale
@@ -574,8 +574,8 @@ const
   HeroMeleeAttackMoveRange* = 480_000'i32
     ## Attack-move melee chase radius, much larger than idle aggro.
   HeroLanes = [0, 0, 1, 2, 2]
-  HeroRespawnTicks = 8 * TickRate
-  HeroMaxRespawnTicks = 5 * 60 * TickRate
+  HeroRespawnTicks = ticks(8)
+  HeroMaxRespawnTicks = ticks(5 * 60)
   HeroBuybackGold = 100'i32
   FootmanGoldReward = 15
   HeroXpReward = 150
@@ -594,7 +594,7 @@ const
   NeutralAggroTiles* = 2'i32
   NeutralLeash* = 12 * WorldScale
   CampRespawnRadius* = 10 * WorldScale
-  CampRespawnTicks* = 60 * TickRate
+  CampRespawnTicks* = ticks(60)
   NeutralHealth* = [100'i32, 180, 300]
   NeutralDamage* = [8'i32, 14, 20]
   NeutralXp* = [20, 35, 50]
@@ -605,9 +605,9 @@ const
   FirstFootmanId = 1000'i32
   UnitCap* = 120 * CreepsPerBarracks
     ## Maximum lane-creep population, including lingering corpses.
-  CorpseLingerTicks = 60'i32
-  FootmanDeathTicks* = 24'i32
-  HeroDeathTicks* = 24'i32
+  CorpseLingerTicks = legacyTicks(60)
+  FootmanDeathTicks* = legacyTicks(24)
+  HeroDeathTicks* = legacyTicks(24)
   FortHp* = 400'i32
 
 proc faction*(unit: Footman): int32 =
@@ -1000,7 +1000,8 @@ when defined(replayEvents):
         for slot in 0 ..< count:
           let lastHit = world.stats.hits[victim.player.int * count + slot]
           if slot != actor.player and lastHit >= 0 and
-            world.tick - lastHit <= TickRate * 10 and
+            int64(world.tick - lastHit) * TickRateDenominator <=
+              int64(TickRateNumerator) * 10 and
             world.stats.teams[slot] != victim.team:
               world.emit GameEvent(
                 kind: Assist, actor: world.eventEntity(world.heroes[slot].id),
@@ -2076,7 +2077,8 @@ proc currentSetup*(game: Game, maximumTicks: uint32): Setup =
   result = Setup(
     mapSeed: game.map.seed,
     mapHash: game.map.hash,
-    tickRate: uint16(TickRate),
+    tickRate: uint16(TickRateNumerator),
+    tickRateDenominator: uint16(TickRateDenominator),
     gridTiles: uint16(game.map.resolution),
     spawnIntervalTicks: uint32(game.world.spawnIntervalTicks),
     maximumTicks: maximumTicks,
@@ -2162,7 +2164,7 @@ proc spawnWave(world: World) {.measure.} =
         position: placed, facing: building.facing,
         body: bindBody(placed, building.facing, FootmanBodyRadius),
         hp: FootmanHp, state: Marching, animClip: runClip,
-        animTicks: world.rng.below(TickRate),
+        animTicks: world.rng.below(ticks(1)),
         surfaceHint: placed.y, navLayer: tile.layer.int32)
       inc world.nextFootmanId
       footman.advanceWaypoints()
@@ -2674,7 +2676,7 @@ proc followCreepPath(world: World, footman: var Footman,
       footman.tryMove(point - footman.position, tile.layer)
       if within(before, footman.position, 100):
         inc footman.stuckTicks
-        if footman.stuckTicks >= TickRate:
+        if footman.stuckTicks >= ticks(1):
           footman.moveRevision = -1
           footman.stuckTicks = 0
       else:
@@ -2805,7 +2807,7 @@ proc followHeroPath(hero: Hero): bool =
       hero.tryMove(offset, destLayer)
       if within(before, hero.position, 100):
         inc hero.stuckTicks
-        if hero.stuckTicks >= TickRate:
+        if hero.stuckTicks >= ticks(1):
           hero.moveRevision = -1
           hero.stuckTicks = 0
       else:
@@ -3456,7 +3458,7 @@ proc applySwapItems*(world: World, heroId, fromSlot, toSlot: int32): bool =
 proc footmanAttackTicks*(clip: int): int32 =
   ## Returns the deterministic footman attack duration in ticks.
   discard clip
-  32
+  legacyTicks(32)
 
 proc footmanAttackRange*(kind: CreepKind): int32 =
   ## Returns the reach of a creep's sword or staff attack.
@@ -3798,7 +3800,7 @@ proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
     let camp = world.camps[index]
     if not camp.started:
       if world.tick >= camp.respawnTick:
-        world.camps[index].respawnTick = world.tick + TickRate
+        world.camps[index].respawnTick = world.tick + ticks(1)
         world.spawnCamp(index, targets)
       continue
     let
@@ -3818,7 +3820,7 @@ proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
               blocked = true
               break
         if not blocked:
-          world.camps[index].respawnTick = world.tick + TickRate
+          world.camps[index].respawnTick = world.tick + ticks(1)
           world.spawnCamp(index, targets)
     elif camp.state == ReturningCamp and home:
       for unit in world.footmen.mitems:
@@ -3847,7 +3849,7 @@ proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
               break
         if seen:
           world.camps[index].lastSeenTick = world.tick
-        elif world.tick - camp.lastSeenTick >= 3 * TickRate:
+        elif world.tick - camp.lastSeenTick >= ticks(3):
           world.returnCamp(index)
     elif camp.state == RestingCamp:
       world.provokeCamp(index, targets)
@@ -4375,7 +4377,7 @@ proc tickHeroCooldowns(world: World, hero: Hero) =
 
 proc regenHeroMana(world: World, hero: Hero, tick: int32) =
   ## Restores a small amount of mana on a stable cadence.
-  if tick mod 6 == 0 and hero.mana < hero.maxMana:
+  if rateDelta(4, tick) > 0 and hero.mana < hero.maxMana:
     world.restoreMana(hero, 1, hero.id, Regeneration, 0)
 
 proc recoverPotion(world: World, hero: Hero, kind: RecoveryKind) =
@@ -4413,11 +4415,11 @@ proc recoverHero(world: World, hero: Hero) =
   ## Applies equipment, potion, and own-spawn recovery to a living hero.
   let
     bonus = hero.heroItemBonus()
-    phase = world.tick mod TickRate
-    health = bonus.healthRegen * (phase + 1) div TickRate -
-      bonus.healthRegen * phase div TickRate
-    mana = bonus.manaRegen * (phase + 1) div TickRate -
-      bonus.manaRegen * phase div TickRate
+    phase = world.tick mod TickRateNumerator
+    health = bonus.healthRegen * (phase + 1) * TickRateDenominator div TickRateNumerator -
+      bonus.healthRegen * phase * TickRateDenominator div TickRateNumerator
+    mana = bonus.manaRegen * (phase + 1) * TickRateDenominator div TickRateNumerator -
+      bonus.manaRegen * phase * TickRateDenominator div TickRateNumerator
   if health > 0:
     world.healHero(hero, health, hero.id, Regeneration, 0)
   if mana > 0:
@@ -4425,7 +4427,7 @@ proc recoverHero(world: World, hero: Hero) =
   for kind in RecoveryKind:
     world.recoverPotion(hero, kind)
   if hero.inOwnSpawn:
-    const Duration = SpawnRecoverySeconds * TickRate
+    const Duration = ticks(SpawnRecoverySeconds)
     let
       phase = world.tick mod Duration
       health = hero.maxHp * (phase + 1) div Duration -
@@ -4527,7 +4529,7 @@ proc hitTarget(
       let spec = BaseAbilitySpecs[Ability(detail)]
       world.applyControl(target, spec.control, spec.controlTicks, source, detail)
     let killed = world.heroes[victim].hp <= 0
-    world.stats.hitHero(killer, victim, world.tick, TickRate, killed)
+    world.stats.hitHero(killer, victim, world.tick, TickRateNumerator, killed, TickRateDenominator)
     if killed:
       # Every accepted hit is hostile, including tower and creep hits.
       let victimTeam = world.heroes[victim].team
@@ -4625,7 +4627,7 @@ proc resolveCombat(world: World) =
       victim = world.heroIndex(hit.target)
       killer = world.heroIndex(hit.source)
     if victim >= 0 and killer >= 0:
-      world.stats.hitHero(killer, victim, world.tick, TickRate, false)
+      world.stats.hitHero(killer, victim, world.tick, TickRateNumerator, false, TickRateDenominator)
   for hit in world.hits:
     world.hitTarget(hit.kind, hit.target, hit.damage, hit.source,
       hit.cause, hit.detail)
@@ -5310,7 +5312,7 @@ proc castAbility(
   hero.attackObjectId = 0
   hero.attackMoving = false
   hero.swingTicks = -1
-  hero.castPoseUntil = world.tick + TickRate div 2
+  hero.castPoseUntil = world.tick + millisecondsToTicks(500)
   snapFacing(hero.body, hero.facing,
     WorldPoint(x: spell.direction.x, z: spell.direction.z))
   if spell.impact <= world.tick and not world.collectingHits:
@@ -6348,7 +6350,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
     dec world.heroTurnTicks
     let decide = world.heroTurnTicks <= 0
     if decide:
-      world.heroTurnTicks = TickRate div 2
+      world.heroTurnTicks = millisecondsToTicks(500)
     if game.historyPlayback:
       if game.recorder != nil:
         game.replayPlayer.data = game.recorder.data
@@ -6745,7 +6747,7 @@ proc newGame*(
     hero.drafted = true
     hero.initHeroCharges()
   world.stats = newCombatStats(world.heroes.len)
-  result.metrics = newMetrics(world.heroes.len, TickRate)
+  result.metrics = newMetrics(world.heroes.len, TickRateNumerator, TickRateDenominator)
   for slot, hero in world.heroes:
     world.stats.teams[slot] = hero.team.ord
   doAssert world.heroes.len == heroSetup.len, "every configured hero must spawn"
@@ -6770,7 +6772,7 @@ when defined(gotaTestRoom):
     TestItems = [HealthPotion, ManaPotion, PoisonPotion, PortalScroll,
       VitalityElixir, ManaElixir]
     TestItemCount = 99'i32
-    TestWaveTicks = 15 * TickRate
+    TestWaveTicks = ticks(15)
 
   proc spawnTestWave(world: World) =
     ## Sends three creeps per side along the room's upper lane.
@@ -6869,7 +6871,7 @@ when defined(gotaTestRoom):
     game.resetTestCombat()
     world.stats = newCombatStats(1)
     world.scriptObjectsTick = [-1'i32, -1]
-    game.metrics = newMetrics(1, TickRate)
+    game.metrics = newMetrics(1, TickRateNumerator, TickRateDenominator)
     game.history = default(MetricHistory)
     game.actionResults.setLen(0)
     world.rebuildVision()
@@ -6894,7 +6896,7 @@ when defined(gotaTestRoom):
       if tower.team == hero.team or tower.hp > 0:
         continue
       if world.testTowerRespawnTick == 0:
-        world.testTowerRespawnTick = world.tick + 5 * TickRate
+        world.testTowerRespawnTick = world.tick + ticks(5)
       elif world.tick >= world.testTowerRespawnTick:
         tower.hp = tower.maxHp
         tower.targetId = 0
@@ -6902,14 +6904,14 @@ when defined(gotaTestRoom):
         world.testTowerRespawnTick = 0
     world.syncBuildings()
     for slot in HeroAbilitySlot:
-      hero.cooldowns[slot] = min(hero.cooldowns[slot], TickRate)
-      hero.recharges[slot] = min(hero.recharges[slot], TickRate)
+      hero.cooldowns[slot] = min(hero.cooldowns[slot], ticks(1))
+      hero.recharges[slot] = min(hero.recharges[slot], ticks(1))
     for kind in RecoveryKind:
       hero.potionCooldownEnds[kind] = min(
-        hero.potionCooldownEnds[kind], game.world.tick + TickRate
+        hero.potionCooldownEnds[kind], game.world.tick + ticks(1)
       )
     hero.portalCooldownEnds = min(
-      hero.portalCooldownEnds, game.world.tick + TickRate
+      hero.portalCooldownEnds, game.world.tick + ticks(1)
     )
 
   proc newTestGame*(class = VanguardKnight): Game =
@@ -6922,7 +6924,7 @@ when defined(gotaTestRoom):
         scriptObjectsTick: [-1'i32, -1]
       )
     )
-    result.replayData.config.maxTicks = int32.high - TickRate
+    result.replayData.config.maxTicks = int32.high - ticks(1)
     result.replayData.config.players = @[PlayerConfig(name: "Test hero")]
     result.world.initOccupancy()
     sightTerrain = buildSightTerrain()

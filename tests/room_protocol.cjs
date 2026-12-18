@@ -12,7 +12,7 @@ function decodeRoom(data, decodePayload) {
   const bytes = Buffer.isBuffer(data) ? data : Buffer.from(data);
   assert.ok(bytes.length >= 64 && bytes.length <= 256 * 1024 &&
     bytes.toString('ascii', 0, 4) === 'PWRM', 'Shared room envelope');
-  assert.equal(bytes.readUInt32LE(4), 5, 'Room protocol version');
+  assert.equal(bytes.readUInt32LE(4), 6, 'Room protocol version');
   const kind = kinds[bytes.readUInt32LE(8)];
   assert.ok(kind, 'Known room operation');
   let offset = 64;
@@ -52,12 +52,14 @@ function decodeRoom(data, decodePayload) {
       message.game = string(96); message.gameplay = u32();
       message.protocol = u32(); message.name = string(64);
       string(64); // Reconnect credentials must never appear in browser reports.
+      if (offset < bytes.length) assert.equal(u32(), 1, 'Restart marker');
       break;
     case 'Welcome':
       message.participant = u32(); string(64);
+      if (offset < bytes.length) u64(); // Reconnect delivery cursor.
       break;
     case 'CreateRoom': case 'ConfigureRoom': case 'ResizeRoom':
-      message.name = string(96); message.public = flag(); message.rate = u32();
+      message.name = string(96); message.public = flag(); message.rate = u32(); message.rateDenominator = u32();
       message.count = u32(); message.config = string();
       break;
     case 'JoinRoom':
@@ -69,7 +71,7 @@ function decodeRoom(data, decodePayload) {
       break;
     case 'RoomState': case 'BeginMatch':
       message.room = string(64); message.name = string(96); message.owner = u32();
-      message.revision = u32(); message.phase = phase(); message.rate = u32();
+      message.revision = u32(); message.phase = phase(); message.rate = u32(); message.rateDenominator = u32();
       message.flag = flag(); message.public = message.flag;
       message.config = string();
       message.participants = list(64, () => ({id: u32(), name: string(64),

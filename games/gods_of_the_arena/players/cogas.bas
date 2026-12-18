@@ -1377,7 +1377,7 @@ if selfClass = 4 and enemyKind = 3 and bestId <> 0 then
   end if
 end if
 
-if selfClass = 0 and selfHp > 0 and selfAttackCooldown <= tickRate \ 2 then
+if selfClass = 0 and selfHp > 0 and selfAttackCooldown <= floor((1030 \ tickMilliseconds) / 2) then
   lastHitId = 0
   lastHitHp = selfAttackDamage + 1
   lastHitRange = selfAttackRange \ 1000
@@ -1483,7 +1483,7 @@ if selfClass = 6 and selfHp > 0 then
 end if
 
 ' Spend the long post-shot cooldown moving out of melee reach.
-if selfAttackRange >= worldScale * 3 and selfAttackCooldown > tickRate \ 2 and selfAttacksLanded > 0 then
+if selfAttackRange >= worldScale * 3 and selfAttackCooldown > floor((1030 \ tickMilliseconds) / 2) and selfAttacksLanded > 0 then
   if selfChannelTicks = 0 and selfStunTicks = 0 and selfRootTicks = 0 then
     kiteNearest = 10
     kiteId = 0

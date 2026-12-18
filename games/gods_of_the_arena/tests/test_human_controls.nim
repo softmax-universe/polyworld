@@ -243,7 +243,7 @@ proc main() =
           "Shift-click must add one waypoint without starting held steering"
         pending.setLen(0)
         window.state.perFrame = PerFrame()
-        run.world.tick += TickRate
+        run.world.tick += ticks(1)
         updateHeldMovement(mat4(), true)
         doAssert pending.len == 0, "Holding Shift-click must not add repeats"
         window.state.perFrame = PerFrame(buttonPressed: {MouseRight})
@@ -300,7 +300,7 @@ proc main() =
     updateHeldMovement(mat4(), true)
     doAssert not heldRightMove and pending.len == 0
     window.state.buttonDown = {MouseRight}
-    run.world.tick += TickRate
+    run.world.tick += ticks(1)
     updateHeldMovement(mat4(), true)
     doAssert pending.len == 0,
       "A held button cannot restart movement without a fresh world press"
@@ -364,7 +364,7 @@ proc main() =
       pickedId = 0
       minimapHit = false
       window.state.perFrame = PerFrame()
-      run.world.tick += TickRate
+      run.world.tick += ticks(1)
       updateHeldMovement(mat4(), true)
       doAssert pending.len == 0,
         "Dragging into the world must not start a hold from another input owner"

@@ -19,8 +19,8 @@ const seats = [{owner:13, kind:0, name:'any-human'},
 const participants = [{id:13, name:'Alpha', connected:true, ready:false},
   {id:29, name:'Beta', connected:false, ready:true}];
 const setup = {room:'R42', name:'Arbitrary room', owner:13, revision:7,
-  phase:2, rate:30, flag:true, public:true, config, participants, seats};
-const configuration = {name:'Arbitrary room', public:true, rate:30, count:2, config};
+  phase:2, rate:30, rateDenominator:1, flag:true, public:true, config, participants, seats};
+const configuration = {name:'Arbitrary room', public:true, rate:30, rateDenominator:1, count:2, config};
 const expected = {
   Hello: {game:'g'.repeat(80), gameplay:23, protocol:0, name:'Arbitrary room'},
   Welcome: {participant:13},

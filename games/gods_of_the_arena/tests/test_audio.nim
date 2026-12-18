@@ -260,7 +260,7 @@ block:
       (DuskTick + DayTicks, NightfallSound),
       (DawnTick + DayTicks, DaybreakSound)]:
     let world = soundWorld()
-    world.draftTicks = 10 * TickRate
+    world.draftTicks = ticks(10)
     world.preparationTicks = PreparationTicks
     world.tick = boundary + world.draftTicks + world.preparationTicks - 1
     var audio: ArenaAudio
@@ -284,7 +284,7 @@ block:
   doAssert audio.collectSounds(world, 0).len == 0,
     "Midnight remains night and must not produce a new announcement"
   world.tick = DuskTick - 1
-  world.draftTicks = 10 * TickRate
+  world.draftTicks = ticks(10)
   audio.syncAudio(world)
   inc world.tick
   doAssert audio.collectSounds(world, 0).len == 0,

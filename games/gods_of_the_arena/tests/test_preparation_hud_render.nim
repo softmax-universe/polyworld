@@ -17,7 +17,7 @@ options.playerSlot = 1
 doAssert preparationHudText(run.world) == "PREPARATION 0:30"
 run.world.preparationTicks = 1
 doAssert preparationHudText(run.world) == "PREPARATION 0:30"
-run.world.preparationTicks = TickRate
+run.world.preparationTicks = ticks(1)
 doAssert preparationHudText(run.world) == "PREPARATION 0:29"
 run.world.preparationTicks = PreparationTicks - 1
 doAssert preparationHudText(run.world) == "PREPARATION 0:01"
@@ -65,7 +65,7 @@ run.world.preparationTicks = 0
 let shown = render()
 doAssert shown.ink > 100
 doAssert render().data == shown.data
-run.world.preparationTicks = TickRate
+run.world.preparationTicks = ticks(1)
 doAssert render().data != shown.data
 run.world.preparationTicks = PreparationTicks
 doAssert render().ink == 0

@@ -1,7 +1,7 @@
 import std/[strutils]
 
 const
-  RoomProtocolVersion* = 5'u32
+  RoomProtocolVersion* = 6'u32
   RoomHeaderBytes* = 64
   MaxWireBytes* = 256 * 1024
   MaxPayloadBytes* = 64 * 1024
@@ -55,6 +55,7 @@ type
     identity*: GameIdentity
     room*, name*, token*, payload*, detail*: string
     participant*, seat*, revision*, match*, tick*, number*, tickRate*: uint32
+    tickRateDenominator*: uint32 = 1
     sequence*, hash*: uint64
     seatKind*: SeatKind
     flag*: bool
@@ -160,8 +161,9 @@ proc getSeats(reader: var PacketReader): seq[Seat] =
 
 proc setupHash*(snapshot: RoomMessage): uint64 =
   ## Hashes exact setup bytes and slot responsibilities, never ready state.
-  var bytes = "Polyworld room setup v5"
+  var bytes = "Polyworld room setup v6"
   bytes.put32(snapshot.tickRate)
+  bytes.put32(snapshot.tickRateDenominator)
   bytes.putSeats(snapshot.seats)
   for seat in snapshot.seats:
     var name: string
@@ -213,6 +215,7 @@ proc encode*(message: RoomMessage): string =
     result.putString(message.name)
     result.put32(uint32(message.flag))
     result.put32(message.tickRate)
+    result.put32(message.tickRateDenominator)
     result.put32(message.number)
     result.putString(message.payload)
   of JoinRoom:
@@ -232,6 +235,7 @@ proc encode*(message: RoomMessage): string =
     result.put32(message.revision)
     result.put32(uint32(message.phase))
     result.put32(message.tickRate)
+    result.put32(message.tickRateDenominator)
     result.put32(uint32(message.flag))
     result.putString(message.payload)
     result.put32(uint32(message.participants.len))
@@ -305,6 +309,7 @@ proc decode*(bytes: string): RoomMessage =
   ## Rejects malformed envelopes before interpreting their payloads.
   if bytes.len > MaxWireBytes or bytes.len < RoomHeaderBytes or bytes[0 .. 3] != "PWRM":
     reject("Invalid switchboard packet")
+  result = RoomMessage()
   var reader = PacketReader(data: bytes, cursor: 4)
   if reader.get32() != RoomProtocolVersion:
     reject("Incompatible switchboard protocol version")
@@ -342,6 +347,7 @@ proc decode*(bytes: string): RoomMessage =
       reject("Invalid visibility flag")
     result.flag = flag == 1
     result.tickRate = reader.get32()
+    result.tickRateDenominator = reader.get32()
     result.number = reader.get32()
     result.payload = reader.getString(MaxPayloadBytes)
   of JoinRoom:
@@ -360,6 +366,7 @@ proc decode*(bytes: string): RoomMessage =
     result.revision = reader.get32()
     result.phase = reader.readPhase()
     result.tickRate = reader.get32()
+    result.tickRateDenominator = reader.get32()
     let paused = reader.get32()
     if paused > 1:
       reject("Invalid pause flag")

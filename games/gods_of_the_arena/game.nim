@@ -57,7 +57,8 @@ proc parseGameOptions*(
     inc index
   result = GameOptions(
     seed: matchConfig.seed,
-    seconds: matchConfig.maxTicks div TickRate,
+    tickRate: TickRateNumerator, tickRateDenominator: TickRateDenominator,
+    seconds: wholeSeconds(matchConfig.maxTicks),
     maximumTicks: matchConfig.maxTicks,
     spawnIntervalTicks: matchConfig.spawnIntervalTicks,
     playerSlot: matchConfig.playerSlot,
@@ -95,8 +96,8 @@ proc parseGameOptions*(
           fail("--spawn-interval must be positive")
         if seconds > int32.high.float64 / TickRate.float64:
           fail("--spawn-interval is too large")
-        result.spawnIntervalTicks = int32(round(
-          seconds * TickRate.float64
+        result.spawnIntervalTicks = int32(ceil(
+          seconds * 1000.0 / TickMilliseconds.float64
         ))
         if result.spawnIntervalTicks <= 0:
           fail("--spawn-interval must be positive")
@@ -134,6 +135,9 @@ proc initializeOptions*() =
   ## Parses startup arguments without constructing a match on import.
   when defined(coworld):
     options = coworldOptions(10)
+    options.tickRate = TickRateNumerator
+    options.tickRateDenominator = TickRateDenominator
+    options.seconds = wholeSeconds(options.maximumTicks)
     matchConfig = parseConfig(readLocal(getEnv("COGAME_CONFIG_URI")))
   else:
     options = parseGameOptions(commandLineParams(), defined(headless))

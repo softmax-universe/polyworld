@@ -50,9 +50,9 @@ for item in [NoItem, IronbarkPauldrons, KnightArmor, ThornwoodStaff,
     game = if item == NoItem: quietGame() else: quietGame([item])
     hero = game.world.heroes[0]
     spec = item.itemSpec
-  game.step(10 * TickRate)
+  game.step(ticks(10))
   doAssert hero.hp == 1 + 10 * spec.healthRegen
-  doAssert hero.mana == 10 * (TickRate div 6 + spec.manaRegen)
+  doAssert hero.mana == 10 * (4 + spec.manaRegen)
   doAssert not hero.inOwnSpawn
 
 echo "Different sustain items add together in every inventory slot"
@@ -64,7 +64,7 @@ block:
     hero = world.heroes[0]
   doAssert world.applySwapItems(hero.id, 0, 5)
   doAssert world.applySwapItems(hero.id, 1, 4)
-  game.step(10 * TickRate)
+  game.step(ticks(10))
   doAssert hero.hp == 41
   doAssert hero.mana == 70
   hero.enter(RedKeep)
@@ -73,13 +73,13 @@ block:
   doAssert world.applySellItem(hero.id, 3)
   let health = hero.hp
   hero.mana = 0
-  game.step(10 * TickRate)
+  game.step(ticks(10))
   doAssert hero.hp == health + 30
   doAssert hero.mana == 40
   doAssert world.applySellItem(hero.id, 4)
   doAssert world.applySellItem(hero.id, 5)
   let remaining = hero.hp
-  game.step(TickRate)
+  game.step(ticks(1))
   doAssert hero.hp == remaining
 
 echo "Sustain continues while stunned, casting, and channeling a portal"
@@ -88,7 +88,7 @@ for mode in 0 .. 2:
     game = quietGame([ThornwoodStaff])
     world = game.world
     hero = world.heroes[0]
-    ends = 2 * TickRate
+    ends = ticks(2)
   case mode
   of 0:
     hero.controls[StunControl].ends = ends
@@ -96,7 +96,7 @@ for mode in 0 .. 2:
     hero.castPoseUntil = ends
   else:
     hero.portalEnds = ends
-  game.step(TickRate)
+  game.step(ticks(1))
   doAssert hero.hp == 2 and hero.mana == 5
 
 echo "Equipment recovery caps at maximum resources and never revives the dead"
@@ -106,13 +106,13 @@ block:
     hero = game.world.heroes[0]
   hero.hp = hero.maxHp - 1
   hero.mana = hero.maxMana - 1
-  game.step(3 * TickRate)
+  game.step(ticks(1))
   doAssert hero.hp == hero.maxHp and hero.mana == hero.maxMana
   hero.hp = 0
   hero.mana = 0
   game.step(1)
   doAssert hero.state == Dying and hero.hp == 0
-  game.step(3 * TickRate)
+  game.step(ticks(1))
   doAssert hero.hp == 0 and hero.mana == 0
 
 echo "Regeneration resumes identically from snapshots and serialized replays"
@@ -121,11 +121,11 @@ block:
     game = quietGame([IronbarkPauldrons, KnightArmor, ThornwoodStaff,
       ArcaneSpellbook])
     initial = game.world.clone()
-  game.recorder = initReplayRecorder(game.currentSetup(uint32(10 * TickRate)),
+  game.recorder = initReplayRecorder(game.currentSetup(uint32(ticks(10))),
     game.map.preset)
   game.step(13)
   let checkpoint = game.world.clone()
-  game.step(10 * TickRate - 13)
+  game.step(ticks(10) - 13)
   let
     finalHash = game.stateHash()
     replay = decodeReplay(game.recorder.data.encodeReplay())
@@ -133,7 +133,7 @@ block:
       replay.config.spawnIntervalTicks, 0, true, replay)
   game.recorder = nil
   game.world.restore(checkpoint)
-  game.step(10 * TickRate - 13)
+  game.step(ticks(10) - 13)
   doAssert game.stateHash() == finalHash
   playback.historyPlayback = true
   playback.replayPlayer = initReplayPlayer(replay)

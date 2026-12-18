@@ -34,7 +34,8 @@ proc run(limit: int32, pickEarly: bool, mode = UniqueDraft, seed = 54'i32) =
   config.draftMode = mode
   config.seed = seed
   clients[0].send(RoomMessage(kind: CreateRoom, name: "Local notice QA",
-    number: 10, tickRate: 24, payload: config.toJson()))
+    number: 10, tickRate: uint32(TickRateNumerator),
+    tickRateDenominator: uint32(TickRateDenominator), payload: config.toJson()))
   exchange()
   clients[1].send(RoomMessage(kind: JoinRoom, room: clients[0].snapshot.room))
   exchange()
@@ -62,7 +63,7 @@ proc run(limit: int32, pickEarly: bool, mode = UniqueDraft, seed = 54'i32) =
   var captured: seq[RoomMessage]
   var beforeNotice: World
   proc step() =
-    now += 1.0 / 24 + 0.000001
+    now += 0.03 + 0.000001
     relay.advance(now)
     # This is the real server-produced binary packet, not synthesized by clients.
     if room.history.len > captured.len:
@@ -72,7 +73,7 @@ proc run(limit: int32, pickEarly: bool, mode = UniqueDraft, seed = 54'i32) =
         doAssert command.participant != 0,
           "The relay must not inject game-specific notice commands"
       if expected > 0 and packet.tick == expected:
-        doAssert sessions[0].game.remainingMatchTicks() == 180 * TickRate + 1
+        doAssert sessions[0].game.remainingMatchTicks() == ticks(180) + 1
         doAssert sessions[0].humanChat.len == 0
         beforeNotice = sessions[0].game.world.clone()
     exchange()
@@ -83,10 +84,10 @@ proc run(limit: int32, pickEarly: bool, mode = UniqueDraft, seed = 54'i32) =
     doAssert sessions[0].game.networkHash() == sessions[1].game.networkHash()
     doAssert sessions[0].humanChat == sessions[1].humanChat
     if expected == 0 and sessions[0].game.world.phase == Playing:
-      expected = uint32(sessions[0].game.world.draftTicks + PreparationTicks + limit - 180 * TickRate)
+      expected = uint32(sessions[0].game.world.draftTicks + PreparationTicks + limit - ticks(180))
   var paused = false
   var reconnected = false
-  while room.tick < 2 * DraftPickTicks.uint32 + PreparationTicks.uint32 + 3 * TickRate.uint32:
+  while room.tick < 2 * DraftPickTicks.uint32 + PreparationTicks.uint32 + 3 * ticks(1).uint32:
     if pickEarly and sessions[0].game.world.phase == Drafting:
       let hero = sessions[0].game.world.draftHeroId()
       let index = sessions[0].game.world.heroIndex(hero)
@@ -113,9 +114,9 @@ proc run(limit: int32, pickEarly: bool, mode = UniqueDraft, seed = 54'i32) =
       exchange()
       paused = true
     step()
-    if limit > 180 * TickRate and sessions[0].humanChat.len > 0 and room.tick > expected + 2: break
-    if limit <= 180 * TickRate and room.tick > 2 * DraftPickTicks.uint32 + PreparationTicks.uint32 + 2: break
-  if limit <= 180 * TickRate:
+    if limit > ticks(180) and sessions[0].humanChat.len > 0 and room.tick > expected + 2: break
+    if limit <= ticks(180) and room.tick > 2 * DraftPickTicks.uint32 + PreparationTicks.uint32 + 2: break
+  if limit <= ticks(180):
     doAssert sessions[0].humanChat.len == 0
     doAssert sessions[0].noticeActions() == 0
   else:
@@ -161,9 +162,9 @@ proc run(limit: int32, pickEarly: bool, mode = UniqueDraft, seed = 54'i32) =
   echo "Local notice with real relay: limit=", limit, " early=", pickEarly,
     " mode=", mode, " seed=", seed, " tick=", expected
 
-run(182 * TickRate, false)
-run(182 * TickRate, true)
-run(180 * TickRate, true)
-run(182 * TickRate, false, TeamDraft, 7)
-run(182 * TickRate, false, OpenDraft, 2026)
-run(182 * TickRate, true, OpenDraft, 7)
+run(ticks(182), false)
+run(ticks(182), true)
+run(ticks(180), true)
+run(ticks(182), false, TeamDraft, 7)
+run(ticks(182), false, OpenDraft, 2026)
+run(ticks(182), true, OpenDraft, 7)

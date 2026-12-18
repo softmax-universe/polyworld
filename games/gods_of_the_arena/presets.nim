@@ -11,7 +11,7 @@ type
     UniqueDraft = "unique"
     TeamDraft = "team"
     OpenDraft = "open"
-  GotaConfig* = MatchConfig[MapConfig, DraftMode]
+  GotaConfig* = MatchConfig[MapConfig, DraftMode, ThirtyMillisecondClock]
 
 proc draftName*(mode: DraftMode): string =
   ## Returns the player-facing name of the hero selection rules.

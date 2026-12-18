@@ -120,7 +120,7 @@ proc attach*(client: RoomClient, slot: int, sources: seq[string]): AgentMatch =
   seat.act = proc(order: JsonNode): bool =
     client.submissionCapacity() > 0 and match.issue(world.heroes[p], order)
   result = seat.bindRoom(client, slot)
-  result.start = proc(event: RoomMessage) = match.start(event)
+  result.startGame = proc(event: RoomMessage) = match.start(event)
   result.step = proc(packet: RoomMessage) = match.applyPacket(packet)
   result.resume = proc() = match.resumeControls()
   result.finished = proc(): bool = match.finished

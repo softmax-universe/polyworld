@@ -18,7 +18,7 @@ type
     lastId: int
     lastOrder, lastReply: JsonNode
   AgentMatch* = ref object
-    start*: proc(event: RoomMessage)
+    startGame*: proc(event: RoomMessage)
     step*: proc(packet: RoomMessage)
     resume*: proc()
     finished*: proc(): bool
@@ -59,6 +59,11 @@ proc bindRoom*(seat: AgentSeat, client: RoomClient, slot: int): AgentMatch =
   seat.slot = slot
   seat.matchId = client.match
   AgentMatch(seat: seat)
+
+proc start*(match: AgentMatch, event: RoomMessage) =
+  ## A host prepares its game in the lobby, before the relay assigns the match ID.
+  match.startGame(event)
+  match.seat.matchId = event.match
 
 proc active*(seat: AgentSeat): bool =
   if seat == nil: return false

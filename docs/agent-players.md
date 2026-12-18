@@ -127,7 +127,8 @@ game ticks for continuous games and actions for Cards and Casters.
 - In **Cards and Casters** act when `canAct` is true. Use `play` with a hand
   `index`, `attack` with an `actor`, `resolve` for a pending trigger, `discard`
   with hand `indices` or `endTurn`. Copy selected target objects from the view
-  into the `choices` array. The native game validates the full action.
+  into the `choices` array. When the first choice has a `next` list, select
+  the second target from that list. The native game validates the full action.
 
 ### Recovery
 

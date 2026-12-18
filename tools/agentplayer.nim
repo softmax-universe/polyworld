@@ -66,6 +66,15 @@ Default mode uses an in-process room.""", 0)
   if result.join != "" and (result.host or result.bots.len > 0):
     raise newException(ValueError, "A joining player claims only its own slot")
 
+proc readyToStart(client: RoomClient): bool =
+  client.identity != cacNet.cacIdentity() or cacNet.allPlayersReady(client.snapshot)
+
+proc startOutdated(client: RoomClient, request: RoomMessage): bool =
+  let lobby = client.snapshot
+  client.welcomed and lobby.phase == Lobby and lobby.participant == client.participant and
+    (request.revision != lobby.revision or request.hash != lobby.setupHash() or
+      not client.readyToStart())
+
 proc run(opt: Options) =
   let
     remote = opt.host or opt.join != ""
@@ -108,8 +117,9 @@ proc run(opt: Options) =
   defer: connection.close()
 
   var
-    match: AgentMatch
-    sentRoom, sentClaim, sentStart, wasConnected: bool
+    prepared, match: AgentMatch
+    startRequest: RoomMessage
+    sentRoom, sentClaim, wasConnected: bool
     announced = false
     endTime = 0.0
   while true:
@@ -125,7 +135,13 @@ proc run(opt: Options) =
         if output.bytes.len > 0: client.accept(output.bytes)
         if output.close: reject("Local relay closed")
       relay.outgoing.setLen(0)
-    if client.error.len > 0: reject(client.error)
+    if client.error.len > 0:
+      # Another player can change the lobby between preparation and the
+      # relay accepting the start. Only retry against a changed setup.
+      if prepared == nil or not client.startOutdated(startRequest):
+        reject(client.error)
+      client.error = ""
+      prepared = nil
     if client.snapshot.phase == Desynced: reject(client.status)
     if not client.welcomed:
       if wasConnected:
@@ -133,7 +149,7 @@ proc run(opt: Options) =
         if match != nil: match.seat.revoke()
         sentRoom = false
         sentClaim = false
-        sentStart = false
+        prepared = nil
       wasConnected = false
     else:
       wasConnected = true
@@ -159,24 +175,25 @@ proc run(opt: Options) =
             client.send(RoomMessage(kind: ClaimSeat, seat: i.uint32, seatKind: BotSeat,
               name: if i == opt.slot: opt.name else: "BASIC " & $(i + 1)))
           sentClaim = true
-        elif owner and not sentStart:
+        elif owner and prepared == nil:
           var occupied = 0
           var assigned = true
           for index, seat in lobby.seats:
             if seat.owner != 0: inc occupied
             if index == opt.slot or (index < sources.len and sources[index].len > 0):
               if seat.owner != client.participant or seat.kind != BotSeat: assigned = false
-          if occupied >= opt.count and assigned and
-              (client.identity != cacNet.cacIdentity() or cacNet.allPlayersReady(lobby)):
-            client.send(RoomMessage(kind: StartMatch, revision: lobby.revision, hash: lobby.setupHash()))
-            sentStart = true
+          if occupied >= opt.count and assigned and client.readyToStart():
+            # Compile owned policies before committing everyone to the match.
+            prepared = opt.game.attach(client, opt.slot, sources)
+            startRequest = RoomMessage(kind: StartMatch, revision: lobby.revision, hash: lobby.setupHash())
+            client.send(startRequest)
       for event in client.events:
         if event.kind == BeginMatch and match == nil:
           let initial = client.setupSnapshot()
           if opt.slot >= initial.seats.len or initial.seats[opt.slot].owner != client.participant or
               initial.seats[opt.slot].kind != BotSeat:
             reject("No assigned bot seat at match start. Join the lobby before play.")
-          match = opt.game.attach(client, opt.slot, sources)
+          match = if prepared != nil: move prepared else: opt.game.attach(client, opt.slot, sources)
           match.start(event)
           when defined(cogent):
             if opt.aide:

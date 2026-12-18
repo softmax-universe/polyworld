@@ -1218,6 +1218,22 @@ proc playMinion*(
   )
   inc game.nextMinionId
 
+proc previewCardChoices*(game: GameState, handIndex: int,
+    picked: seq[Choice] = @[]): seq[Choice] =
+  ## A permanent enters play before its targets are chosen. Controllers
+  ## can inspect that board without spending energy or changing the hand.
+  let player = game.currentPlayer
+  if game.waitingChoice or handIndex notin 0 ..< game.players[player].hand.len:
+    return @[]
+  let card = game.players[player].hand[handIndex]
+  if card.kind == Spell:
+    return game.availableChoices(handIndex, picked)
+  var preview = game.copyGameState()
+  preview.players[player].energy = max(preview.players[player].energy,
+    preview.playCost(player, card))
+  discard preview.playMinion(handIndex)
+  preview.availableChoices(card, picked)
+
 proc runMinionRules*(
     game: var GameState,
     card: Card,

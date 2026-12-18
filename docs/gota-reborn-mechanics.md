@@ -70,15 +70,21 @@ These are engine capabilities, not additional hero kits. See the
 Gameplay 177 adds tier-based global tower gold, reduced deny payouts and a
 separate hero last-hit bounty. See the [source trace and wallet rules](gota-reborn-tower-economy.md).
 
+## Barracks siege follow-up
+
+Gameplay 178 adds source-derived melee/ranged barracks health, distinct armor,
+ordinary regeneration and native-style bounty dice. See the
+[barracks trace and timing adapter](gota-reborn-barracks-siege.md).
+
 ## Reference and adaptation notes
 
 | System | Implemented behavior and limits |
 | --- | --- |
 | Waves and barracks | One 3 melee + 1 ranged opening wave per lane and team, default interval 30 seconds. Paired halls correspond to melee then ranged in layout order. Enemy hall loss empowers new units of that type. All six losses cap both upgrades. The map's R00C and R00D tables give empowered ranged +18 HP/+3 damage and melee +19 HP/+2 damage per level, capped at 30. |
 | Damage | All eight defense classes and seven attack categories are supported. Five full rows come from map Misc data; inherited Hero/Spells rows retain documented adapters. Siege creeps use fortified defense, the boss uses Heavy/Chaos, and generated ordinary camps use a Heavy archetype pending exact roster identities. See [combat classes](gota-reborn-combat-effects.md). |
-| Economy | 603 starting gold and 1 every 800 ms. Hero-kill and tower team rewards feed the reliable balance; the native-style tower last-hit bonus is unreliable. Shopping spends unreliable gold first, buyback spends reliable first. Death costs up to 30 per level from unreliable funds. Player hero-kill bounties, shutdowns, first blood and nearby gold follow the traced normal map paths. Lane/tower finishes credit one recent attacker, split among multiple recent attackers, or share across the team. Tower destruction grants 264/312/358/405 to each opposing player by tier, or 100/120/140/160 on a deny; a hero last hit also rolls 98 + 2d51. Barracks bounties remain GotA values. |
+| Economy | 603 starting gold and 1 every 800 ms. Hero-kill and tower team rewards feed the reliable balance; the native-style tower last-hit bonus is unreliable. Shopping spends unreliable gold first, buyback spends reliable first. Death costs up to 30 per level from unreliable funds. Player hero-kill bounties, shutdowns, first blood and nearby gold follow the traced normal map paths. Lane/tower finishes credit one recent attacker, split among multiple recent attackers, or share across the team. Tower destruction grants 264/312/358/405 to each opposing player by tier, or 100/120/140/160 on a deny; a hero last hit also rolls 98 + 2d51. Barracks use a separate unreliable 350 + 2d10 last-hit bounty with no tower team grant. |
 | Items | Recipes, prices and active effects are a limited GotA catalog. There is no full reference shop tree. |
-| Towers and ancient | The map's etol and unpl balance records both give 4250 HP, 15 armor and 3 HP/s. Towers use the audited roll ranges and attack intervals rounded up to simulation ticks. Barracks armor is provisional. |
+| Towers and ancient | The map's etol and unpl balance records both give 4250 HP, 15 armor and 3 HP/s. Towers use the audited roll ranges and attack intervals rounded up to simulation ticks. Both barracks have 1500 HP and 2.5 HP/s ordinary regeneration; melee armor is 15 and ranged armor is 5. |
 | Death and buyback | Four seconds per level, six-minute buyback cooldown and next-50 price buckets from the audit. Special hero and item exceptions remain separate. |
 | Vision | Timed vision and detection wards use GotA prices and radii. Detection covers concealment and wards. Removal uses proximity instead of a targetable ward health bar. |
 | Boss | n00L supplies 7500 HP, 20 HP/s, 3 base armor and 65 base damage. R00F adds 500 HP and 10 base damage every five minutes, capped at ten research levels; A142 adds 0.5–5 self armor. Respawns inherit elapsed growth. The camp retains generated placement, normal neutral targeting and a ten-minute respawn. Automatic relic pickup, boss abilities and later drops do not reproduce the full encounter. |

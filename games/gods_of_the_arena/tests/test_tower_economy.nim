@@ -108,7 +108,8 @@ block:
   w.buildings[0].kind = BarracksBuilding
   doAssert w.buildings[0].towerTeamGold() == 0
   w.strike(100)
-  doAssert w.heroes[0].gold == 575 # Barracks economy remains a separate audit.
+  doAssert w.heroes[0].gold in 852..870 # Barracks have their own native bounty dice.
+  doAssert w.heroes[0].reliableGold == 0
   for i in 1..9: doAssert w.heroes[i].gold == 500
 
 echo "Checking multiple impacts cannot duplicate objective rewards"

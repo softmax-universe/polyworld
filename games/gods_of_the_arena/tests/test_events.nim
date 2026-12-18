@@ -109,7 +109,7 @@ for kind in BuildingKind:
     doAssert world.applyTargetHit(hero.id, 35)
     doAssert hero.totalXp == 200
     doAssert hero.gold - gold in (if kind == TowerBuilding:
-      world.buildings[0].towerTeamGold()+100..world.buildings[0].towerTeamGold()+200 else: 75..75)
+      world.buildings[0].towerTeamGold()+100..world.buildings[0].towerTeamGold()+200 else: 352..370)
     doAssert world.heroes[1].totalXp == 0
     doAssert world.heroes[2].totalXp == 0
     doAssert world.count(XpGained) == 1

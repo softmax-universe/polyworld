@@ -81,3 +81,9 @@ Validation passed: tower economy, typed events, reward events, replays, denies,
 lanes, gods, attacks, mechanics, backdoor defense, player-kill gold, team-kill
 gold, observations and host (14 modules), plus the native GotA client build.
 No live Warcraft runtime comparison was performed.
+
+## Gameplay 178 follow-up
+
+[Barracks siege rules](gota-reborn-barracks-siege.md) now replace the old
+barracks health, armor, regeneration and bounty. Native structure XP remains
+separate from these objective-economy ports.

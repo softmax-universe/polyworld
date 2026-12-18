@@ -603,7 +603,7 @@ const
   FailedPathTicks = ticks(1)
   TowerHitPoints*: array[TowerTier, int32] = [1300'i32, 1600, 1600]
   TowerDamages*: array[TowerTier, int32] = [100'i32, 120, 122]
-  BarracksHitPoints* = 950'i32
+  BarracksHitPoints* = 1500'i32
   TowerAttackRanges*: array[TowerTier, int32] = [
     referenceDistance(700), referenceDistance(700), referenceDistance(700)]
   TowerAttackTicks* = ticks(1)
@@ -751,7 +751,6 @@ const
   HeroLanes = [0, 0, 1, 2, 2]
   HeroXpReward = 150
   TowerXpReward = 200
-  TowerGoldReward = 75
   GodXpReward* = 1000
   DecisionTicks = 1'i32
     ## Ticks between hero VM decisions. One decision per simulation tick.
@@ -3035,6 +3034,27 @@ proc buildingAim*(building: Building, fromPoint: WorldPoint): WorldPoint =
         best = distance
         result = point
 
+proc buildingArmor*(building: Building): int32 =
+  if building.kind == BarracksBuilding:
+    return if building.rangedHall: 5'i32 else: 15'i32
+  if building.guardsGod: 30'i32
+  elif building.tier == GateTower: 25'i32
+  else: 20'i32
+
+proc updateBarracksRegeneration*(world: World) =
+  ## UnitBalance's always-active 2.5 HP/s, with whole-HP phase accumulation.
+  let elapsed = world.battleTick.int64 * TickMilliseconds
+  if elapsed <= 0: return
+  let amount = int32(elapsed * 5 div 2000 - max(0'i64, elapsed - TickMilliseconds) * 5 div 2000)
+  if amount <= 0: return
+  for building in world.buildings.mitems:
+    if building.kind == BarracksBuilding and building.hp > 0 and building.hp < building.maxHp:
+      let before = building.hp
+      building.hp = min(building.maxHp, building.hp + amount)
+      when defined(replayEvents):
+        world.valueEvent(Healing, building.id, building.id, Regeneration, 0,
+          before, building.hp, amount)
+
 proc damageBuilding(
     world: World, index: int, damage, source: int32,
     cause = BasicAttack, detail = 0'i32
@@ -3044,9 +3064,7 @@ proc damageBuilding(
     let before {.cursor.} = world.buildings[index].hp
   let
     tower = world.buildings[index]
-    armor = if tower.kind == BarracksBuilding: 15'i32
-            elif tower.guardsGod: 30'i32
-            elif tower.tier == GateTower: 25'i32 else: 20'i32
+    armor = tower.buildingArmor
     base = world.structureDamage(damage, source, armor, cause)
   if world.fortifiedUntil[tower.team] > world.tick: return
   let damage = if tower.kind == BarracksBuilding or tower.tier != OuterTower:
@@ -6237,14 +6255,10 @@ proc rewardDeath(world: World, target, source: int32) =
           world.gainRewards(hero, 0, teamGold, target, tower.position, TeamObjective)
           world.stats.add(i, GoldMetric, teamGold)
     if directKiller >= 0 and not denied:
-      # UnitBalance authors 98 + two independent 1..51 dice for all tower tiers.
-      # Barracks retain their old economy pending a separate object-data audit.
-      let gold = if tower.kind == TowerBuilding:
-          98 + world.rng.below(51).int + 1 + world.rng.below(51).int + 1
-        else: TowerGoldReward
-      # LRI updates EB0 for the team grant. The native bounty has no EB0
-      # increment in either tower-death handler, so keep that bonus unreliable.
-      if tower.kind != TowerBuilding: world.heroes[directKiller].reliableGold += gold
+      # Native structure bounties are separate from LRI's reliable team gold.
+      let base = if tower.kind == TowerBuilding: 98 else: 350
+      let sides = if tower.kind == TowerBuilding: 51'i32 else: 10'i32
+      let gold = base + world.rng.below(sides).int + 1 + world.rng.below(sides).int + 1
       world.gainRewards(world.heroes[directKiller], TowerXpReward, gold, target, tower.position)
       world.stats.add(directKiller, GoldMetric, gold)
     return
@@ -10376,6 +10390,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   let elapsedMs = world.battleTick.int64 * TickMilliseconds
   world.updateBossProgression()
   world.updateBackdoor()
+  world.updateBarracksRegeneration()
   if elapsedMs > 0 and elapsedMs mod 1000 < TickMilliseconds:
     for fort in world.forts.mitems:
       if fort.hp > 0: fort.hp = min(FortHp, fort.hp + 3)

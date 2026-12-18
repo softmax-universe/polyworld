@@ -74,7 +74,7 @@ block:
   let game = newGame(generateMap(2026), 100_000, 0, false, ReplayData())
   for building in game.world.buildings:
     if building.kind == BarracksBuilding:
-      doAssert building.hp == 950
+      doAssert building.hp == 1500
     else:
       doAssert building.hp == [1300'i32, 1600, 1600][building.tier.ord]
       doAssert building.maxHp == building.hp

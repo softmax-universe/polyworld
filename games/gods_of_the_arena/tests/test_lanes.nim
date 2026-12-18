@@ -253,7 +253,7 @@ block:
     if game.world.buildings[victim].hp <= 0:
       break
   doAssert game.world.buildings[victim].hp <= 0
-  doAssert hero.gold == gold + 75
+  doAssert hero.gold - gold in 352..370
   doAssert hero.attackObjectId != target.id
   for i in 0 ..< game.world.worldObjectCount(hero.id):
     var value: WorldObject

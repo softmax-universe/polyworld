@@ -7,7 +7,7 @@ import
 export groves
 
 const
-  SceneryChunkSize = 32
+  SceneryChunkSize* = 8
   TreeOffset = 0.25'f32
 
 type GrovePlacement* = object

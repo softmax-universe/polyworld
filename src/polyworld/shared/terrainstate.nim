@@ -19,6 +19,12 @@ type
     vertexBuffer: TerrainBuffer
     depthVertexArray: TerrainVertexArray  # position-only view for the sun depth pass
     vertexCount: TerrainCount
+    when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
+      indexedReady: bool
+      uniqueOpaqueSrc: seq[int]
+      uniqueCutoutSrc: seq[int]
+      opaqueIndices: seq[uint32]
+      cutoutIndices: seq[uint32]
   TreePlacement = object
     model: int
     position: Vec3

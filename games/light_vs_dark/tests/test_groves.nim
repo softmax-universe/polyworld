@@ -20,9 +20,9 @@ for variant in 0 ..< BrushVariants:
   doAssert stump.foliage.vertices.len == 0
 
 echo "Checking generated scenery placement, harvesting, and restoration"
-doAssert sceneryGroup(0, 100) == sceneryGroup(31, 100)
-doAssert sceneryGroup(0, 100) != sceneryGroup(32, 100)
-doAssert sceneryGroup(0, 100) != sceneryGroup(32 * 100, 100)
+doAssert sceneryGroup(0, 100) == sceneryGroup(SceneryChunkSize - 1, 100)
+doAssert sceneryGroup(0, 100) != sceneryGroup(SceneryChunkSize, 100)
+doAssert sceneryGroup(0, 100) != sceneryGroup(SceneryChunkSize * 100, 100)
 doAssert sceneryGroup(99 * 100 + 99, 100) < 0
 for (seed, layout) in [(2026, SpokeLayout), (42, SpokeLayout),
     (73, SpokeLayout), (2026, NvnLayout)]:

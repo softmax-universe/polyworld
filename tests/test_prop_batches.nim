@@ -124,4 +124,32 @@ block transforms:
   doAssert texturedBatches[1].placements.len > 0
   doAssert changedGroups() == @[11'i32, 11]
 
+when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
+  echo "Testing pre-indexed prop models deduplicate local vertices once"
+  block indexedModels:
+    let dup = PropModel(
+      name: "quad",
+      textureArray: fixtureTexture(9),
+      materialColors: true,
+      opaqueVertexCount: 6,
+      vertices: @[
+        0.0'f, 0, 0, 1, 1, 1, 0, 1, 0,
+        1.0'f, 0, 0, 1, 1, 1, 0, 1, 0,
+        1.0'f, 1, 0, 1, 1, 1, 0, 1, 0,
+        0.0'f, 0, 0, 1, 1, 1, 0, 1, 0,
+        1.0'f, 1, 0, 1, 1, 1, 0, 1, 0,
+        0.0'f, 1, 0, 1, 1, 1, 0, 1, 0
+      ],
+      uvs: @[
+        0.0'f, 0, 0,  1, 0, 0,  1, 1, 0,
+        0.0'f, 0, 0,  1, 1, 0,  0, 1, 0
+      ]
+    )
+    ensureIndexedModel(dup)
+    doAssert dup.indexedReady
+    doAssert dup.uniqueOpaqueSrc.len == 4
+    doAssert dup.opaqueIndices == @[0'u32, 1, 2, 0, 2, 3]
+    doAssert dup.uniqueCutoutSrc.len == 0
+    doAssert dup.cutoutIndices.len == 0
+
 echo "Textured prop batch cache passed"

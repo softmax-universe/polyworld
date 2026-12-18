@@ -1326,49 +1326,71 @@ proc bakeTexturedInstanceRange(
     endVertex: int,
     mesh: var seq[float32],
     boundsMin,
-    boundsMax: var Vec3
+    boundsMax: var Vec3,
+    instMin: ptr Vec3 = nil,
+    instMax: ptr Vec3 = nil
 ) =
   ## Appends a vertex range of one transformed textured prop and updates bounds.
-  if endVertex <= startVertex:
+  let vertCount = endVertex - startVertex
+  if vertCount <= 0:
     return
   let
     cosine = cos(rotation)
     sine = sin(rotation)
     src = propSource(model)
-  var i = startVertex * 9
+    sx = instanceScale * stretch.x
+    sy = instanceScale * stretch.y
+    sz = instanceScale * stretch.z
+    useMatColor = model.materialColors
+  var
+    writeIdx = mesh.len
+    i = startVertex * 9
+    uv = startVertex * 3
+  mesh.setLen(writeIdx + vertCount * 12)
   let stop = endVertex * 9
   while i < stop:
     let
-      x = src.vertices[i] * instanceScale * stretch.x
-      y = src.vertices[i + 1] * instanceScale * stretch.y
-      z = src.vertices[i + 2] * instanceScale * stretch.z
+      x = src.vertices[i] * sx
+      y = src.vertices[i + 1] * sy
+      z = src.vertices[i + 2] * sz
       wx = position.x + cosine * x - sine * z
       wy = position.y + y
       wz = position.z + sine * x + cosine * z
       normalX = src.vertices[i + 6]
       normalZ = src.vertices[i + 8]
-      uv = i div 9 * 3
-    boundsMin.x = min(boundsMin.x, wx)
-    boundsMin.y = min(boundsMin.y, wy)
-    boundsMin.z = min(boundsMin.z, wz)
-    boundsMax.x = max(boundsMax.x, wx)
-    boundsMax.y = max(boundsMax.y, wy)
-    boundsMax.z = max(boundsMax.z, wz)
-    mesh.add wx
-    mesh.add wy
-    mesh.add wz
-    mesh.add src.uvs[uv]
-    mesh.add src.uvs[uv + 1]
-    mesh.add propUvLayer(model, src.uvs[uv + 2])
-    mesh.add cosine * normalX - sine * normalZ
-    mesh.add src.vertices[i + 7]
-    mesh.add sine * normalX + cosine * normalZ
-    for channel in 0 ..< 3:
-      mesh.add tint[channel] * (
-        if model.materialColors: src.vertices[i + 3 + channel]
-        else: 1.0'f
-      )
+    if wx < boundsMin.x: boundsMin.x = wx
+    if wy < boundsMin.y: boundsMin.y = wy
+    if wz < boundsMin.z: boundsMin.z = wz
+    if wx > boundsMax.x: boundsMax.x = wx
+    if wy > boundsMax.y: boundsMax.y = wy
+    if wz > boundsMax.z: boundsMax.z = wz
+    if instMin != nil:
+      if wx < instMin[].x: instMin[].x = wx
+      if wy < instMin[].y: instMin[].y = wy
+      if wz < instMin[].z: instMin[].z = wz
+      if wx > instMax[].x: instMax[].x = wx
+      if wy > instMax[].y: instMax[].y = wy
+      if wz > instMax[].z: instMax[].z = wz
+    mesh[writeIdx] = wx
+    mesh[writeIdx + 1] = wy
+    mesh[writeIdx + 2] = wz
+    mesh[writeIdx + 3] = src.uvs[uv]
+    mesh[writeIdx + 4] = src.uvs[uv + 1]
+    mesh[writeIdx + 5] = propUvLayer(model, src.uvs[uv + 2])
+    mesh[writeIdx + 6] = cosine * normalX - sine * normalZ
+    mesh[writeIdx + 7] = src.vertices[i + 7]
+    mesh[writeIdx + 8] = sine * normalX + cosine * normalZ
+    if useMatColor:
+      mesh[writeIdx + 9] = tint.x * src.vertices[i + 3]
+      mesh[writeIdx + 10] = tint.y * src.vertices[i + 4]
+      mesh[writeIdx + 11] = tint.z * src.vertices[i + 5]
+    else:
+      mesh[writeIdx + 9] = tint.x
+      mesh[writeIdx + 10] = tint.y
+      mesh[writeIdx + 11] = tint.z
+    writeIdx += 12
     i += 9
+    uv += 3
 
 proc bakeTexturedInstance(
     model: PropModel,
@@ -1440,53 +1462,81 @@ proc bakeTexturedBatchMesh(batch: var TexturedBatch): seq[float32] =
   result = newSeqOfCap[float32](totalFloats)
   for placement in batch.placements:
     let src = propSource(placement.model)
-    let first = result.len div 12
-    bakeTexturedInstanceRange(
-      placement.model,
-      placement.position,
-      placement.rotation,
-      placement.scale,
-      placement.tint,
-      placement.stretch,
-      0,
-      src.opaqueVertexCount,
-      result,
-      batch.boundsMin,
-      batch.boundsMax
-    )
     when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
+      let first = result.len div 12
+      var box = emptyBounds()
+      bakeTexturedInstanceRange(
+        placement.model,
+        placement.position,
+        placement.rotation,
+        placement.scale,
+        placement.tint,
+        placement.stretch,
+        0,
+        src.opaqueVertexCount,
+        result,
+        batch.boundsMin,
+        batch.boundsMax,
+        box.min.addr,
+        box.max.addr
+      )
       let count = result.len div 12 - first
       if count > 0:
-        var box = emptyBounds()
-        for vertex in first ..< first + count:
-          box.extend(vec3(result[vertex * 12], result[vertex * 12 + 1], result[vertex * 12 + 2]))
         batch.bounds.add (first, count, placement.slot, box)
+    else:
+      bakeTexturedInstanceRange(
+        placement.model,
+        placement.position,
+        placement.rotation,
+        placement.scale,
+        placement.tint,
+        placement.stretch,
+        0,
+        src.opaqueVertexCount,
+        result,
+        batch.boundsMin,
+        batch.boundsMax
+      )
   batch.opaqueVertexCount = (result.len div 12)
   for placement in batch.placements:
     let
       src = propSource(placement.model)
       totalVerts = src.vertices.len div 9
-    let first = result.len div 12
-    bakeTexturedInstanceRange(
-      placement.model,
-      placement.position,
-      placement.rotation,
-      placement.scale,
-      placement.tint,
-      placement.stretch,
-      src.opaqueVertexCount,
-      totalVerts,
-      result,
-      batch.boundsMin,
-      batch.boundsMax
-    )
     when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
+      let first = result.len div 12
+      var box = emptyBounds()
+      bakeTexturedInstanceRange(
+        placement.model,
+        placement.position,
+        placement.rotation,
+        placement.scale,
+        placement.tint,
+        placement.stretch,
+        src.opaqueVertexCount,
+        totalVerts,
+        result,
+        batch.boundsMin,
+        batch.boundsMax,
+        box.min.addr,
+        box.max.addr
+      )
       let count = result.len div 12 - first
       if count > 0:
-        var box = emptyBounds()
-        for vertex in first ..< first + count:
-          box.extend(vec3(result[vertex * 12], result[vertex * 12 + 1], result[vertex * 12 + 2]))
         batch.bounds.add (first, count, placement.slot, box)
+    else:
+      bakeTexturedInstanceRange(
+        placement.model,
+        placement.position,
+        placement.rotation,
+        placement.scale,
+        placement.tint,
+        placement.stretch,
+        src.opaqueVertexCount,
+        totalVerts,
+        result,
+        batch.boundsMin,
+        batch.boundsMax
+      )
 
 proc bakeTexturedBatchMesh(batch: TexturedBatch): seq[float32] {.used.} =
   ## Builds temporary upload geometry for an immutable batch snapshot.
@@ -1520,12 +1570,15 @@ proc rebuildTexturedBatches() {.measure.} =
       if batch.placements.len == 0:
         releaseTexturedBatch(batch)
         continue
-      profileBlock "textured geometry":
-        batch.mesh = bakeTexturedBatchMesh(batch)
-      batch.vertexCount = batch.mesh.len div 12
-      if batch.vertexCount > 0:
+      when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
         uploadTexturedBatch(batch)
-      batch.mesh = @[]
+      else:
+        profileBlock "textured geometry":
+          batch.mesh = bakeTexturedBatchMesh(batch)
+        batch.vertexCount = batch.mesh.len div 12
+        if batch.vertexCount > 0:
+          uploadTexturedBatch(batch)
+        batch.mesh = @[]
   var kept = 0
   for i in 0 ..< texturedBatches.len:
     if texturedBatches[i].placements.len == 0:
@@ -1573,35 +1626,38 @@ proc rebuildTreeMesh() {.measure.} =
     return
   doAssert treeTileBrightness.len == 0 or
     (layers.len > 0 and treeTileBrightness.len == layers[0].tiles.len)
-  treeMesh = newSeq[float32](treeMeshFloatCount())
-  var treeIndex = 0
-  bakeTreeTiles(treeIndex)
-  doAssert treeIndex == treeMesh.len
-  treeVertexCount = treeMesh.len div TreeVertexSize
-  if treeMesh.len > 0:
-    uploadTreeMesh()
-  treeMesh = @[]
-  propMesh = newSeq[float32](propMeshFloatCount())
-  var writeIndex = 0
-  bakeGrassPlacements(writeIndex)
-  bakePlacements(rockModels, rockPlacements, writeIndex)
-  for placement in propPlacements:
-    if placement.model.textureArray != default(Texture):
-      continue
-    bakeInstance(
-      placement.model,
-      placement.position,
-      placement.rotation,
-      placement.scale,
-      writeIndex,
-      placement.stretch,
-      placement.tint
-    )
-  doAssert writeIndex == propMesh.len
-  propVertexCount = propMesh.len div 9
-  if propMesh.len > 0:
-    uploadPropMesh()
-  propMesh = @[]
+  if treeModels.len > 0 or treeVertexCount > 0:
+    treeMesh = newSeq[float32](treeMeshFloatCount())
+    var treeIndex = 0
+    bakeTreeTiles(treeIndex)
+    doAssert treeIndex == treeMesh.len
+    treeVertexCount = treeMesh.len div TreeVertexSize
+    if treeMesh.len > 0:
+      uploadTreeMesh()
+    treeMesh = @[]
+  let propFloats = propMeshFloatCount()
+  if propFloats > 0 or propVertexCount > 0:
+    propMesh = newSeq[float32](propFloats)
+    var writeIndex = 0
+    bakeGrassPlacements(writeIndex)
+    bakePlacements(rockModels, rockPlacements, writeIndex)
+    for placement in propPlacements:
+      if placement.model.textureArray != default(Texture):
+        continue
+      bakeInstance(
+        placement.model,
+        placement.position,
+        placement.rotation,
+        placement.scale,
+        writeIndex,
+        placement.stretch,
+        placement.tint
+      )
+    doAssert writeIndex == propMesh.len
+    propVertexCount = propMesh.len div 9
+    if propMesh.len > 0:
+      uploadPropMesh()
+    propMesh = @[]
   rebuildTexturedBatches()
 
 proc bakeProps*() {.measure.} =

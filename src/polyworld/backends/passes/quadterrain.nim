@@ -1,7 +1,7 @@
 ## GPU terrain, scenery, and water rendering from shared Shady programs.
 
 import
-  std/[os, random, strformat, strutils, tables],
+  std/[math, os, random, strformat, strutils, tables],
   chroma, gltf, pixie, pixie/internal, shady, vmath,
   ../../[assets, common, pathing, profiles, shadows, terrainblends,
     terrainmaps, terrainreliefs, terrainsurfaces, toon]
@@ -226,25 +226,137 @@ proc updateTerrainMeshRange(offset, count: int) =
   invalidateTerrainShadows()
   replaceBuffer(vertexBuffer, mesh)
 
+when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
+  proc ensureIndexedModel(src: PropModel) =
+    ## Deduplicates a prop model's local vertices once so batch updates avoid
+    ## per-vertex hash tables when trees are felled into stumps.
+    if src.indexedReady:
+      return
+    type LocalVertex = array[12, uint32]
+    proc buildRange(startVert, endVert: int, uniqueSrc: var seq[int],
+        localIndices: var seq[uint32]) =
+      let count = endVert - startVert
+      uniqueSrc.setLen(0)
+      localIndices.setLen(count)
+      if count <= 0:
+        return
+      var cache = initTable[LocalVertex, uint32](nextPowerOfTwo(min(count, 4096)))
+      for offset in 0 ..< count:
+        let
+          vIdx = startVert + offset
+          vi = vIdx * 9
+          ui = vIdx * 3
+        var key: LocalVertex
+        copyMem(key[0].addr, src.vertices[vi].addr, 9 * sizeof(float32))
+        copyMem(key[9].addr, src.uvs[ui].addr, 3 * sizeof(float32))
+        let next = uniqueSrc.len.uint32
+        let idx = cache.mgetOrPut(key, next)
+        if idx == next:
+          uniqueSrc.add vIdx
+        localIndices[offset] = idx
+    let totalVerts = src.vertices.len div 9
+    buildRange(0, src.opaqueVertexCount, src.uniqueOpaqueSrc, src.opaqueIndices)
+    buildRange(src.opaqueVertexCount, totalVerts, src.uniqueCutoutSrc, src.cutoutIndices)
+    src.indexedReady = true
+
 proc uploadTexturedBatch(batch: var TexturedBatch) =
   ## Uploads only a changed batch while preserving clean scene batches.
   invalidateTerrainShadows()
   when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
-    # Keep the original triangle order and every material seam. Local sharing
-    # bounds bake-time memory even for forests with millions of vertices.
-    type Vertex = array[12, uint32]
-    var unique: seq[Vertex]
-    let count = batch.mesh.len div 12
-    var indices = newSeq[uint32](count)
-    var cache = initTable[Vertex, uint32]()
-    for i in 0 ..< count:
-      if i mod 3072 == 0: cache.clear()
-      var v: Vertex
-      copyMem(v.addr, batch.mesh[12 * i].addr, sizeof(Vertex))
-      let next = unique.len.uint32
-      let index = cache.mgetOrPut(v, next)
-      if index == next: unique.add v
-      indices[i] = index
+    type Vertex = array[12, float32]
+    var
+      totalUnique = 0
+      totalOpaqueIndices = 0
+      totalCutoutIndices = 0
+    for placement in batch.placements:
+      let src = propSource(placement.model)
+      ensureIndexedModel(src)
+      totalUnique += src.uniqueOpaqueSrc.len + src.uniqueCutoutSrc.len
+      totalOpaqueIndices += src.opaqueIndices.len
+      totalCutoutIndices += src.cutoutIndices.len
+    let totalIndices = totalOpaqueIndices + totalCutoutIndices
+    batch.bounds.setLen(0)
+    batch.opaqueVertexCount = totalOpaqueIndices
+    batch.vertexCount = totalIndices
+    batch.boundsMin = vec3(float32.high)
+    batch.boundsMax = vec3(float32.low)
+    if totalIndices == 0:
+      return
+    var
+      unique = newSeq[Vertex](totalUnique)
+      indices = newSeq[uint32](totalIndices)
+      uniqueCursor = 0
+      indexCursor = 0
+    template emitPart(placement: PropPlacement, src: PropModel,
+        uniqueSrc: seq[int], localIndices: seq[uint32]) =
+      if localIndices.len > 0:
+        let
+          model = placement.model
+          position = placement.position
+          cosine = cos(placement.rotation)
+          sine = sin(placement.rotation)
+          sx = placement.scale * placement.stretch.x
+          sy = placement.scale * placement.stretch.y
+          sz = placement.scale * placement.stretch.z
+          tint = placement.tint
+          useMatColor = model.materialColors
+          baseVertex = uniqueCursor.uint32
+          firstIndex = indexCursor
+        var box = emptyBounds()
+        for vIdx in uniqueSrc:
+          let
+            vi = vIdx * 9
+            ui = vIdx * 3
+            x = src.vertices[vi] * sx
+            y = src.vertices[vi + 1] * sy
+            z = src.vertices[vi + 2] * sz
+            wx = position.x + cosine * x - sine * z
+            wy = position.y + y
+            wz = position.z + sine * x + cosine * z
+            normalX = src.vertices[vi + 6]
+            normalZ = src.vertices[vi + 8]
+          if wx < batch.boundsMin.x: batch.boundsMin.x = wx
+          if wy < batch.boundsMin.y: batch.boundsMin.y = wy
+          if wz < batch.boundsMin.z: batch.boundsMin.z = wz
+          if wx > batch.boundsMax.x: batch.boundsMax.x = wx
+          if wy > batch.boundsMax.y: batch.boundsMax.y = wy
+          if wz > batch.boundsMax.z: batch.boundsMax.z = wz
+          if wx < box.min.x: box.min.x = wx
+          if wy < box.min.y: box.min.y = wy
+          if wz < box.min.z: box.min.z = wz
+          if wx > box.max.x: box.max.x = wx
+          if wy > box.max.y: box.max.y = wy
+          if wz > box.max.z: box.max.z = wz
+          var v: Vertex
+          v[0] = wx
+          v[1] = wy
+          v[2] = wz
+          v[3] = src.uvs[ui]
+          v[4] = src.uvs[ui + 1]
+          v[5] = propUvLayer(model, src.uvs[ui + 2])
+          v[6] = cosine * normalX - sine * normalZ
+          v[7] = src.vertices[vi + 7]
+          v[8] = sine * normalX + cosine * normalZ
+          if useMatColor:
+            v[9] = tint.x * src.vertices[vi + 3]
+            v[10] = tint.y * src.vertices[vi + 4]
+            v[11] = tint.z * src.vertices[vi + 5]
+          else:
+            v[9] = tint.x
+            v[10] = tint.y
+            v[11] = tint.z
+          unique[uniqueCursor] = v
+          inc uniqueCursor
+        for localIdx in localIndices:
+          indices[indexCursor] = baseVertex + localIdx
+          inc indexCursor
+        batch.bounds.add (firstIndex, localIndices.len, placement.slot, box)
+    for placement in batch.placements:
+      let src = propSource(placement.model)
+      emitPart(placement, src, src.uniqueOpaqueSrc, src.opaqueIndices)
+    for placement in batch.placements:
+      let src = propSource(placement.model)
+      emitPart(placement, src, src.uniqueCutoutSrc, src.cutoutIndices)
     replaceBuffer(batch.vertexBuffer, unique)
     replaceBuffer(batch.indices, indices)
   else:

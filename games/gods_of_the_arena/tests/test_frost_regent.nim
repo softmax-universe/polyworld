@@ -194,4 +194,68 @@ block:
   doAssert hero.cooldowns[UltimateAbility] == ticks(100) - 10
   doAssert hero.charges[UltimateAbility] == 0
 
+echo "Checking 20ms chain callbacks, pre-move arrival and ten skipped callbacks"
+for rank in 1'i32 .. 3:
+  let w=fixture()
+  w.heroes[0].abilityLevels[UltimateAbility]=rank
+  w.heroes[1].position=WorldPoint(x:referenceDistance(20))
+  w.heroes[2].team=BlueTeam
+  w.heroes[2].position=WorldPoint(x:referenceDistance(100))
+  doAssert w.invoke(UltimateAbility,105)
+  w.advance(millisecondsToTicks(400))
+  doAssert w.heroes[1].hp==10000 # No timer callback on the release step.
+  doAssert w.casts[0].effectStep==0
+  w.advance(1) # First 20ms callback, observed at 30ms, hits within 20 units.
+  let raw=BoundVoid.abilitySpec(rank).damage*7500'i64
+  doAssert (10000'i64-w.heroes[1].hp)*10000+w.heroes[1].damageRemainder==raw
+  doAssert w.casts[0].targetId==101 and w.casts[0].position==WorldPoint()
+  let snapshot=w.clone()
+  w.advance(6) # 210ms: callback ten has run, and movement is still paused.
+  doAssert w.casts[0].effectStep==10 and w.casts[0].position==WorldPoint()
+  w.advance(1) # 240ms: callback eleven skips, callback twelve moves 13.5 units.
+  doAssert w.casts[0].effectStep==12
+  doAssert w.casts[0].position.x==referenceDistance(27) div 2
+  doAssert w.heroes[2].hp==5000
+  let hash=Game(world:w).stateHash()
+  w.restore(snapshot);w.advance(7)
+  doAssert Game(world:w).stateHash()==hash
+block:
+  let w=fixture()
+  w.heroes[1].position=WorldPoint(x:referenceDistance(100))
+  doAssert w.invoke(UltimateAbility,105)
+  w.advance(millisecondsToTicks(400))
+  w.advance(2) # 60ms: three authored callbacks have moved 40.5 units.
+  doAssert w.casts[0].effectStep==3 and not w.casts[0].resolved
+  doAssert w.casts[0].position.x==3*(referenceDistance(27) div 2)
+  w.advance(2)
+  doAssert w.heroes[1].hp==10000 and w.casts[0].effectStep==6
+  w.advance(1) # Arrival is checked before moving on callback seven at 140ms.
+  doAssert w.casts[0].resolved and w.casts[0].effectStep==7
+  doAssert w.heroes[1].hp==10000-345
+
+block:
+  let w=fixture()
+  w.heroes[1].position=WorldPoint(x:referenceDistance(20))
+  w.heroes[2].team=BlueTeam
+  w.heroes[2].position=WorldPoint(x:referenceDistance(620))
+  doAssert w.invoke(UltimateAbility,105)
+  w.advance(millisecondsToTicks(400)+1)
+  doAssert w.casts[0].targetId==101 # Search is centered on target, not nearby orb.
+  doAssert w.casts[0].bouncePauseSteps==10
+  let hash=Game(world:w).stateHash()
+  dec w.casts[0].bouncePauseSteps
+  doAssert Game(world:w).stateHash()!=hash
+
+echo "Checking sacrifice script's greater-than-one caster-life guard"
+for sample in [(1'i32,0'i32,false),(2'i32,9999'i32,true)]:
+  let w=fixture()
+  w.heroes[0].hp=sample[0];w.heroes[0].damageRemainder=sample[1]
+  w.heroes[0].mana=1000
+  w.footmen.add Footman(id:1000,team:RedTeam,hp:550,
+    position:WorldPoint(x:referenceDistance(100)))
+  doAssert w.invoke(PassiveAbility,1000)
+  w.advance(millisecondsToTicks(400))
+  doAssert (w.footmen[0].hp==0)==sample[2]
+  doAssert w.heroes[0].mana==1000-25+(if sample[2]:330 else:0)
+
 echo "Frost Regent checks passed"

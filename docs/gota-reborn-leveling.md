@@ -98,7 +98,8 @@ follow-up used version 108;
 [Duskwarden’s fractional threshold](gota-reborn-duskwarden.md) used version 111;
 [Frost Warden’s endcast cleanup](gota-reborn-frost-warden.md) used version 112;
 [Stormbound Knight’s scripted projectile](gota-reborn-stormbound-knight.md) used version 113;
-[Veilbinder’s fractional patients](gota-reborn-veilbinder.md) advances gameplay version to 114;
+[Veilbinder’s fractional patients](gota-reborn-veilbinder.md) used version 114;
+[Frost Regent’s scripted orb](gota-reborn-frost-regent.md) advances gameplay version to 115;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

@@ -5,7 +5,7 @@ roster ordinal. The four original GotA icon files and the existing model preset
 remain asset identifiers; neither the public hero name nor the new spell names
 reuse their reference counterparts' names. Only this hero's individual kit was migrated in its hero-port commit. The
 subsequent [shared leveling change](gota-reborn-leveling.md) raises all heroes to
-level 25; the other nine retain their own existing stat tables.
+level 25. All fifteen approved hero core kits have since been ported.
 
 ## Verified reference inputs
 
@@ -48,7 +48,7 @@ that every Warcraft timer runs on GotA's tick boundaries.
 | Q — Winterburst | Selected enemy plus 200-unit splash. Primary total damage 125/200/275/350; neighboring enemies receive 75/100/125/150. Mana 125/150/170/190; cooldown 8 s; range 600. Movement and attack slow lasts 4 s. |
 | W — Rime Mantle | Selected allied hero or lane creep, including self. Armor +3/5/7/9 for 40 s; mana 50; cooldown 5 s; range 800. Melee attackers receive 30% movement slow and 20 attack-speed reduction for 2 s on heroes or 3 s on creeps. |
 | E — Soul Tithe | Consumes an allied lane creep at any positive health. Converts 15/30/45/60% of current health to mana, costing 25 mana. Cooldown 35/30/25/20 s; range 400. No kill gold or XP. This replaces the old generic third-slot effect with an active spell. |
-| R — Endless Winter | Selected enemy launches a homing orb at 675 WC units/s. Damage 280/370/460 per hit; ten additional bounces (eleven possible impacts), a 600-unit search radius, visible living enemy targets, and a nominal 0.2 s bounce pause. May revisit earlier targets, excluding the immediately previous target. Costs 200/325/500 mana; cooldown 145/115/60 s; cast range 750. Frost slowing lasts 4 s. The initial tiny disable is quantized to one tick. |
+| R — Endless Winter | Selected enemy launches a homing orb at 675 WC units/s. Damage 280/370/460 per hit; ten additional bounces (eleven possible impacts), a 600-unit search radius, visible living enemy targets, and ten skipped 20ms callbacks after selecting each new target. May revisit earlier targets, excluding the immediately previous target. Costs 200/325/500 mana; cooldown 145/115/60 s; cast range 750. Frost slowing lasts 4 s. The initial tiny disable is quantized to one tick. |
 
 Ordinary abilities unlock at 1/3/5/7. The ultimate unlocks at 6/11/16, rather
 than the legacy 6/12/18. Every spell has one ordinary cooldown, with no legacy
@@ -93,3 +93,49 @@ Engine inheritance was cross-checked against
 and [attribute behavior discussion](https://www.reddit.com/r/WC3/comments/qldguz/).
 Those explain inherited engine behavior; map-authored numbers come from the
 local archive, and no later-patch hero values were substituted.
+
+## Scripted orb and sacrifice follow-up — gameplay 115
+
+ET4 registers EN4 on a repeating **0.02s** timer. EN4 first consumes its
+pause counter if positive. Otherwise it checks distance to the selected unit:
+when farther than **20 reference units**, it moves **13.5** toward that unit
+and waits for the next callback. Impact is the other branch, so arrival is
+checked before movement rather than immediately after a move. This implements
+675 units/s on the map's own timer, rather than one 675-speed step every 30ms.
+
+After impact EN4 searches within 600 of the **target's coordinates**, not the
+nearby orb. It keeps the orb's actual position, selects a new target and sets
+the pause counter to **10**. Those ten callbacks are skipped; movement or impact
+can resume on the eleventh callback, 220ms after the previous impact. The
+adapter now derives due 20ms callbacks from elapsed time since release, without
+accumulating rounded intervals. It does not execute a callback on release.
+The existing eleven-impact limit, full rank damage, visible target selection,
+caster-death persistence and dead-target handling remain intact.
+
+The callback count and renamed `bouncePauseSteps` ledger clone and contribute
+to replay hashes. GotA resolves callbacks on its 30ms clock, so two callbacks
+may observe the same published target position. Fixed-point movement rounding,
+native RNG/enumeration order, special target categories, removed handles and
+historical helper spell timing remain adapters rather than full Warcraft parity.
+
+KUO also explicitly requires caster `UNIT_STATE_LIFE > 1` before converting
+mana and killing the allied creep. Soul Tithe now checks fractional current life
+for that condition. At exactly one HP it spends its ordinary cast cost/cooldown
+but leaves the creep alive; at 1.0001 HP the script can execute. Its current
+integer mana pool retains the existing conversion quantization.
+
+The public reference card and BASIC guide now use Frost Regent's current name,
+original colorful icons, stats and skill gates. The obsolete guide claim that
+Soul Tithe roots enemies has been removed. No reference artwork or terrain is
+imported, and the downloaded map and extracts remain untracked.
+
+Follow-up validation: the new release/callback regression failed before the
+change and passes for all three ultimate ranks. Checks cover 20ms callback
+accumulation, no release-step impact, pre-move arrival, the ten skipped
+callbacks, no impact-position snap, target-centered bounce searches, pause-
+sensitive hashes, snapshot reproduction and the one-HP sacrifice boundary.
+Existing checks retain eleven impacts and full damage. Frost Regent, content,
+base, spells, abilities, replays, host, controls, tooltips, observations and
+Frost Warden passed (11 modules total), plus the native GotA build. Archive
+hash, script constants/guards, original icon paths and guide synchronization
+were verified. The existing colorful Endless Winter icon was visually checked.

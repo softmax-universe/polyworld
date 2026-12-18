@@ -340,11 +340,11 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Bonus armor", $([3, 5, 7, 9][clamp(rank - 1, 0'i32, 3'i32)]))
   of BoneMarionette:
     result.subtitle = rankLabel & " / Allied lane creep"
-    result.description = "Consumes an allied lane creep to recover mana from its remaining health. Grants no kill gold or experience."
+    result.description = "Consumes an allied lane creep to recover mana from its remaining health. Grants no kill gold or experience. The caster must have more than one health; otherwise the mana cost is spent without sacrificing the creep."
     result.rows.add ("Health converted", $(15 * max(1'i32, rank)) & "%")
   of BoundVoid:
     result.subtitle = rankLabel & " / Selected enemy"
-    result.description = "Launches a slowing orb that damages an enemy, then bounces to another nearby visible enemy. It can revisit earlier targets."
+    result.description = "Launches a slowing orb that damages an enemy, then bounces to another nearby visible enemy. It briefly pauses between bounces and can revisit earlier targets."
     result.rows.add ("Additional bounces", "10")
   else: discard
   if spec.damage > 0:

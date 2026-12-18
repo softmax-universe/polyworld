@@ -595,6 +595,35 @@ if selfRespawnTicks > 0 then
 end if
 ```
 
+## Frost Regent support kit
+
+Frost Regent is class ID 7. Strength is 18 + 1.55/level, agility 15 + 2 and
+primary intelligence 18 + 3.25. At levels 1/25, HP is 492/1195 and mana
+234/1248. Ordinary attack damage is 42–51 at level one, 120–129 at level 25.
+Movement is 315 reference units/s and ordinary attack range 550 reference units.
+
+Q Winterburst deals 125/200/275/350 total magical damage to the selected enemy
+and 75/100/125/150 to neighbors within 200. Movement slows 30% and attacks
+20% for four seconds. Range is 600, mana 125/150/170/190, cooldown 8s.
+W Rime Mantle grants an allied hero or creep 3/5/7/9 armor for forty seconds.
+Melee attackers are chilled for two seconds on heroes or three on creeps.
+Range is 800, mana 50, cooldown 5s. E Soul Tithe consumes an allied lane creep
+at any positive health, converting 15/30/45/60% of its current health to mana,
+without kill gold or XP. Range is 400, mana 25, cooldown 35/30/25/20s. The
+caster must have more than one current HP; at one HP the cast spends its cost
+without sacrificing the creep. E is active and does not root enemies.
+R Endless Winter deals 280/370/460 magical damage per hit, with ten additional
+bounces (eleven possible impacts), frost slowing, and a visible living-enemy
+search within 600 of each target. Targets may be revisited, excluding the
+immediately previous target. Range is 750, mana 200/325/500 and cooldown
+145/115/60s. Its scripted 20ms callbacks move 13.5 units when farther than 20
+from the target; arrival is checked before movement. Ten callbacks are skipped
+between bounces. Released orbs survive caster death. Callbacks resolve on the
+30ms simulation clock without interval drift. All four abilities are active,
+with a 0.4s cast point. Q/W/E rank gates are 1/3/5/7, R 6/11/16; hero levels
+do not amplify spells automatically.
+See [port notes](../../docs/gota-reborn-frost-regent.md) for engine limits.
+
 ## Veilbinder rescue healer kit
 
 Veilbinder uses stable class token `Warlock` (ID 8). Strength is 16 + 1.85/level,
@@ -832,7 +861,6 @@ pause, transformation, mana overflow, visibility and unit-category limitations.
 | --- | --- | --- | --- |
 | Stormbound Knight | Q: Thunderbrand | Area stun for 2 seconds | 100 |
 | Druid | R: Golem Seed | Root for 2 seconds | 49 |
-| Lich | W: Bone Marionette | Root for 1.5 seconds | 49 |
 
 Control durations stay fixed at every rank and hero level. Effects apply on impact to enemy
 heroes and creeps; buildings and gods are immune. A stun stops movement,

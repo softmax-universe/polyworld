@@ -351,7 +351,7 @@ type
     impact*: int32
     ends*: int32
     resolved*, released*: bool
-    bouncesLeft*, nextBounceTick*, serial*: int32
+    bouncesLeft*, bouncePauseSteps*, serial*: int32
     effectStarted*, effectStep*: int32
     carrierHit*: bool
     waveDamageSpent*: int64 # Nominal wave damage in ten-thousandths of one HP.
@@ -6196,6 +6196,8 @@ proc resolveFrostSpell(world: World, spell: var SpellCast): bool =
       world.footmen[creep].frost.armorRank = buff.armorRank
       world.footmen[creep].frost.armorTicks = buff.armorTicks
   of BoneMarionette:
+    # KUO only performs its scripted sacrifice above one real HP.
+    if int64(hero.hp) * 10000 - hero.damageRemainder <= 10000: return
     let creep = world.footmanIndex(spell.targetId)
     if creep < 0 or world.footmen[creep].camp != 0: return
     let mana = world.footmen[creep].hp * 15 * spell.level div 100
@@ -6209,47 +6211,50 @@ proc resolveFrostSpell(world: World, spell: var SpellCast): bool =
   else: discard
 
 proc advanceWinterChain(world: World, spell: var SpellCast) =
-  ## Homing travel, visible random bounce targets, and ten additional bounces.
+  ## EN4's 20ms timer: move 13.5 units only when farther than 20, then retry.
   spell.ends = world.tick + ticks(1)
-  if world.tick < spell.started + millisecondsToTicks(400) or
-    world.tick < spell.nextBounceTick:
+  let callbacks = max(0'i32, world.tick - spell.effectStarted) * TickMilliseconds div 20
+  while spell.effectStep < callbacks:
+    inc spell.effectStep
+    if spell.bouncePauseSteps > 0:
+      dec spell.bouncePauseSteps
+      continue
+    let caster = world.heroIndex(spell.heroId)
+    var target: WorldObject
+    if caster < 0 or not world.spellTarget(spell.targetId, target):
+      spell.resolved = true
       return
-  let caster = world.heroIndex(spell.heroId)
-  var target: WorldObject
-  if caster < 0 or not world.spellTarget(spell.targetId, target):
-    spell.resolved = true
-    return
-  let step = referenceStep(675)
-  if not within(spell.position, target.position, max(step, referenceDistance(20))):
-    spell.position = spell.position + scaledPlanar(target.position - spell.position, step)
-    return
-  spell.position = target.position
-  let hero = world.heroes[caster]
-  if target.alive:
-    world.hitSpellTarget(spell, target.id)
-    world.frostSlow(target.id, ticks(4))
-  if spell.bouncesLeft <= 0:
-    spell.resolved = true
-    spell.ends = world.tick + 12
-    return
-  var candidates: seq[int32]
-  template consider(candidateId: int32) =
-    if candidateId != spell.targetId:
-      var candidate: WorldObject
-      if world.spellTarget(candidateId, candidate) and candidate.alive and
-        candidate.faction != hero.team.ord.int32 and
-        world.visible(hero.team, candidate.position) and
-        within(spell.position, candidate.position, referenceDistance(600)):
-          candidates.add(candidateId)
-  for other in world.heroes: consider(other.id)
-  for other in world.footmen: consider(other.id)
-  if candidates.len == 0:
-    spell.resolved = true
-    spell.ends = world.tick + 12
-    return
-  spell.targetId = candidates[world.rng.below(candidates.len.int32)]
-  dec spell.bouncesLeft
-  spell.nextBounceTick = world.tick + millisecondsToTicks(200)
+    if not within(spell.position, target.position, referenceDistance(20)):
+      spell.position = spell.position + scaledPlanar(target.position - spell.position,
+        referenceDistance(27) div 2)
+      continue
+    # Native impact uses the target point without snapping the flying orb there.
+    let hero = world.heroes[caster]
+    if target.alive:
+      world.hitSpellTarget(spell, target.id)
+      world.frostSlow(target.id, ticks(4))
+    if spell.bouncesLeft <= 0:
+      spell.resolved = true
+      spell.ends = world.tick + 12
+      return
+    var candidates: seq[int32]
+    template consider(candidateId: int32) =
+      if candidateId != spell.targetId:
+        var candidate: WorldObject
+        if world.spellTarget(candidateId, candidate) and candidate.alive and
+            candidate.faction != hero.team.ord.int32 and
+            world.visible(hero.team, candidate.position) and
+            within(target.position, candidate.position, referenceDistance(600)):
+              candidates.add(candidateId)
+    for other in world.heroes: consider(other.id)
+    for other in world.footmen: consider(other.id)
+    if candidates.len == 0:
+      spell.resolved = true
+      spell.ends = world.tick + 12
+      return
+    spell.targetId = candidates[world.rng.below(candidates.len.int32)]
+    dec spell.bouncesLeft
+    spell.bouncePauseSteps = 10
 
 proc burstShell*(world: World, targetId: int32) =
   ## Consume the shell before emitting any damage, including replacement bursts.
@@ -8907,7 +8912,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(spell.serial)
     hash.addHashy(spell.released)
     hash.addHashy(spell.bouncesLeft)
-    hash.addHashy(spell.nextBounceTick)
+    hash.addHashy(spell.bouncePauseSteps)
     hash.addHashy(spell.effectStarted)
     hash.addHashy(spell.effectStep)
     hash.addHashy(spell.waveDamageSpent)

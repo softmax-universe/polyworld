@@ -1351,168 +1351,92 @@
           </div>
         </article>
 
-        <!-- Lich -->
+        <!-- Frost Regent -->
         <article class="hero-card" id="lich">
           <div class="hero-head">
             <div class="portrait red">
-              <img src="../../../../polyworld_art/characters/chargen/portraits/lich.profile.png" alt="Lich">
-              <div class="lvl">1-20</div>
+              <img src="../../../../polyworld_art/characters/chargen/portraits/lich.profile.png" alt="Frost Regent">
+              <div class="lvl">1–25</div>
             </div>
             <div>
               <div class="team red">RED TEAM</div>
-              <h3>LICH</h3>
-              <div class="role" style="color:var(--red)">MAGE · CONTROL MAGE</div>
+              <h3>FROST REGENT</h3>
+              <div class="role" style="color:var(--red)">RANGED · FROST SUPPORT</div>
               <div class="stats">
-                <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>312 → 1110</b><span class="muted">HP +42/LVL</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/mana.png" alt=""><div><b>204 → 830</b><span class="muted">MANA · LEVEL 1 → 20</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>24 → 214</b><span class="muted">BASIC DAMAGE +10/LVL</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>5.50</b><span class="muted">RANGE</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>2.35 → 2.80</b><span class="muted">MOVE</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/damage.png" alt=""><div><b>0.80</b><span class="muted">ATTACKS / S</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>492 → 1195</b><span class="muted">HP · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/mana.png" alt=""><div><b>234 → 1248</b><span class="muted">MANA · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>42–51 → 120–129</b><span class="muted">ORDINARY DAMAGE · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>550</b><span class="muted">ATTACK RANGE · REFERENCE UNITS</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>315</b><span class="muted">REFERENCE UNITS / S</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/damage.png" alt=""><div><b>1.7s</b><span class="muted">BASE ATTACK TIME · BEFORE HASTE</span></div></div>
               </div>
-              <div class="bars">
-                <div class="bar hp"><i style="width:23%"></i><div class="bar-label"><span>HEALTH</span><span>312 → 1110</span></div></div>
-                <div class="bar mp"><i style="width:100%"></i><div class="bar-label"><span>MANA</span><span>204 → 830</span></div></div>
-              </div>
+              <p>Strength 18 + 1.55/level · Agility 15 + 2/level · Primary intelligence 18 + 3.25/level. Base health regeneration 0.25 HP/s before attributes.</p>
+              <p>All four abilities are active. Spend skill points: Q/W/E ranks unlock at levels 1/3/5/7, R at 6/11/16. Spell strength follows learned rank. Distances use reference units (128 per terrain tile). Active skills have a 0.4s cast point; callbacks resolve on 30ms simulation steps.</p>
             </div>
           </div>
           <div class="abilities">
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/ice_spear.png" alt="" loading="lazy">
-                  <kbd class="key">Q</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="11"/><path class="icon-line" d="M24 5v10m0 18v10M5 24h10m18 0h10"/><circle class="icon-core" cx="24" cy="24" r="3"/></svg>
-                  <div><span>Affects</span><b>Single target</b></div>
-                </div>
-              </div>
-              <h4>Ice Spear</h4>
-              <p class="cast-type">Projectile</p>
-              <table class="ability-levels" aria-label="Ice Spear spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/ice_spear.png" alt="Winterburst" loading="lazy"><kbd class="key">Q</kbd></div></div>
+              <h4>Winterburst</h4>
+              <p class="cast-type">Selected enemy / frost burst</p>
+              <table class="ability-levels" aria-label="Winterburst ranks">
+                <caption>Learned rank values · damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Primary total damage</th><th scope="col">Nearby damage</th><th scope="col">Mana</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>49</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>73</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>98</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>122</td></tr>
+                  <tr><th scope="row">1</th><td>1</td><td>125</td><td>75</td><td>125</td></tr>
+                  <tr><th scope="row">2</th><td>3</td><td>200</td><td>100</td><td>150</td></tr>
+                  <tr><th scope="row">3</th><td>5</td><td>275</td><td>125</td><td>170</td></tr>
+                  <tr><th scope="row">4</th><td>7</td><td>350</td><td>150</td><td>190</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>30</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>3</span><span class="ability-charge-pips" aria-hidden="true"><span></span><span></span><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>2s</dd></div>
-                <div><dt>Recharge</dt><dd>12s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>Instant</dd></div>
-                <div><dt>Cast range</dt><dd>6.67 tiles</dd></div>
-              </dl>
-              <p class="bonus">Follows the selected enemy. A ground shot hits the first enemy along its path.</p>
+              <p class="bonus">600 range, 8s cooldown. Deals magical damage to the selected enemy and enemies within 200. Slows movement by 30% and attacks by 20% for four seconds. Excludes buildings.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/bone_marionette.png" alt="" loading="lazy">
-                  <kbd class="key">W</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="18"/></svg>
-                  <div><span>Footprint</span><b>Circle</b></div>
-                </div>
-              </div>
-              <h4>Bone Marionette</h4>
-              <p class="cast-type">Area cast</p>
-              <p>Roots enemy heroes and creeps for 1.5 seconds. Duration does not scale with rank.</p>
-              <table class="ability-levels" aria-label="Bone Marionette spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/frost_sigil.png" alt="Rime Mantle" loading="lazy"><kbd class="key">W</kbd></div></div>
+              <h4>Rime Mantle</h4>
+              <p class="cast-type">Selected ally / protective armor</p>
+              <table class="ability-levels" aria-label="Rime Mantle ranks">
+                <caption>Learned rank values · damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Bonus armor</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>49</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>73</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>98</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>122</td></tr>
+                  <tr><th scope="row">1</th><td>1</td><td>3</td></tr>
+                  <tr><th scope="row">2</th><td>3</td><td>5</td></tr>
+                  <tr><th scope="row">3</th><td>5</td><td>7</td></tr>
+                  <tr><th scope="row">4</th><td>7</td><td>9</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>48</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>9s</dd></div>
-                <div><dt>Recharge</dt><dd>9s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>1s</dd></div>
-                <div><dt>Cast range</dt><dd>5 tiles</dd></div>
-                <div><dt>Radius</dt><dd>2 tiles</dd></div>
-                <div><dt>Visual effect</dt><dd>Hemisphere</dd></div>
-              </dl>
-              <p class="bonus">Locks at your aimed map position. Hits all enemies in the circle at impact.</p>
+              <p class="bonus">50 mana, 5s cooldown, 800 range. Protects an allied hero or lane creep, including self, for forty seconds. Melee attackers receive 30% movement slow and 20% attack slow for two seconds on heroes or three seconds on creeps.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/frost_sigil.png" alt="" loading="lazy">
-                  <kbd class="key">E</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="11"/><path class="icon-line" d="M24 5v10m0 18v10M5 24h10m18 0h10"/><circle class="icon-core" cx="24" cy="24" r="3"/></svg>
-                  <div><span>Affects</span><b>Single target</b></div>
-                </div>
-              </div>
-              <h4>Frost Sigil</h4>
-              <p class="cast-type">Projectile</p>
-              <table class="ability-levels" aria-label="Frost Sigil spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/bone_marionette.png" alt="Soul Tithe" loading="lazy"><kbd class="key">E</kbd></div></div>
+              <h4>Soul Tithe</h4>
+              <p class="cast-type">Selected allied lane creep / mana conversion</p>
+              <table class="ability-levels" aria-label="Soul Tithe ranks">
+                <caption>Learned rank values · damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Current health converted</th><th scope="col">Cooldown</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>14</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>21</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>28</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>35</td></tr>
+                  <tr><th scope="row">1</th><td>1</td><td>15%</td><td>35s</td></tr>
+                  <tr><th scope="row">2</th><td>3</td><td>30%</td><td>30s</td></tr>
+                  <tr><th scope="row">3</th><td>5</td><td>45%</td><td>25s</td></tr>
+                  <tr><th scope="row">4</th><td>7</td><td>60%</td><td>20s</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>0</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>8s</dd></div>
-                <div><dt>Recharge</dt><dd>8s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>Instant</dd></div>
-                <div><dt>Cast range</dt><dd>6 tiles</dd></div>
-              </dl>
-              <p class="bonus">Follows the selected enemy. A ground shot hits the first enemy along its path.</p>
+              <p class="bonus">25 mana, 400 range. Consumes an allied lane creep at any positive health to restore mana from its remaining health. Grants no kill gold or XP. Caster must have more than one current HP; at one HP the cost is spent but the creep is not sacrificed.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/bound_void.png" alt="" loading="lazy">
-                  <kbd class="key">R</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><path fill-rule="evenodd" d="M42 24a18 18 0 1 0-36 0a18 18 0 1 0 36 0M32 24a8 8 0 1 1-16 0a8 8 0 1 1 16 0"/></svg>
-                  <div><span>Footprint</span><b>Ring</b></div>
-                </div>
-              </div>
-              <h4>Bound Void</h4>
-              <p class="cast-type">Area cast</p>
-              <table class="ability-levels" aria-label="Bound Void spell levels">
-                <caption>Base rank values · 3 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/bound_void.png" alt="Endless Winter" loading="lazy"><kbd class="key">R</kbd></div></div>
+              <h4>Endless Winter</h4>
+              <p class="cast-type">Selected enemy / bouncing frost orb</p>
+              <table class="ability-levels" aria-label="Endless Winter ranks">
+                <caption>Learned rank values · damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage per hit</th><th scope="col">Mana</th><th scope="col">Cooldown</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>6</td><td>262</td></tr>
-                  <tr><th scope="row">2</th><td>12</td><td>393</td></tr>
-                  <tr><th scope="row">3</th><td>18</td><td>524</td></tr>
+                  <tr><th scope="row">1</th><td>6</td><td>280</td><td>200</td><td>145s</td></tr>
+                  <tr><th scope="row">2</th><td>11</td><td>370</td><td>325</td><td>115s</td></tr>
+                  <tr><th scope="row">3</th><td>16</td><td>460</td><td>500</td><td>60s</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>110</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>27s</dd></div>
-                <div><dt>Recharge</dt><dd>27s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>1s</dd></div>
-                <div><dt>Cast range</dt><dd>6.5 tiles</dd></div>
-                <div><dt>Radius</dt><dd>2 tiles</dd></div>
-                <div><dt>Inner radius</dt><dd>0.67 tiles</dd></div>
-                <div><dt>Visual effect</dt><dd>Torus</dd></div>
-              </dl>
-              <p class="bonus">Locks at your aimed map position. Hits all enemies in the ring at impact. The center is safe.</p>
+              <p class="bonus">750 cast range. A homing orb deals magical damage and frost slow on each hit, with up to ten additional bounces. Searches visible living enemies within 600 of each struck target. Briefly pauses between bounces. May revisit earlier targets, excluding the immediately previous target. Released orbs survive caster death.</p>
             </article>
           </div>
         </article>

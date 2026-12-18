@@ -488,4 +488,108 @@ for rank in 1'i32 .. 4:
     w.advance(released+millisecondsToTicks(1000)-w.tick)
     doAssert restoredEnemy.hp==(if rank==1:9992'i32 else:10000'i32)
 
+proc releaseLoom(w:World,caster,rank:int32,point=WorldPoint()) =
+  w.casts.add SpellCast(ability:VoidPortal,heroId:caster,level:rank,released:true,
+    position:point,effectStarted:w.tick,ends:w.tick+ticks(30))
+  w.advanceSpells()
+
+echo "Checking opposing Loom helpers combine and cleanup removes both signs"
+for rank in 1'i32 .. 3:
+  let w=fixture()
+  w.releaseLoom(100,rank)
+  doAssert w.heroes[1].veil.loomArmor==100 and w.heroes[3].veil.loomArmor== -100
+  w.releaseLoom(105,rank)
+  doAssert w.heroes[1].veil.loomArmor==0 and w.heroes[3].veil.loomArmor==0
+  let pending=w.clone()
+  let changed=w.clone()
+  changed.heroes[1].veil.loomPositive+=100
+  changed.heroes[1].veil.loomNegative-=100
+  doAssert changed.heroes[1].veil.loomArmor==0
+  doAssert Game(world:changed).stateHash()!=Game(world:pending).stateHash()
+  w.advance(millisecondsToTicks(2000))
+  doAssert w.heroes[1].veil.loomArmor==0 and w.heroes[3].veil.loomArmor==0
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  w.advance(millisecondsToTicks(2000))
+  doAssert Game(world:w).stateHash()==hash
+
+block:
+  let w=fixture()
+  w.releaseLoom(100,3)
+  w.advance(millisecondsToTicks(2000))
+  doAssert w.heroes[1].veil.loomArmor==300
+  w.releaseLoom(105,1)
+  doAssert w.heroes[1].veil.loomArmor==200 and w.heroes[3].veil.loomArmor== -200
+  w.advance(millisecondsToTicks(12000))
+  doAssert w.heroes[1].veil.loomArmor==0 and w.heroes[3].veil.loomArmor==0
+  w.advance(ticks(1))
+  doAssert w.heroes[1].veil.loomArmor==0 and w.heroes[3].veil.loomArmor==0
+  # NH4 only changes an existing helper's level; it cannot re-add one removed
+  # by the other cast's NF4 cleanup.
+
+echo "Checking corpse grace cleanup, revived helpers and delayed removal of fresh helpers"
+for rank in 1'i32 .. 3:
+  let w=fixture()
+  w.releaseLoom(100,rank)
+  w.advance(millisecondsToTicks(2000))
+  w.heroes[1].hp=0;w.heroes[1].state=Dying
+  w.advance(ticks(6+6*rank)-millisecondsToTicks(2000))
+  doAssert w.heroes[1].veil.loomPositive==300
+  doAssert w.loomRemovals.len==1
+  let deadline=w.loomRemovals[0].ends
+  doAssert deadline==w.tick+millisecondsToTicks(5100)
+  let corpse=w.clone()
+  let corpseHash=Game(world:w).stateHash()
+  inc w.loomRemovals[0].ends
+  doAssert Game(world:w).stateHash()!=corpseHash
+  w.restore(corpse)
+  w.heroes[1].hp=100;w.heroes[1].state=Marching
+  w.advance(millisecondsToTicks(1000))
+  doAssert w.heroes[1].veil.loomArmor==300
+  w.releaseLoom(105,3)
+  doAssert w.heroes[1].veil.loomArmor==200
+  w.advance(deadline-w.tick-1)
+  doAssert w.heroes[1].veil.loomPositive==300 and w.heroes[1].veil.loomNegative<0
+  w.advance(1)
+  doAssert w.loomRemovals.len==0 and w.heroes[1].veil.loomArmor==0
+  w.advance(ticks(1))
+  doAssert w.heroes[1].veil.loomArmor==0
+  let hash=Game(world:w).stateHash()
+  w.restore(corpse)
+  w.heroes[1].hp=100;w.heroes[1].state=Marching
+  w.advance(millisecondsToTicks(1000))
+  w.releaseLoom(105,3)
+  w.advance(deadline-w.tick+ticks(1))
+  doAssert Game(world:w).stateHash()==hash
+
+block:
+  let g=newGame(generateMap(61),100000,10,false,ReplayData(),drafting=false)
+  let w=g.world
+  w.spawnTimerTicks=100000;w.heroTurnTicks=100000;w.preparationTicks=PreparationTicks
+  for hero in w.heroes:
+    hero.hp=0;hero.state=Dying;hero.deathTicks= -100000
+  for building in w.buildings.mitems:building.hp=0
+  let caster=w.heroes[0]
+  let target=w.heroes[1]
+  caster.class=Warlock;caster.hp=caster.maxHp;caster.state=Marching
+  target.hp=100;target.state=Marching;target.gold=100000
+  target.place(caster.position)
+  w.releaseLoom(caster.id,3,caster.position)
+  doAssert target.veil.loomArmor==100
+  target.veil.graveTicks=ticks(5)
+  w.casts.add SpellCast(ability:SeveringVerdict,heroId:w.heroes[5].id,
+    targetId:target.id,level:1,released:true,ends:w.tick+ticks(1))
+  w.advanceSpells()
+  doAssert target.hp<=0 and target.veil.graveTicks==0
+  doAssert target.veil.loomArmor==100 # AIde helpers are not execution-stripped buffs.
+  g.tickWorld(nil)
+  doAssert target.state==Dying and target.veil.loomPositive==100
+  let corpse=w.clone()
+  doAssert w.applyBuyback(target.id)
+  doAssert w.heroes[1].veil.loomArmor==100
+  let hash=g.stateHash()
+  w.restore(corpse)
+  doAssert w.applyBuyback(w.heroes[1].id)
+  doAssert g.stateHash()==hash
+
 echo "Veilbinder checks passed"

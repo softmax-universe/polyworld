@@ -130,9 +130,12 @@ type
     blurNear*, blurReady*: bool
   VeilStatus* = object
     graveTicks*, slowTicks*, slowPercent*, loomArmor*: int32
+    loomPositive*, loomNegative*: int32
   GroveStatus* = object
     repelTicks*, guardTicks*, guardCaster*, regeneration*: int32
     auraRank*, auraTicks*: int32
+  LoomRemoval* = object
+    target*, ends*: int32
   CinderStatus* = object
     rank*, stacks*, ticks*: int32
   RangerStatus* = object
@@ -428,6 +431,7 @@ type
     spikeImpacts*: seq[SpikeImpact]
     winterBinds*: seq[WinterBind]
     stormSights*: seq[StormSight]
+    loomRemovals*: seq[LoomRemoval]
     stormVisionActive: bool
     itemUses*: seq[ItemUse]
     attackEffects*: seq[AttackEffect]
@@ -1565,6 +1569,16 @@ proc rollNightEvade*(world:World,hero:Hero):bool =
 
 proc nightAttackSpeed(hero:Hero):int32 =
   if hero.night.blinkTicks>0:10000 else:0
+
+proc clearVeilBuffs(status:var VeilStatus) =
+  # A0NW/A0NU are permanent AIde abilities, not removable buff effects.
+  status=VeilStatus(loomPositive:status.loomPositive,loomNegative:status.loomNegative,
+    loomArmor:status.loomPositive+status.loomNegative)
+
+proc clearLoomArmor(status:var VeilStatus) =
+  status.loomPositive=0
+  status.loomNegative=0
+  status.loomArmor=0
 
 proc clearNightLife(hero:Hero) =
   hero.night.slowTicks=0
@@ -5055,7 +5069,7 @@ proc respawn(world: World, hero: Hero) =
   hero.clearRangerLifeState()
   hero.cinder = CinderStatus()
   hero.grove = GroveStatus()
-  hero.veil = VeilStatus()
+  hero.veil.clearVeilBuffs()
   hero.clearNightLife()
   hero.ember=EmberStatus()
   hero.guardian=GuardianStatus()
@@ -5481,7 +5495,7 @@ proc hitTarget(
     let victim=world.heroIndex(target)
     let creep=world.footmanIndex(target)
     template cleanse(unit:untyped) =
-      unit.veil=VeilStatus()
+      unit.veil.clearVeilBuffs()
       unit.dusk=DuskStatus()
       unit.grove=GroveStatus()
       unit.frost=FrostStatus()
@@ -5717,7 +5731,7 @@ proc die(world: World, hero: Hero) =
   hero.clearRangerLifeState()
   hero.cinder = CinderStatus()
   hero.grove = GroveStatus()
-  hero.veil = VeilStatus()
+  hero.veil.clearVeilBuffs()
   hero.clearNightLife()
   hero.ember=EmberStatus()
   hero.guardian=GuardianStatus()
@@ -6614,21 +6628,41 @@ proc advanceTwilightLoom(world:World,spell:var SpellCast) =
       if hero.hp>0 and hero.state!=Dying and
           within(spell.position,hero.position,referenceDistance(600)):
         spell.hitIds.add hero.id
+        # NG4's initial TQI adds the appropriate helper without resetting an
+        # already present ability's level. Opposite signs are separate AIde IDs.
+        if hero.team==team:
+          if hero.veil.loomPositive==0:hero.veil.loomPositive=100
+        elif hero.veil.loomNegative==0:hero.veil.loomNegative= -100
+        hero.veil.loomArmor=hero.veil.loomPositive+hero.veil.loomNegative
     spell.effectStep=1
   let elapsed=(world.tick-spell.effectStarted)*TickMilliseconds
   if elapsed>=seconds*1000:
     for id in spell.hitIds:
       let index=world.heroIndex(id)
-      if index>=0:world.heroes[index].veil.loomArmor=0
+      if index>=0:
+        let hero=world.heroes[index]
+        let removal=spell.effectStarted+ticks(seconds)+millisecondsToTicks(5100)
+        # NF4 removes both helpers immediately on living heroes. For a corpse,
+        # RUI/RQI remove them 5.1s later, even if the hero revives meanwhile.
+        if (hero.hp>0 and hero.state!=Dying) or world.tick>=removal:
+          hero.veil.clearLoomArmor()
+        else:world.loomRemovals.add LoomRemoval(target:id,ends:removal)
     spell.resolved=true
     spell.ends=world.tick+12
     return
-  spell.effectStep=1+elapsed div 1000
-  for id in spell.hitIds:
-    let index=world.heroIndex(id)
-    if index>=0 and world.heroes[index].hp>0 and world.heroes[index].state!=Dying:
-      world.heroes[index].veil.loomArmor=min(40'i32,spell.effectStep)*100*
-        (if world.heroes[index].team==team:1'i32 else: -1'i32)
+  let step=1+elapsed div 1000
+  if step!=spell.effectStep:
+    spell.effectStep=step
+    for id in spell.hitIds:
+      let index=world.heroIndex(id)
+      if index>=0 and world.heroes[index].hp>0 and world.heroes[index].state!=Dying:
+        let hero=world.heroes[index]
+        # Later NG4 callbacks set levels only; an absent helper stays absent
+        # after another cast's cleanup until a new spell adds it again.
+        if hero.team==team:
+          if hero.veil.loomPositive!=0:hero.veil.loomPositive=min(40'i32,step)*100
+        elif hero.veil.loomNegative!=0:hero.veil.loomNegative= -min(40'i32,step)*100
+        hero.veil.loomArmor=hero.veil.loomPositive+hero.veil.loomNegative
   spell.ends=world.tick+ticks(1)
 
 proc resolveVeilSpell(world:World,spell:SpellCast):bool =
@@ -7881,6 +7915,15 @@ proc advanceVirulentSting(world:World,spell:var SpellCast) =
 
 proc advanceSpells*(world: World) =
   ## Resolves due effects and bounds the retained impact presentation state.
+  var removalWrite=0
+  for removal in world.loomRemovals:
+    if world.tick>=removal.ends:
+      let index=world.heroIndex(removal.target)
+      if index>=0:world.heroes[index].veil.clearLoomArmor()
+    else:
+      world.loomRemovals[removalWrite]=removal
+      inc removalWrite
+  world.loomRemovals.setLen(removalWrite)
   var write = 0
   for read in 0 ..< world.casts.len:
     var spell = world.casts[read]
@@ -8923,6 +8966,8 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.heroTurnStart)
   hash.addHashy(world.rng)
   hash.addHashy(world.matchSeed)
+  hash.addHashy(world.loomRemovals.len)
+  for removal in world.loomRemovals:hash.addHashy(removal)
   hash.addHashy(world.spikeImpacts.len)
   for impact in world.spikeImpacts:hash.addHashy(impact)
   hash.addHashy(world.winterBinds.len)

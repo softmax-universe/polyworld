@@ -128,8 +128,11 @@ The ordinary NV4 path searches **600**, although the carrier's Area field is
 The group is captured once: leaving does not remove the effect and later
 entrants are not added. The immediate TriggerEvaluate installs the first ±1
 armor; subsequent one-second evaluations increase the absolute value by one.
-Cleanup removes the effect at 12/18/24 seconds. Ordinary immunity does not
-prevent these hidden AIde armor abilities, and ordinary dispels leave them.
+Cleanup runs at 12/18/24 seconds under the existing callback-count adapter.
+Positive and negative AIde helpers are separate and combine; cleanup removes
+both on living heroes, or schedules removal 5.1 seconds later on dead heroes.
+Ordinary immunity does not prevent these hidden armor abilities, and ordinary
+dispels leave them. See the gameplay-151 follow-up for lifecycle details.
 The h007 flying dummy has 800 day/night sight and a five-second timed life;
 GotA supplies the corresponding temporary point-vision source.
 
@@ -310,3 +313,54 @@ replays, host, controls, tooltips, observations, attacks, Nightveil and Frost
 Regent (13 modules), plus the native GotA build. The archive SHA-256, A0NQ's
 AHtb/1300/homing/0.01s fields, NE4's independent poison timer and embedded guide
 synchronization were verified. No reference archive or extracted content is tracked.
+
+
+## Independent armor helpers and cleanup — gameplay 151
+
+NG4 uses two different AIde abilities: A0NW supplies +1/+2/... armor and
+A0NU supplies -1/-2/... armor, with forty authored levels each. The two signs
+can coexist. Initial TQI adds the relevant helper; later callbacks call only
+SetUnitAbilityLevel. Thus a new cast does not reset an existing helper's level
+on addition, and periodic callbacks cannot recreate a missing helper.
+The old port kept one signed scalar and overwrote it for each active cast,
+so opposing Twilight Loom casts incorrectly replaced one another.
+
+Veilbinder now keeps positive and negative helper levels separately and sums
+them for armor. The existing fixed cohort, initial one-point application,
+one-second ramp, normal 12/18/24s lifetimes and level-forty cap remain. This
+retains the established initial-evaluation/counting adapter; no new measurement
+of native GetTriggerEvalCount/event priority is claimed.
+
+NF4 removes **both** helpers from each living marked hero at cleanup, including
+the other cast's helper. Later periodic level changes cannot re-add them. For
+a dead marked hero, NF4 invokes RUI separately for both IDs with **5.1 seconds**;
+RQI removes whichever of those abilities is present at that later deadline.
+GotA retains the shared deadline as one removal record for the two IDs. If a
+hero revives or receives fresh helpers first, that pending cleanup still runs.
+Overlapping removal records stay independent and participate in replay hashes.
+
+These are permanent native armor abilities rather than dispellable buffs.
+Their levels survive supported death/respawn/buyback and execution's buff
+cleanup; grave protection and movement slows still clear normally. Periodic
+armor changes skip corpses, retaining their last level until revival, a later
+callback, or cleanup. Net-zero positive/negative levels still hash separately
+because future add/set/remove operations depend on which helpers exist.
+
+Ordinary callbacks resolve on the existing 30ms clock with stable cast order;
+quantization, collected combat, exact native simultaneous-event ordering and
+removed-handle/category exceptions remain adapters. The original cohort and
+visibility rules, stats, mana, cooldowns, learned-rank gates, names and colorful
+icons are unchanged. Gameplay version 151 rejects older-rule replays; the tape
+container remains 9. The downloaded archive and raw extracts remain ignored.
+
+Regressions cover all R ranks, opposing and staggered casts, retained independent
+levels, shared cleanup, no spontaneous helper recreation, corpse grace periods,
+early revival and delayed removal of fresh helpers, actual execution/death/
+buyback, independent helper/deadline hashes and snapshot reproduction.
+
+Armor-helper validation passed: Veilbinder, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks, buybacks, Iron Guardian,
+Grove Sentinel and Frost Regent (15 modules), plus the native GotA build.
+The opposing-helper regression failed on the previous scalar implementation.
+Archive SHA-256, signed AIde rows, NG4/NF4 and RUI/RQI paths and embedded guide
+synchronization were verified. No reference map or extracted content is tracked.

@@ -738,6 +738,11 @@ to enemies within 210; overlapping bursts can hit the same enemy repeatedly.
 Healing, damage and patient count capture learned rank when casting finishes.
 Cast range is 900, mana 80/90/100/110 and cooldown 12/10/8/6s.
 R Twilight Loom marks living heroes within 600 of the selected point once.
+Its positive and negative armor helpers combine when opposing casts overlap.
+A cast’s expiry removes both helpers on living heroes; dead heroes receive a
+5.1s delayed cleanup that still runs after revival. These armor helpers survive
+death and buyback until removed; periodic callbacks cannot recreate a removed
+helper without a fresh cast.
 It starts allies at +1 armor and enemies at -1, changing by one each second
 for 12/18/24s. Range is 2000, mana 100 and cooldown 40s; point vision is
 800 for five seconds. Duration captures learned rank when casting finishes;

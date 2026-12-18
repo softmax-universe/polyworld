@@ -135,9 +135,8 @@ ten seats. Default non-draft team rosters stay five per team; Iron Guardian is
 available through drafting and explicit hero selection. Existing replay hero
 ordinals are preserved; its new class ID is 10.
 
-The hero currently reuses Polyworld's own Vanguard Knight model and portrait.
-This keeps it playable with existing original assets; it is not a bespoke
-character art/model port. Four independently generated colorful 128×128 RGBA
+Iron Guardian's portrait and model use his furnace armor and bell gauntlet.
+Four independently generated colorful 128×128 RGBA
 ability paintings, descriptions, CC0 provenance and manifest hashes are pushed
 in `polyworld_art` commit `a6b8f25`. Scoped image/color, contact-sheet, manifest
 and LFS checks pass. The older unrelated art-catalog validator debt is unchanged.

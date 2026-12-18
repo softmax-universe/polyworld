@@ -6,7 +6,6 @@ The original port brought the roster to 14 choices / 56 abilities; all fifteen
 approved heroes are now core-ported, with ten match seats. Existing enum IDs
 stay unchanged. The original port used gameplay 106; endcast cleanup uses 112.
 The replay container remains version 9.
-The hero currently shares Polyworld's own Arcanist model and portrait.
 
 ## Authority and source traces
 
@@ -154,7 +153,7 @@ remain shared engine limits. One-second slow lingers after interruption.
 Four original colorful 128×128 RGBA paintings, descriptions, generation prompts,
 CC0 provenance and manifest hashes are in `polyworld_art/abilities/`
 (art commit `fad2f38`).
-The hero model and portrait remain shared project assets pending bespoke art.
+Frost Warden's model and portrait use her snowdrop coat and crystal back piece.
 
 `test_frost_warden.nim` checks stats, draft selection, rank gates, nova boundaries,
 fog and frost-category stacking, hero/creep bindings, damage clocks, dispels and

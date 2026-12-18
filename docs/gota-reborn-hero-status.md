@@ -160,9 +160,14 @@ or whole-match balance parity.
 
 ## Art and remaining work
 
-All 60 abilities already have original colorful fantasy icons. The original
-hero/spell identities are in place. Some expansion heroes still share project
-character models and portraits. Hexcaster's Critter Curse now renders living
+All 15 heroes have distinct Chargen outfits and portraits. All 60 abilities
+have original icons. The five expansion heroes use the modular outfits from
+`polyworld_art` commit `453aa10`, pinned in `coworld/assets.json`. The same
+presets and portraits feed the native client and browser asset pack.
+See `characters/chargen/source/gota/reborn_outfits/README.md` in the art
+repository for the clothing slots and build instructions.
+
+Hexcaster's Critter Curse now renders living
 transformed heroes and creeps with an original procedural spell-penguin. Its
 combat rules remain unchanged. One static species is a presentation adapter;
 native species selection and animated critter movement remain work. See the

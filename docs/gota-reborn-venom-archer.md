@@ -42,8 +42,7 @@ Ordinary skills train at hero levels **1/3/5/7**, ultimate at **6/11/16**.
 Hero levels grant attributes and normal attack damage through primary agility;
 spell damage follows skill rank, with no automatic hero-level amplification.
 Attack/cast backswing, exact native turning and hovering are not new engine
-implementations. The playable hero uses Polyworld's own Ranger model/portrait
-and ground navigation, rather than reproducing the reference flying appearance.
+implementations. Venom Archer uses ground navigation.
 
 ## Four abilities
 
@@ -126,8 +125,8 @@ derived from their initial timestamp to avoid accumulated rounding drift.
 
 Four new colorful 128×128 RGBA paintings, descriptions, CC0 provenance and hashes
 are stored in `polyworld_art/abilities/` (art commit `7c30a55`). They use original text-only generation,
-without external artwork. The hero model and portrait remain shared original
-assets pending a bespoke character.
+without external artwork. Venom Archer's model and portrait use her own
+barbed shoulder scales and dart belt.
 
 `test_venom_archer.nim` checks attributes, all rank gates, health-band boundaries
 and flooring, nonhero bonuses, poison refresh/dispels/lethality, resistance and

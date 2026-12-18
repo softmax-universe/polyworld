@@ -77,11 +77,7 @@ const
   HeroPresets*: array[HeroClass, string] = [
     "Vanguard Knight", "Ranger", "Arcanist", "Druid Warden", "Demon Hunter",
     "Death Knight", "Crossbowman", "Lich", "Warlock", "Berserker",
-    "Vanguard Knight", # Shared original armored model until a bespoke guardian preset.
-    "Ranger", # Original ranged model shared until a bespoke venom archer preset.
-    "Arcanist", # Original caster model shared until a bespoke stormcaller preset.
-    "Arcanist", # Original caster model shared until a bespoke frost warden preset.
-    "Warlock" # Original caster model shared until a bespoke hexcaster preset.
+    "Iron Guardian", "Venom Archer", "Stormcaller", "Frost Warden", "Hexcaster"
   ]
   HeroClips* = [
     "Jog_Fwd_Loop", "Idle_Loop", "Death01", "Sword_Idle", "Sword_Attack",
@@ -104,11 +100,11 @@ const
     HeroPortraitRoot & "lich.profile.png",
     HeroPortraitRoot & "warlock.profile.png",
     HeroPortraitRoot & "berserker.profile.png",
-    HeroPortraitRoot & "vanguard_knight.profile.png",
-    HeroPortraitRoot & "ranger.profile.png",
-    HeroPortraitRoot & "arcanist.profile.png",
-    HeroPortraitRoot & "arcanist.profile.png",
-    HeroPortraitRoot & "warlock.profile.png"
+    HeroPortraitRoot & "iron_guardian.profile.png",
+    HeroPortraitRoot & "venom_archer.profile.png",
+    HeroPortraitRoot & "stormcaller.profile.png",
+    HeroPortraitRoot & "frost_warden.profile.png",
+    HeroPortraitRoot & "hexcaster.profile.png"
   ]
 
 type

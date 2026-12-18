@@ -5,7 +5,6 @@ The approved Lion mapping becomes **Hexcaster**, class ID 14, with **Riftspikes*
 approved fifteen reference identities: 15 draft choices / 60 core abilities,
 with ten match seats. This describes core ports, not full native-engine parity.
 The original core port used gameplay version 107; release-aim parity uses 108; replay container remains 9. Existing IDs are preserved.
-The hero currently reuses Polyworld's own Warlock model and portrait.
 
 ## Authority and source traces
 
@@ -173,7 +172,7 @@ shared engine limits. Scepter's separate ability is excluded.
 Four original colorful 128×128 RGBA ability paintings, descriptions, prompt
 provenance, CC0 notices and manifest hashes are stored in `polyworld_art/abilities/`
 (art commit `715924a`).
-The character model/portrait remain shared project assets pending bespoke art.
+Hexcaster's model and portrait use the fox mask and fan ruff.
 
 `test_hexcaster.nim` covers source stats, draft selection, all skill gates,
 sampled-circle timing/range, landing damage, immunity before/during flight,

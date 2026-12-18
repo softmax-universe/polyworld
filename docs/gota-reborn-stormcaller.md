@@ -6,7 +6,7 @@ ability names are **Circuit Surge**, **Skyfire Bolt**, **Stormfield** and
 brought the roster to 52 core abilities; matches retain ten seats. That port
 used gameplay 105; the homing-stun follow-up used 109 and chain catch-up uses
 123. Replay container
-version remains 9. Existing class and ability IDs remain unchanged. The hero currently shares Polyworld's own Arcanist model/portrait.
+version remains 9. Existing class and ability IDs remain unchanged.
 
 ## Authority and source traces
 
@@ -163,7 +163,7 @@ cost; there is no claim of identical Warcraft vision quantization.
 Four original colorful 128×128 RGBA ability paintings, descriptions, generation
 prompts, CC0 provenance and asset hashes are stored in `polyworld_art/abilities/`
 (art commit `a5e1a30`).
-The hero model and portrait remain shared project assets pending bespoke art.
+Stormcaller's model and portrait use his yellow jacket and spiral drums.
 Both reference BASIC policies handle its targeted Q/W and self-cast R, with
 class-indexed bookkeeping expanded to thirteen choices.
 

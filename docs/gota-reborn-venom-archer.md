@@ -344,3 +344,47 @@ and Veilbinder (13 modules), plus the native GotA build. The archive SHA-256,
 A080's normal-rank damage/slow/interval/duration/learning fields, authored
 homing metadata and embedded guide synchronization were verified. No reference
 archive or extracted content is tracked.
+
+
+## Repeatable object, script and live health-band audit
+
+Run `python3 games/gods_of_the_arena/tools/audit_venom_archer_spells.py`.
+The authoring tool verifies the reference archive SHA-256, compiles current
+GotA content and isolated health-band probes, and performs **292 checks across
+15 normal ranks**. It compares A09V/A1A3/A0MM/A080 rank gates and passive flags;
+Q/R poison damage, slow, duration, mana, cooldown and range; Q's extra attack
+damage/autocast flag; and R's unit cast point. A080's Cast field is not added
+to the hero's cast point: it retains its established native poison-interval
+interpretation. Unsupported normal-rank binary overrides fail for investigation;
+A1A3's unused fifth-and-higher modifications are excluded.
+
+Selected S84 expressions supply the 2.5-per-rank bonus, nonhero divisor,
+strictly-greater health-band comparisons, successive multipliers and 0.35-second
+bonus lifetime. SA4 supplies retaliation damage; GJI supplies the four-second
+refresh deadline. A0MM supplies multiplicative magic resistance and the
+A23S/P/Q/R helpers supply both retaliation slows at their respective ranks.
+
+The compiled `venomBandBonus` adapter receives **160 live samples** across four
+W ranks: heroes and creeps at full health and around each 80/60/40/20% boundary,
+with whole life and 0.0001 HP deficits. Expected damage is calculated from the
+selected script expressions, with flooring after nonhero scaling. Hero fixtures
+use 1000 maximum HP and creep fixtures the existing 60-HP lane-creep maximum;
+that fixture does not change creep balance or assert a reference creep port.
+
+These probes check the health calculation directly, not projectile impact or
+full native event dispatch. The tool does not prove poison pulse/refresh timing,
+orb priority, missile behavior, cross-rank aura priority, native resistance
+stacking order, the entire B61 dispatcher or immunity/dispel interactions.
+Those functional tests and the limitations documented above remain necessary.
+Selected expression matching is not a reference script interpreter, and the
+tool does not authenticate every extracted record against the archive or
+resolve arbitrary binary overrides.
+
+Validation passed: 292 audit checks, the Venom Archer functional module and the
+shared 482-check hero/stat/name/unlock audit. In-memory mutations exercised
+36 mismatch rejections covering compiled fields, live samples, script values,
+helper/resistance records, gates, missing spells and unsupported overrides.
+Existing unused passive-rank modifications were correctly excluded. Reference
+files were not modified. No gameplay rules, original colorful icons or replay
+versions changed. The map, extracts and generated audit files remain ignored
+and untracked.

@@ -133,6 +133,11 @@ adds 172 checks of normal spell fields, gates, armor/slow helpers, taunt and
 curse records, spin values and 18 live execution boundaries. Native RNG,
 full event/timing parity and extraction provenance remain outside scope.
 
+The [Venom Archer object/script/live-health-band audit](gota-reborn-venom-archer.md#repeatable-object-script-and-live-health-band-audit)
+adds 292 checks of normal spell fields, gates, retaliation/resistance helpers
+and 160 live hero/creep health-band samples. Native poison/orb/event parity
+and extraction provenance remain outside scope.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

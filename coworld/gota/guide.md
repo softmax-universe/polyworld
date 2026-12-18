@@ -273,63 +273,43 @@ resumes drafting, including the countdown. Drafting has a separate budget
 of up to 100 simulation seconds for ten players. The configured `maxTicks`
 and CLI duration flags limit battle time only, starting after the last pick.
 
-## Hero balance, November 23, 2026
+## Reference hero progression
 
-Frontlines have the most health. Fighters have the next health tier.
-Mages and supports have flatter health growth. Carries start fragile, with
-accelerating health and spell damage growth, but retain their late power.
-Fighters have stronger early pursuit and short roots to pressure carries.
-Frontlines protect allies with short control effects. Mages punish clustered
-teams, and protected supports sustain allies during prolonged fights.
-These are intended counterplay opportunities, not guaranteed matchup results.
-Open Draft still allows any composition and duplicate heroes.
-
-Ranger and Crossbowman both attack from six tiles. Crossbowman's first two
-spell ranks deal roughly 10% less damage, while its final ranks stay unchanged.
-Supports start with more health and gain 40 HP per level.
-Grove Sentinel heals one selected ally; Veilbinder chains healing through allies.
-A full lane wave has six melee creeps and two casters, with 480 combined HP
-and 168 sustained DPS before movement or interruptions. Every creep deals
-28 damage per basic attack. Gameplay replay version is 89; this client
-supports only that exact version.
-
-Health, basic-damage, and maximum-mana gains from hero levels are twice the
-previous tuning. Level-one stats, XP requirements, movement growth, attack
-cadence, and mana-regeneration rate are unchanged. Carries keep their
-accelerating health curve, while frontlines retain the highest health.
+The approved roster has fifteen hero choices and sixty core abilities. Individual
+kits below describe their source-derived attributes, rank tables and mechanics.
+Hero levels increase attributes and ordinary attacks; they do not apply a generic
+spell-damage multiplier. The seeded GotA map and the still-separate item, creep
+and economy adapters do not establish whole-match reference parity.
 
 ## Ability progression
 
-Heroes start at level 1 with one ability point and all four abilities locked.
-Each hero level grants another point. Points remain banked until a command
-spends them. `levelAbility(slot)` spends one point to unlock rank 1 or upgrade
-an already learned ability. Slots 0, 1, 2, and 3 correspond to Q, W, E, and R.
+Heroes start at level 1 with one skill point and four locked core spells.
+Each later level grants another point, up to level 25. `levelAbility(0..3)`
+trains Q/W/E/R. Ordinary ranks require levels 1/3/5/7; ultimate ranks 6/11/16.
+Rank effects follow each hero's copied tables, rather than a universal 50%
+increase or hero-level spell multiplier. Upgrade timing during windup follows
+the individual kit; already released scripted effects retain their documented
+snapshots. Cooldowns and spent charges are preserved through training.
 
-Q is the primary spell, W the secondary combat spell, E the recovery or
-utility spell, and R the ultimate. All ten kits use this order.
+**Innate Potential** shares those points. `levelAbility(4)` trains one of ten
+ranks, each granting +2 strength, agility and intelligence. Its rank gates are
+1/3/5/7/9/11/13/15/17/19. Per rank this adds 38 maximum HP, 26 maximum mana,
+2 primary attack damage, 0.28 armor, two percentage points of attack speed,
+0.06 HP/s and 0.08 mana/s natural regeneration. It does not add movement or a
+generic spell multiplier. Trained stats persist through death and revival.
 
-Q, W, and E have four ranks requiring hero levels 1, 3, 5, and 7.
-R has three ranks requiring hero levels 6, 12, and 18. Each additional rank
-adds 50% of the rank-1 damage, healing, or mana restoration, rounded down.
-Carry spell damage instead follows explicit per-rank curves with later growth.
-After rank scaling, each hero level above 1 adds 5% to damage, healing, and
-mana restoration. The multiplier is `100 + 5 * (heroLevel - 1)` percent,
-with hero level clamped to 1–20 and the final integer amount rounded down.
-That means 120% at level 5, 145% at level 10, and 195% at level 20. This
-continues improving spells after they reach their maximum rank.
+Human players use the HUD's Potential button and hover card. Shift + Q/W/E/R
+and the gold + buttons still train core spells. BASIC scalar queries
+`abilityLevel(4)`, `abilityMaxLevel(4)`, `abilityRequiredLevel(4)` and
+`canLevelAbility(4)` expose live training state. Slot 4 is training-only:
+`abilities(0..3)` remain the four spells, and casting slot 4 is invalid.
+Damage/heal/mana-cost spell queries for slot 4 return zero.
 
-Mana costs, range, charge capacity, control duration, and timing stay the
-same. An upgrade preserves spent charges and running cooldowns. Pending
-spells retain the rank and hero level they had when released. Respawning
-preserves learned ranks and banked points and refills only learned abilities.
-
-Hero stats, including basic-attack damage, still grow automatically with
-hero level. Ability ranks never increase automatically. The bundled base
-and rusher policies explicitly spend points, prioritizing R, Q, W, then E.
-Ability use requires explicit `castTarget` or `castPoint` commands, including
-slot 0 and ultimates. Items require `useItem` or `useItemAt`. Custom policies
-can bank points, choose another upgrade order, and reserve any ability. At
-level 20, fully ranking all four abilities leaves five banked points.
+Core spells cost fifteen points in total; ten Potential ranks can spend the
+remaining ten at level 25. Nothing trains automatically without a command.
+The bundled base and puller policies prioritize legal R/Q/W/E upgrades, then
+Potential when no core upgrade is legal. Custom policies can choose another
+allocation or bank points. Learned spell and Potential ranks survive respawn.
 
 A valid spell aimed beyond its range queues an approach: the hero walks into
 range, stops, faces the target, and casts. Mana, charges, and cooldowns are

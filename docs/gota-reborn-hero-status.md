@@ -3,8 +3,8 @@
 The approved roster has **15 playable hero choices and 60 core abilities**, with
 five players per team. All approved core kits are implemented; current work is
 closing specific parity gaps. This audit covers gameplay version 157 (baseline commit `fcbf1139`), replay
-container 9. Gameplay now uses version 160 following Hexcaster’s scheduled
-contact/landing phase correction; the base stats and skill gates below are unchanged.
+container 9. Gameplay now uses version 161 with shared Innate Potential
+attribute training; the base stats and skill gates below are unchanged.
 
 The following table is generated from the compiled GotA content, without items
 or Attribute Bonus training. It is not a raw export of reference map objects.
@@ -80,7 +80,8 @@ native species selection and animated critter movement remain work. See the
 has been imported.
 
 The core-kit count does not establish exact Warcraft runtime or whole-match
-parity. Remaining shared systems include Attribute Bonus training, reference
+parity. Shared [Innate Potential training](gota-reborn-attribute-training.md) is now implemented.
+Remaining systems include reference
 items/upgrades, full unit categories and summons, native chance/event ordering,
 aura acquisition/linger, fractional mana behavior, and the complete damage-type
 versus armor-type matrix. Each hero's notes identify its specific adapters and

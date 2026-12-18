@@ -699,6 +699,10 @@ proc main() =
       hero.class = heroClass
       for slot in HeroAbilitySlot:
         hero.abilityLevels[slot] = 1
+        if heroAbility(hero.class,slot).abilitySpec.passive:
+          doAssert not activatePlayerAbility(run.world,hero.id,slot.ord.int32)
+          doAssert pending.len==0
+          continue
         hero.charges[slot] = 1
         hero.cooldowns[slot] = 20
         armedAbility = 2

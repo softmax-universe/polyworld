@@ -67,13 +67,12 @@ Frost Warden adds the fourteenth: 16 + 1.7 strength, 16 + 1.6 agility,
 Hexcaster adds the fifteenth: 16 + 1.7 strength, 15 + 1.5 agility,
 22 + 3 intelligence (primary), and 0.25 HP/s base regeneration.
 
-Attribute Bonus is a separate learnable skill in the map, not an automatic extra
-bonus on leveling. Binary ability overrides were decoded for inspection but
-training is not exposed in GotA yet. The preliminary SLK only contains four
-ranks while the skill declares ten; the override record omits a sixth-rank
-numeric change. Resolve the inherited extended-rank values and gates before
-shipping a training table. All inspected reference files and raw exports stay
-under ignored `tmp/`.
+Attribute Bonus is now ported as the shared **Innate Potential** training
+option. Its ten ranks grant two points to all three attributes per rank,
+using the hero's existing skill points. Source inheritance, gates, commands,
+derived stats and validation are documented in the
+[attribute training notes](gota-reborn-attribute-training.md). Four core spells
+plus ten Potential ranks can spend all 25 points at the level cap.
 
 Kill/creep XP bounties, deny sharing, item stats and damage-type interactions are
 separate migrations and are not made equivalent by replacing the XP thresholds.
@@ -144,7 +143,8 @@ follow-up used version 108;
 [Nightveil’s blink-haste death listener](gota-reborn-nightveil.md) used version 157;
 [Frost Warden’s capped self-regeneration credit](gota-reborn-frost-warden.md) used version 158;
 [Duskwarden’s deferred Coil self-cost](gota-reborn-duskwarden.md) used version 159;
-[Hexcaster’s scheduled contact/landing phase](gota-reborn-hexcaster.md) advances gameplay version to 160;
+[Hexcaster’s scheduled contact/landing phase](gota-reborn-hexcaster.md) used version 160;
+[shared Innate Potential training](gota-reborn-attribute-training.md) advances gameplay version to 161;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

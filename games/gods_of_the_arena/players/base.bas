@@ -73,7 +73,11 @@ sub learnAbilities()
       end if
     next spellSlot
     if upgradeSlot < 0 then
-      exit sub
+      if canLevelAbility(4) then
+        upgradeSlot = 4
+      else
+        exit sub
+      end if
     end if
     accepted = levelAbility(upgradeSlot)
     actionError = lastAction.error

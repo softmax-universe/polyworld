@@ -51,6 +51,15 @@ proc tiles(distance: int32): string =
   ## Converts fixed world distances to map tiles.
   number(distance.float / WorldScale.float) & " tiles"
 
+proc attributeDetails*(hero:Hero):DetailTooltip =
+  result.title="Innate Potential"
+  result.subtitle="Permanent training • " & $hero.attributeLevel & "/10"
+  result.description="Spend one skill point for +2 strength, agility and intelligence. Shares points with your four spells. Spell damage is not automatically amplified."
+  result.rows= @[("Skill points",$hero.abilityPoints),
+    ("Next hero level",if hero.attributeLevel>=AttributeTrainingMaxRank:"Maximum rank" else: $attributeRequiredLevel(hero.attributeLevel+1)),
+    ("Per rank","+38 HP, +26 mana, +2 primary attack damage"),
+    ("Also improves","Armor, attack speed and natural regeneration")]
+
 proc abilityDetails*(ability: Ability, rank: int32,
     heroLevel = 1): DetailTooltip =
   ## Describes the current rank and hero level using simulation definitions.

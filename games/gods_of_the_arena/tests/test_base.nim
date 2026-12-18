@@ -76,12 +76,13 @@ for class in HeroClass:
   hero.class = class
   hero.abilityLevels = [0'i32, 0, 0, 0]
   var expected: array[HeroAbilitySlot, int32]
+  var expectedAttributes=0'i32
   for level in 1 .. HeroMaxLevel:
     hero.level = level
     hero.refreshHeroStats()
     hero.hp = hero.maxHp
     hero.mana = hero.maxMana
-    var points = level.int32
+    var points = level.int32-expectedAttributes
     for rank in expected:
       points -= rank
     for slot in [UltimateAbility, PrimaryAbility, SecondaryAbility,
@@ -90,13 +91,22 @@ for class in HeroClass:
           level >= heroAbility(class, slot).abilityRequiredLevel(expected[slot] + 1):
             inc expected[slot]
             dec points
+    while points>0 and expectedAttributes<AttributeTrainingMaxRank and
+        level>=attributeRequiredLevel(expectedAttributes+1):
+      inc expectedAttributes
+      dec points
     let actions = game.decide()
     doAssert hero.abilityLevels == expected, $class & " level " & $level
+    doAssert hero.attributeLevel==expectedAttributes
     for action in actions:
       if action.kind == ActionLevelAbility:
-        let slot = HeroAbilitySlot(action.slot)
-        doAssert level >= heroAbility(class, slot).abilityRequiredLevel(expected[slot])
+        if action.slot==AttributeTrainingSlot:
+          doAssert level>=attributeRequiredLevel(hero.attributeLevel)
+        else:
+          let slot = HeroAbilitySlot(action.slot)
+          doAssert level >= heroAbility(class, slot).abilityRequiredLevel(expected[slot])
   doAssert hero.abilityLevels == [4'i32, 4, 4, 3]
+  doAssert hero.attributeLevel==10 and hero.abilityPoints==0
 
 echo "Testing every active cast-time ability at suitable targets"
 for team in Team:

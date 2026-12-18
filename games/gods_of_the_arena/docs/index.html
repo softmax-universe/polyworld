@@ -499,14 +499,14 @@
         <h3 id="progression-title">Hero levels and spell progression</h3>
         <p>Heroes start at <b>level 1</b> with <b>one ability point</b> and all
           four spells locked at rank 0. Each hero level grants another point,
-          up to level 20. Spend one point to unlock a spell at rank 1 or to
+          up to level 25. Spend one point to unlock a spell at rank 1 or to
           raise it by one rank. Points stay banked until you choose to spend them.</p>
         <table class="spell-table progression-table">
           <caption>Minimum hero level required for each spell rank</caption>
           <thead><tr><th scope="col">Spell slot</th><th scope="col">Rank 1</th><th scope="col">Rank 2</th><th scope="col">Rank 3</th><th scope="col">Rank 4</th></tr></thead>
           <tbody>
             <tr><th scope="row">Q / W / E</th><td>Level 1</td><td>Level 3</td><td>Level 5</td><td>Level 7</td></tr>
-            <tr><th scope="row">R · Ultimate</th><td>Level 6</td><td>Level 12</td><td>Level 18</td><td>—</td></tr>
+            <tr><th scope="row">R · Ultimate</th><td>Level 6</td><td>Level 11</td><td>Level 16</td><td>—</td></tr>
           </tbody>
         </table>
         <p><b>Choose each upgrade:</b> press Shift + Q/W/E/R, Shift-click an
@@ -514,18 +514,17 @@
           <a href="#ability-progression"><code>levelAbility(slot)</code></a>.
           Reaching the required hero level does not unlock or upgrade a spell
           automatically. Fully ranking all four spells costs 15 points.</p>
-        <p><b>Hero stats grow automatically.</b> Basic-attack damage scales as
-          base damage + (hero level − 1) × damage per level, plus equipment.
-          Health, basic-damage, and mana gains from levels are doubled in the
-          current tuning; level-one values and movement growth are unchanged.</p>
-        <p><b>Spells also grow with hero level.</b> Each level above 1 adds 5%
-          to the learned rank's damage, healing, and mana restoration:
-          120% at level 5, 145% at level 10, and 195% at level 20, rounded down.
-          Casts keep the rank and hero level from when they were released.
-          Mana costs, control durations, charges, cooldowns, and ranges stay
-          unchanged. The tables below show rank values before this hero-level
-          bonus. Most ranks add 50% of the rank-one effect; carry spell damage
-          uses its own later-growing rank curves.</p>
+        <p><b>Hero stats grow automatically.</b> Source-derived attributes improve
+          health, mana, primary attack damage, armor, attack speed and regeneration.
+          Spell damage follows learned rank and each kit's documented interactions;
+          hero levels do not add a generic spell multiplier.</p>
+        <p><b>Innate Potential:</b> use the HUD's Potential button or
+          <code>levelAbility(4)</code> to spend a point on +2 strength, agility and
+          intelligence. Ten ranks require hero levels 1/3/5/7/9/11/13/15/17/19.
+          Each rank adds 38 maximum HP, 26 maximum mana, 2 primary attack damage,
+          0.28 armor, two percentage points of attack speed, 0.06 HP/s and 0.08 mana/s.
+          It shares points with spells and persists through death. Fifteen core spell
+          points plus ten Potential ranks use all 25 points.</p>
       </div>
 
       <div class="roster">
@@ -1822,17 +1821,17 @@
       <p>Self data and visible objects are sampled for each decision and remain consistent during it, including after an action call. Spell queries read the pending casts, so a successful cast can append a spell during that decision. Object and spell indices are zero-based and may change next decision. Keep <code>objectId(i)</code> when tracking an object across decisions or calling <code>attackTarget</code>, rather than keeping its list index.</p>
       <p>Observations are integers. <code>worldScale = 60000</code> is the number of world units per tile, and <code>tickRate = 24</code> is the number of simulation ticks per second. <code>selfX</code>, <code>selfY</code>, <code>objectX(i)</code>, <code>objectY(i)</code>, <code>spellX(i)</code>, and <code>spellY(i)</code> use whole global tiles. Facing, speed, range, and velocity retain sub-tile precision in world units. The Y component of these APIs is the second horizontal map axis, not height.</p>
       <h3 id="ability-progression">Ability progression</h3>
-      <p><code>levelAbility(slot)</code> spends one point to unlock or upgrade a spell, returning 1 on success or 0 on rejection. Slots 0-3 correspond to Q/W/E/R. Points are earned at level 1 and each later hero level, and remain banked until spent. All four fully ranked abilities cost 15 points. Basic-attack damage continues scaling with hero level.</p>
+      <p><code>levelAbility(slot)</code> spends one point to unlock or upgrade a spell, returning 1 on success or 0 on rejection. Slots 0-3 correspond to Q/W/E/R; slot 4 trains Innate Potential. Points are earned at level 1 and each later hero level, and remain banked until spent. All four fully ranked abilities cost 15 points. Basic-attack damage continues scaling with hero level.</p>
       <table class="spell-table api-table">
         <thead><tr><th>Function</th><th>Result</th></tr></thead>
         <tbody>
         <tr><td><code>levelAbility(slot)</code></td><td>Spend one point. Returns 1 on success, 0 on rejection.</td></tr>
         <tr><td><code>abilityPoints()</code></td><td>Unspent points.</td></tr>
         <tr><td><code>abilityLevel(slot)</code></td><td>Current rank, or 0 when locked.</td></tr>
-        <tr><td><code>abilityMaxLevel(slot)</code></td><td>4 for Q/W/E, 3 for R.</td></tr>
+        <tr><td><code>abilityMaxLevel(slot)</code></td><td>4 for Q/W/E, 3 for R, 10 for Potential (slot 4).</td></tr>
         <tr><td><code>abilityRequiredLevel(slot)</code></td><td>Hero level needed for the next rank, or 0 at maximum.</td></tr>
         <tr><td><code>canLevelAbility(slot)</code></td><td>1 when alive and eligible to spend a point, otherwise 0.</td></tr>
-        <tr><td><code>abilityDamage(slot)</code>, <code>abilityHeal(slot)</code>, <code>abilityRestore(slot)</code></td><td>Effect per target at the learned rank and current hero level, or 0 when locked.</td></tr>
+        <tr><td><code>abilityDamage(slot)</code>, <code>abilityHeal(slot)</code>, <code>abilityRestore(slot)</code></td><td>Effect per target at the learned rank and the kit’s documented scaling; 0 when locked or for training slot 4.</td></tr>
         <tr><td><code>abilityManaCost(slot)</code></td><td>Mana cost, including while locked.</td></tr>
         </tbody>
       </table>

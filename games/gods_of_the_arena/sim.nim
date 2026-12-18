@@ -270,6 +270,7 @@ type
     queuedCastPoint*: WorldPoint
     castPoseUntil*, castSerial*: int32
     abilityLevels*: array[HeroAbilitySlot, int32]
+    attributeLevel*: int32
     cooldowns*: array[HeroAbilitySlot, int32]
     charges*: array[HeroAbilitySlot, int32]
     recharges*: array[HeroAbilitySlot, int32]
@@ -1334,8 +1335,11 @@ proc abilityToggled*(hero: Hero, slot: HeroAbilitySlot): bool =
   elif slot == PassiveAbility: not hero.ranger.creepsDisabled
   else: false
 
+proc trainedAttributes*(hero:Hero):int32 =
+  hero.attributeLevel*2
+
 proc rangerAgility*(hero: Hero): int32 =
-  hero.class.heroAgility(hero.level) + hero.ranger.bonusAgility * 100
+  hero.class.heroAgility(hero.level) + (hero.ranger.bonusAgility+hero.trainedAttributes)*100
 
 proc clearVenomTarget(world:World,id:int32,keepPosthumous=false) =
   var write=0
@@ -1734,7 +1738,7 @@ proc applyDamage[T: Hero | Footman](
   if physical:
     var armor = 0'i32
     when T is Hero:
-      armor = target.class.heroArmorHundredths(target.level) + target.ranger.bonusAgility * 14
+      armor = target.class.heroArmorHundredths(target.level) + (target.ranger.bonusAgility+target.trainedAttributes)*14
     if target.frost.armorTicks > 0:
       armor += (1 + 2 * target.frost.armorRank) * 100
       let attacker = world.heroIndex(source)
@@ -2023,8 +2027,8 @@ proc refreshHeroStats*(
     previousMaxHp = hero.maxHp
     previousMaxMana = hero.maxMana
     bonus = hero.heroItemBonus()
-  hero.maxHp = heroMaxHp(hero.class, hero.level) + bonus.maxHp
-  hero.maxMana = heroMaxMana(hero.class, hero.level) + bonus.maxMana
+  hero.maxHp = heroMaxHp(hero.class, hero.level) + bonus.maxHp + hero.trainedAttributes*19
+  hero.maxMana = heroMaxMana(hero.class, hero.level) + bonus.maxMana + hero.trainedAttributes*13
   if previousMaxHp == 0 or (hero.hp > 0 and hero.state != Dying):
     hero.hp = max(1'i32, hero.hp + hero.maxHp - previousMaxHp)
   if hero.state != Dying and hero.hp > 0:
@@ -2043,9 +2047,9 @@ proc refreshHeroStats*(
 
 proc knightAttackDamage(hero: Hero, base: int32): int32 =
   ## Percent damage affects base/attribute damage, not flat equipment damage.
-  var damage = base + hero.ranger.bonusAgility
+  var damage = base + hero.ranger.bonusAgility + hero.trainedAttributes
   if hero.knight.mightTicks > 0 and hero.knight.mightDelayTicks == 0:
-    damage += (base + hero.ranger.bonusAgility) * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
+    damage += (base + hero.ranger.bonusAgility + hero.trainedAttributes) * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
   damage + hero.heroItemBonus().damage + hero.ranger.auraDamage + hero.ember.furnaceDamage + hero.venom.bonusDamage
 
 proc heroAttackDamage*(hero: Hero): int32 =
@@ -2057,7 +2061,14 @@ proc abilityPoints*(hero: Hero): int32 =
   result = int32(clamp(hero.level, 0, hero.class.heroLevelCap))
   for rank in hero.abilityLevels:
     result -= rank
-  result = max(0'i32, result)
+  result = max(0'i32, result-hero.attributeLevel)
+
+proc attributeLevelError*(hero:Hero):ActionError =
+  if hero.hp<=0 or hero.state==Dying:return ActionNotAlive
+  if hero.attributeLevel>=AttributeTrainingMaxRank:return ActionAbilityMaxLevel
+  if hero.abilityPoints==0:return ActionNoAbilityPoints
+  if hero.level<attributeRequiredLevel(hero.attributeLevel+1):return ActionHeroLevelRequired
+  NoActionError
 
 proc abilityLevelError*(hero: Hero, slot: HeroAbilitySlot): ActionError =
   ## Checks an upgrade without spending points or changing action feedback.
@@ -2082,6 +2093,12 @@ proc applyLevelAbility*(world: World, heroId, slotId: int32): bool =
   var error = NoActionError
   if index < 0:
     error = ActionNotAlive
+  elif slotId==AttributeTrainingSlot:
+    let hero=world.heroes[index]
+    error=hero.attributeLevelError()
+    if error==NoActionError:
+      inc hero.attributeLevel
+      hero.refreshHeroStats(world,Command,AttributeTrainingSlot)
   elif slotId < 0 or slotId > HeroAbilitySlot.high.ord:
     error = ActionInvalidSlot
   else:
@@ -5387,7 +5404,7 @@ proc regenHeroMana(world: World, hero: Hero, tick: int32) =
   ## Restores a small amount of mana on a stable cadence.
   if hero.class.heroSpec.reference.enabled:
     let r = hero.class.heroSpec.reference
-    let intelligence = referenceAttribute(r.intelligence, r.intelligenceGrowth, hero.level)
+    let intelligence = referenceAttribute(r.intelligence, r.intelligenceGrowth, hero.level)+hero.trainedAttributes*100
     let amount = fractionalRegen(1 + intelligence div 100 * 4 + (if hero.class==IronGuardian and hero.abilityLevels[PassiveAbility]>0:1 else:0) + (if hero.winter.auraRank>0:Winterwell.abilitySpec(hero.winter.auraRank).bonusPercent else:0), tick)
     if amount > 0: world.restoreMana(hero, amount, hero.id, Regeneration, 0)
     return
@@ -5436,7 +5453,7 @@ proc recoverHero(world: World, hero: Hero) =
       bonus.manaRegen * phase * TickRateDenominator div TickRateNumerator
   if hero.class.heroSpec.reference.enabled:
     let r = hero.class.heroSpec.reference
-    let strength = referenceAttribute(r.strength, r.strengthGrowth, hero.level)
+    let strength = referenceAttribute(r.strength, r.strengthGrowth, hero.level)+hero.trainedAttributes*100
     let amount = fractionalRegen((if r.baseHealthRegenHundredths>0:r.baseHealthRegenHundredths else:25) + strength div 100 * 3, world.tick)
     if amount > 0: world.healHero(hero, amount, hero.id, Regeneration, 0)
   if health > 0:
@@ -9194,6 +9211,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.castSerial)
     hash.addHashy(hero.castPoseUntil)
     hash.addHashy(hero.spellsReady)
+    hash.addHashy(hero.attributeLevel)
     for rank in hero.abilityLevels:
       hash.addHashy(rank)
     hash.addHashy(hero.lastActionError.ord)

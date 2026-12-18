@@ -191,6 +191,10 @@ var
   tooltipSelection: int32
   tooltipSize: Vec2
 
+proc potentialPanel(hpBar:GameUiPanel):GameUiPanel =
+  GameUiPanel(origin:hpBar.origin+vec2(hpBar.size.x*0.43'f32,-26),
+    size:vec2(hpBar.size.x*0.57'f32,20))
+
 proc clearHudTooltip*() =
   ## Menus and match lifecycle owners call this when the HUD is suspended.
   hudTooltip.clearTooltip()
@@ -1539,18 +1543,25 @@ proc drawUi*(
         else: teamColor
       manaBar = details.mana
       xpBar = details.xp
-    if selection.kind == SelectedHero and selection.abilityPoints > 0:
-      let count = selection.abilityPoints
-      writeInt(hudScratch, count)
-      hudScratch.add(if count == 1: " ability point" else: " ability points")
-      hudScratch.add " | " & ShiftInput.actionLabel & " + ability to learn"
-      sk.drawLabel(
-        hudScratch,
-        hpBar.origin - vec2(0, 26),
-        vec2(hpBar.size.x, 20),
-        rgbx(247, 221, 143, 255),
-        "Small"
-      )
+    if selection.kind == SelectedHero:
+      let hero=run.world.heroById(selection.id)
+      let training=potentialPanel(hpBar)
+      let canTrain=hero.attributeLevelError()==NoActionError
+      writeInt(hudScratch,selection.abilityPoints)
+      hudScratch.add(if selection.abilityPoints==1:" skill point" else:" skill points")
+      sk.drawLabel(hudScratch,hpBar.origin-vec2(0,26),
+        vec2(hpBar.size.x*0.43'f32,20),rgbx(247,221,143,255),"Small")
+      sk.drawRect(training.origin,training.size,
+        if canTrain:rgbx(80,62,20,255) else:rgbx(37,40,48,255))
+      hudScratch="Potential "
+      hudScratch.addHudInt(hero.attributeLevel.int)
+      hudScratch.add "/10 +2 all"
+      sk.drawLabel(hudScratch,training.origin,training.size,
+        rgbx(247,221,143,255),"Small",CenterAlign)
+      if localHudHeroId()!=0 and selection.id==localHudHeroId() and
+          window.hudClicked(sk,training):
+        queueLevelAbility(selection.id,AttributeTrainingSlot)
+        playSound(if canTrain:ClickSound else:ErrorSound)
     writeInt(hudScratch, selection.level)
     sk.drawBadge(badge.origin, badge.size, hudScratch, font = "Bold")
     sk.drawLabel(
@@ -1818,6 +1829,9 @@ proc drawUi*(
           description: "Attack move (" & AttackMoveInput.actionLabel & ")"),
         anchor: basic, key: AttackMoveInput.actionLabel)
     if selection.kind == SelectedHero and selection.id != 0:
+      let hero=run.world.heroById(selection.id)
+      targets.add TooltipTarget(id:"potential:" & $hero.id & ":" & $hero.attributeLevel,
+        card:attributeDetails(hero),anchor:potentialPanel(details.hp))
       for slot in HeroAbilitySlot:
         let ability = selection.abilities[slot]
         targets.add TooltipTarget(

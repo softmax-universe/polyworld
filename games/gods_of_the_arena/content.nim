@@ -8,6 +8,8 @@ export timing, referenceunits, progression
 export fxshapes
 
 const
+  AttributeTrainingSlot* = 4
+  AttributeTrainingMaxRank* = 10
   InventorySlots* = 6
   HeroMaxLevel* = ProgressionLevelCap
   LegacyHeroMaxLevel = 20
@@ -1239,6 +1241,9 @@ proc canTarget*(spec: AbilitySpec, allied: bool): bool {.raises: [].} =
 proc abilityMaxLevel*(slot: HeroAbilitySlot): int32 =
   ## Returns the number of learnable ranks for an ability slot.
   if slot == UltimateAbility: 3 else: 4
+
+proc attributeRequiredLevel*(rank:int32):int32 =
+  if rank<1 or rank>AttributeTrainingMaxRank:0 else:rank*2-1
 
 proc abilityRequiredLevel*(slot: HeroAbilitySlot, rank: int32): int32 =
   ## Returns the hero level needed to learn a rank, or zero for invalid ranks.

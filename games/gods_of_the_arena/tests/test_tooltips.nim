@@ -1,6 +1,6 @@
 import
   std/strutils,
-  ../[content, tooltips]
+  ../[content, tooltips, sim]
 
 echo "Hover cards describe only the selected rank."
 for ability in Ability:
@@ -120,3 +120,13 @@ doAssert "protection still applies" in itemDetails(Worldbreaker).description
 {.push warning[UnusedImport]: off.}
 import test_tooltip_hover, test_tooltip_session, test_tooltip_routes
 {.pop.}
+
+
+block:
+  let hero=Hero(level:25,hp:100,attributeLevel:3)
+  let card=attributeDetails(hero)
+  doAssert card.title=="Innate Potential"
+  doAssert ("Next hero level","7") in card.rows
+  doAssert ("Per rank","+38 HP, +26 mana, +2 primary attack damage") in card.rows
+  hero.attributeLevel=10
+  doAssert ("Next hero level","Maximum rank") in attributeDetails(hero).rows

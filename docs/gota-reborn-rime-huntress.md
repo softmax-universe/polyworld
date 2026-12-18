@@ -270,3 +270,48 @@ base, spells, abilities, replays, host, controls, tooltips, observations and
 attacks (14 modules), plus the native GotA build. The archive SHA-256, J25/JI5
 subscription/formula and embedded guide mirror were verified. The archive and
 readable extracts remain ignored and untracked.
+
+
+## Skill-event timer anchors — gameplay 163
+
+In the authoritative map, J35 creates J25's spell-effect listener and repeating
+0.1-second Chorus timer only when A029 is first learned. Independently, J05
+creates YU5's repeating 0.1-second proximity timer when A0VC is first learned.
+Neither first-rank trigger runs again on later upgrades. JI5 and YQ5 read the
+currently learned rank at their callbacks. These are normal-map script rules;
+no replacement balance data is taken from another version.
+
+The previous adapter counted a full 30ms status step in the same tick as the
+learning command. GotA now saves each timer's first eligible advance tick on
+successful first-rank training. The learning tick contributes zero elapsed
+time. The first 100ms callback therefore occurs on the 120ms simulation
+boundary; subsequent callbacks retain their fractional phase (200ms maps to
+210ms), rather than restarting or repeatedly rounding each interval. Learning
+one skill does not reset the other skill's clock, and higher-rank training
+changes the callback's rank without resetting either phase.
+
+The two saved timer anchors clone and hash with RangerStatus and remain through
+its existing death/respawn clearing path. Preconfigured authoring/test heroes
+that bypass learning commands retain their existing sampled-clock initialization.
+Spell-effect aura refresh remains immediate through the existing adapter and
+does not restart the periodic timer. The initial two-damage helper presentation,
+recipient acquisition/linger, native dummy placement and native event priority
+remain the existing adapters; this correction does not claim their historical
+runtime parity.
+
+Hero attributes, movement, spell numbers, distinct names, unlock gates and the
+four original colorful icons are unchanged. Normal ranks remain 1/3/5/7 and
+ultimate ranks 6/11/16. Gameplay version 163 excludes older-rule replays; the
+tape container remains 9.
+
+The regression fails with the previous same-tick counter increment. It checks
+both skills learned at tick zero and later ticks, no elapsed learning step,
+no callback at 90ms, rank-two values on the first 120ms callback after a late
+upgrade, ranged ally aura damage, independent staggered learning phases and
+exact snapshot/hash reproduction.
+
+Validation passed: Rime Huntress, Frost Warden, attribute training, leveling,
+replays, base policies, BASIC host, controls, observations, structures and
+content (11 modules), plus the native client build. The source audit passed
+all 482 roster/stat/name/unlock checks and authenticated the original archive
+hash. No map archive or raw source is tracked.

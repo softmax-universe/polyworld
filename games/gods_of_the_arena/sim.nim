@@ -144,6 +144,7 @@ type
     manualArrowTarget*, slowRank*, slowTicks*: int32
     bonusAgility*, auraDamage*, auraOutput*, markMilliseconds*, auraMilliseconds*: int32
     splinterRank*, splinterTicks*: int32
+    markClockStarts*, auraClockStarts*: int32 # First tick after skill learning.
   DuskStatus* = object
     shellRemaining*: int64 # Ten-thousandths of one HP, after damage mitigation.
     shellCaster*, shellRank*, shellTicks*: int32
@@ -1401,7 +1402,8 @@ proc updateRangerMechanics*(world: World) =
     let alive = hero.hp > 0 and hero.state != Dying
     let ultimate = hero.abilityLevels[UltimateAbility]
     if ultimate > 0:
-      hero.ranger.markMilliseconds += TickMilliseconds
+      if world.tick >= hero.ranger.markClockStarts:
+        hero.ranger.markMilliseconds += TickMilliseconds
       if hero.ranger.markMilliseconds >= 100:
         hero.ranger.markMilliseconds -= 100
         # YQ5 samples the neighborhood even while its caster is dead.
@@ -1417,7 +1419,8 @@ proc updateRangerMechanics*(world: World) =
       if not hero.ranger.auraInitialized:
         hero.ranger.auraInitialized = true
         hero.ranger.auraOutput = if alive: 2'i32 else: 0'i32
-      hero.ranger.auraMilliseconds += TickMilliseconds
+      if world.tick >= hero.ranger.auraClockStarts:
+        hero.ranger.auraMilliseconds += TickMilliseconds
       if hero.ranger.auraMilliseconds >= 100:
         hero.ranger.auraMilliseconds -= 100
         hero.refreshRangerAuraValue()
@@ -2110,6 +2113,14 @@ proc applyLevelAbility*(world: World, heroId, slotId: int32): bool =
       inc hero.abilityLevels[slot]
       if hero.abilityLevels[slot] == 1:
         hero.charges[slot] = heroAbility(hero.class, slot).abilitySpec.charges
+        if hero.class == Ranger:
+          # J35/J25 and J05/YU5 start separate timers at first learning.
+          if slot == PassiveAbility:
+            hero.ranger.auraMilliseconds = 0
+            hero.ranger.auraClockStarts = world.tick + 1
+          elif slot == UltimateAbility:
+            hero.ranger.markMilliseconds = 0
+            hero.ranger.markClockStarts = world.tick + 1
         if hero.class == FrostWarden and slot == PassiveAbility:
           # TF2/TE2 start the quarter-second timer on the first skill event.
           hero.winter.selfStarted = true

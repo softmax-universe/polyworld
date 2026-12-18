@@ -3,9 +3,9 @@
 The approved roster has **15 playable hero choices and 60 core abilities**, with
 five players per team. All approved core kits are implemented; current work is
 closing specific parity gaps. This audit covers gameplay version 157 (baseline commit `fcbf1139`), replay
-container 9. Gameplay now uses version 162, including shared Innate Potential
-attribute training and Frost Warden's skill-event mana clock; the base stats
-and skill gates below are unchanged.
+container 9. Gameplay now uses version 163, including shared Innate Potential
+attribute training and skill-event clocks for Frost Warden and Rime Huntress;
+the base stats and skill gates below are unchanged.
 
 The following table is generated from the compiled GotA content, without items
 or Attribute Bonus training. It is not a raw export of reference map objects.

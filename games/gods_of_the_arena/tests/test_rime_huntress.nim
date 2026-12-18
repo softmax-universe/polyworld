@@ -464,3 +464,49 @@ block:
   doAssert g.stateHash()==hash
 
 echo "Rime Huntress checks passed"
+
+
+echo "Checking separate aura and proximity clocks start at skill learning"
+for learnTick in [0'i32,17,200]:
+  for slot in [PassiveAbility,UltimateAbility]:
+    let w=fixture()
+    let h=w.heroes[0]
+    w.phase=Playing;w.tick=learnTick
+    h.abilityLevels=[0'i32,0,0,0]
+    doAssert w.applyLevelAbility(h.id,slot.ord.int32)
+    w.updateRangerMechanics() # The learning tick contributes no elapsed time.
+    doAssert h.ranger.markMilliseconds==0 and h.ranger.auraMilliseconds==0
+    let pending=w.clone()
+    w.advance(3)
+    if slot==PassiveAbility:
+      doAssert h.ranger.auraMilliseconds==90 and h.ranger.auraOutput==2
+    else:
+      doAssert h.ranger.markMilliseconds==90 and h.ranger.bonusAgility==0
+    doAssert w.applyLevelAbility(h.id,slot.ord.int32)
+    w.advance(1) # First 100ms callback at the 120ms step, using rank two.
+    if slot==PassiveAbility:
+      doAssert h.ranger.auraMilliseconds==20 and h.ranger.auraOutput==14
+      doAssert w.heroes[2].ranger.auraDamage==14
+    else:
+      doAssert h.ranger.markMilliseconds==20 and h.ranger.bonusAgility==60
+    let hash=Game(world:w).stateHash()
+    w.restore(pending);w.advance(3)
+    doAssert w.applyLevelAbility(h.id,slot.ord.int32)
+    w.advance(1)
+    doAssert Game(world:w).stateHash()==hash
+
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  w.phase=Playing;w.tick=50
+  h.abilityLevels=[0'i32,0,0,0]
+  doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  w.updateRangerMechanics()
+  w.advance(2)
+  doAssert w.applyLevelAbility(h.id,UltimateAbility.ord.int32)
+  w.advance(2)
+  doAssert h.ranger.auraMilliseconds==20 and h.ranger.auraOutput==12
+  doAssert h.ranger.markMilliseconds==60 and h.ranger.bonusAgility==0
+  w.advance(2)
+  doAssert h.ranger.markMilliseconds==20 and h.ranger.bonusAgility==40
+  doAssert h.ranger.auraMilliseconds==80 # Neither clock restarts the other.

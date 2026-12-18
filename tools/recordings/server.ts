@@ -2,7 +2,8 @@ import { Buffer } from "node:buffer"
 import { createServiceTokenProviderFromEnv } from "@softmax-universe/identity/service"
 import { createTracesClient, TracesApiError, type TracesClient } from "@softmax-universe/traces-sdk"
 import { Admission } from "./admission"
-import { digest, maxBytes, parseRecordingPrefix, prefixBytes, publish } from "./episode"
+import { digest, maxBytes, parseRecordingPrefix, prefixBytes, publish, recordingFacts } from "./episode"
+import { verify, type Verification } from "./verification"
 
 export { Admission }
 
@@ -10,6 +11,7 @@ type Env = {
   ADMISSION: DurableObjectNamespace<Admission>
   CLIENT_LIMIT: RateLimit
   STAGING: R2Bucket
+  REPLAYS: Queue<Verification>
   TRACES_SERVICE_CLIENT_ID: string
   TRACES_SERVICE_KEY_ID: string
   TRACES_SERVICE_PRIVATE_JWK?: string
@@ -36,7 +38,7 @@ function connect(env: Env) {
 }
 
 const clients = new WeakMap<Env, TracesClient>()
-const inlineBytes = 1024 * 1024
+const inlineBytes = 96 * 1024
 
 function traces(env: Env) {
   let client = clients.get(env)
@@ -44,10 +46,9 @@ function traces(env: Env) {
   return client
 }
 
-type Operation = {
+type Operation = Partial<ReturnType<typeof recordingFacts>> & {
   phase: string
   traceId?: string
-  game?: string
   revision?: number
   digest?: string
   limit?: string
@@ -91,14 +92,17 @@ async function receive(req: Request, env: Env, hash: string, size: number, key: 
   } catch {
     return reject(422)
   }
-  op.game = recording.meta.game
+  Object.assign(op, recordingFacts(recording.meta))
   op.phase = "connect"
   const { revision, digest: manifest } = await publish(traces(env), hash, recording, phase => {
     op.phase = phase
   })
-  op.phase = "committed"
   op.revision = revision
   op.digest = manifest
+  op.phase = "enqueue"
+  const job = size <= inlineBytes ? { hash, bytes: prefix } : { hash, key, size }
+  await env.REPLAYS.send(job, { contentType: "v8" })
+  op.phase = "committed"
   return receipt(hash)
 }
 
@@ -144,9 +148,8 @@ async function handle(req: Request, env: Env, op: Operation) {
     try {
       return await receive(req, env, ticket.hash, size, key, op)
     } finally {
-      if (large) await env.STAGING.delete(key).catch(() => {
-        console.warn({ event: "staging.cleanup_failed" })
-      })
+      // After enqueue, the consumer owns the staged input until it commits.
+      if (large && op.phase !== "committed") await cleanup(env, key)
     }
   } finally {
     active--
@@ -154,7 +157,31 @@ async function handle(req: Request, env: Env, op: Operation) {
   }
 }
 
+async function cleanup(env: Env, key: string) {
+  await env.STAGING.delete(key).catch(() => console.warn({ event: "staging.cleanup_failed" }))
+}
+
 export default {
+  async queue(batch, env) {
+    for (const message of batch.messages) {
+      const job = message.body
+      const start = Date.now()
+      const log = {
+        event: "recording.verification", traceId: "rec_" + job.hash, attempt: message.attempts,
+        backlog: batch.metadata?.metrics?.backlogCount, waitMs: start - message.timestamp.getTime(),
+      }
+      try {
+        const result = await verify(traces(env), env.STAGING, job)
+        console.log({ ...log, ...result, ms: Date.now() - start })
+        message.ack()
+        if ("key" in job) await cleanup(env, job.key)
+      } catch (error) {
+        const api = error instanceof TracesApiError ? error : undefined
+        console.error({ ...log, status: "error", code: api?.code, requestId: api?.requestId })
+        message.retry()
+      }
+    }
+  },
   async fetch(req, env, ctx) {
     const url = new URL(req.url)
     if (url.pathname !== "/next/recordings" || url.search) return reject(404)
@@ -192,4 +219,4 @@ export default {
     }
     return response
   },
-} satisfies ExportedHandler<Env>
+} satisfies ExportedHandler<Env, Verification>

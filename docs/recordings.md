@@ -68,6 +68,7 @@ nexus tools call company-traces api.episodes.get \
 | `action.recorded` | Up to 129 samples with source ordinal, world tick, seat and game-specific action kind. Only start and end have measured wall times. |
 | `controller.summary` | Direct controller observations, orders, retries, queued and rejected orders. |
 | `recording.summary` and `episode_end` | Counts, state hash, ticks, duration and completion or termination. |
+| `verification.json` | Independent replay result. Use `facts` for replayed values and `reported` for client claims. |
 | `canonical_tape` | Complete scrubbed command stream. Tapes over 4 MiB use a manifest and ordered chunks. Verify chunk hashes and the logical SHA-256 before playback. |
 
 Use world ticks for ordering. Fetch the tape and run the matching build's
@@ -76,6 +77,33 @@ ranked results. A resumed Light vs Dark host can replace a browser checkpoint
 under its saved random ID. If a partial upload has already committed, use
 `clientMatchId` to correlate it with the completed recording. That field
 is a client claim, unsuitable for authorization or cross-user identity.
+
+## Check replay quality
+
+The receiver queues a check after it commits the original tape. The
+[background verifier](../tools/recordings/verification.ts) runs the same
+[adapters](../tools/recordings/replay.nim) as the offline exporter. It
+appends `verification.json` to the same trace as a new revision. Dataset
+receives the revision through the existing recording notice.
+
+A `passed` result means the game consumed the tape, reproduced every tick
+hash, and agreed with the reported final hash, tick count, seed and action
+counts by seat. Filter for `facts.finished` before comparing winners. A
+partial match can pass for the interval it captured. Replay cannot prove
+who played, whether a match was a test, or whether it was competitive.
+The provenance remains `unverified-client`.
+
+| Other result | Meaning |
+| --- | --- |
+| `mismatch` | The replay ran but disagreed with the summary. |
+| `failed` | The game rejected the tape or could not reproduce the recorded state. |
+| `unsupported` | The receiver has a different game or replay version. |
+| `limited` | The envelope exceeds the 8 MiB automatic replay budget. |
+| `inconclusive` | The sandbox could not return a result. |
+
+A missing result means verification is unknown. Check the queue and Worker
+logs for a pending or exhausted job. Recordings from before rollout have
+no automatic result. The full tape remains available for offline replay.
 
 ## Delivery and failure limits
 
@@ -121,26 +149,41 @@ from the game relay. The receiver accepts octet-stream POSTs containing
 single-use bearer ticket for that envelope. The PUT checks size, digest,
 manifest and tape headers. The Worker publishes one event block and the
 tape to Traces. It returns the envelope digest only after validating the
-committed revision and artifact receipts.
+committed revision and artifact receipts and queueing verification.
 
 The edge limits each client to 60 requests per minute. A Durable Object
 limits the service to 120 grants and 256 MiB per minute and 16 GiB per UTC
-day. An isolate handles up to six transfers, including one over 1 MiB.
-Larger envelopes stream through private R2 staging. The Worker deletes the
-temporary object on completion. A one-day lifecycle rule on `uploads/`
+day. An isolate handles up to six transfers, including one over 96 KiB.
+Smaller envelopes enter the private queue directly. Larger envelopes
+stream through R2 staging. The verifier deletes the temporary object
+after it publishes the result. A one-day lifecycle rule on `uploads/`
 cleans up interrupted transfers. The maximum tape size is 64 MiB, plus
 64 KiB for its envelope header.
 
-Worker logs include `recording.request`, `recording.error` and
+The queue runs one match at a time with up to three retries. Each match
+gets a fresh WebAssembly instance with at most 64 MiB of linear memory.
+The Worker CPU limit bounds each attempt. No game code receives storage,
+network access or credentials.
+
+Follow one trace ID through `recording.request` and
+`recording.verification`. Group requests by game, version, platform and
+completion. Compare queue wait time, backlog and attempts with the
+[Traces recording health counters](https://github.com/softmax-universe/trace-factory/blob/main/docs/recordings.md#check-the-backlog).
+Check Dataset for the same trace and revision. A client that never
+connects is invisible to server metrics.
+
+Worker logs also include `recording.error` and
 `staging.cleanup_failed`. Look for the trace ID, phase, status, limit,
 bytes, time and Traces request ID. A 429 indicates backpressure. A 422
 indicates incompatible evidence. For a 503, check service identity,
 staging and Traces availability before retrying. Keep request bodies,
 headers and tickets out of logs.
 
-Only receiver changes require a Worker deploy. The
+Deploy the receiver when changing its code or supported game versions.
+Wrangler builds the verifier with the repo's Nim dependencies and
+Emscripten 6.0.9 on PATH. Player builds need no extra step. The
 [Wrangler configuration](../tools/recordings/wrangler.jsonc) binds the
-private staging bucket and admission object. The
+private staging bucket, admission object and `softmax-polyworld-replays` queue. The
 [delivery manifest](../tools/recordings/secrets.manifest.json) supplies the
 private JWK through Nexus. Identity grants `polyworld-traces-producer`
 only `traces:ingest` for Traces, restricted there to `polyworld-native`.
@@ -169,7 +212,8 @@ development can use plain HTTP.
 
 Integrate `recordingsessions` at executable startup, match creation,
 completion and exit. Supply the game's replay encoder, scrub any new private
-fields, and register the game's ID in the receiver. Confirm the downloaded
+fields, and register the game's ID in the receiver. Register its version,
+format and replay function in the shared adapter table. Confirm the downloaded
 copy replays with matching hashes and that replay playback makes no new
 recording. Keep controller data, transport, permissions and storage in the
 shared modules. Use the normal game build and release commands.

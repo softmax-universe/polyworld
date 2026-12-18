@@ -1792,8 +1792,10 @@ proc healHero(
   ## Restores health up to the hero's maximum and records the effective heal.
   when defined(replayEvents):
     let before = target.hp
-  target.hp = min(target.maxHp, target.hp + amount)
-  if target.hp == target.maxHp: target.damageRemainder = 0
+  let healed = int64(target.hp) + amount
+  target.hp = int32(min(int64(target.maxHp), healed))
+  # HP is the ceiling of real life: equality can still leave a deficit.
+  if healed > target.maxHp: target.damageRemainder = 0
   when defined(replayEvents):
     world.valueEvent(Healing, source, target.id, cause, detail,
       before, target.hp, amount)
@@ -6691,6 +6693,8 @@ proc resolveGroveSpell(world:World,spell:SpellCast):bool =
       if world.heroes[victim].hp > 1:
         world.healHero(world.heroes[victim],spec.heal,hero.id,AbilityEffect,HealingBloom.ord.int32)
     elif world.footmen[creep].hp > 1:
+      if int64(world.footmen[creep].hp)+spec.heal>world.footmen[creep].unitMaxHp:
+        world.footmen[creep].damageRemainder=0
       world.footmen[creep].hp=min(world.footmen[creep].unitMaxHp,world.footmen[creep].hp+spec.heal)
     template burst(unit:untyped,enemy:bool) =
       if enemy and unit.hp > 0 and unit.state != Dying and

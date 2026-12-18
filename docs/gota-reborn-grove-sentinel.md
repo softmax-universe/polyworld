@@ -4,7 +4,8 @@ The approved Druid Warden → Omniknight mapping now appears as **Grove
 Sentinel**, keeping its stable enum ordinal and its own existing model and
 portrait. Basic attacks are now melee. Player-facing spell names are Renewing
 Burst, Runic Shelter, Withering Presence and Sanctuary Canopy.
-Gameplay version is 99; the replay container format remains 9.
+The original port used gameplay 99; exact healing uses 118. The replay
+container remains 9.
 
 ## Authoritative records and stats
 
@@ -153,3 +154,35 @@ controls, progression, Frost Regent, Stormbound Knight, Duskwarden, Rime
 Huntress, Ironbolt, Cinderweaver, replays, tooltips, leveling, drafts, abilities,
 structures, observations, attacks, targets, host, effects and audio (24 modules
 total). The native GotA executable also compiled successfully.
+
+## Exact healing follow-up — gameplay 118
+
+EK3 adds `90 × rank` to the selected patient's real `UNIT_STATE_LIFE`, provided
+that life is greater than one. The earlier shared hero-healing helper cleared
+fractional damage whenever the displayed HP reached maximum. That rounded a
+patient at 909.5/1000 HP plus rank-one healing from the correct 999.5 to 1000.
+The helper now preserves the fraction at integer equality and clears it only
+when the integer addition exceeds maximum life. Intermediate addition uses
+64-bit arithmetic. This is shared health arithmetic, so other hero healing
+callers receive the same correction without changing their authored values.
+
+Renewing Burst's creep path now clears a fractional deficit when overhealing
+the patient. Its greater-than-one-life condition, selected-only healing,
+pure area burst and immunity rules are unchanged. A patient at one HP or below
+still receives no healing while the burst proceeds. Event records retain the
+existing whole-HP representation; this does not introduce fractional event
+payloads or copy a new native damage-event ordering model.
+
+The public card and BASIC guide now show Grove Sentinel's current melee stats,
+spell names, active/passive slots and rank gates. The obsolete group-heal and
+rooting-ultimate claims have been removed. Existing original colorful icons
+remain in use; no reference artwork, map archive or raw source is committed.
+
+Follow-up validation: the new fractional-cap regression failed before the fix
+and now passes at every Renewing Burst rank. It covers underhealing, integer
+cap equality with a fractional deficit, genuine overhealing, creep cleanup,
+the guarded no-heal burst and snapshot/hash reproduction. Grove Sentinel,
+content, base, spells, abilities, replays, host, controls, tooltips, observations,
+attacks, Duskwarden, Veilbinder, Frost Regent and Frost Warden passed (15 modules
+total), plus the native GotA build. Archive hash, EK3's heal/guard, source unit
+attributes, original icon paths and embedded guide synchronization were verified.

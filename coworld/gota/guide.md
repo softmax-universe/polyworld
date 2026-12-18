@@ -287,7 +287,7 @@ Open Draft still allows any composition and duplicate heroes.
 Ranger and Crossbowman both attack from six tiles. Crossbowman's first two
 spell ranks deal roughly 10% less damage, while its final ranks stay unchanged.
 Supports start with more health and gain 40 HP per level.
-Druid Warden heals groups; Warlock provides stronger healing to one hero.
+Grove Sentinel heals one selected ally; Veilbinder chains healing through allies.
 A full lane wave has six melee creeps and two casters, with 480 combined HP
 and 168 sustained DPS before movement or interruptions. Every creep deals
 28 damage per basic attack. Gameplay replay version is 89; this client
@@ -594,6 +594,33 @@ if selfRespawnTicks > 0 then
   end if
 end if
 ```
+
+## Grove Sentinel protection kit
+
+Grove Sentinel uses stable class token `DruidWarden` (ID 3). Primary strength
+is 20 + 2.65/level, agility 15 + 1.75 and intelligence 17 + 1.8. At levels
+1/25, HP is 530/1727, mana 221/780 and average ordinary damage 56/119.
+Movement is 305 reference units/s and melee attack range 128 reference units.
+
+Q Renewing Burst heals only the selected ally for 90/180/270/360 and deals
+equal pure damage to enemies within 250 of that patient. Healing requires
+more than one current HP; the burst still occurs without healing, including
+on a full-health patient. Allied creeps can be selected. Range is 700, mana
+100/120/140/160 and cooldown 10s. Spell immunity blocks targeting and damage.
+W Runic Shelter grants spell immunity for 6/8/10/12s, removing modeled
+ordinary positive and negative effects. It can target self, allies or enemies.
+Range is 500, mana 50 and cooldown 14s. It removes Sanctuary Canopy, so cast
+that protection afterward if both are needed. Physical attacks still work.
+E Withering Presence passively slows movement and attack speed by 7/14/21/28%
+within 315, including unseen or immune enemies. Its native aura timing uses
+the documented GotA sampling/linger adapter. It is not a cast command.
+R Sanctuary Canopy grants allied heroes and creeps within 600 +1000 armor
+and 25 HP/s regeneration for 5/6/7s. Mana is 125/175/250, cooldown 150s.
+This is armor, not physical invulnerability. Units retain the buff after leaving
+the caster or caster death. All active skills use a 0.5s cast point. Q/W/E
+rank gates are 1/3/5/7; R 6/11/16. Hero levels do not amplify spells
+automatically. Timings resolve on the 30ms simulation clock.
+See [port notes](../../docs/gota-reborn-grove-sentinel.md) for native limits.
 
 ## Rime Huntress ranged carry kit
 
@@ -913,7 +940,6 @@ pause, transformation, mana overflow, visibility and unit-category limitations.
 | Hero | Ability | Effect | Base rank-one damage, before hero-level bonus |
 | --- | --- | --- | --- |
 | Stormbound Knight | Q: Thunderbrand | Area stun for 2 seconds | 100 |
-| Druid | R: Golem Seed | Root for 2 seconds | 49 |
 
 Control durations stay fixed at every rank and hero level. Effects apply on impact to enemy
 heroes and creeps; buildings and gods are immune. A stun stops movement,

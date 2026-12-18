@@ -235,4 +235,43 @@ block:
   for i in 0 ..< ticks(8):game.tickWorld(nil)
   doAssert w.heroes[0].grove.guardTicks==0
 
+echo "Checking real-life healing at and around the maximum-health boundary"
+for rank in 1'i32 .. 4:
+  for offset in [-1'i32,0'i32,1'i32]:
+    let w=fixture()
+    let hero=w.heroes[0]
+    let patient=w.heroes[1]
+    hero.abilityLevels[PrimaryAbility]=rank
+    patient.hp=patient.maxHp-90*rank+offset
+    patient.damageRemainder=5000
+    let before=int64(patient.hp)*10000-patient.damageRemainder
+    let snapshot=w.clone()
+    doAssert w.applyCastTarget(100,PrimaryAbility.ord.int32,101)
+    w.advance(millisecondsToTicks(500))
+    let expected=min(int64(patient.maxHp)*10000,before+90'i64*rank*10000)
+    doAssert int64(patient.hp)*10000-patient.damageRemainder==expected
+    doAssert patient.damageRemainder==(if offset>0:0'i32 else:5000'i32)
+    let hash=Game(world:w).stateHash()
+    w.restore(snapshot)
+    doAssert w.applyCastTarget(100,PrimaryAbility.ord.int32,101)
+    w.advance(millisecondsToTicks(500))
+    doAssert Game(world:w).stateHash()==hash
+  block:
+    let w=fixture()
+    w.heroes[0].abilityLevels[PrimaryAbility]=rank
+    w.footmen.add Footman(id:1000,team:RedTeam,hp:20,damageRemainder:5000,
+      position:WorldPoint(z:referenceDistance(500)))
+    doAssert w.applyCastTarget(100,PrimaryAbility.ord.int32,1000)
+    w.advance(millisecondsToTicks(500))
+    doAssert w.footmen[0].hp==w.footmen[0].unitMaxHp
+    doAssert w.footmen[0].damageRemainder==0
+block:
+  let w=fixture()
+  w.heroes[1].hp=1
+  w.heroes[1].damageRemainder=5000
+  doAssert w.applyCastTarget(100,PrimaryAbility.ord.int32,101)
+  w.advance(millisecondsToTicks(500))
+  doAssert w.heroes[1].hp==1 and w.heroes[1].damageRemainder==5000
+  doAssert w.heroes[2].hp==9640 # Guarded healing still emits the pure burst.
+
 echo "Grove Sentinel checks passed"

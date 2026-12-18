@@ -220,7 +220,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Duration",seconds(spec.durationTicks))
   of HealingBloom:
     result.subtitle = rankLabel & " / Selected ally / Pure burst"
-    result.description = "Heals only the selected ally and deals the same amount of pure damage to enemies within 250 reference units of that ally. Full-health allies can still trigger the burst. Cannot target spell-immune units."
+    result.description = "Heals only the selected ally and deals the same amount of pure damage to enemies within 250 reference units of that ally. Full-health allies can still trigger the burst. The patient must have more than one health to receive healing. Cannot target spell-immune units."
   of KindredWisps:
     result.subtitle = rankLabel & " / Selected unit / Spell immunity"
     result.description = "Grants temporary spell immunity and removes ordinary positive and negative buffs. Can target allies, enemies or yourself. Apply Sanctuary Canopy afterward if you need both protections."

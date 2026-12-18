@@ -127,6 +127,47 @@ block:
   doAssert w.heroes[1].hp==10000 and w.heroes[1].hexState.airTicks==0
   doAssert w.heroes[1].controls[StunControl].ends<=w.tick
 
+echo "Checking Riftspikes captures trained rank at release for every later victim"
+for learnedRank in 2'i32 .. 4:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.level=7
+  h.abilityLevels=[learnedRank-1,0,0,0]
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,101)
+  w.advance(millisecondsToTicks(150))
+  let pending=w.clone()
+  doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  doAssert w.casts[0].level==learnedRank and w.casts[0].released
+  if learnedRank<4:doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+  w.advance(15) # Near hero and far creep lifted by different wave samples.
+  var heroLanding,creepLanding:int32
+  for impact in w.spikeImpacts:
+    doAssert impact.rank==learnedRank
+    if impact.target==101:heroLanding=impact.lands
+    if impact.target==1000:creepLanding=impact.lands
+  doAssert heroLanding>w.tick and creepLanding>heroLanding
+  doAssert w.heroes[1].hp==10000 and w.footmen[0].hp==10000
+  w.advance(heroLanding-w.tick-1)
+  doAssert w.heroes[1].hp==10000
+  w.advance(1)
+  let spec=Riftspikes.abilitySpec(learnedRank)
+  doAssert w.heroes[1].hp==10000-spec.damage*75 div 100
+  doAssert w.heroes[1].controls[StunControl].ends-w.tick==spec.controlTicks
+  w.advance(creepLanding-w.tick-1)
+  doAssert w.footmen[0].hp==10000
+  w.advance(1)
+  doAssert w.footmen[0].hp==10000-spec.damage
+  doAssert w.footmen[0].controls[StunControl].ends-w.tick==spec.controlTicks
+  let finalTick=w.tick
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  if learnedRank<4:doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+  w.advance(finalTick-w.tick)
+  doAssert Game(world:w).stateHash()==hash
+
 echo "Checking landing callbacks survive victim death until their deadline"
 for rank in 1'i32 .. 4:
   for creep in [false,true]:

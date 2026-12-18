@@ -957,8 +957,11 @@ Q Riftspikes sends a 700-unit directional wave through seven sampled circles
 of radius 150, dealing 60/130/200/260 magical damage on landing after a 0.52s
 lift, followed by 0.5/1/1.5/2s stun. Point-order range 500, mana 100/120/145/170,
 cooldown 12s. Unit orders track the direction target until release, while ground
-orders keep their chosen point. The released wave does not follow that target. A victim revived before landing
-still receives the pending damage and stun; revival after that deadline does not.
+orders keep their chosen point. The released wave does not follow that target.
+Damage and landing stun capture the learned rank at release, including for
+victims hit farther along the wave; later upgrades do not change them. A victim
+revived before landing still receives the pending damage and stun; revival after
+that deadline does not.
 W Critter Curse disables attacks, spells, items and evasion,
 replacing base movement speed with 100 while preserving supported auras and
 resistances. Duration 1.75/2.5/3.25/4s, range 500, mana 125/150/175/200,

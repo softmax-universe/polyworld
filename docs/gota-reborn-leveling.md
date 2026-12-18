@@ -111,7 +111,8 @@ follow-up used version 108;
 [Veilbinder’s independent poison carrier](gota-reborn-veilbinder.md) used version 124;
 [Hexcaster’s retained landing callback](gota-reborn-hexcaster.md) used version 125;
 [Nightveil’s release-position launch](gota-reborn-nightveil.md) used version 126;
-[Nightveil’s release-rank snapshot](gota-reborn-nightveil.md) advances gameplay version to 127;
+[Nightveil’s release-rank snapshot](gota-reborn-nightveil.md) used version 127;
+[Hexcaster’s release-rank snapshot](gota-reborn-hexcaster.md) advances gameplay version to 128;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

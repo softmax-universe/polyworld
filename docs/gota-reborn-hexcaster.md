@@ -238,3 +238,37 @@ host, controls, tooltips, observations, attacks and Veilbinder (12 modules),
 plus the native GotA build. The downloaded archive SHA-256 is unchanged, its
 archive/extracts are ignored and untracked, and the embedded guide matches its
 Markdown source.
+
+
+## Wave release-rank follow-up — gameplay 128
+
+EP4 runs at spell effect and reads the caster's learned A0X5 rank. It chooses
+60/130/200/260 damage and 0.5/1/1.5/2s landing stun, then passes those fixed
+values to O11. IS1/IN1 carry them into each IK1 lift; IK1 stores the damage and
+stun for IY1 to read on landing. Neither later wave contacts nor landing callbacks
+re-read the caster's learned rank.
+
+The port now captures Riftspikes' effect rank at release instead of at the start
+of windup. Legal training during casting improves the released wave. Training
+after release does not change even its farther victims or pending landings.
+The existing sampled circles, 0.52s flight adapter, release geometry and
+victim-death handling remain intact. Stats, normal rank values and unlocks
+are unchanged. Existing colorful original ability art is reused.
+
+This establishes scripted effect rank. Mana payment still uses GotA's shared
+cast-start specification. The native carrier's cost selection when trained
+mid-windup is not runtime-verified, so this follow-up makes no parity claim for
+that separate engine behavior. Gameplay version 128 excludes older-rule
+replays; the tape container remains 9.
+
+Regressions use legal skill-training commands during windup into ranks 2/3/4,
+followed where possible by another upgrade after release. A nearby hero and a
+far creep are lifted by different samples, retain the release rank, and receive
+the correct damage and stun only on their respective landings. The regression
+fails on the old rank snapshot and passes with this change. Pending-cast
+restore/hash replay reproduces the complete result.
+
+Release-rank validation passed: Hexcaster, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks and Nightveil
+(12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
+synchronization were verified. No downloaded map or extracted source is tracked.

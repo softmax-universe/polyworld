@@ -7578,6 +7578,8 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     world.rebuildRangerAuraRecipients()
   world.releaseStormSpell(spell)
   if spell.ability==Riftspikes:
+    # EP4 snapshots the learned rank at spell effect for wave and landings.
+    spell.level=hero.abilityLevels[PrimaryAbility]
     spell.origin=hero.position
     let offset=scaledPlanar(spell.position-spell.origin,WorldScale)
     # EP4's atan2(0,0) ray uses the positive x axis for a coincident aim.

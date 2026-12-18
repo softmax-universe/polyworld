@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer"
 import { createHash } from "node:crypto"
 import type {
   ArtifactChunkManifest, ArtifactUploadMeta, TraceEvent, TracesClient,
@@ -11,17 +12,23 @@ const games = {
 } as const
 const roles = new Set(["human", "basic", "bot", "aide", "external"])
 const MiB = 1024 * 1024
-export const maxBytes = 64 * MiB + 65536
+const chunkSize = 4 * MiB
+const headerSize = 65536
+export const maxBytes = 64 * MiB + headerSize
+export const prefixBytes = headerSize + 256
 
 export function digest(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex")
 }
 
 type Recording = {
+  nonce: string
   game: keyof typeof games
   version: number
   format: number
   mode: "local" | "relay"
+  platform?: "windows" | "macos" | "linux" | "browser" | "other"
+  runtime?: "desktop" | "headless" | "browser" | "agent"
   started: number
   ended: number
   completed: boolean
@@ -39,16 +46,24 @@ function integer(n: unknown, min: number, max: number): n is number {
   return Number.isSafeInteger(n) && Number(n) >= min && Number(n) <= max
 }
 
-// Only these fields can become events. The binary is unverified client
-// evidence. Never decode a game payload in the credentialed process.
-export function parseRecording(bytes: Buffer): { meta: Recording, tape: Buffer } {
-  const end = bytes.subarray(0, 65536).indexOf(10)
+type ReadRange = (start: number, end: number) => Promise<Buffer>
+type Tape = { length: number, read: ReadRange }
+
+// The caller binds the digest to an immutable envelope. The reader takes
+// absolute offsets, with the end excluded. Only decode its fixed tape header.
+export function parseRecordingPrefix(bytes: Buffer, totalBytes: number, read: ReadRange): {
+  meta: Recording, tape: Tape
+} {
+  if (!integer(totalBytes, bytes.length, maxBytes)) throw Error("Invalid envelope size")
+  const end = bytes.subarray(0, headerSize).indexOf(10)
   if (end < 1) throw Error("Missing manifest")
   const m = JSON.parse(bytes.toString("utf8", 0, end))
   if (m?.v !== 1 || typeof m.game !== "string" || !Object.hasOwn(games, m.game) ||
       !integer(m.version, 1, 65535) || !integer(m.format, 1, 65535) ||
       typeof m.nonce !== "string" || !/^[a-f0-9]{32}$/.test(m.nonce) ||
       !["local", "relay"].includes(m.mode) || typeof m.completed !== "boolean" ||
+      (m.platform !== undefined && !["windows", "macos", "linux", "browser", "other"].includes(m.platform)) ||
+      (m.runtime !== undefined && !["desktop", "headless", "browser", "agent"].includes(m.runtime)) ||
       !integer(m.started, 1, Date.now() + 86400000) ||
       !integer(m.ended, m.started, Date.now() + 86400000) ||
       !integer(m.ticks, 1, 100000000) || !integer(m.seed, -2147483648, 2147483647) ||
@@ -82,23 +97,35 @@ export function parseRecording(bytes: Buffer): { meta: Recording, tape: Buffer }
     previous = sample[0]
     tick = sample[1]
   }
-  const tape = bytes.subarray(end + 1)
+  const offset = end + 1
+  const tape = bytes.subarray(offset)
+  const length = totalBytes - offset
   const payload = 21 + m.game.length
-  if (tape.length > 64 * MiB || tape.length < payload + 4 + 8 * m.ticks ||
+  if (length > 64 * MiB || length < payload + 4 + 8 * m.ticks || tape.length < payload + 4 ||
       tape.toString("utf8", 0, 15) !== "POLYWORLDREPLAY" ||
       tape.readUInt16LE(15) !== 2 || tape.readUInt16LE(17) !== m.version ||
       tape.readUInt16LE(19) !== m.game.length || tape.toString("utf8", 21, payload) !== m.game ||
       tape.readUInt16LE(payload) !== m.format || tape.readUInt16LE(payload + 2) !== m.version) {
     throw Error("Incompatible replay header")
   }
-  return { meta: m, tape }
+  return {
+    meta: m,
+    tape: {
+      length,
+      async read(start, end) {
+        const part = await read(offset + start, offset + end)
+        if (part.length !== end - start) throw Error("Incomplete tape range")
+        return part
+      },
+    },
+  }
 }
 
 function eventsFor(traceId: string, m: Recording): TraceEvent[] {
   const events: TraceEvent[] = []
   const version = String(m.version)
   function add(body: TraceEvent["body"], tick: number, seat?: number, ordinal?: number) {
-    const seq = events.length
+    const seq = events.length + 1
     const event: TraceEvent = {
       schemaVersion: 2, appId, traceId, sessionId: traceId, eventId: traceId + "-" + seq,
       source: "game", generation: 1, seq, worldLabel: m.game,
@@ -120,7 +147,10 @@ function eventsFor(traceId: string, m: Recording): TraceEvent[] {
       humans === m.seats.length ? "human_only" : "human_ai_coplay",
     environment: {
       name: m.game, version, seatCount: m.seats.length,
-      metadata: { provenance: "unverified-client", mode: m.mode, seed: m.seed, tapeVersion: m.format },
+      metadata: {
+        provenance: "unverified-client", anonymous: true, mode: m.mode, clientMatchId: m.nonce,
+        platform: m.platform, runtime: m.runtime, seed: m.seed, tapeVersion: m.format,
+      },
     },
   }, 0)
   m.seats.forEach((controller, seat) => {
@@ -145,48 +175,118 @@ function eventsFor(traceId: string, m: Recording): TraceEvent[] {
   return events
 }
 
-async function uploadTape(client: TracesClient, meta: ArtifactUploadMeta, tape: Buffer) {
-  const chunkSize = 16 * MiB
-  if (tape.length <= 25 * MiB) return client.uploadArtifactRaw(meta, tape)
+type Block = { sha256: string, byteSize: number, eventCount: number }
+type ArtifactRef = { artifactId: string, sha256: string }
+type RecordingReceipt = {
+  appId: string
+  traceId: string
+  digest: string
+  revision: number
+  eventCount: number
+  artifacts: ArtifactRef[]
+}
+
+function isDigest(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
+}
+
+function isArtifactId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)
+}
+
+// The bounded seats and samples fit in one block, including episode_end.
+// Its digest covers the NDJSON after Traces stamps the publisher identity.
+async function stageEvents(client: TracesClient, events: TraceEvent[]): Promise<Block> {
+  const response = await client.transport.sendRaw("PUT", "/v1/recordings/blocks", {
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ events }), timeoutMs: 20000,
+  })
+  const { sha256, byteSize, eventCount } = await response.json() as Block
+  if (!isDigest(sha256) || !integer(byteSize, 1, 3 * MiB) || eventCount !== events.length) {
+    throw Error("Invalid recording block receipt")
+  }
+  return { sha256, byteSize, eventCount }
+}
+
+async function stageTape(client: TracesClient, meta: ArtifactUploadMeta, tape: Tape) {
+  const staged = new Map<string, string>()
+  async function stage(upload: ArtifactUploadMeta, bytes: Buffer) {
+    // The SDK checks trace, name, byte size and SHA-256 against the upload.
+    const receipt = await client.uploadArtifactRaw(upload, bytes, { timeoutMs: 20000 })
+    const { artifactId } = receipt
+    if (receipt.appId !== meta.appId || receipt.sessionId !== meta.sessionId ||
+        !isArtifactId(artifactId) || staged.has(artifactId)) {
+      throw Error("Invalid staged artifact receipt")
+    }
+    staged.set(artifactId, receipt.sha256Hex)
+    return receipt
+  }
+
+  if (tape.length <= chunkSize) {
+    await stage(meta, await tape.read(0, tape.length))
+    return staged
+  }
+
+  const hash = createHash("sha256")
+  const chunks: ArtifactChunkManifest["chunks"] = []
+  for (let start = 0; start < tape.length; start += chunkSize) {
+    const part = await tape.read(start, Math.min(start + chunkSize, tape.length))
+    hash.update(part)
+    const index = chunks.length
+    const key = "chunk-" + index
+    const { byteSize, artifactId, sha256Hex } = await stage({
+      ...meta, name: key, artifactRole: "chunk", idempotencyKey: key,
+    }, part)
+    chunks.push({ index, offsetBytes: start, byteSize, artifactId, sha256Hex })
+  }
 
   const manifest: ArtifactChunkManifest = {
-    totalBytes: tape.length, logicalSha256Hex: digest(tape), chunks: [], chunkEncoding: "identity",
+    totalBytes: tape.length, logicalSha256Hex: hash.digest("hex"), chunks, chunkEncoding: "identity",
   }
-  for (let start = 0; start < tape.length; start += chunkSize) {
-    const index = manifest.chunks.length
-    const key = "chunk-" + index
-    const receipt = await client.uploadArtifactRaw({
-      ...meta, name: key, artifactRole: "chunk", idempotencyKey: key,
-    }, tape.subarray(start, start + chunkSize))
-    manifest.chunks.push({
-      index, offsetBytes: start, byteSize: receipt.byteSize,
-      artifactId: receipt.artifactId, sha256Hex: receipt.sha256Hex,
-    })
-  }
-  return client.uploadArtifactRaw({
+  await stage({
     ...meta, name: meta.name + ".json", contentType: "application/json", chunkManifest: manifest,
   }, Buffer.from(JSON.stringify(manifest)))
+  return staged
 }
 
-async function ingest(client: TracesClient, events: TraceEvent[]) {
-  const result = await client.ingest(events)
-  if (result.accepted + result.deduplicated !== events.length) {
-    throw Error("Incomplete event receipt")
-  }
-}
-
-export async function publish(client: TracesClient, hash: string, recording: ReturnType<typeof parseRecording>) {
+export async function publish(
+  client: TracesClient, hash: string, recording: ReturnType<typeof parseRecordingPrefix>,
+  phase: (step: "events" | "tape" | "commit") => void,
+) {
+  if (!isDigest(hash)) throw Error("Invalid envelope digest")
   const { meta, tape } = recording
-  const traceId = "pw-" + hash
+  const traceId = "rec_" + hash
   const game = games[meta.game]
-  const events = eventsFor(traceId, meta)
-  const terminal = events.pop()!
-  await ingest(client, events)
-  await uploadTape(client, {
+  phase("events")
+  const block = await stageEvents(client, eventsFor(traceId, meta))
+  phase("tape")
+  const staged = await stageTape(client, {
     appId, traceId, sessionId: traceId, createdAtMs: meta.ended,
     name: game + ".replay", artifactRole: "canonical_tape", producerId: appId,
     schemaId: "polyworld." + game + ".replay.v" + meta.format,
     contentType: "application/octet-stream", idempotencyKey: "replay",
   }, tape)
-  await ingest(client, [terminal])
+
+  // Only a durable revision can acknowledge the client. A retry can see
+  // additional evidence published since the initial commit.
+  phase("commit")
+  const receipt = await client.transport.requestJson<RecordingReceipt>("POST", "/v1/recordings", {
+    appId, traceId, blocks: [block], artifactIds: [...staged.keys()],
+  })
+  if (receipt.appId !== appId || receipt.traceId !== traceId || receipt.eventCount !== block.eventCount ||
+      !integer(receipt.revision, 1, Number.MAX_SAFE_INTEGER) || !isDigest(receipt.digest) ||
+      !Array.isArray(receipt.artifacts)) {
+    throw Error("Invalid recording receipt")
+  }
+  const published = new Map<string, string>()
+  for (const { artifactId, sha256 } of receipt.artifacts) {
+    if (!isArtifactId(artifactId) || !isDigest(sha256) || published.has(artifactId)) {
+      throw Error("Invalid published artifact receipt")
+    }
+    published.set(artifactId, sha256)
+  }
+  for (const [id, sha256] of staged) {
+    if (published.get(id) !== sha256) throw Error("Incomplete recording receipt")
+  }
+  return { revision: receipt.revision, digest: receipt.digest }
 }

@@ -3,15 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "bun server.ts",
-    "check": "tsc --noEmit --strict --module preserve --target esnext --skipLibCheck server.ts"
+    "start": "bunx wrangler@4.173.1 dev --local --ip 127.0.0.1 --port 8091",
+    "check": "tsc"
   },
   "dependencies": {
     "@softmax-universe/identity": "0.12.0",
     "@softmax-universe/traces-sdk": "4.5.1"
   },
   "devDependencies": {
-    "@types/bun": "1.3.14",
+    "@cloudflare/workers-types": "5.20261216.1",
+    "@types/node": "24.10.1",
     "typescript": "5.9.3"
   }
 }

@@ -111,6 +111,11 @@ real healing, immunity-duration, armor and regeneration outcomes. It uses the
 existing armor and whole-HP regeneration adapters; full native runtime parity
 and extraction provenance remain outside scope.
 
+The [Duskwarden object/helper/script/release audit](gota-reborn-duskwarden.md#repeatable-object-helper-script-and-release-audit)
+adds 143 checks of normal spell fields, gates, helper bonuses and selected live
+Coil, Shell and ultimate outcomes. Native poison timing, full event/damage rules
+and extraction provenance remain outside this audit's scope.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

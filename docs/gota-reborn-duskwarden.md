@@ -440,3 +440,40 @@ buybacks, replays, base policies, BASIC host, controls, observations, attacks,
 content and spells (14 modules), plus the native client build. The source
 audit authenticated the archive hash and passed all 482 roster/stat/name/unlock
 checks. The archive and raw reference extracts remain ignored and untracked.
+
+
+## Repeatable object, helper, script and release audit
+
+Run `python3 games/gods_of_the_arena/tools/audit_duskwarden_spells.py`.
+The authoring tool verifies the archive SHA-256, compiles current GotA content
+and isolated spell releases, and performs **143 checks across 15 normal ranks**.
+It compares A0I3/A0MF/A0MG/A0NS costs, cooldowns, cast points, ranges and gates,
+plus A0MH's attacker attack/movement bonuses and duration. Normal-rank binary
+overrides on these carriers and A0MH/A0MJ are rejected for investigation;
+the unused fourth ultimate rank is excluded.
+
+The selected script expressions are MY3's self-cost and healing multiplier,
+MN3's four shell capacities and timer lifetime, and MU3's normal ultimate
+duration and cooldown expressions. The compiled shell damage is also compared
+with A0MJ's normal forked-lightning damage. The ultimate's 0.01-second native
+carrier duration is deliberately not substituted for its scripted 3/4/5 seconds.
+
+Real casts at every active rank verify selected-ally Coil healing and separate
+caster self-damage, Shell's stored rank/absorption/lifetime, and the ultimate's
+applied lifetime. Fixtures advance only spell release, avoiding unrelated
+regeneration, attacks or status expiry. They supplement the dedicated functional
+tests covering damage reactions, ordering, poison and hero lifecycle behavior.
+
+This is a narrow audit of selected expressions and outcomes, not a Warcraft
+script interpreter or proof of native runtime parity. It does not authenticate
+every extracted file against the archive, resolve arbitrary overrides, establish
+native poison timing or prove the full damage/dispelling/event matrix. Existing
+engine adapters and unresolved interactions described above remain unchanged.
+
+Validation passed: all 143 checks, the Duskwarden functional module and the
+shared 482-check hero/stat/name/unlock audit. In-memory mutations exercised
+34 mismatch rejections covering compiled fields, release outcomes, script
+constants, helper records, gates, missing spells and unsupported overrides.
+An unused fourth-rank ultimate override was correctly excluded. No authoritative
+file was modified. No gameplay rules, art or replay versions changed; the map,
+extracted records and generated audit files remain ignored and untracked.

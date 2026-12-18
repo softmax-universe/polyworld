@@ -162,7 +162,8 @@ or whole-match balance parity.
 
 All 15 heroes have distinct Chargen outfits and portraits. All 60 abilities
 have original icons. The five expansion heroes use the modular outfits from
-`polyworld_art` commit `453aa10`, pinned in `coworld/assets.json`. The same
+`polyworld_art` commit `453aa10`. The art revision in `coworld/assets.json`
+also includes 29 transparent inventory icons from `4fc24d0`. The same
 presets and portraits feed the native client and browser asset pack.
 See `characters/chargen/source/gota/reborn_outfits/README.md` in the art
 repository for the clothing slots and build instructions.

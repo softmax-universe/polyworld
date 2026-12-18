@@ -928,10 +928,10 @@ const
       kind: Equipment, cost: 3300,
       maxHp: 450,
       maxMana: 400, healthRegen: 4, manaRegenPercent: 100),
-    ItemSpec(name: "Watch Ward", icon: "amethyst_wand", kind: Consumable, cost: 150),
-    ItemSpec(name: "Reveal Ward", icon: "sapphire_ring", kind: Consumable, cost: 200),
-    ItemSpec(name: "River Flask", icon: "mana_potion", kind: Equipment, cost: 600),
-    ItemSpec(name: "Veil Pearl", icon: "abyssal_pearl",
+    ItemSpec(name: "Watch Ward", icon: "watch_ward", kind: Consumable, cost: 150),
+    ItemSpec(name: "Reveal Ward", icon: "reveal_ward", kind: Consumable, cost: 200),
+    ItemSpec(name: "River Flask", icon: "river_flask", kind: Equipment, cost: 600),
+    ItemSpec(name: "Veil Pearl", icon: "veil_pearl",
       kind: Equipment, cost: 1000, damage: 28, cooldownTicks: ticks(80))
   ]
 

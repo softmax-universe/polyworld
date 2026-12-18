@@ -13,7 +13,16 @@ window.makeContextCurrent()
 loadExtensions()
 let art = newHudArt(4096)
 for item in ShopItems:
-  let icon = readImage(DataRoot / "items" / (item.itemSpec.icon & ".png")).resize(128,128)
+  let icon = readImage(DataRoot / "items" / (item.itemSpec.icon & ".png"))
+  doAssert icon.width == 128 and icon.height == 128, $item
+  # Keep inventory objects visibly separate from full-bleed ability paintings.
+  var transparent = 0
+  for pixel in icon.data:
+    if pixel.a == 0: inc transparent
+  doAssert transparent >= icon.data.len div 8, $item & " needs a transparent background"
+  for x in [0, icon.width - 1]:
+    for y in [0, icon.height - 1]:
+      doAssert icon.data[y * icon.width + x].a == 0, $item & " has an opaque corner"
   doAssert art.addImage(itemIconKey(item), icon)
 let sources = newHudSources(art)
 sources.addDefaultFonts()

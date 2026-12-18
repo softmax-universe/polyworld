@@ -371,6 +371,7 @@ proc drawNeutralCasts(effects: var SpellRenderer, world: World,
     let flashing = casting.flashUntil > world.tick
     let opacity = if flashing: 0.95'f else: 0.45'f
     ring.startColor = if spell == GroundRupture: vec4(1,0.65,0.1,opacity)
+                      elif spell == VerdantMend: vec4(0.15,1,0.45,opacity)
                       else: vec4(1,0.2,0.08,opacity)
     ring.endColor = ring.startColor
     if effects.neutralRing.vertices.len == 0: effects.neutralRing = buildFxMesh(ring)

@@ -1,5 +1,8 @@
 # Close-range neutral spellcasting — gameplay 189
 
+Update: [gameplay 190](gota-reborn-neutral-healing.md) adds the small-camp
+healer, its authored mana regeneration and a friendly mana aura.
+
 Horn Colossus and Bramble Crusher now cast their normal-map area attacks,
 with authored mana, windup, recovery, cooldown, damage and control. Players can
 leave the marked area during the windup or interrupt the caster. This is the

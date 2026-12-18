@@ -78,6 +78,7 @@ for size in [defaultConfig().mapSize]:
         inc leaders
       doAssert unit.faction == 2
       doAssert unit.hp == unit.unitMaxHp
+      doAssert unit.neutralCast.mana == unit.neutral.neutralSpell.spellSpec.mana
       doAssert unit.id notin ids
       ids.incl unit.id
       doAssert navigationOpen(unit.navLayer.int,

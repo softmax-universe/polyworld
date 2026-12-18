@@ -219,9 +219,9 @@ proc campMembers*(tier: int, variant: int32): seq[NeutralKind] =
   of 3: LargeCampMembers[variant]
   else: @[]
 
-# Source ability rows: ACmi, ACct, A0G1, SCae, ACua and A193 rank one.
+# Source ability rows: ACmi, ACct, A0G1, SCae, ACua, A193 and A2AF rank one.
 type NeutralAura* = object
-  damagePercent*, attackSpeed*, armorHundredths*, regenHundredths*: int32
+  damagePercent*, attackSpeed*, armorHundredths*, regenHundredths*, manaRegenHundredths*: int32
   armorUntil*: int32
 
 proc nativeSpellImmune*(kind: NeutralKind): bool = kind == ClaySentinel
@@ -233,4 +233,5 @@ proc nativeAura*(kind: NeutralKind): NeutralAura =
   of HornColossus: NeutralAura(attackSpeed: 1500)
   of BriarOverseer: NeutralAura(regenHundredths: 400)
   of GaleBehemoth: NeutralAura(armorHundredths: 300)
+  of ThicketKeeper: NeutralAura(manaRegenHundredths: 200)
   else: NeutralAura()

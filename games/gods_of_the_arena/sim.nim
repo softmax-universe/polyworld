@@ -897,6 +897,7 @@ proc updateNeutralAuras*(world: World) =
       # Navigation-side Team is not ownership and must not split the aura.
       target.neutralAura.damagePercent = max(target.neutralAura.damagePercent, aura.damagePercent)
       target.neutralAura.attackSpeed = max(target.neutralAura.attackSpeed, aura.attackSpeed)
+      target.neutralAura.manaRegenHundredths = max(target.neutralAura.manaRegenHundredths, aura.manaRegenHundredths)
       if not target.boss: # ACua excludes ancient units; n00L is ancient.
         target.neutralAura.regenHundredths = max(target.neutralAura.regenHundredths, aura.regenHundredths)
       if aura.armorHundredths > 0:
@@ -5708,15 +5709,31 @@ proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
     elif camp.state == RestingCamp:
       world.provokeCamp(index, targets)
 
+proc neutralHealEligible(world: World, caster, target: Footman, spec: NeutralSpellSpec): bool =
+  ## Current ordinary camp actors share neutral ownership. Bosses are ancient.
+  target.camp > 0 and not target.boss and not target.ward and not target.siege and
+    target.hp > 0 and target.state != Dying and not world.untargetable(target.id) and
+    not world.spellImmune(target.id) and
+    (target.hp < target.unitMaxHp or target.damageRemainder > 0) and
+    within(caster.position,target.position,referenceDistance(spec.radius))
+
 proc updateNeutralSpells*(world: World) =
-  ## Native numbers; the one-visible-enemy cast policy is a GotA AI adapter.
-  for i in 0..<world.footmen.len:
+  ## Native numbers; visible-enemy and greatest-injury choices are AI adapters.
+  # Heal releases can invalidate another healer's patient. Stable lifetime-ID
+  # order prevents unit-storage permutations from deciding who spends mana.
+  var casters: seq[int]
+  for i,unit in world.footmen:
+    if unit.neutral.neutralSpell != NoNeutralSpell: casters.add i
+  casters.sort(proc(a,b:int):int = cmp(world.footmen[a].id,world.footmen[b].id))
+  for i in casters:
     let caster = world.footmen[i]
     let spell = caster.neutral.neutralSpell
     if spell == NoNeutralSpell or caster.camp <= 0 or caster.camp > world.camps.len: continue
     let spec = spell.spellSpec
-    let busy = caster.hp <= 0 or caster.state == Dying or
-      world.camps[caster.camp-1].state != FightingCamp or
+    let campState = world.camps[caster.camp-1].state
+    let campBusy = if spec.restoreHp > 0: campState notin {RestingCamp,FightingCamp}
+                   else: campState != FightingCamp
+    let busy = caster.hp <= 0 or caster.state == Dying or campBusy or
       caster.controls[StunControl].ends > world.tick or
       caster.controls[SilenceControl].ends > world.tick or
       caster.effects.disabled(world.tick) or caster.hexState.ticks > 0 or
@@ -5724,10 +5741,15 @@ proc updateNeutralSpells*(world: World) =
     if busy:
       world.footmen[i].neutralCast.release = 0
       world.footmen[i].neutralCast.recoverUntil = 0
+      world.footmen[i].neutralCast.targetId = 0
       continue
     if caster.neutralCast.release > 0 and world.tick >= caster.neutralCast.release:
       world.footmen[i].neutralCast.release = 0
       if caster.neutralCast.mana < spec.cost: continue
+      var patient = -1
+      if spec.restoreHp > 0:
+        patient = world.footmanIndex(caster.neutralCast.targetId)
+        if patient < 0 or not world.neutralHealEligible(caster,world.footmen[patient],spec): continue
       world.footmen[i].neutralCast.mana -= spec.cost
       world.footmen[i].neutralCast.nextCast = world.tick + millisecondsToTicks(spec.cooldownMs)
       world.footmen[i].neutralCast.flashUntil = world.tick + millisecondsToTicks(300)
@@ -5737,6 +5759,16 @@ proc updateNeutralSpells*(world: World) =
           caster.neutralCast.mana,world.footmen[i].neutralCast.mana,-spec.cost)
         world.emit GameEvent(kind:SpellReleased,actor:world.eventEntity(caster.id),
           cause:NeutralAbility,detail:spell.ord.int32,related: -1)
+      if patient >= 0:
+        let before = world.footmen[patient].hp
+        let healed = int64(before) + spec.restoreHp
+        let maximum = world.footmen[patient].unitMaxHp
+        world.footmen[patient].hp = int32(min(int64(maximum),healed))
+        if healed > maximum: world.footmen[patient].damageRemainder = 0
+        when defined(replayEvents):
+          world.valueEvent(Healing,caster.id,world.footmen[patient].id,NeutralAbility,spell.ord.int32,
+            before,world.footmen[patient].hp,spec.restoreHp)
+        continue
       template impact(target:untyped,heroTarget:static bool) =
         let organic = when heroTarget: true else: not target.siege
         if (spell != SeismicCrash or organic) and target.hp > 0 and target.state != Dying and target.hexState.airTicks == 0 and
@@ -5754,6 +5786,23 @@ proc updateNeutralSpells*(world: World) =
     if caster.neutralCast.release > 0 or world.tick < caster.neutralCast.recoverUntil or
         world.tick < caster.neutralCast.nextCast or
         caster.neutralCast.mana < spec.cost: continue
+    if spec.restoreHp > 0:
+      var patient = -1
+      var mostMissing = 0'i64
+      for targetIndex,target in world.footmen:
+        if not world.neutralHealEligible(caster,target,spec) or
+            not caster.campCanSee(target.position,(spec.radius+127) div 128): continue
+        let missing = int64(target.unitMaxHp-target.hp)*10000+target.damageRemainder
+        if missing > mostMissing or (missing == mostMissing and
+            patient >= 0 and target.id < world.footmen[patient].id):
+          patient = targetIndex
+          mostMissing = missing
+      if patient >= 0:
+        world.footmen[i].neutralCast.started = world.tick
+        world.footmen[i].neutralCast.release = world.tick + millisecondsToTicks(spec.castPointMs)
+        world.footmen[i].neutralCast.targetId = world.footmen[patient].id
+        world.footmen[i].swingTicks = -1
+      continue
     var nearby = false
     template consider(target:untyped,heroTarget:static bool) =
       let organic = when heroTarget: true else: not target.siege
@@ -10765,6 +10814,16 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
       let amount = fractionalRegen(footman.neutral.neutralSpec.regenHundredths +
         footman.neutralAura.regenHundredths, world.battleTick)
       footman.hp = min(footman.unitMaxHp, footman.hp + amount)
+    let manaSpec = footman.neutral.neutralSpell.spellSpec
+    if manaSpec.mana > 0 and footman.hp > 0:
+      let before = footman.neutralCast.mana
+      let restored = fractionalRegen(manaSpec.manaRegenHundredths +
+        footman.neutralAura.manaRegenHundredths,world.battleTick)
+      footman.neutralCast.mana = min(manaSpec.mana,before+restored)
+      when defined(replayEvents):
+        if footman.neutralCast.mana != before:
+          world.valueEvent(ManaChanged,footman.id,footman.id,Regeneration,0,
+            before,footman.neutralCast.mana,restored)
     if footman.boss and footman.hp > 0 and elapsedMs mod 1000 < TickMilliseconds:
       footman.hp = min(footman.unitMaxHp, footman.hp + 20)
     if footman.camp == 0 and not footman.ward and footman.hp > 0 and not footman.siege:

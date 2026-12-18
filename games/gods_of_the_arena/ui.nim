@@ -251,7 +251,7 @@ proc currentStats(): lent StatsTable =
 proc matchStatsOptions(): StatsOptions =
   ## Keep the HUD and its statistics overlay at one raster density.
   StatsOptions(
-    headline: "TIME REMAINING",
+    headline: (if run.config.maxTicks == 0: "MATCH TIME" else: "TIME REMAINING"),
     headlineSuffix: "  " & run.remainingMatchText(),
     useHudScale: true
   )

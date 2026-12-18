@@ -1,7 +1,7 @@
 import
   std/os,
   polyworld/cli,
-  ../[game, presets]
+  ../[content, game, presets]
 
 proc parsed(arguments: seq[string]): GameOptions =
   ## Parses a launch without constructing a game or retaining test overrides.
@@ -115,3 +115,9 @@ for arguments in [
   doAssert rejected
 
 echo "GotA command-line tests passed"
+
+block defaultDuration:
+  let options = parsed(@[])
+  when defined(headless): doAssert options.maximumTicks == ticks(1200)
+  else: doAssert options.maximumTicks == 0
+  doAssert parsed(@["--minutes", "90"]).maximumTicks == ticks(5400)

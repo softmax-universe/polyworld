@@ -19,15 +19,19 @@ type
     DefaultMatchClock, ThirtyMillisecondClock
 
   MatchConfig*[Preset, Draft = void;
-      Clock: static[MatchClock] = DefaultMatchClock] = object
+      Clock: static[MatchClock] = DefaultMatchClock;
+      Unlimited: static[bool] = false] = object
     players*: seq[PlayerConfig]
     seed*: int32 = 2026
-    when Clock == ThirtyMillisecondClock:
-      # Defaults rounded up to whole 30 ms steps. Other games keep 24 Hz.
+    when Unlimited:
+      maxTicks*: int32 = 0 # Victory determines match length; positive values opt into a limit.
+    elif Clock == ThirtyMillisecondClock:
       maxTicks*: int32 = 40_000
-      spawnIntervalTicks*: int32 = 1000
     else:
       maxTicks*: int32 = DefaultDurationTicks
+    when Clock == ThirtyMillisecondClock:
+      spawnIntervalTicks*: int32 = 1000
+    else:
       spawnIntervalTicks*: int32 = DefaultSpawnIntervalTicks
     playerSlot*: int32
     dayCount*: int32
@@ -40,8 +44,8 @@ type
 
   GameConfig* = MatchConfig[void]
 
-proc renameHook*[Preset, Draft; Clock: static[MatchClock]](
-    value: var MatchConfig[Preset, Draft, Clock], fieldName: var string
+proc renameHook*[Preset, Draft; Clock: static[MatchClock]; Unlimited: static[bool]](
+    value: var MatchConfig[Preset, Draft, Clock, Unlimited], fieldName: var string
 ) =
   ## Maps the platform's snake case config fields to Nim field names.
   var

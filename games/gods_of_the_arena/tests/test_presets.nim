@@ -95,3 +95,13 @@ except ReplayError:
   discard
 discard generateMap(saved.seed, saved.mapPreset)
 echo "test_presets: all checks passed"
+
+block unlimitedDefault:
+  doAssert GotaConfig().maxTicks == 0
+  doAssert GameConfig().maxTicks == DefaultDurationTicks # Other games retain their default.
+  doAssert parseConfig("{}").maxTicks == 0
+  doAssert parseConfig("{\"max_ticks\":0}").maxTicks == 0
+  try:
+    discard parseConfig("{\"max_ticks\":-1}")
+    doAssert false
+  except GotaConfigError: discard

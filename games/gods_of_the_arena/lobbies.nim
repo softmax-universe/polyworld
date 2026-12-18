@@ -159,8 +159,8 @@ proc configPanel*(
           0x7fffffff'i64).int32
     sk.lobbyNumber("Map seed", config.mapPreset.seed, p + vec2(0, 248),
       fieldWidth, 0, int32.high.int - 1, 1, enabled)
-    sk.lobbyNumber("Max ticks", config.maxTicks, p + vec2(0, 292),
-      fieldWidth, ticks(60), ticks(1800), ticks(60), enabled)
+    sk.lobbyNumber("Max ticks (0 = none)", config.maxTicks, p + vec2(0, 292),
+      fieldWidth, 0, ticks(21600), ticks(60), enabled)
     sk.lobbyLabel("Spawn (ticks)", p + vec2(0, 336), 190)
     sk.lobbySelect(window, config.spawnIntervalTicks,
       [ticks(10), ticks(20), ticks(30), ticks(40)],

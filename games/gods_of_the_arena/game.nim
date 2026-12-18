@@ -34,7 +34,8 @@ proc usage() =
   echo "Gods of the Arena"
   echo commonUsageFor(SupportedFlags)
   echo "Live matches use ten slots; a human takes one slot, leaving nine bots."
-  echo "The duration covers battle time (default 1200 seconds)."
+  echo "Live matches end on ancient destruction; duration flags opt into a battle limit."
+  echo "Headless simulations default to a 1200-second diagnostic limit."
   echo "Drafting allows 10 seconds per pick, separate from battle time."
   echo "Draft deadlines always advance; --play=false pauses after the draft."
   echo "The match seed controls draft order, bots, and combat; the arena stays fixed."
@@ -107,6 +108,9 @@ proc parseGameOptions*(
       else:
         fail("unknown argument: " & argument)
     inc index
+  when defined(headless):
+    if result.maximumTicks == 0:
+      result.setMaximumTicks(ticks(1200))
   result.rejectUnsupportedFlags(SupportedFlags)
   result.resolveGamePaths()
   serverAddress = result.serverUrl
@@ -198,7 +202,7 @@ proc initializeMatch*() =
             localPlayerName.len > 0:
               config.players[options.playerSlot - 1].name = localPlayerName
           config.withMapPreset(gameMap.preset, matchConfig.draftMode)
-    run.recorder.data.config.validateConfig(MatchPlayerCount)
+    run.recorder.data.config.validateConfig(MatchPlayerCount, allowUnlimited = true)
     run.replayPlayer = ReplayPlayer(data: run.recorder.data)
 
 proc advanceGame*() =

@@ -5985,7 +5985,7 @@ proc visibleReplayChat*(game: Game, viewerTeam = -1): seq[HumanChatMessage] =
 proc finished*(game: Game): bool =
   ## Ends a battle on victory or after its full configured battle duration.
   game.world.gameOver or (game.world.phase == Playing and
-    game.world.battleTick() >= game.config.maxTicks)
+    game.config.maxTicks > 0 and game.world.battleTick() >= game.config.maxTicks)
 
 proc outcome*(world: World): string =
   ## Distinguishes a victorious side, simultaneous god deaths, and a timeout.
@@ -5997,9 +5997,10 @@ proc outcome*(world: World): string =
     "time_limit"
 
 proc durationTicks*(game: Game): int32 =
-  ## Includes draft deadlines and the live opening before the battle budget.
+  ## Includes draft/preparation; zero means an unlimited live transport.
   if game.replayMode:
     return game.replayData.hashes.len.int32
+  if game.config.maxTicks == 0: return 0
   let world = game.world
   result = game.config.maxTicks + world.draftTicks
   if world.drafting:
@@ -10635,7 +10636,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
         amount: (if world.draw: -1 else: world.winner.ord),
         actor: world.eventEntity(0), target: world.eventEntity(0), related: -1
       )
-    elif world.battleTick() == game.config.maxTicks:
+    elif game.config.maxTicks > 0 and world.battleTick() == game.config.maxTicks:
       world.emit GameEvent(
         kind: MatchEnded, cause: TimeLimit, amount: -1,
         actor: world.eventEntity(0), target: world.eventEntity(0), related: -1

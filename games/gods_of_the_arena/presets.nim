@@ -11,7 +11,8 @@ type
     UniqueDraft = "unique"
     TeamDraft = "team"
     OpenDraft = "open"
-  GotaConfig* = MatchConfig[MapConfig, DraftMode, ThirtyMillisecondClock]
+  # Live matches default to victory-only; positive maxTicks enables a diagnostic limit.
+  GotaConfig* = MatchConfig[MapConfig, DraftMode, ThirtyMillisecondClock, true]
 
 proc draftName*(mode: DraftMode): string =
   ## Returns the player-facing name of the hero selection rules.
@@ -56,7 +57,7 @@ proc parseConfig*(bytes: string): GotaConfig =
   try:
     result = bytes.fromJson(GotaConfig)
     result.mapPreset.validate()
-    if result.maxTicks <= 0 or result.spawnIntervalTicks <= 0 or
+    if result.maxTicks < 0 or result.spawnIntervalTicks <= 0 or
       result.playerSlot notin 0 .. 10 or result.dayCount < 0:
         raise newException(GotaConfigError,
           "GotA config has invalid duration, spawn interval, or player slot")

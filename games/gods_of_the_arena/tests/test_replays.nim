@@ -222,3 +222,23 @@ block:
     doAssert false, "an offset in the next tile must be rejected"
   except ReplayError:
     discard
+
+block unlimitedRecording:
+  var unlimited = setup
+  unlimited.maximumTicks = 0
+  let tape = initReplayRecorder(unlimited)
+  tape.recordAttackTarget(2, 100, 105)
+  for i in 1'u64 .. 25: tape.recordHash(i)
+  let restored = decodeReplay(tape.data.encodeReplay())
+  doAssert restored.header.setup.maximumTicks == 0
+  doAssert restored.config.maxTicks == 0
+  doAssert restored.hashes.len == 25
+  doAssert restored.actions == tape.data.actions
+  var invalid = restored
+  invalid.config.maxTicks = -1
+  try:
+    discard invalid.encodeReplay()
+    doAssert false
+  except ReplayError: discard
+
+echo "PASS unlimited replay recording, round trip and negative-duration rejection"

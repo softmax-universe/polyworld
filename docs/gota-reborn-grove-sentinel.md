@@ -255,3 +255,38 @@ abilities, replays, host, controls, tooltips, observations, attacks, Frost
 Regent and Veilbinder (13 modules), plus the native GotA build. The A0ER normal
 regeneration ranks, archive SHA-256 and embedded guide synchronization were
 verified. No reference archive or extracted source is tracked.
+
+
+## Repeatable object, script and cast-outcome audit
+
+Run `python3 games/gods_of_the_arena/tools/audit_grove_sentinel_spells.py`.
+The authoring tool verifies the archive SHA-256, compiles current GotA content
+and isolated real casts, and performs **131 checks across 15 normal ranks**.
+It compares A08N/A08V/A06A/A0ER costs, cooldowns, ranges, cast points and gates,
+the signed A06A movement/attack reductions, A08V immunity duration, and A0ER
+armor, regeneration and duration. Normal-rank binary overrides are rejected
+for investigation; the unused fourth ultimate rank is excluded.
+
+For Renewing Burst it reads EK3's `90 * rank`, greater-than-one-life guard
+and 250-radius enumeration, plus EJ3's MQI mode. Live casts verify the healing
+amount and one-HP no-heal condition. Runic Shelter casts verify the applied
+ward duration. Sanctuary Canopy casts protect a nearby allied creep, then
+receive a physical projectile and regenerate for 600ms. The fixture begins at
+30 of 60 HP, keeping both outcomes below the cap; it checks fractional damage
+and whole-HP regeneration credit independently of ordinary simulation healing.
+
+The projectile expectation uses GotA's existing positive-armor coefficient
+0.06; the map's A0ER row supplies the 1000 armor, not that engine coefficient.
+The regeneration probe verifies the existing whole-HP pulse adapter, not
+continuous native regeneration. Strict matching of selected script expressions
+is deliberately narrow. The tool does not authenticate every extracted file,
+execute the full Warcraft script, prove native dispel/aura timing, or resolve
+the complete damage/event matrix. Those limitations above remain in effect.
+
+Validation passed: the 131 checks, the Grove Sentinel functional module and
+the shared 482-check hero/stat/name/unlock audit. In-memory mutations exercised
+32 mismatch rejections, including spell fields, live outcomes, script constants,
+signed aura values, gates, missing spells and unsupported normal overrides;
+an unused fourth-rank override was correctly excluded. The authoritative files
+were not modified. No gameplay values, art or replay versions changed, and the
+reference archive, extracts and generated audit output remain untracked.

@@ -105,6 +105,12 @@ adds 838 checks of normal spell fields, gates and both 46-level aura tables,
 including 368 live boundary samples. It resolves selected binary overrides;
 native acquisition, out-of-table behavior and float parity remain outside scope.
 
+The [Grove Sentinel object/script/cast-outcome audit](gota-reborn-grove-sentinel.md#repeatable-object-script-and-cast-outcome-audit)
+adds 131 checks of normal spell fields, gates, signed aura values and selected
+real healing, immunity-duration, armor and regeneration outcomes. It uses the
+existing armor and whole-HP regeneration adapters; full native runtime parity
+and extraction provenance remain outside scope.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

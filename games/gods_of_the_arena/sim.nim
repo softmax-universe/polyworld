@@ -238,6 +238,7 @@ type
     winter*: WinterStatus
     effects*: UnitEffects
     neutralClapTicks*, bossSlamTicks*: int32
+    bossBlockUntil*: int32
     forcedMotion*: ForcedMotion
     combat*: CombatProfile
     hexState*: HexState
@@ -9026,7 +9027,7 @@ proc advanceShatterstorm(world:World,spell:var SpellCast) =
   if world.tick>=deadline:finish()
   else:spell.ends=deadline+12
 
-proc releaseStormSpell*(world:World,spell:var SpellCast) =
+proc releaseStormPulse(world:World,spell:SpellCast) =
   if spell.ability notin {CircuitSurge,SkyfireBolt,TempestReckoning}:return
   let index=world.heroIndex(spell.heroId)
   if index<0:return
@@ -9043,6 +9044,13 @@ proc releaseStormSpell*(world:World,spell:var SpellCast) =
           AbilityEffect,Stormfield.ord.int32,fraction=int32(damage mod 10000))
     for hero in world.heroes:pulse(hero,hero.team!=caster.team)
     for creep in world.footmen:pulse(creep,creep.faction!=caster.team.ord.int32)
+
+proc releaseStormSpell*(world:World,spell:var SpellCast) =
+  if spell.ability notin {CircuitSurge,SkyfireBolt,TempestReckoning}:return
+  let index=world.heroIndex(spell.heroId)
+  if index<0:return
+  let caster=world.heroes[index]
+  world.releaseStormPulse(spell)
   spell.effectStarted=world.tick
   spell.impact=world.tick+millisecondsToTicks(250)
   spell.ends=spell.impact+12
@@ -9138,6 +9146,29 @@ proc advanceStormSpell(world:World,spell:var SpellCast) =
       spell.impact=spell.effectStarted+millisecondsToTicks(250*(spell.effectStep+1))
       spell.ends=spell.impact+12
 
+proc absorbBossSpell(world: World, spell: SpellCast, spec: AbilitySpec): bool =
+  ## ANss's cooldown is authored. Eligibility and release-time interception are
+  ## explicit adapters for native-engine behavior, not map-script rules.
+  if spec.passive or spec.autocast or
+      spec.targetKind notin {EnemyUnitSpellTarget,OtherUnitSpellTarget,AnyUnitSpellTarget}:
+    return false
+  let index = world.footmanIndex(spell.targetId)
+  if index < 0 or not world.footmen[index].boss or
+      world.footmen[index].hp <= 0 or world.footmen[index].state == Dying or
+      world.footmen[index].bossBlockUntil > world.tick: return false
+  let source = world.heroIndex(spell.heroId)
+  if source < 0 or world.footmen[index].faction == world.heroes[source].team.ord.int32:
+    return false
+  let before = world.footmen[index].bossBlockUntil
+  world.footmen[index].bossBlockUntil = world.tick +
+    millisecondsToTicks(RuneCarapace.spellSpec.cooldownMs)
+  when defined(replayEvents):
+    world.emit GameEvent(kind:SpellAbsorbed,actor:world.eventEntity(spell.heroId),
+      target:world.eventEntity(spell.targetId),cause:AbilityEffect,
+      detail:spell.ability.ord.int32,amount:1,before:before,
+      after:world.footmen[index].bossBlockUntil,related: -1)
+  true
+
 proc releaseWindup(world: World, spell: var SpellCast): bool =
   let index = world.heroIndex(spell.heroId)
   let spec = spell.ability.abilitySpec(spell.level, spell.heroLevel)
@@ -9196,6 +9227,17 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   if hero.class == Ranger:
     hero.refreshRangerAuraValue()
     world.rebuildRangerAuraRecipients()
+  if world.absorbBossSpell(spell,spec):
+    world.releaseStormPulse(spell)
+    # Spend resources and preserve caster-side cast reactions, but suppress
+    # projectiles, on-release debuffs, channels and secondary target effects.
+    if spell.ability in {FrostLance,MeteorStrike,ArcaneMeteor}: hero.kindle()
+    when defined(replayEvents):
+      world.valueEvent(ManaChanged,hero.id,hero.id,AbilityEffect,
+        spell.ability.ord.int32,beforeMana,hero.mana,-spec.manaCost)
+    spell.resolved = true
+    spell.ends = world.tick
+    return false
   if spell.ability==InfernoAegis:
     # HW3 chooses the rank-specific rally helper at spell effect.
     spell.level=hero.abilityLevels[PassiveAbility]
@@ -10757,6 +10799,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.neutralCast)
     hash.addHashy(footman.neutralClapTicks)
     hash.addHashy(footman.bossSlamTicks)
+    hash.addHashy(footman.bossBlockUntil)
     hash.addHashy(footman.echoEnds)
     hash.addHashy(footman.echoDamage)
     hash.addHashy(footman.echoHp)

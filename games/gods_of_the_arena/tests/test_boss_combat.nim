@@ -7,12 +7,13 @@ proc life(unit: Footman): int64 = int64(unit.hp) * 10000 - unit.damageRemainder
 let navigation = newGame(generateMap(54), 100000, 10, false, ReplayData(), drafting = false)
 
 proc fixture(boss: bool): World =
+  # Isolate resistance arithmetic while Rune Carapace is recharging.
   result = World(tick: 1, stats: newCombatStats(1), heroes: @[
     Hero(id: 100, class: VanguardKnight, team: RedTeam, level: 6,
       hp: 2000, maxHp: 2000, mana: 2000, maxMana: 2000,
       abilityLevels: [1'i32, 1, 1, 1])],
     camps: @[Camp(boss: boss, state: FightingCamp, targetId: 100)],
-    footmen: @[Footman(id: 1000, boss: boss, camp: 1,
+    footmen: @[Footman(id: 1000, boss: boss, bossBlockUntil: 100000, camp: 1,
       hp: 7500, state: Marching)])
   for cells in result.teamVisible.mitems:
     cells = newSeq[uint8](mapTiles() * mapTiles())

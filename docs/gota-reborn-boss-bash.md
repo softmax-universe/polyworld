@@ -1,5 +1,8 @@
 # Boss passive bash — gameplay 194
 
+Follow-up: [gameplay 195](gota-reborn-boss-spell-block.md) adds spell absorption.
+The remaining-gap statements below describe gameplay 194.
+
 The River Guardian now has **Titan Impact**, a passive attack rider. This fills
 the encounter's missing attack-based disable, alongside the previously ported
 area slam. It adds no hero or item.

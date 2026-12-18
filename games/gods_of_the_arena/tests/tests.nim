@@ -27,6 +27,7 @@ import
   test_boss_combat,
   test_boss_slam,
   test_boss_bash,
+  test_boss_spell_block,
   test_backdoor,
   test_content,
   test_cli,

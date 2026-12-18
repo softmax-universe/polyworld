@@ -2,7 +2,7 @@
 import neutralprofiles
 
 type
-  NeutralSpell* = enum NoNeutralSpell, GroundRupture, SeismicCrash, VerdantMend, FaultSurge, ArenaTremor, TitanImpact
+  NeutralSpell* = enum NoNeutralSpell, GroundRupture, SeismicCrash, VerdantMend, FaultSurge, ArenaTremor, TitanImpact, RuneCarapace
   NeutralSpellSpec* = object
     name*, reference*: string
     mana*, cost*, cooldownMs*, castPointMs*, castBackswingMs*, radius*, damage*: int32
@@ -34,7 +34,8 @@ const NeutralSpellSpecs*: array[NeutralSpell, NeutralSpellSpec] = [
     cooldownMs:6000,castPointMs:470,castBackswingMs:560,radius:250,
     damage:70,heroSlowMs:2000,unitSlowMs:4000,slowPercent:50,minimumTargets:3),
   NeutralSpellSpec(name:"Titan Impact",reference:"A14B",chancePercent:15,
-    damage:50,heroStunMs:1650,unitStunMs:1650)
+    damage:50,heroStunMs:1650,unitStunMs:1650),
+  NeutralSpellSpec(name:"Rune Carapace",reference:"ANss",cooldownMs:15000)
 ]
 
 proc neutralSpell*(kind:NeutralKind):NeutralSpell =

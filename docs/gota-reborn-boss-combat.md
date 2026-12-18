@@ -2,7 +2,8 @@
 
 Update: [gameplay 193](gota-reborn-boss-slam.md) adds the boss area attack
 with copied damage, slowing and timing. [Gameplay 194](gota-reborn-boss-bash.md)
-adds the passive bash. Spell block remains unported.
+adds the passive bash. [Gameplay 195](gota-reborn-boss-spell-block.md) adds
+spell absorption with explicit native-engine adapters.
 
 The boss used generic creep movement, reach and windup, and received full magic
 spell damage. Its ground combat now uses the downloaded 6.78c boss's authored

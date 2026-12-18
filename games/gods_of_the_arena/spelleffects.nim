@@ -361,6 +361,19 @@ proc drawNeutralCasts(effects: var SpellRenderer, world: World,
   ring.fadeIn = 0
   ring.fadeOut = 0
   for unit in world.footmen:
+    if unit.boss and unit.hp > 0 and unit.bossBlockUntil > world.tick:
+      let triggered = unit.bossBlockUntil - millisecondsToTicks(RuneCarapace.spellSpec.cooldownMs)
+      if world.tick >= triggered and world.tick-triggered < millisecondsToTicks(300):
+        var point = unit.position.spellPoint()
+        if world.effectVisible(viewMode,point):
+          point.y = mapHeight(point)+0.08
+          var flash = ring
+          flash.startColor = vec4(0.15,0.65,1,0.95)
+          flash.endColor = flash.startColor
+          if effects.neutralRing.vertices.len == 0: effects.neutralRing = buildFxMesh(flash)
+          effects.renderer.uploadFxMesh(effects.neutralRing)
+          effects.renderer.drawFxMesh(flash,viewProjection,translate(point),
+            (world.tick.float32+alpha)/TickRate.float32,0.5,sizeScale=0.8)
     let casting = unit.neutralCast
     if unit.hp <= 0 or (casting.release <= world.tick and casting.flashUntil <= world.tick): continue
     let spell = unit.creatureSpell

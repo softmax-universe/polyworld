@@ -565,6 +565,9 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
           if footman.state == Dying: "Dying"
           elif footman.ward: "Watching"
           elif footman.neutralCast.release > run.world.tick: "Casting " & footman.creatureSpell.spellSpec.name
+          elif footman.boss:
+            if footman.bossBlockUntil <= run.world.tick: "Rune Carapace ready"
+            else: "Rune Carapace: " & $(((footman.bossBlockUntil-run.world.tick)*TickMilliseconds+999) div 1000) & "s"
           elif footman.camp > 0:
             case run.world.camps[footman.camp - 1].state
             of RestingCamp: "Resting"

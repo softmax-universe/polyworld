@@ -229,8 +229,9 @@ no extra state is introduced. The native JASS global subscription and formula
 are source facts. Translating these existing GotA consumable activations to
 that event, before their supported effects, is an explicit event integration
 adapter; exact Warcraft item ability/event priority has not been measured.
-Portal-scroll channel timing, manual-arrow events and hidden helper casts
-remain separate work. No new purge ability is introduced by these potions.
+Portal starts are bridged in the gameplay-152 follow-up below. Native scroll
+balance/channel details, manual-arrow events and hidden helper casts remain
+separate work. No new purge ability is introduced by these potions.
 
 Hero stats, 1/3/5/7 and 6/11/16 gates, spell names, normal-rank values and the
 existing original colorful icons remain unchanged. Gameplay version 149 rejects
@@ -294,3 +295,42 @@ attacks, Stormcaller and Frost Warden (14 modules), plus the native GotA build.
 Archive SHA-256, carrier rows, JC3/TQI helper assignment and embedded guide
 synchronization were verified. The reference archive and raw extracts remain
 ignored and untracked.
+
+
+## Portal-start spell-effect bridge — gameplay 152
+
+The map registers ZTO for global `EVENT_PLAYER_UNIT_SPELL_EFFECT`; ZTO calls
+E3O, which dispatches the A1R5/A231 teleport carriers to E1O/E2O. Those handlers
+start a timer and register endcast interruption for the channel. JG3 separately
+subscribes JE3's active current-health damage calculation to the same global
+spell-effect event. The teleport's timer completion is not a second such event.
+
+GotA now notifies the existing Vital Furnace refresh when a Portal Scroll start
+passes validation, immediately before scroll consumption and channel setup.
+Own, allied and enemy users qualify globally. A rejected use does not notify;
+stopping or completing an already-started channel does not notify again. Normal
+quarter-second samples still continue throughout channeling, with their phase
+and remaining ultimate duration unchanged. No additional state is needed.
+
+This completes the supported Portal Scroll activation bridge for Embermaw's
+scripted global listener. Portal Scroll retains GotA's established landing,
+channel, item, mana and cooldown rules; native scroll balance and every item/
+ability event-priority interaction remain separate engine/item migration work.
+The source facts are the event registrations, teleport dispatch/start paths and
+JE3 formula; their translation to GotA's supported portal activation is an event
+integration adapter. Hidden helper casts and manual-arrow dispatch remain out
+of scope. Stats, 1/3/5/7 versus 6/11/16 gates, names, rank tables and existing
+colorful original ability paintings are unchanged. Gameplay version 152 rejects
+older-rule replays; the tape container remains 9.
+
+The new start regression fails without the notification. It covers all three
+R ranks and self/allied/enemy channel starts, fractional current life, unchanged
+phase/duration, consumption, cancellation, actual full-channel completion,
+rejected slots/items/cooldowns/points/anchors, and snapshot/hash reproduction.
+
+Portal-bridge validation passed: Embermaw, portals, potions, content, base,
+spells, abilities, replays, host, controls, tooltips, observations and attacks
+(13 modules), plus the native GotA build. Archive SHA-256, ZTO/E3O/E1O/E2O
+registration/start paths, JG3's global subscription and embedded guide mirror
+were verified. The native completion path moves the unit without another cast;
+E0O adds no spell effect. No reference archive or raw extracted content is tracked.

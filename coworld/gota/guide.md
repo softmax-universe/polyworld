@@ -864,8 +864,8 @@ Embermaw has self-cast Q Faultbreaker (90/140/190/240 magical damage within
 E Rending Scars (15/20/25/30 physical damage per accumulated target stack,
 refreshed for fifteen seconds), and R Vital Furnace (5/6/7% of current health
 as flat attack damage for fifteen seconds, updated every quarter second and
-on supported hero spell-effect releases and successful potion activations,
-including allied and enemy users).
+on supported hero spell-effect releases, successful potion activations and
+portal channel starts, including allied and enemy users).
 Q costs 75 mana with a 6s cooldown; W costs 45/55/65/75 with a 10s cooldown;
 R costs no mana with a 25s cooldown. Q/W/E rank gates are 1/3/5/7, R 6/11/16.
 Embermaw can use Q/W/R while protected by spell immunity; Q still cannot
@@ -875,8 +875,9 @@ The stable BASIC enum token remains `Berserker` (ID 9).
 Spell-effect refreshes do not reset the quarter-second phase or extend the
 ultimate. Changing arrow-autocast mode and cancelled windups do not refresh it.
 Successful potion activations refresh before their effects; rejected uses and
-later potion recovery ticks do not. Portal/manual-arrow events and exact native
-item event ordering remain adapters.
+later potion recovery ticks do not. A valid portal start refreshes once;
+completion, cancellation and rejected uses do not. Manual-arrow events and
+exact native item event ordering remain adapters.
 See [the port notes](../../docs/gota-reborn-embermaw.md) for engine limits.
 
 ## Iron Guardian frontline kit

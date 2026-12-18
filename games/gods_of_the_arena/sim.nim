@@ -6113,6 +6113,9 @@ proc applyUseItemAt*(
     return world.finishAction(
       heroId, ActionUseItemAt, slotId, mapX, mapY, error, offset
     )
+  # E1O/E2O begin teleport channels on the same global spell-effect event
+  # observed by JG3. Bridge a validated scroll start once, before channeling.
+  world.refreshEmberSpellEffects()
   world.consumeItem(hero, slotId.int)
   hero.clearHeroOrders()
   hero.hasQueuedCast = false

@@ -135,7 +135,8 @@ follow-up used version 108;
 [Cinderweaver’s wave release aim](gota-reborn-cinderweaver.md) used version 148;
 [Embermaw’s potion spell-effect bridge](gota-reborn-embermaw.md) used version 149;
 [Embermaw’s self-cast immunity eligibility](gota-reborn-embermaw.md) used version 150;
-[Veilbinder’s independent armor helpers](gota-reborn-veilbinder.md) advances gameplay version to 151;
+[Veilbinder’s independent armor helpers](gota-reborn-veilbinder.md) used version 151;
+[Embermaw’s portal-start event bridge](gota-reborn-embermaw.md) advances gameplay version to 152;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

@@ -425,4 +425,87 @@ block:
   doAssert not w.applyCastTarget(h.id,PrimaryAbility.ord.int32,h.id)
   doAssert h.mana==10000 # Immunity does not bypass ordinary action restrictions.
 
+proc homePortal(w:World,team:Team):tuple[x,z:int32] =
+  let area=if team==RedTeam:RedSpawn else:BlueSpawn
+  for z in 0 ..< mapTiles():
+    for x in 0 ..< mapTiles():
+      if baseArea(x,z)!=area:continue
+      let point=WorldPoint(x:(x-mapTiles() div 2).int32*WorldScale+WorldScale div 2,
+        z:(z-mapTiles() div 2).int32*WorldScale+WorldScale div 2)
+      var destination:WorldPoint
+      var anchor:int32
+      if w.portalLanding(team,point,destination,anchor):return (x.int32,z.int32)
+  doAssert false,"No valid home portal landing"
+
+echo "Checking portal channel starts refresh all active furnaces exactly once"
+for rank in 1'i32 .. 3:
+  for actor in [0,1,5]:
+    let g=battle()
+    let w=g.world
+    let h=w.heroes[0]
+    let caster=w.heroes[actor]
+    caster.hp=caster.maxHp;caster.state=Marching
+    caster.controls=default(typeof(caster.controls))
+    if actor!=0:caster.place(caster.spawnPosition)
+    caster.inventory[0]=PortalScroll;caster.itemCounts[0]=2
+    h.abilityLevels[UltimateAbility]=rank
+    h.hp=500;h.damageRemainder=5000
+    h.ember.furnaceTicks=ticks(15);h.ember.furnaceMilliseconds=100;h.ember.furnaceDamage=17
+    let aim=w.homePortal(caster.team)
+    let pending=w.clone()
+    let expected=int32(4995000'i64*(4+rank) div 1000000)
+    doAssert w.applyUseItemAt(caster.id,0,aim.x,aim.z)
+    doAssert h.ember.furnaceDamage==expected
+    doAssert h.ember.furnaceMilliseconds==100 and h.ember.furnaceTicks==ticks(15)
+    doAssert caster.itemCounts[0]==1 and caster.portalEnds==w.tick+PortalChannelTicks
+    h.hp=300
+    doAssert w.applyStop(caster.id)
+    doAssert caster.portalEnds==0 and h.ember.furnaceDamage==expected
+    let hash=g.stateHash()
+    w.restore(pending)
+    doAssert w.applyUseItemAt(w.heroes[actor].id,0,aim.x,aim.z)
+    w.heroes[0].hp=300
+    doAssert w.applyStop(w.heroes[actor].id)
+    doAssert g.stateHash()==hash
+
+block:
+  let g=battle()
+  let w=g.world
+  let h=w.heroes[0]
+  h.hp=500;h.ember.furnaceTicks=ticks(15);h.ember.furnaceMilliseconds=100
+  h.inventory[0]=PortalScroll;h.itemCounts[0]=1
+  let aim=w.homePortal(h.team)
+  doAssert w.applyUseItemAt(h.id,0,aim.x,aim.z)
+  let destination=h.portalDestination
+  for i in 1 ..< PortalChannelTicks:g.tickWorld(nil)
+  doAssert h.portalEnds>w.tick
+  h.hp=300;h.ember.furnaceDamage=17;h.ember.furnaceMilliseconds=100
+  let pending=w.clone()
+  g.tickWorld(nil)
+  doAssert h.portalEnds==0 and within(h.position,destination,10)
+  doAssert h.ember.furnaceDamage==17 # Completion is not another spell-effect event.
+  let hash=g.stateHash()
+  w.restore(pending)
+  g.tickWorld(nil)
+  doAssert g.stateHash()==hash
+
+for failure in 0 .. 5:
+  let g=battle()
+  let w=g.world
+  let h=w.heroes[0]
+  h.hp=500;h.ember.furnaceTicks=ticks(15);h.ember.furnaceMilliseconds=100;h.ember.furnaceDamage=17
+  h.inventory[0]=PortalScroll;h.itemCounts[0]=2
+  var aim=w.homePortal(h.team)
+  var slot=0'i32
+  case failure
+  of 0:slot = -1
+  of 1:h.inventory[0]=NoItem
+  of 2:h.inventory[0]=HealthPotion
+  of 3:h.portalCooldownEnds=w.tick+1
+  of 4:aim.x = -1
+  else:aim=w.homePortal(BlueTeam) # No allied tower anchors survive in battle().
+  doAssert not w.applyUseItemAt(h.id,slot,aim.x,aim.z)
+  doAssert h.ember.furnaceDamage==17 and h.ember.furnaceMilliseconds==100
+  doAssert h.ember.furnaceTicks==ticks(15) and h.portalEnds==0 and h.itemCounts[0]==2
+
 echo "Embermaw tests passed"

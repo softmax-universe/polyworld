@@ -259,7 +259,7 @@ for rank in 1'i32 .. 4:
   block:
     let w=fixture()
     w.heroes[0].abilityLevels[PrimaryAbility]=rank
-    w.footmen.add Footman(id:1000,team:RedTeam,hp:20,damageRemainder:5000,
+    w.footmen.add Footman(id:1000,team:RedTeam,hp:FootmanHp-20,damageRemainder:5000,
       position:WorldPoint(z:referenceDistance(500)))
     doAssert w.applyCastTarget(100,PrimaryAbility.ord.int32,1000)
     w.advance(millisecondsToTicks(500))
@@ -294,7 +294,7 @@ for rank in 2'i32 .. 4:
     if creepPatient:doAssert w.footmen[0].hp==2
     w.advance(1)
     if creepPatient:
-      doAssert w.footmen[0].hp==w.footmen[0].unitMaxHp
+      doAssert w.footmen[0].hp==2+90*rank
       doAssert w.heroes[1].hp==200
     else:doAssert w.heroes[1].hp==200+90*rank
     doAssert w.heroes[2].hp==10000-90*rank # Pure: no hero magic reduction.

@@ -196,6 +196,7 @@ block:
     if h.guardian.spinTicks>0:inc spins
   doAssert spins in 16500 .. 17500
   let before=w.footmen[0].hp
+  let beforeLife=before.int64*10000-w.footmen[0].damageRemainder
   h.guardian.spinTicks=ticks(10)
   for i in 0 ..< 100:w.guardianAttackStart(105,100)
   doAssert w.footmen[0].hp==before
@@ -203,7 +204,8 @@ block:
   w.guardianAttackStart(10,100) # Towers never trigger a spin.
   doAssert h.guardian.spinTicks==0
   while h.guardian.spinTicks==0:w.guardianAttackStart(105,100)
-  doAssert w.footmen[0].hp==before-100
+  doAssert w.footmen[0].hp.int64*10000-w.footmen[0].damageRemainder ==
+    beforeLife-mitigateArmor(1000000,200)
   doAssert w.footmen[1].hp==10000
   doAssert w.heroes[2].hp<10000 # Physical spin goes through immunity.
 

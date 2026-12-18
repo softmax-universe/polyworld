@@ -92,7 +92,7 @@ block:
   doAssert w.invoke(PrimaryAbility,101)
   w.advance(millisecondsToTicks(452))
   doAssert w.heroes[2].hp==3250 and hero.hp==2750
-  w.footmen.add Footman(id:1000,team:RedTeam,hp:20,position:hero.position)
+  w.footmen.add Footman(id:1000,team:RedTeam,hp:FootmanHp-20,position:hero.position)
   w.reset(PrimaryAbility)
   doAssert w.invoke(PrimaryAbility,1000)
   w.advance(millisecondsToTicks(452))
@@ -372,7 +372,7 @@ for rank in 1'i32 .. 4:
         doAssert w.teamHeroKills[BlueTeam.ord]==0 and w.teamHeroKills[RedTeam.ord]==0
         if not creep:doAssert w.teamHeroDeaths[RedTeam.ord]==1
       elif creep:
-        doAssert w.footmen[0].hp==w.footmen[0].unitMaxHp and w.footmen[0].damageRemainder==0
+        doAssert w.footmen[0].hp==2+AfterlightSickle.abilitySpec(rank).heal and w.footmen[0].damageRemainder==9999
       else:
         doAssert w.heroes[2].hp==2+AfterlightSickle.abilitySpec(rank).heal
         doAssert w.heroes[2].damageRemainder==9999

@@ -167,7 +167,7 @@ block:
   w.advance(millisecondsToTicks(300))
   doAssert w.heroes[0].hp==1140
   doAssert w.heroes[1].hp==240 and w.heroes[2].hp==240
-  doAssert w.footmen[0].hp==60
+  doAssert w.footmen[0].hp==160
   doAssert w.heroes[3].hp==10000-4*140
   doAssert w.heroes[4].hp==10000
   doAssert w.heroes[0].mana==9890
@@ -288,12 +288,12 @@ for rank in 1'i32 .. 4:
   w.heroes[2].position=WorldPoint(z:referenceDistance(5000))
   let count=int(AetherSiphon.abilitySpec(rank).extraTargets)+1
   for i in 0 ..< count:
-    w.footmen.add Footman(id:1000+i.int32,team:RedTeam,hp:50,
+    w.footmen.add Footman(id:1000+i.int32,team:RedTeam,hp:FootmanHp-10,
       damageRemainder:(i.int32+1)*1000,position:WorldPoint(z:referenceDistance(100)))
   let snapshot=w.clone()
   doAssert w.applyCastTarget(100,PassiveAbility.ord.int32,100)
   w.advance(millisecondsToTicks(300))
-  doAssert w.footmen[0].hp==50 and w.footmen[0].damageRemainder==1000
+  doAssert w.footmen[0].hp==FootmanHp-10 and w.footmen[0].damageRemainder==1000
   for i in 1 ..< count:
     doAssert w.footmen[i].hp==w.footmen[i].unitMaxHp
     doAssert w.footmen[i].damageRemainder==0
@@ -314,7 +314,7 @@ block:
   doAssert w.applyCastTarget(100,PassiveAbility.ord.int32,100)
   w.advance(millisecondsToTicks(300))
   doAssert w.heroes[1].damageRemainder==0 # Injured hero takes priority over creeps.
-  doAssert w.footmen[0].hp==60 and w.footmen[1].hp==60
+  doAssert w.footmen[0].hp==110 and w.footmen[1].hp==110
   doAssert w.footmen[2].hp==30 and w.footmen[3].hp==30
 block:
   let w=fixture()
@@ -326,7 +326,7 @@ block:
       damageRemainder:5000,position:WorldPoint(z:referenceDistance(100)))
   doAssert w.applyCastTarget(100,PassiveAbility.ord.int32,100)
   w.advance(millisecondsToTicks(300))
-  for i in 0 .. 2:doAssert w.footmen[i].hp==60 and w.footmen[i].damageRemainder==0
+  for i in 0 .. 2:doAssert w.footmen[i].hp==130 and w.footmen[i].damageRemainder==5000
   doAssert w.footmen[3].hp==50 # Exact real-life ties retain stable ID ordering.
 
 block:
@@ -408,7 +408,7 @@ for rank in 2'i32 .. 4:
   for creep in w.footmen:
     if creep.hp>10:
       inc healed
-      doAssert creep.hp==creep.unitMaxHp
+      doAssert creep.hp==10+heal
   doAssert healed==others-2
   doAssert w.heroes[3].hp==10000-heal*(others+1)
   doAssert w.heroes[4].hp==10000

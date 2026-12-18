@@ -402,7 +402,7 @@ block:
   let gold=w.heroes[1].gold
   w.advanceSpells()
   doAssert w.footmen[0].hp<=0 and w.heroes[1].totalXp==0
-  doAssert w.heroes[1].gold==gold+15 # Existing GotA lane-creep gold reward.
+  doAssert w.heroes[1].gold-gold in 38..48 # Current melee-creep bounty roll.
 
 echo "Checking unit orders track until release, then launch a fixed wave"
 block:

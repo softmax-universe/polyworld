@@ -7,6 +7,7 @@ import
   test_andre,
   test_attacks,
   test_damage_matrix,
+  test_extended_effects,
   test_artifacts,
   test_artifact_bots,
   test_base,

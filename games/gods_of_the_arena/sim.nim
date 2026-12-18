@@ -13,11 +13,11 @@ import
   bassy, fixxy,
   polyworld/[bodies, hashes, metrics, noises, pathing, profiles, rngs, tapes,
     visions, mailboxes],
-  chats, combat, content, events, motions, progression, targets,
+  chats, combat, content, events, motions, progression, statuses, targets,
   maps,
   replays
 
-export combat, events, HeroMaxLevel, progression
+export combat, events, statuses, HeroMaxLevel, progression
 
 ## Deterministic animation slots shared by every backend.
 
@@ -57,6 +57,10 @@ type
   BuildingKind* = enum TowerBuilding, BarracksBuilding
   WorldPoint* = object
     x*, y*, z*: int32
+  ForcedMotion* = object
+    started*, ends*: int32
+    origin*, destination*: WorldPoint
+    ignoreTerrain*: bool
   Heading* = object
     x*, z*: int32
   Rune* = enum
@@ -225,6 +229,8 @@ type
     guardian*: GuardianStatus
     venom*: VenomStatus
     winter*: WinterStatus
+    effects*: UnitEffects
+    forcedMotion*: ForcedMotion
     combat*: CombatProfile
     hexState*: HexState
     controls*: array[ControlEffect, ControlTimer]
@@ -328,6 +334,8 @@ type
     guardian*: GuardianStatus
     venom*: VenomStatus
     winter*: WinterStatus
+    effects*: UnitEffects
+    forcedMotion*: ForcedMotion
     combat*: CombatProfile
     hexState*: HexState
     vitalFailures*: int32
@@ -609,7 +617,7 @@ proc config*(game: Game): lent GotaConfig =
     return game.recorder.data.config
   game.replayData.config
 
-proc worldPoint(point: PathPoint): WorldPoint =
+proc worldPoint*(point: PathPoint): WorldPoint =
   ## Converts one exact 1/32-tile path point into integer world units.
   const PathUnit = WorldScale div PathUnitsPerTile
   WorldPoint(
@@ -822,11 +830,14 @@ proc returning*(world: World, unit: Footman): bool =
   ## Returning camp members cannot be damaged or interrupted.
   unit.camp > 0 and world.camps[unit.camp - 1].state == ReturningCamp
 
+proc detects*(world: World, team: Team, point: WorldPoint): bool
+
 proc hostile*(world: World, unit: Footman, team: Team,
     engageResting = false): bool =
   ## Allows deliberate camp attacks but keeps resting camps out of idle scans.
-  if unit.hp <= 0 or unit.state == Dying:
+  if unit.hp <= 0 or unit.state == Dying or unit.effects.untargetable(world.tick):
     return false
+  if unit.effects.invisible(world.tick) and not world.detects(team, unit.position): return false
   if unit.camp == 0:
     return unit.team != team
   let state = world.camps[unit.camp - 1].state
@@ -972,7 +983,8 @@ proc fillVisionKeys(world: World, dest: var seq[int32]) =
     let hero = world.heroes[i]
     dest.add hero.id
     dest.add int32(hero.team.ord)
-    dest.add int32(hero.state != Dying and hero.hp > 0)
+    dest.add int32(hero.state != Dying and hero.hp > 0 and
+      not hero.effects.active(BanishEffect, world.tick))
     dest.add world.heroSightRange(hero)
     dest.add sightBounds(hero.position)
   dest.add int32(world.footmen.len)
@@ -982,7 +994,8 @@ proc fillVisionKeys(world: World, dest: var seq[int32]) =
       continue
     dest.add footman.id
     dest.add int32(footman.team.ord)
-    dest.add int32(footman.state != Dying and footman.hp > 0)
+    dest.add int32(footman.state != Dying and footman.hp > 0 and
+      not footman.effects.active(BanishEffect, world.tick))
     dest.add sightBounds(footman.position)
   dest.add int32(world.buildings.len)
   for towerSlot in 0 ..< world.buildings.len:
@@ -1099,7 +1112,8 @@ proc rebuildVision*(world: World) {.measure.} =
     visionSources.setLen(0)
     for i in 0 ..< world.heroes.len:
       let hero = world.heroes[i]
-      if hero.team == team and hero.state != Dying and hero.hp > 0:
+      if hero.team == team and hero.state != Dying and hero.hp > 0 and
+          not hero.effects.active(BanishEffect, world.tick):
         if hero.class.heroSpec.reference.enabled:
           let range = world.heroSightRange(hero)
           for tile in sightTiles(hero.position):
@@ -1122,7 +1136,8 @@ proc rebuildVision*(world: World) {.measure.} =
     for footmanSlot in 0 ..< world.footmen.len:
       let footman {.cursor.} = world.footmen[footmanSlot]
       if footman.camp == 0 and footman.team == team and
-        footman.state != Dying and footman.hp > 0:
+        footman.state != Dying and footman.hp > 0 and
+        not footman.effects.active(BanishEffect, world.tick):
         addVisionSource(footman.position, FootmanSightRadius div WorldScale, 12)
     for towerSlot in 0 ..< world.buildings.len:
       let tower {.cursor.} = world.buildings[towerSlot]
@@ -1266,6 +1281,18 @@ proc creditedHero(world: World, source, target: int32): int =
   if world.teamFinisher(source, team):
     let recent = world.recentHeroDamagers(target, team)
     if recent.len == 1: result = recent[0]
+
+proc effectTicks*(world: World, id: int32, effect: UnitEffect): int32 =
+  let h = world.heroIndex(id)
+  if h >= 0: return max(0'i32, world.heroes[h].effects[effect].ends - world.tick)
+  let c = world.footmanIndex(id)
+  if c >= 0: return max(0'i32, world.footmen[c].effects[effect].ends - world.tick)
+
+proc untargetable*(world: World, id: int32): bool =
+  let h = world.heroIndex(id)
+  if h >= 0: return world.heroes[h].effects.untargetable(world.tick)
+  let c = world.footmanIndex(id)
+  c >= 0 and world.footmen[c].effects.untargetable(world.tick)
 
 when defined(replayEvents):
   proc eventEntity(world: World, id: int32): EventEntity =
@@ -1626,9 +1653,11 @@ proc rollVitalBolt*(world: World, hero: Hero): bool =
 
 proc spellImmune*(world: World, id: int32): bool =
   let hero=world.heroIndex(id)
-  if hero >= 0: return world.heroes[hero].grove.repelTicks > 0
+  if hero >= 0: return world.heroes[hero].grove.repelTicks > 0 or
+    world.heroes[hero].effects.active(SpellImmunityEffect, world.tick)
   let creep=world.footmanIndex(id)
-  creep >= 0 and world.footmen[creep].grove.repelTicks > 0
+  creep >= 0 and (world.footmen[creep].grove.repelTicks > 0 or
+    world.footmen[creep].effects.active(SpellImmunityEffect, world.tick))
 
 proc immunityAllows*(ability: Ability): bool =
   ## Universal auras, physical cleave/bash and self buffs remain applicable.
@@ -1696,6 +1725,9 @@ proc dispelDuskDebuffs[T: Hero | Footman](target: var T) =
   target.winter.bindTicks=0
   inc target.venom.dispelSerial
   target.controls = default(typeof(target.controls))
+  for effect in UnitEffect:
+    if not target.effects[effect].positive and target.effects[effect].removal != Unremovable:
+      target.effects[effect] = EffectTimer()
   target.frost.slowTicks = 0
   target.dusk.winterMarkTicks = 0
   target.ranger.slowTicks = 0
@@ -1703,6 +1735,93 @@ proc dispelDuskDebuffs[T: Hero | Footman](target: var T) =
   target.veil.slowTicks = 0
   target.night.slowTicks=0
   target.ember.shockTicks=0
+
+proc applyEffect*(world: World, target: int32, effect: UnitEffect, duration: int32,
+    source = 0'i32, ability = -1'i32, removal = BasicRemovable,
+    positive = false, protectedTicks = 0'i32, bypassImmunity = false,
+    fadeTicks = 0'i32): bool =
+  if duration <= 0 or world.untargetable(target): return false
+  if not positive and not bypassImmunity and world.spellImmune(target): return false
+  template receive(unit: untyped) =
+    if unit.hp <= 0 or unit.state == Dying: return false
+    if world.tick + duration <= unit.effects[effect].ends: return false
+    let before = unit.effects[effect].ends
+    unit.effects[effect] = EffectTimer(started: world.tick, ends: world.tick + duration,
+      source: source, ability: ability, removal: removal, positive: positive,
+      protectedUntil: world.tick + clamp(protectedTicks, 0'i32, duration),
+      fadesAt: world.tick + clamp(fadeTicks, 0'i32, duration))
+    if unit.effects.disarmed(world.tick): unit.swingTicks = -1
+    when defined(replayEvents):
+      world.emit GameEvent(kind: EffectApplied, actor: world.eventEntity(source),
+        target: world.eventEntity(target), cause: AbilityEffect, detail: effect.ord.int32,
+        requested: duration, amount: duration, before: before,
+        after: world.tick + duration, related: -1)
+    return true
+  let h = world.heroIndex(target)
+  if h >= 0:
+    let hero = world.heroes[h]
+    if hero.hp <= 0 or hero.state == Dying or
+        world.tick + duration <= hero.effects[effect].ends: return false
+    if effect in {SleepEffect, CycloneEffect, BanishEffect}:
+      hero.castSerial = hero.castSerial +% 1
+      hero.castPoseUntil = 0
+      hero.hasQueuedCast = false
+      world.interruptPortal(hero)
+    receive(hero)
+  let c = world.footmanIndex(target)
+  if c >= 0 and not world.returning(world.footmen[c]): receive(world.footmen[c])
+
+proc dispelEffects*(world: World, target: int32, strength: DispelStrength,
+    positive = true, negative = true): int =
+  template clear(unit: untyped) =
+    result = unit.effects.dispel(world.tick, strength, positive, negative)
+    if negative:
+      # Ordinary roots/silences are removable; a stun needs a strong dispel.
+      for control in [RootControl, SilenceControl, StunControl]:
+        if control == StunControl and strength != StrongDispel: continue
+        if unit.controls[control].ends > world.tick:
+          unit.controls[control] = ControlTimer()
+          inc result
+      if strength == StrongDispel:
+        if unit.hexState.ticks > 0: inc result
+        unit.hexState.ticks = 0; unit.hexState.ends = 0
+      for remaining in [unit.winter.novaTicks, unit.winter.fieldTicks, unit.winter.bindTicks,
+          unit.frost.slowTicks, unit.dusk.winterMarkTicks, unit.ranger.slowTicks,
+          unit.ranger.splinterTicks, unit.veil.slowTicks, unit.night.slowTicks, unit.ember.shockTicks]:
+        if remaining > 0: inc result
+      # Use the existing source-traced negative-buff removal list, preserving
+      # strong-only controls on a basic dispel and unremovable custom effects.
+      let controls = unit.controls
+      let hexState = unit.hexState
+      let effects = unit.effects
+      unit.dispelDuskDebuffs()
+      unit.controls = controls
+      unit.hexState = hexState
+      unit.effects = effects
+    if positive:
+      for remaining in [unit.frost.armorTicks, unit.knight.rallyTicks,
+          unit.dusk.winterBoonTicks, unit.grove.guardTicks]:
+        if remaining > 0: inc result
+      if unit.dusk.shellCaster != 0: inc result
+      if unit.dusk.shellCaster != 0: world.burstShell(unit.id)
+      unit.frost.armorTicks = 0
+      unit.knight.rallyTicks = 0
+      unit.dusk.winterBoonTicks = 0
+      unit.grove.guardTicks = 0
+      unit.grove.regeneration = 0
+  let h = world.heroIndex(target)
+  if h >= 0:
+    var hero = world.heroes[h]
+    clear(hero)
+    if positive: hero.cinder = CinderStatus()
+  else:
+    let c = world.footmanIndex(target)
+    if c >= 0: clear(world.footmen[c])
+  when defined(replayEvents):
+    if result > 0:
+      world.emit GameEvent(kind: EffectsDispelled, actor: world.eventEntity(target),
+        target: world.eventEntity(target), cause: AbilityEffect,
+        detail: strength.ord.int32, amount: result, related: -1)
 
 proc activateReclaim*(world: World, hero: Hero, automatic = true): bool =
   if hero.class != DeathKnight or hero.abilityLevels[UltimateAbility] <= 0 or
@@ -1714,6 +1833,7 @@ proc activateReclaim*(world: World, hero: Hero, automatic = true): bool =
     hero.charges[UltimateAbility] = 0
     hero.cooldowns[UltimateAbility] = spec.cooldownTicks
     hero.recharges[UltimateAbility] = spec.rechargeTicks
+    hero.effects[InvisibilityEffect] = EffectTimer()
     if hero.river.active == Concealment: hero.river.active = NoRune
     hero.castSerial = hero.castSerial +% 1
     hero.castPoseUntil = 0
@@ -1925,10 +2045,16 @@ proc applyDamage[T: Hero | Footman](
   ## Applies a unit hit and records its actual health change.
   when T is Footman or defined(replayEvents):
     let before = target.hp
+  if target.effects.untargetable(world.tick) or
+      target.effects[SleepEffect].protectedUntil > world.tick: return
   var scaledDamage = int64(amount) * 10000 + fraction
   let physical = cause == BasicAttack or (cause == AbilityEffect and
     detail in 0'i32 .. Ability.high.ord.int32 and
     BaseAbilitySpecs[Ability(detail)].damageKind == PhysicalDamage)
+  let magicalAttack = cause == BasicAttack and world.weapon(source) in {MagicWeapon, SpellsWeapon}
+  if physical and (target.effects.active(PhysicalImmunityEffect, world.tick) or
+      (target.effects.active(EtherealEffect, world.tick) and not magicalAttack)): return
+  if cause == BasicAttack and magicalAttack and world.spellImmune(target.id): return
   if physical:
     var armor = 0'i32
     when T is Hero:
@@ -1961,6 +2087,7 @@ proc applyDamage[T: Hero | Footman](
       BaseAbilitySpecs[Ability(detail)].damageKind == MagicDamage and
       not (Ability(detail) == AfterlightSickle and source == target.id):
     scaledDamage = scaledDamage * AttackPercent[SpellsWeapon][target.defenseClass] div 100
+    if target.effects.active(EtherealEffect, world.tick): scaledDamage = scaledDamage * 140 div 100
     when T is Hero:
       if target.class==VenomArcher and target.abilityLevels[PassiveAbility]>0:
         scaledDamage=scaledDamage*(100-BarbedScales.abilitySpec(target.abilityLevels[PassiveAbility]).bonusPercent) div 100
@@ -1992,6 +2119,8 @@ proc applyDamage[T: Hero | Footman](
   if target.veil.graveTicks > 0:
     scaledDamage=min(scaledDamage,max(0'i64,
       int64(target.hp-1)*10000-target.damageRemainder))
+  if scaledDamage > 0 and target.effects.active(SleepEffect, world.tick):
+    target.effects[SleepEffect] = EffectTimer()
   scaledDamage += target.damageRemainder
   let dealt = int32(scaledDamage div 10000)
   target.damageRemainder = int32(scaledDamage mod 10000)
@@ -2993,6 +3122,89 @@ proc place*(hero: Hero, at: WorldPoint) =
   hero.body.pos = toPlanar(at)
   hero.navLayer = bindNavLayer(at, hero.team)
 
+proc applyForcedMovement*(world: World, target: int32, destination: WorldPoint,
+    duration: int32, source = 0'i32, ignoreTerrain = false,
+    bypassImmunity = false): bool =
+  if duration <= 0 or world.untargetable(target) or
+      (world.spellImmune(target) and not bypassImmunity): return false
+  let limit = mapTiles().int32 div 2 * WorldScale - WorldScale
+  if abs(destination.x.int64) > limit or abs(destination.z.int64) > limit: return false
+  template receive(unit: untyped) =
+    if unit.hp <= 0 or unit.state == Dying: return false
+    unit.forcedMotion = ForcedMotion(started: world.tick, ends: world.tick + duration,
+      origin: unit.position, destination: destination, ignoreTerrain: ignoreTerrain)
+    unit.swingTicks = -1
+    unit.movePath.setLen(0)
+    unit.movePathIndex = 0
+    unit.moveRevision = -1
+    when defined(replayEvents):
+      world.emit GameEvent(kind: ForcedMovementStarted, actor: world.eventEntity(source),
+        target: world.eventEntity(target), cause: AbilityEffect,
+        amount: duration, related: -1)
+    return true
+  let h = world.heroIndex(target)
+  if h >= 0:
+    let hero = world.heroes[h]
+    if hero.hp <= 0 or hero.state == Dying: return false
+    hero.castSerial = hero.castSerial +% 1
+    hero.castPoseUntil = 0
+    hero.hasQueuedCast = false
+    world.interruptPortal(hero)
+    receive(hero)
+  let c = world.footmanIndex(target)
+  if c >= 0 and not world.returning(world.footmen[c]): receive(world.footmen[c])
+
+proc updateExtendedEffects*(world: World) =
+  navigationWorld = world
+  template advance(unit: untyped) =
+    if unit.hp <= 0 or unit.state == Dying:
+      unit.effects = default(UnitEffects)
+      unit.forcedMotion = ForcedMotion()
+    else:
+      for effect in UnitEffect:
+        if unit.effects[effect].ends > 0 and unit.effects[effect].ends <= world.tick:
+          unit.effects[effect] = EffectTimer()
+          when defined(replayEvents):
+            world.emit GameEvent(kind: EffectExpired, actor: world.eventEntity(unit.id),
+              target: world.eventEntity(unit.id), cause: AbilityEffect,
+              detail: effect.ord.int32, related: -1)
+      let motion = unit.forcedMotion
+      if motion.ends > motion.started:
+        if unit.effects.untargetable(world.tick):
+          unit.forcedMotion = ForcedMotion()
+        else:
+          let elapsed = clamp(world.tick - motion.started, 0'i32, motion.ends - motion.started)
+          let total = max(1'i32, motion.ends - motion.started)
+          let destination = WorldPoint(
+            x: motion.origin.x + int32((motion.destination.x.int64 - motion.origin.x) * elapsed div total),
+            y: motion.origin.y,
+            z: motion.origin.z + int32((motion.destination.z.int64 - motion.origin.z) * elapsed div total))
+          let old = unit.position
+          let distance = max(abs(destination.x.int64 - old.x), abs(destination.z.int64 - old.z))
+          let steps = max(1'i64, (distance + WorldScale div 4 - 1) div (WorldScale div 4))
+          var point = old
+          var currentLayer = unit.navLayer
+          var blocked = false
+          for step in 1'i64 .. steps:
+            let sample = WorldPoint(x: old.x + int32((destination.x.int64 - old.x) * step div steps),
+              y: old.y, z: old.z + int32((destination.z.int64 - old.z) * step div steps))
+            var tile: NavTile
+            if not navTileAt(sample, tile, unit.team) or
+                (not motion.ignoreTerrain and not navigationLineClear(point, sample, currentLayer, tile.layer.int32, unit.team)):
+              blocked = true
+              break
+            point = sample
+            currentLayer = tile.layer.int32
+            point.y = worldPoint(pathPoint(tile.layer, tile.x, tile.z)).y
+          unit.place(point)
+          if blocked or world.tick >= motion.ends:
+            unit.forcedMotion = ForcedMotion()
+            when defined(replayEvents):
+              world.emit GameEvent(kind: ForcedMovementEnded, actor: world.eventEntity(unit.id),
+                target: world.eventEntity(unit.id), cause: AbilityEffect, related: -1)
+  for hero in world.heroes: advance(hero)
+  for creep in world.footmen.mitems: advance(creep)
+
 proc snapFacing(body: var Body, facing: var Heading, offset: WorldPoint) =
   ## Turns toward a world-space offset the short way.
   if offset.x == 0 and offset.z == 0:
@@ -3520,11 +3732,19 @@ iterator observedCasts*(world: World, team: Team): SpellCast =
       yield spell
 
 proc revealed*(world: World, team: Team, hero: Hero): bool =
+  if hero.effects.untargetable(world.tick): return false
+  let invisible = hero.effects.active(InvisibilityEffect, world.tick) and
+    hero.effects[InvisibilityEffect].fadesAt <= world.tick
   hero.team == team or (world.visible(team, hero.position) and
-    (hero.river.active != Concealment or world.detects(team, hero.position)))
+    ((hero.river.active != Concealment and not invisible) or world.detects(team, hero.position)))
 
 proc objectVisibleTo(world: World, team: Team, value: WorldObject): bool =
   ## Returns whether one object is visible to a querying hero's team.
+  if world.untargetable(value.id): return false
+  let creep = world.footmanIndex(value.id)
+  if creep >= 0 and value.faction != team.ord.int32 and
+      world.footmen[creep].effects.invisible(world.tick) and
+      not world.detects(team, value.position): return false
   if value.kind == HeroObjectKind:
     let index = world.heroIndex(value.id)
     if index >= 0: return world.revealed(team, world.heroes[index])
@@ -3992,6 +4212,7 @@ proc applyControl*(
     ability = -1'i32
 ) =
   ## Applies control to living units, keeping the later expiration on refresh.
+  if world.untargetable(targetId): return
   if effect == NoControl or duration <= 0:
     return
   template affect(unit: untyped) =
@@ -4032,6 +4253,7 @@ proc heroActionError(world: World, hero: Hero, movement = false): ActionError =
   ## Rejects commands that a channel or active control effect prevents.
   if hero.hp <= 0 or hero.state == Dying:
     return ActionNotAlive
+  if hero.effects.disabled(world.tick) or hero.forcedMotion.ends > world.tick: return ActionStunned
   if hero.hexState.airTicks>0:return ActionStunned
   if hero.hexState.ticks>0 and not movement:return ActionSilenced
   if hero.guardian.tauntTicks>0:return ActionTaunted
@@ -4283,6 +4505,7 @@ proc isEnemyTarget(world: World, hero: Hero, targetId: int32): bool =
 
 proc isAttackTarget*(world: World, hero: Hero, targetId: int32): bool =
   ## Accepts hostile targets or a deliberately selected, eligible deny.
+  if world.untargetable(targetId): return false
   world.isEnemyTarget(hero, targetId) or world.canDeny(hero, targetId)
 
 proc applyAttackTarget*(world: World, heroId, targetId: int32): bool =
@@ -4792,6 +5015,7 @@ proc venomBandBonus*(world:World,hero:Hero,target:int32):int32 =
       return int32(5*hero.abilityLevels[SecondaryAbility].int64*multiplier div denominator)
 
 proc startSwing(world: World, footman: var Footman) =
+  footman.effects[InvisibilityEffect] = EffectTimer()
   ## Begins a randomly selected attack animation and damage cycle.
   footman.dusk.winterBoon(world.winterAttackRank(footman.id,
     if footman.targetHeroId != 0: footman.targetHeroId else: footman.targetId))
@@ -5350,9 +5574,15 @@ proc updateFootman(world: World, footman: var Footman,
     footman.deathTicks = 0
     return
 
+  if footman.effects.disabled(world.tick) or footman.forcedMotion.ends > world.tick:
+    footman.swingTicks = -1
+    footman.animClip = idleClip
+    return
+
   if footman.camp == 0:
     footman.advanceWaypoints()
-  if footman.hexState.ticks>0 and footman.hexState.airTicks==0 and footman.controls[StunControl].ends<=world.tick:
+  if (footman.hexState.ticks>0 and footman.hexState.airTicks==0 and footman.controls[StunControl].ends<=world.tick) or
+      footman.effects.disarmed(world.tick):
     footman.swingTicks= -1
     footman.targetId=0
     footman.targetHeroId=0
@@ -5360,7 +5590,8 @@ proc updateFootman(world: World, footman: var Footman,
     let destination=if footman.camp>0:footman.home else:footman.waypointAt(footman.waypointIndex)
     world.followCreepPath(footman,destination)
     return
-  if footman.controls[StunControl].ends > world.tick or footman.winter.bindTicks>0 or footman.hexState.airTicks>0:
+  if footman.effects.disabled(world.tick) or footman.forcedMotion.ends > world.tick or
+      footman.controls[StunControl].ends > world.tick or footman.winter.bindTicks>0 or footman.hexState.airTicks>0:
     footman.animClip = idleClip
     inc footman.animTicks
     return
@@ -5619,6 +5850,8 @@ proc respawn(world: World, hero: Hero) =
   hero.clearNightLife()
   hero.ember=EmberStatus()
   hero.clearGuardianLifeState()
+  hero.effects = default(UnitEffects)
+  hero.forcedMotion = ForcedMotion()
   hero.hexState=HexState()
   hero.venom=VenomStatus()
   world.clearVenomTarget(hero.id,keepPosthumous=true)
@@ -6064,6 +6297,7 @@ proc hitTarget(
   ## Collects damage without removing another unit's turn in this tick.
   if damage <= 0 and fraction <= 0:
     return
+  if world.untargetable(target): return
   if world.collectingHits:
     let
       sourceKey = world.hitKey(source)
@@ -6350,6 +6584,8 @@ proc die(world: World, hero: Hero) =
   hero.clearNightLife()
   hero.ember=EmberStatus()
   hero.clearGuardianLifeState()
+  hero.effects = default(UnitEffects)
+  hero.forcedMotion = ForcedMotion()
   hero.hexState=HexState()
   hero.venom=VenomStatus()
   world.clearVenomTarget(hero.id)
@@ -6459,6 +6695,7 @@ proc canHitTarget(
     range: int32
 ): bool =
   ## Requires a living, visible, exposed enemy within the strike's range.
+  if hero.effects.disarmed(world.tick): return false
   var position: WorldPoint
   if targetFootman >= 0:
     let target {.cursor.} = world.footmen[targetFootman]
@@ -6467,7 +6704,8 @@ proc canHitTarget(
     position = target.position
   elif targetHero >= 0:
     let target = world.heroes[targetHero]
-    if target.team == hero.team or target.hp <= 0 or target.state == Dying:
+    if target.team == hero.team or target.hp <= 0 or target.state == Dying or
+        target.effects.untargetable(world.tick):
       return false
     position = target.position
   elif targetBuilding >= 0:
@@ -6810,6 +7048,7 @@ proc applyUseItemAt*(
 
 proc spellTarget*(world: World, id: int32, value: var WorldObject): bool =
   ## Resolves an existing object without depending on the script query cache.
+  if world.untargetable(id): return false
   let hero = heroIndex(world, id)
   if hero >= 0:
     let target = world.heroes[hero]
@@ -8852,6 +9091,7 @@ proc castAbility(
     millisecondsToTicks(500) else: spec.castTicks)
   spell.released = spec.targetKind == LegacySpellTarget
   if not spell.released:
+    hero.effects[InvisibilityEffect] = EffectTimer()
     if hero.river.active == Concealment: hero.river.active = NoRune
     hero.castSerial = hero.castSerial +% 1
     spell.serial = hero.castSerial
@@ -9300,7 +9540,8 @@ proc updateHero(world: World, hero: Hero) =
       else:
         world.interruptPortal(hero)
     return
-  if hero.controls[StunControl].ends > world.tick or hero.hexState.airTicks>0:
+  if hero.effects.disabled(world.tick) or hero.forcedMotion.ends > world.tick or
+      hero.controls[StunControl].ends > world.tick or hero.hexState.airTicks>0:
     hero.animClip = heroIdleClip
     inc hero.animTicks
     world.regenHeroMana(hero, world.tick)
@@ -9339,6 +9580,13 @@ proc updateHero(world: World, hero: Hero) =
     hero.swingTicks= -1
     hero.animClip=heroIdleClip
     world.regenHeroMana(hero,world.tick)
+    return
+
+  if hero.effects.disarmed(world.tick):
+    hero.swingTicks = -1
+    let moving = hero.followHeroPath()
+    hero.animClip = if moving: heroRunClip else: heroIdleClip
+    world.regenHeroMana(hero, world.tick)
     return
 
   if hero.hasOrder and hero.activeOrder.kind == ActionAttackTarget:
@@ -9511,6 +9759,7 @@ proc updateHero(world: World, hero: Hero) =
       if not hero.damageLanded and
           hero.swingTicks >= world.heroHitTicks(hero):
         hero.damageLanded = true
+        hero.effects[InvisibilityEffect] = EffectTimer()
         if hero.river.active == Concealment: hero.river.active = NoRune
         var damage = hero.heroAttackDamage
         if hero.class.heroSpec.reference.enabled:
@@ -9548,7 +9797,8 @@ proc updateHero(world: World, hero: Hero) =
 
 proc immobile(world: World, hero: Hero): bool =
   ## Keeps channeling or controlled heroes in place during separation.
-  hero.portalEnds > 0 or hero.hexState.airTicks>0 or hero.controls[StunControl].ends > world.tick or
+  hero.effects.disabled(world.tick) or hero.forcedMotion.ends > world.tick or
+    hero.portalEnds > 0 or hero.hexState.airTicks>0 or hero.controls[StunControl].ends > world.tick or
     hero.controls[RootControl].ends > world.tick
 
 proc separateUnits(game: Game) =
@@ -9561,7 +9811,8 @@ proc separateUnits(game: Game) =
     if footman.state != Dying:
       game.collisionUnits.add CollisionUnit(body: footman.body, index: i,
         layer: footman.navLayer, team: footman.team,
-        fixed: footman.hexState.airTicks>0 or footman.controls[StunControl].ends > world.tick or
+        fixed: footman.effects.disabled(world.tick) or footman.forcedMotion.ends > world.tick or
+          footman.hexState.airTicks>0 or footman.controls[StunControl].ends > world.tick or
           footman.controls[RootControl].ends > world.tick)
       maximumRadius = max(maximumRadius, footman.body.radius)
   for i, hero in world.heroes:
@@ -9771,6 +10022,8 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.night)
     hash.addHashy(hero.ember)
     hash.addHashy(hero.guardian)
+    hash.addHashy(hero.effects)
+    hash.addHashy(hero.forcedMotion)
     hash.addHashy(hero.combat)
     hash.addHashy(hero.hexState)
     hash.addHashy(hero.winter)
@@ -9914,6 +10167,8 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.night)
     hash.addHashy(footman.ember)
     hash.addHashy(footman.guardian)
+    hash.addHashy(footman.effects)
+    hash.addHashy(footman.forcedMotion)
     hash.addHashy(footman.combat)
     hash.addHashy(footman.hexState)
     hash.addHashy(footman.winter)
@@ -10084,6 +10339,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
         hero.relicUntil = world.relicExpires
         world.relicExpires = 0
         break
+  world.updateExtendedEffects()
   if world.preparationTicksLeft == 0: world.updateRiver()
   world.updateCouriers()
   world.updateWards()

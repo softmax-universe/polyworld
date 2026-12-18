@@ -854,6 +854,8 @@ proc runGraphics*(
     ## Share the scripted visual lift across models, bars, picking and effects.
     result = renderPoint(position)
     result.y += run.world.riftspikeLift(id).float32 / WorldScale.float32
+    if run.world.effectTicks(id, CycloneEffect) > 0: result.y += 1.0
+
 
   proc captureUnitPositions() =
     ## Remembers all mobile poses before one authoritative tick.
@@ -1023,10 +1025,17 @@ proc runGraphics*(
     team == viewingTeam or visible(run.world, viewingTeam, position)
 
   proc visibleInView(hero: Hero): bool =
+    if hero.effects.active(BanishEffect, run.world.tick): return false
+    if hero.effects.active(CycloneEffect, run.world.tick):
+      return visibleInView(hero.team, hero.position)
     viewMode == 0 or run.world.revealed(Team(viewMode - 1), hero)
 
   proc visibleInView(unit: Footman): bool =
     ## Neutral units are only visible through the selected team's actual LOS.
+    if unit.effects.active(BanishEffect, run.world.tick): return false
+    if viewMode != 0 and unit.team != Team(viewMode - 1) and
+        unit.effects.invisible(run.world.tick) and
+        not run.world.detects(Team(viewMode - 1), unit.position): return false
     if unit.camp == 0:
       return visibleInView(unit.team, unit.position)
     viewMode == 0 or visible(run.world, Team(viewMode - 1), unit.position)

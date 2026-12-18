@@ -23,7 +23,8 @@ type
     MatchEnded, PortalStarted, PortalCompleted, PortalInterrupted,
     Stunned, Rooted, RecoveryStarted, RecoveryInterrupted, RecoveryCompleted,
     AbilityLeveled,
-    HeroDrafted, Silenced, CampReturning, CampEngaged
+    HeroDrafted, Silenced, CampReturning, CampEngaged,
+    EffectApplied, EffectExpired, EffectsDispelled, ForcedMovementStarted, ForcedMovementEnded
 
   EventCause* {.size: sizeof(int32).} = enum
     Initialization, Wave, BasicAttack, AbilityEffect, ItemEffect, KillReward,

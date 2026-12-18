@@ -57,6 +57,14 @@ Gameplay 174 adds recent-attacker attribution and bounty distribution for
 lane-creep/tower hero kills, including separate first-blood pools and proximity
 gold. See the [team-unit economy trace and adapters](gota-reborn-team-kill-economy.md).
 
+## Combat classes and extended effects follow-up
+
+Gameplay 175 adds all attack/defense categories. Gameplay 176 adds reusable
+disarm, sleep, cyclone, hidden banishment, ethereal, physical/spell immunity,
+fade/detection and terrain-aware forced movement, with classified dispels.
+These are engine capabilities, not additional hero kits. See the
+[implementation policies and verification limits](gota-reborn-combat-effects.md).
+
 ## Reference and adaptation notes
 
 | System | Implemented behavior and limits |

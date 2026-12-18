@@ -338,6 +338,8 @@ type
     team*: Team
     center*: WorldPoint
     hp*: int32
+    backdoorOpen*: bool
+    backdoorDamage*: int32
 
   Building* = object
     kind*: BuildingKind
@@ -355,6 +357,8 @@ type
     facing*: Heading
     hp*: int32
     maxHp*: int32
+    backdoorOpen*: bool
+    backdoorDamage*: int32
     targetId*: int32
     attackTicks*: int32
 
@@ -2143,6 +2147,55 @@ proc backdoorProtected*(world: World, team: Team, point: WorldPoint): bool =
       return false
   true
 
+proc backdoorHit(world: World, team: Team, open: bool,
+    permanent: var int32, amount, source, maxHp: int32): int32 =
+  let hero = world.heroIndex(source)
+  let creep = world.footmanIndex(source)
+  let building = world.buildingIndex(source)
+  let allied = (hero >= 0 and world.heroes[hero].team == team) or
+    (creep >= 0 and world.footmen[creep].team == team) or
+    (building >= 0 and world.buildings[building].team == team)
+  if open or allied:
+    # Damage during a push (and allied denies) is never restored by backdoor.
+    permanent = int32(min(maxHp.int64, permanent.int64 + amount))
+    return amount
+  let illusion = creep >= 0 and world.footmen[creep].echoEnds > 0
+  if illusion: amount div 4 else: int32(amount.int64 * 3 div 4)
+
+proc updateBackdoor*(world: World) =
+  let elapsed = world.battleTick.int64 * TickMilliseconds
+  if elapsed <= 0: return
+  if elapsed mod 5000 < TickMilliseconds:
+    # The original uses authored rectangles: one region per second-tier tower
+    # and shared base regions. Use generated-site proximity for this terrain.
+    var baseOpen: array[Team, bool]
+    for fort in world.forts:
+      if not world.backdoorProtected(fort.team, fort.center):
+        baseOpen[fort.team] = true
+    for building in world.buildings:
+      if (building.kind == BarracksBuilding or building.tier == GateTower) and
+          not world.backdoorProtected(building.team, building.position):
+        baseOpen[building.team] = true
+    for fort in world.forts.mitems: fort.backdoorOpen = baseOpen[fort.team]
+    for building in world.buildings.mitems:
+      building.backdoorOpen = if building.kind == BarracksBuilding or
+          building.tier == GateTower: baseOpen[building.team]
+        else: not world.backdoorProtected(building.team, building.position)
+  if elapsed mod 1000 < TickMilliseconds:
+    template restore(hp, maxHp, permanent, open, id: untyped) =
+      # L3O has a strict comparison, rather than clamping the final pulse.
+      if hp > 0 and not open and hp.int64 + 90 < maxHp.int64 - permanent:
+        let before = hp
+        hp += 90
+        when defined(replayEvents):
+          world.valueEvent(Healing, id, id, Regeneration, 0, before, hp, 90)
+    for fort in world.forts.mitems:
+      restore(fort.hp, FortHp, fort.backdoorDamage, fort.backdoorOpen, fort.id)
+    for building in world.buildings.mitems:
+      if building.kind == BarracksBuilding or building.tier != OuterTower:
+        restore(building.hp, building.maxHp, building.backdoorDamage,
+          building.backdoorOpen, building.id)
+
 proc applyFortify*(world: World, id: int32): bool =
   let i = world.heroIndex(id)
   if i < 0 or world.phase == Drafting or world.gameOver: return false
@@ -2164,7 +2217,8 @@ proc damageFort(
     let team = world.forts[index].team
     if world.fortifiedUntil[team] > world.tick: return
     var damage = world.structureDamage(damage, source, 15, cause)
-    if world.backdoorProtected(team, world.forts[index].center): damage = damage div 4
+    damage = world.backdoorHit(team, world.forts[index].backdoorOpen,
+      world.forts[index].backdoorDamage, damage, source, FortHp)
     world.forts[index].hp = max(0'i32, world.forts[index].hp - damage)
     when defined(replayEvents):
       world.damageEvent(source, world.forts[index].id, damage,
@@ -2827,8 +2881,10 @@ proc damageBuilding(
             elif tower.tier == GateTower: 25'i32 else: 20'i32
     base = world.structureDamage(damage, source, armor, cause)
   if world.fortifiedUntil[tower.team] > world.tick: return
-  let damage = if (tower.kind == BarracksBuilding or tower.tier != OuterTower) and
-      world.backdoorProtected(tower.team, tower.position): base div 4 else: base
+  let damage = if tower.kind == BarracksBuilding or tower.tier != OuterTower:
+      world.backdoorHit(tower.team, tower.backdoorOpen,
+        world.buildings[index].backdoorDamage, base, source, tower.maxHp)
+    else: base
   world.buildings[index].hp -= damage
   when defined(replayEvents):
     world.damageEvent(source, world.buildings[index].id, damage,
@@ -9588,6 +9644,8 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(fort.team.ord)
     hash.addHashy(fort.center)
     hash.addHashy(fort.hp)
+    hash.addHashy(fort.backdoorOpen)
+    hash.addHashy(fort.backdoorDamage)
   hash.addHashy(world.navigationRevision)
   hash.addHashy(world.buildings.len)
   for towerSlot in 0 ..< world.buildings.len:
@@ -9604,6 +9662,8 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(tower.facing)
     hash.addHashy(tower.hp)
     hash.addHashy(tower.maxHp)
+    hash.addHashy(tower.backdoorOpen)
+    hash.addHashy(tower.backdoorDamage)
     hash.addHashy(tower.targetId)
     hash.addHashy(tower.attackTicks)
   hash.addHashy(world.heroes.len)
@@ -9950,6 +10010,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   world.updateWards()
   let elapsedMs = world.battleTick.int64 * TickMilliseconds
   world.updateBossProgression()
+  world.updateBackdoor()
   if elapsedMs > 0 and elapsedMs mod 1000 < TickMilliseconds:
     for fort in world.forts.mitems:
       if fort.hp > 0: fort.hp = min(FortHp, fort.hp + 3)

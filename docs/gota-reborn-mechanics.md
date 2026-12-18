@@ -45,6 +45,12 @@ Gameplay 172 adds the map-derived five-minute River Guardian health, attack
 and self-armor progression, including elapsed scaling on respawn. See the
 [boss progression trace and adapters](gota-reborn-boss-progression.md).
 
+## Backdoor defense follow-up
+
+Gameplay 173 adds sampled wave presence, 75% ordinary / 25% illusion damage
+under backdoor protection, and 90 HP restoration pulses that preserve damage
+from legitimate pushes. See the [backdoor trace and geometry adapters](gota-reborn-backdoor-defense.md).
+
 ## Reference and adaptation notes
 
 | System | Implemented behavior and limits |
@@ -62,7 +68,7 @@ and self-armor progression, including elapsed scaling on respawn. See the
 | XP and denies | The map's RD1 and RE1 routines near line 13045 divide 36 melee or 18 ranged XP by nearby recipients at range 1225. Ordinary 62/41/88 XP and siege bounty are provisional pending engine verification. Neutral rewards retain GotA's last-hit bonus. |
 | Delivery | One flying delivery at a time per team with automatic routing and proximity interception. There is no separately controlled courier, stash or secret shop. |
 | Runes | Opening spawn and 120-second checks, plus the h02B bottle description. GotA uses custom pickup sites and effect durations. Echoes creates two temporary allied fighters using lane AI. |
-| Defenses | h07C and h07E specify five seconds and five minutes. GotA blocks damage during fortification and quarters incoming damage to defended non-outer structures without an attacking wave within 900 reference units. This approximates the reference backdoor behavior. |
+| Defenses | h07C and h07E specify five seconds and five minutes. GotA blocks damage during fortification. Defended non-outer structures sample wave presence every five seconds, take 75% ordinary / 25% illusion damage under protection, and restore 90 HP each second below a permanent push-damage ceiling. Generated 900-unit regions adapt the reference rectangles; base structures share one flag. |
 | Attributes | Aamk declares ten ranks and +2/+4/+6 in its initial data. The level-six value of 12 follows the fourth SLK column and the surrounding override series. Odd-level gates are an assumption pending native engine confirmation. |
 
 The tests exercise GotA's deterministic simulation. No live Warcraft runtime

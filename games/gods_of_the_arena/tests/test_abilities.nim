@@ -103,7 +103,7 @@ block:
   world.buildings[0].hp = 0
   hero.attackObjectId = 11
   doAssert world.applyTargetHit(hero.id, 35)
-  doAssert world.buildings[1].hp == 800 - world.structureDamage(35, hero.id, 20, ItemEffect) div 4
+  doAssert world.buildings[1].hp == 800 - world.structureDamage(35, hero.id, 20, ItemEffect) * 3 div 4
   world.buildings[1].hp = 0
   hero.attackObjectId = 2
   doAssert not world.applyTargetHit(hero.id, 35)
@@ -114,7 +114,7 @@ block:
   doAssert not world.applyTargetHit(hero.id, 35)
   world.forts[1].center.x -= 1
   doAssert world.applyTargetHit(hero.id, 35)
-  doAssert world.forts[1].hp == FortHp - world.structureDamage(35, hero.id, 15, ItemEffect) div 4
+  doAssert world.forts[1].hp == FortHp - world.structureDamage(35, hero.id, 15, ItemEffect) * 3 div 4
 
 echo "Testing targeted hit pays a creep bounty only once"
 block:

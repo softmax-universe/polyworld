@@ -44,7 +44,7 @@ damage, without generic spell amplification. The shared level cap remains 25.
 
 | Slot / new name | Normal ranks and costs |
 | --- | --- |
-| Q / Grave Coil | 100/150/200/250 healing to allies or magical damage to enemies; 50/75/100/125 separate self damage; 75 mana; 5-second cooldown; 800 range; cannot target self |
+| Q / Grave Coil | 100/150/200/250 healing to allies above one HP, magical damage otherwise; 50/75/100/125 separate self damage; 75 mana; 5-second cooldown; 800 range; cannot target self |
 | W / Umbral Shell | 110/140/170/200 damage absorption and full-capacity explosion damage; 100/105/110/115 mana; 12/10/8/6-second cooldown; 500 cast range; 15-second lifetime; 700 explosion search radius |
 | E / Winterbrand | Passive; victim movement and attack slow of 5/10/15/20% for 2.5 seconds; attackers receive 10/20/30/40% attack speed and 15% movement for 4.5 seconds |
 | R / Reclaimed Time | Dispels negative effects and converts subsequent damage into healing for 3/4/5 seconds; no mana cost; 60/50/40-second cooldown; instant manual activation, plus the scripted automatic trigger |
@@ -181,3 +181,43 @@ reproduction. The dedicated Duskwarden checks plus content, base, spells,
 abilities, replays, leveling, attacks, host, controls and tooltips all passed
 (11 modules total), as did the native GotA build. The archive hash, four card
 icon paths and embedded guide synchronization were verified.
+
+## Grave Coil boundary follow-up — gameplay 122
+
+MY3's target branch explicitly requires both an allied target and real
+`UNIT_STATE_LIFE > 1` before adding `2 × (25 + 25 × rank)` life. Its `else`
+branch applies the same amount as magical damage, including when that target
+is allied at one HP or less. The previous port healed all allies regardless
+of this condition. Grave Coil now uses fractional current life for the branch:
+**1.0000 HP takes damage; 1.0001 HP receives healing**. Last Ember's floor can
+prevent the harmful branch from killing the patient; it does not grant a heal.
+The separate caster health cost still applies in either case.
+
+The shared hit path recognizes this specific allied ability-damage exception.
+It permits the scripted creep hit and sends friendly hero/creep deaths through
+the current deny accounting, without an ordinary kill bounty, killer XP or an
+enemy team kill. The exception does not grant new basic-attack deny orders and
+excludes the caster's separate self hit. This uses GotA's existing deny/economy
+adapter; it does not establish historical deny-XP-sharing parity.
+
+The ally-creep healing branch also clears fractional deficits on overhealing,
+matching its capped life addition. Source rank values, costs, range, cast point,
+resource timing and cooldowns remain unchanged. MY3's zero-delay timer for the
+self hit stays adapted to the existing collected combat phase; exact native
+reentrancy, ally-death event ordering and shield-removal exceptions are not
+asserted as bit-identical.
+
+The card, tooltip and BASIC guide explicitly describe the dangerous one-HP
+case. Existing original colorful icons remain in use. The authoritative map
+and raw extracts remain ignored and untracked.
+
+Follow-up validation: the new allied-boundary/creep-cap regression failed
+before the fix and passes for every normal Q rank. Checks cover hero/creep
+patients at 1.0000 versus 1.0001 HP, friendly-death rewards/team scores, Last
+Ember protection, unchanged caster mana/health costs, unchanged basic-attack
+deny restrictions and snapshot/hash reproduction. Duskwarden, content, base,
+spells, abilities, replays, host, controls, tooltips, observations, attacks,
+targets, progression, Venom Archer, Veilbinder, Grove Sentinel and Iron Guardian
+passed (17 modules total), plus the native GotA build. Archive hash, MY3's
+ally/life branch, source Udea attributes, original icon paths and embedded guide
+synchronization were verified. No reference archive or raw extracts are tracked.

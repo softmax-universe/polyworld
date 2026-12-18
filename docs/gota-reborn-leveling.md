@@ -105,7 +105,8 @@ follow-up used version 108;
 [Grove Sentinel’s exact healing](gota-reborn-grove-sentinel.md) used version 118;
 [Embermaw’s global spell effects](gota-reborn-embermaw.md) used version 119;
 [Iron Guardian’s curse scheduling](gota-reborn-iron-guardian.md) used version 120;
-[Venom Archer’s poison scheduling](gota-reborn-venom-archer.md) advances gameplay version to 121;
+[Venom Archer’s poison scheduling](gota-reborn-venom-archer.md) used version 121;
+[Duskwarden’s Coil boundary](gota-reborn-duskwarden.md) advances gameplay version to 122;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

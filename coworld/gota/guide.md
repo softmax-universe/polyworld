@@ -767,7 +767,11 @@ HP is 587/1803, mana 273/897 and average ordinary attack damage 60/124.
 Movement is 310 reference units/s and melee attack range 128 reference units.
 
 Q Grave Coil heals a selected ally or deals magical damage to an enemy for
-100/150/200/250, with a separate 50/75/100/125 self hit. It excludes self as
+100/150/200/250, with a separate 50/75/100/125 self hit. An ally must have
+more than one current HP to receive healing; at one HP or less, that ally takes
+magical damage instead. Last Ember can prevent death but does not make this
+healing. Allied deaths use existing deny accounting without ordinary kill
+bounty/XP; basic attack deny permissions stay unchanged. Q excludes self as
 the selected target. Mana is 75, cooldown 5s, range 800. W Umbral Shell
 cleanses modeled negative effects and absorbs 110/140/170/200 damage after
 mitigation, bursting for the full original capacity on overflow, expiry or

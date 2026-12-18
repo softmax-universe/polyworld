@@ -5484,6 +5484,8 @@ proc hitTarget(
     if causticRank>0:world.applyVenomPoison(CausticBolts,source,target,causticRank)
     if vitalStun>0:
       world.applyControl(target,StunControl,vitalStun,source,LodestoneSurge.ord.int32)
+  # Coil can damage a one-HP ally; keep friendly deaths on the deny path.
+  let coilDeny = cause==AbilityEffect and detail==AfterlightSickle.ord.int32 and source!=target
   case kind
   of UnitHit:
     let creep = world.footmanIndex(target)
@@ -5493,7 +5495,7 @@ proc hitTarget(
           attacker = world.heroIndex(source)
           deny = attacker >= 0 and world.footmen[creep].camp == 0 and
             world.footmen[creep].team == world.heroes[attacker].team
-        if deny and (cause != BasicAttack or
+        if deny and not coilDeny and (cause != BasicAttack or
             not world.canDeny(world.heroes[attacker], target)):
           return
         let camp {.cursor.} = world.footmen[creep].camp
@@ -5526,8 +5528,8 @@ proc hitTarget(
     if victim < 0 or world.heroes[victim].hp <= 0:
       return
     let killer = if source == target: -1 else: world.heroIndex(source)
-    let deny=killer>=0 and cause==BasicAttack and world.heroes[killer].team==world.heroes[victim].team
-    if deny and not world.canDeny(world.heroes[killer],target):return
+    let deny=killer>=0 and (cause==BasicAttack or coilDeny) and world.heroes[killer].team==world.heroes[victim].team
+    if deny and cause==BasicAttack and not world.canDeny(world.heroes[killer],target):return
     var recipient = world.heroes[victim]
     world.winterImpact(recipient, source, cause)
     let bonus=if cause==BasicAttack:world.scarDamage(source,target) else:0
@@ -6328,11 +6330,16 @@ proc resolveDuskSpell(world: World, spell: var SpellCast): bool =
   let ally = target.faction == hero.team.ord.int32
   if spell.ability == AfterlightSickle:
     if spell.targetId == hero.id: return
-    if ally:
+    let life=if victim>=0:int64(world.heroes[victim].hp)*10000-world.heroes[victim].damageRemainder
+      else:int64(world.footmen[creep].hp)*10000-world.footmen[creep].damageRemainder
+    # MY3 heals only an ally above one real HP; all other patients take damage.
+    if ally and life>10000:
       if victim >= 0:
         world.healHero(world.heroes[victim], spec.heal, hero.id,
           AbilityEffect, AfterlightSickle.ord.int32)
       else:
+        if int64(world.footmen[creep].hp)+spec.heal>world.footmen[creep].unitMaxHp:
+          world.footmen[creep].damageRemainder=0
         world.footmen[creep].hp = min(world.footmen[creep].unitMaxHp,
           world.footmen[creep].hp + spec.heal)
     else:

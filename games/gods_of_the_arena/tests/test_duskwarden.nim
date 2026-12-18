@@ -347,4 +347,49 @@ block:
   w.hit(1)
   doAssert hero.dusk.reclaimTicks==0 # Fractions do not bypass cooldown.
 
+echo "Checking Coil's real-life ally boundary and friendly damage branch"
+for rank in 1'i32 .. 4:
+  for low in [false,true]:
+    for creep in [false,true]:
+      let w=fixture()
+      let hero=w.heroes[0]
+      hero.abilityLevels[PrimaryAbility]=rank
+      let target=if creep:1000'i32 else:101'i32
+      if creep:
+        w.footmen.add Footman(id:1000,team:RedTeam,hp:(if low:1'i32 else:2'i32),
+          damageRemainder:(if low:0'i32 else:9999'i32),position:hero.position)
+      else:
+        w.heroes[2].hp=if low:1'i32 else:2'i32
+        w.heroes[2].damageRemainder=if low:0'i32 else:9999'i32
+      let snapshot=w.clone()
+      doAssert w.invoke(PrimaryAbility,target)
+      w.advance(millisecondsToTicks(452))
+      if low:
+        doAssert (if creep:w.footmen[0].hp else:w.heroes[2].hp)<=0
+        doAssert hero.gold==0 and hero.totalXp==0
+        doAssert w.teamHeroKills[BlueTeam.ord]==0 and w.teamHeroKills[RedTeam.ord]==0
+        if not creep:doAssert w.teamHeroDeaths[RedTeam.ord]==1
+      elif creep:
+        doAssert w.footmen[0].hp==w.footmen[0].unitMaxHp and w.footmen[0].damageRemainder==0
+      else:
+        doAssert w.heroes[2].hp==2+AfterlightSickle.abilitySpec(rank).heal
+        doAssert w.heroes[2].damageRemainder==9999
+      doAssert hero.hp==3000-AfterlightSickle.abilitySpec(rank).selfDamage
+      doAssert hero.mana==4925
+      let hash=Game(world:w).stateHash()
+      w.restore(snapshot)
+      doAssert w.invoke(PrimaryAbility,target)
+      w.advance(millisecondsToTicks(452))
+      doAssert Game(world:w).stateHash()==hash
+block:
+  let w=fixture()
+  let patient=w.heroes[2]
+  patient.hp=1
+  patient.veil.graveTicks=ticks(5)
+  doAssert not w.applyAttackTarget(100,101) # The ability exception does not enable basic denies.
+  doAssert w.invoke(PrimaryAbility,101)
+  w.advance(millisecondsToTicks(452))
+  doAssert patient.hp==1 and patient.damageRemainder==0 # Grave prevents damage, not a heal.
+  doAssert w.heroes[0].hp==2875 and w.heroes[0].mana==4925
+
 echo "Duskwarden checks passed"

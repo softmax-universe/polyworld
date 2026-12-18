@@ -293,7 +293,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Enemy radius", tiles(referenceDistance(400)))
   of AfterlightSickle:
     result.subtitle = rankLabel & " / Selected ally or enemy; not yourself"
-    result.description = "Heals an ally or damages an enemy, then damages you. The health cost ignores armor and resistance, can be shielded, and can kill you."
+    result.description = "Heals an ally above one health; otherwise damages the selected unit, including an ally at one health or less. Then damages you. The health cost ignores armor and resistance, can be shielded, and can kill you."
     result.rows.add ("Self damage", $spec.selfDamage)
   of WitheringIdol:
     result.subtitle = rankLabel & " / Selected ally"

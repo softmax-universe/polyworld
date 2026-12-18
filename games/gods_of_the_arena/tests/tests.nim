@@ -16,6 +16,7 @@ import
   test_cameras,
   test_camps,
   test_boss_progression,
+  test_boss_combat,
   test_backdoor,
   test_content,
   test_cli,

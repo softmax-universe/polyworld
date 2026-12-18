@@ -541,9 +541,9 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
       if not visibleInView(viewMode, footman):
         return SelectedUnit()
       let
-        moveSpeed = FootmanMovePerTick.float32 *
+        moveSpeed = footman.unitMovePerTick.float32 *
           TickRate.float32 / WorldScale.float32
-        attackRange = footman.kind.footmanAttackRange.float32 /
+        attackRange = footman.footmanAttackRange.float32 /
           WorldScale.float32
       return SelectedUnit(
         id: footman.id,
@@ -570,7 +570,8 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
         level: 1,
         damage: footman.unitDamage,
         moveSpeed: moveSpeed,
-        attackSpeed: TickRate.float32 / footmanAttackTicks(attackClips[0]).float32,
+        attackSpeed: TickRate.float32 / (if footman.boss: footman.footmanAttackTicks
+          else: footmanAttackTicks(attackClips[0])).float32,
         attackRange: attackRange
       )
   for tower in run.world.buildings:

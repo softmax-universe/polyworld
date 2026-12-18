@@ -2099,6 +2099,9 @@ proc applyDamage[T: Hero | Footman](
       not (Ability(detail) == AfterlightSickle and source == target.id):
     scaledDamage = scaledDamage * AttackPercent[SpellsWeapon][target.defenseClass] div 100
     if target.effects.active(EtherealEffect, world.tick): scaledDamage = scaledDamage * 140 div 100
+    when T is Footman:
+      # n00L carries A0PW (AIsr): DataB1 removes 75% of spell damage.
+      if target.boss: scaledDamage = scaledDamage * 25 div 100
     when T is Hero:
       if target.class==VenomArcher and target.abilityLevels[PassiveAbility]>0:
         scaledDamage=scaledDamage*(100-BarbedScales.abilitySpec(target.abilityLevels[PassiveAbility]).bonusPercent) div 100
@@ -3251,6 +3254,12 @@ proc snapFacing(body: var Body, facing: var Heading, offset: WorldPoint) =
     tilesToWorld(dir.y, WorldScale)
   )
 
+proc unitMovePerTick*(unit: Footman): int32 =
+  ## Authored ground movement, before slows, buffs and the common speed limits.
+  if unit.hexState.ticks > 0: referenceStep(100)
+  elif unit.boss: referenceStep(270) # n00L UnitBalance.spd
+  else: FootmanMovePerTick
+
 proc tryMove(
     footman: var Footman,
     direction: WorldPoint,
@@ -3265,7 +3274,7 @@ proc tryMove(
   motions.steer(
     footman.body,
     toPlanar(direction),
-    worldToTiles(clamp((if footman.hexState.ticks>0:referenceStep(100) else:FootmanMovePerTick) *
+    worldToTiles(clamp(footman.unitMovePerTick *
       (100'i32 - footman.ranger.rangerMovePenalty - footman.grove.groveSlow - footman.venom.moveSlow -
         (if footman.veil.slowTicks > 0: footman.veil.slowPercent else:0) -
         (if footman.night.slowTicks>0:50 else:0) -
@@ -4961,15 +4970,31 @@ proc footmanAttackRange*(kind: CreepKind): int32 =
   of RangedCreep:
     FootmanRangedRange
 
-proc footmanAttackTicks(unit: Footman): int32 =
-  let base = if unit.siege: millisecondsToTicks(2700)
-             elif unit.camp == 0 or unit.boss: ticks(1)
-             else: footmanAttackTicks(unit.swingClip)
-  let speed = max(2000'i32, 10000 + unit.dusk.duskAttackSpeed - unit.grove.groveSlow * 100 - unit.venom.attackSlow * 100 -
+proc footmanAttackSpeed(unit: Footman): int32 =
+  max(2000'i32, 10000 + unit.dusk.duskAttackSpeed - unit.grove.groveSlow * 100 - unit.venom.attackSlow * 100 -
     (if unit.frost.slowTicks>0 or unit.winter.novaTicks>0 or unit.winter.fieldTicks>0:2000'i32 else:0'i32))
+
+proc footmanAttackRange*(unit: Footman): int32 =
+  if unit.boss: referenceDistance(200) # n00L ground attack, not its air weapon.
+  elif unit.camp != 0: FootmanMeleeRange
+  else: unit.kind.footmanAttackRange
+
+proc bossAttackTicks(unit: Footman, milliseconds: int32): int32 =
+  # Round once after applying attack speed to the authored duration.
+  let speed = unit.footmanAttackSpeed
+  max(1'i32, (milliseconds * 10000 + TickMilliseconds * speed - 1) div (TickMilliseconds * speed))
+
+proc footmanAttackTicks*(unit: Footman): int32 =
+  if unit.boss: return unit.bossAttackTicks(1000)
+  let base = if unit.siege: millisecondsToTicks(2700)
+             elif unit.camp == 0: ticks(1)
+             else: footmanAttackTicks(unit.swingClip)
+  let speed = unit.footmanAttackSpeed
   (base * 10000 + speed - 1) div speed
 
-proc footmanHitTicks(unit: Footman): int32 =
+proc footmanHitTicks*(unit: Footman): int32 =
+  if unit.boss:
+    return unit.bossAttackTicks(300)
   let point: int32 = if unit.camp != 0: 450 elif unit.kind == MeleeCreep: 467
               elif unit.team == BlueTeam: 500 else: 530
   (unit.footmanAttackTicks * point + 999) div 1000
@@ -5562,7 +5587,7 @@ proc updateNeutral(world: World, unit: var Footman,
     unit.targetHeroId = targetId
   else:
     unit.targetId = targetId
-  if not within(unit.position, point, FootmanMeleeRange):
+  if not within(unit.position, point, unit.footmanAttackRange):
     unit.swingTicks = -1
     unit.animClip = runClip
     world.followCreepPath(unit, point)

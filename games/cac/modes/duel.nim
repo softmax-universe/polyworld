@@ -4,10 +4,8 @@ import ../ui/transitions
 import std/[math, options, os, random, strformat, times]
 when defined(takeScreenshot):
   import std/strutils
-when not defined(emscripten) or defined(takeScreenshot):
-  import ../core/replays
 import pixie, silky, vmath, windy
-import ../core/sim, ../core/sessions, ../core/bots, ../core/eventtext
+import ../core/sim, ../core/replays, ../core/sessions, ../core/bots, ../core/eventtext
 import ../app, ../bench, ../ui/hud, ../scene/table, ../play,
   ../scene/cardrenderer, ../vfx/vfxrenderer, ../scene/post,
   ../scene/courtyard, ../scene/towerarena,
@@ -84,7 +82,7 @@ proc drawCardReadingView(
 proc runDuel*(app: App) =
   ## Presents a duel using public replay names when they are available.
   bindApp(app)
-  when not defined(emscripten) and not defined(backendBench):
+  when not defined(backendBench):
     app.useReplayRecording()
   app.setBattlefield(2)
   let names = if app.replay != nil: app.replay.playerNames()
@@ -118,8 +116,7 @@ proc runDuel*(app: App) =
     uiCapturesMouse = false  ## The pointer is over a tuning window.
     battleInputEnabled = true
     chooseCanceled = false  ## The choose screen's button, clicked last frame.
-  when not defined(emscripten):
-    var setupMessages: seq[ReplayAction]
+    setupMessages: seq[ReplayAction]
 
   template gamePressed(button: Button): bool =
     ## A press the board should react to (not one meant for a window).
@@ -182,28 +179,14 @@ proc runDuel*(app: App) =
   proc botSeat(player: int, seed: int64): Seat =
     ## A bot's own class and deck; an illegal deck is reported and seats
     ## it with none.
-    when not defined(emscripten):
-      let previous = botVms[player].onSendChat
-      botVms[player].onSendChat = proc(sender, target: int,
-          text: openArray[char]): int32 =
-        ## Retains admitted setup messages until the exact decks are known.
-        result = sendChat(sender, target, text)
-        if result > 0:
-          var message = ""
-          for character in text:
-            message.add character
-          setupMessages.add ReplayAction(kind: ActionMailbox,
-            playerId: sender.int32, target: target.int32, text: message)
-      defer:
-        botVms[player].onSendChat = previous
-    result = botVms[player].setupSeat(PlayerCount, seed)
+    result = botVms[player].setupRecordedSeat(PlayerCount, seed, setupMessages)
     for problem in botVms[player].deckProblems:
       stderr.writeLine "Player ", player + 1, " has an illegal deck: ", problem
 
   proc startDuel(seats: openArray[Seat], seed: int64) =
     ## Deals the exact setup that the local replay will reproduce.
     game = newGame(seats, seed, recordEvents = true)
-    when not defined(emscripten) and not defined(backendBench):
+    when not defined(backendBench):
       play.recorder = app.beginReplayRecording(seats, seed, setupMessages,
         human = if sessionOptions.human: 0 else: -1)
       setupMessages.setLen(0)
@@ -1031,12 +1014,10 @@ proc runDuel*(app: App) =
               menu.leave(app)
             else:
               play.selectedAttackers.setLen(0)
-              when not defined(emscripten):
-                let player = game.currentPlayer
+              let player = game.currentPlayer
               game.finishTurn()
-              when not defined(emscripten):
-                play.recordAccepted(game, ReplayAction(
-                  kind: ActionEndTurn, playerId: player.int32))
+              play.recordAccepted(game, ReplayAction(
+                kind: ActionEndTurn, playerId: player.int32))
               botClock.wait = 1.2'f32
               play.statusMessage = "Your opponent is thinking..."
               play.pendingTargeting = false
@@ -1091,7 +1072,7 @@ proc runDuel*(app: App) =
         play.presentationIdle(game) and not play.attackActive)
       for cue in play.audio.takeSounds():
         playSound(cue)
-    when not defined(emscripten) and not defined(backendBench):
+    when not defined(backendBench):
       if phase == PlayGame:
         app.updateReplaySaving(game.gameOver or app.atLaunchTickLimit())
     menu.draw(app)
@@ -1147,5 +1128,4 @@ proc runDuel*(app: App) =
     window.onFrame = nil
     window.onButtonPress = nil
     duelLayout = TableLayout()
-    when not defined(emscripten):
-      app.finishReplayRecording()
+    app.finishReplayRecording()

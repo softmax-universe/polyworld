@@ -2,16 +2,40 @@
 import std/[json, strutils, sysrand]
 import crunchy/common
 import tapes
+when defined(emscripten):
+  import std/monotimes
+
+const
+  Platform =
+    when defined(emscripten): "browser"
+    elif defined(windows): "windows"
+    elif defined(macosx): "macos"
+    elif defined(linux): "linux"
+    else: "other"
+  DefaultRuntime* =
+    when defined(emscripten): "browser"
+    elif defined(headless): "headless"
+    else: "desktop"
 
 type
   DirectActivity* = ref object
     observations*, orders*, retries*, queued*: int
   Recording* = object
     started*: int64
-    mode*: string
+    generation*: int
+    mode*, runtime*, nonce*: string
+    when defined(emscripten):
+      checkpointAt*: MonoTime
+      checkpointTicks*: int
+    else:
+      permissionRevision*: string
     controllers*: seq[string]
     human*: int
     direct*: seq[tuple[seat: int, activity: DirectActivity]]
+
+proc recordingNonce*(): string =
+  var bytes: array[16, byte]
+  if urandom(bytes): result = bytes.toHex
 
 proc localRoster*(count, human: int): seq[string] =
   for i in 0..<count:
@@ -38,8 +62,6 @@ proc encodeEvidence*[T](session: Recording, source: sink T, ended: int64, comple
   var activity = newJArray()
   for (index, stats) in session.direct:
     activity.add %*[index, stats.observations, stats.orders, stats.retries, stats.queued]
-  var nonce: array[16, byte]
-  if not urandom(nonce): raise newException(IOError, "Cannot identify recording")
   data.config.players = unnamedPlayers(data.config.players.len)
   let
     count = data.actions.len
@@ -58,7 +80,8 @@ proc encodeEvidence*[T](session: Recording, source: sink T, ended: int64, comple
     bytes = encode(data)
     header = replayFileHeader(bytes)
     meta = %*{
-      "v": 1, "nonce": nonce.toHex, "game": header.game,
+      "v": 1, "nonce": session.nonce, "game": header.game,
+      "runtime": session.runtime, "platform": Platform,
       "version": header.gameVersion, "format": data.header.formatVersion,
       "started": session.started, "ended": ended, "completed": completed,
       "mode": session.mode, "activity": activity, "seats": seats, "counts": counts,

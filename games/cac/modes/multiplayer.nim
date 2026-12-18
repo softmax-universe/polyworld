@@ -17,8 +17,7 @@ type
     game*: GameState
     initialSeats*: seq[Seat]
     seed*: int64
-    when not defined(emscripten):
-      setupMessages*: seq[ReplayAction]
+    setupMessages*: seq[ReplayAction]
     humanSeat*: int  ## -1 when every seat is a bot and we spectate.
     bots*: seq[BotVm]  ## One per seat; nil for the human's.
 
@@ -52,28 +51,11 @@ proc newMultiplayerMatch*(seats: openArray[Seat], humanSeat: int,
     if bot != nil:
       bot.output = output
   var selected = @seats
-  when not defined(emscripten):
-    var setupMessages: seq[ReplayAction]
   if botsChoose:
     for seat in 0 ..< selected.len:
       if seat != humanSeat and result.bots[seat] != nil:
-        when not defined(emscripten):
-          let
-            bot = result.bots[seat]
-            previous = bot.onSendChat
-          bot.onSendChat = proc(sender, target: int,
-              text: openArray[char]): int32 =
-            ## Retains setup admissions until the selected decks are recorded.
-            result = sendChat(sender, target, text)
-            if result > 0:
-              var message = ""
-              for character in text:
-                message.add character
-              setupMessages.add ReplayAction(kind: ActionMailbox,
-                playerId: sender.int32, target: target.int32, text: message)
-          defer:
-            bot.onSendChat = previous
-        selected[seat] = result.bots[seat].setupSeat(selected.len, seed)
+        selected[seat] = result.bots[seat].setupRecordedSeat(
+          selected.len, seed, result.setupMessages)
         for problem in result.bots[seat].deckProblems:
           stderr.writeLine "Player ", seat + 1, " has an illegal deck: ",
             problem
@@ -81,8 +63,6 @@ proc newMultiplayerMatch*(seats: openArray[Seat], humanSeat: int,
     bot.ensureSeed(seed)
   result.initialSeats = selected
   result.seed = seed
-  when not defined(emscripten):
-    result.setupMessages = setupMessages
   result.game = newGame(selected, seed, recordEvents = true)
 
 proc newMultiplayerMatch*(classes: openArray[HeroClass], humanSeat: int,
@@ -262,8 +242,7 @@ when not defined(headless):
     bindApp(app)
     if app.network != nil:
       app.validateNetworkLaunch()
-    when not defined(emscripten):
-      app.useReplayRecording()
+    app.useReplayRecording()
     let
       online = app.network != nil
       playerCount =
@@ -324,9 +303,8 @@ when not defined(headless):
           else: seatRng.rand(high(int32)).int64,
         botSources = botSources, botsChoose = true,
         output = sessionOptions.launchBotPrinter())
-      when not defined(emscripten):
-        play.recorder = app.beginReplayRecording(
-          match.initialSeats, match.seed, match.setupMessages, match.humanSeat)
+      play.recorder = app.beginReplayRecording(
+        match.initialSeats, match.seed, match.setupMessages, match.humanSeat)
       botClock = initBotClock()
       orbit = initSeatOrbit(layout.balconies[match.viewedSeat].yaw)
       play.resetTable()
@@ -345,8 +323,7 @@ when not defined(headless):
       for bot in app.network.bots:
         if bot != nil:
           bot.output = sessionOptions.launchBotPrinter()
-      when not defined(emscripten):
-        app.useReplayRecording(app.network.recorder)
+      app.useReplayRecording(app.network.recorder)
       app.network.automaticBots = false
       choosingClasses = false
       match = MultiplayerMatch(game: app.network.game,
@@ -394,8 +371,7 @@ when not defined(headless):
         seed: seed,
         humanSeat: app.configuredHumanSeat,
         bots: loadBots(app.configuredBotSources))
-      when not defined(emscripten):
-        play.recorder = app.beginReplayRecording(match.initialSeats, seed, human = match.humanSeat)
+      play.recorder = app.beginReplayRecording(match.initialSeats, seed, human = match.humanSeat)
       for bot in match.bots:
         if bot != nil:
           bot.output = sessionOptions.launchBotPrinter()
@@ -632,12 +608,10 @@ when not defined(headless):
             not play.attackActive and
             not match.game.gameOver and not match.game.waitingChoice and
             match.game.dead(match.current):
-          when not defined(emscripten):
-            let player = match.current
+          let player = match.current
           let passed = match.skipDeadTurn()
-          when not defined(emscripten):
-            play.recordAccepted(match.game, ReplayAction(
-              kind: ActionEndTurn, playerId: player.int32))
+          play.recordAccepted(match.game, ReplayAction(
+            kind: ActionEndTurn, playerId: player.int32))
           if passed:
             turnPassed()
         for event in terminalLog.readNew(match.game):
@@ -1064,12 +1038,10 @@ when not defined(headless):
                 discard app.network.submitAction(ReplayAction(
                   kind: ActionEndTurn, playerId: match.humanSeat.int32))
               else:
-                when not defined(emscripten):
-                  let player = match.current
+                let player = match.current
                 let passed = match.endTurn()
-                when not defined(emscripten):
-                  play.recordAccepted(match.game, ReplayAction(
-                    kind: ActionEndTurn, playerId: player.int32))
+                play.recordAccepted(match.game, ReplayAction(
+                  kind: ActionEndTurn, playerId: player.int32))
                 if passed:
                   turnPassed()
       when defined(emscripten):
@@ -1112,10 +1084,8 @@ when not defined(headless):
           play.presentationIdle(match.game) and not play.attackActive)
         for cue in play.audio.takeSounds():
           playSound(cue)
-      when not defined(emscripten):
-        if not choosingClasses:
-          app.updateReplaySaving(match.game.gameOver or app.atLaunchTickLimit() or
-            (online and app.network.finished))
+        app.updateReplaySaving(match.game.gameOver or app.atLaunchTickLimit() or
+          (online and app.network.finished))
       menu.draw(app)
       sk.finishUi()
       sk.drawHudFaces()
@@ -1145,5 +1115,4 @@ when not defined(headless):
       if online:
         app.network.onAction = nil
       networkTable = TableLayout()
-      when not defined(emscripten):
-        app.finishReplayRecording()
+      app.finishReplayRecording()

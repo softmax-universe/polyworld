@@ -1,15 +1,16 @@
 ## Gods of the Arena executable entry point.
 
-when not defined(emscripten) and not defined(coworld):
+when not defined(coworld):
   import polyworld/recordingsessions
 
 when defined(headless):
   import game
+  when not defined(coworld): initHeadlessRecordings()
   initializeOptions()
   initializeMatch()
   when not defined(coworld):
     import replays
-    startRecordings()
+    if not run.replayMode: startRecordings()
     var session = beginRecording(options.playerSlot.int - 1)
   runHeadless()
   when not defined(coworld):
@@ -26,13 +27,14 @@ when defined(headless):
       outcome: run.world.outcome()
     ), run.world.totalXp())
 else:
+  import polyworld/recordingcontrols
   import
     windy, polyworld/[menus, sounds, viewers],
     assets, game, graphics, frontend, pointers, settings
   initializeOptions()
   configureCapture(options.capture, "games/gods_of_the_arena/gota_shot.png")
-  when not defined(emscripten) and not defined(backendBench):
-    if not captureActive(): startRecordings()
+  if not captureActive():
+    startInteractiveRecordings(setRecordingUploads)
   configureSoundLaunch(captureActive() or options.soundMuted,
     captureActive() or options.soundOverride)
   try:
@@ -57,4 +59,4 @@ else:
     releaseCursorConfinement()
     releaseGotaCapture()
     closeSounds()
-    when not defined(emscripten): finishRecordings()
+    finishRecordings()

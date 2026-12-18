@@ -2,12 +2,21 @@ import gameviews
 import
   std/[os, strutils],
   chroma, jsony, pixie, silky, vmath, windy,
-  chrome, connections, displays, gameuis, inputs, policies, rtscameras, sounds,
-  webfields
+  chrome, connections, displays, gameuis, inputs, policies, recordingcontrols,
+  rtscameras, sounds, webfields
 
 export chrome.scaleModifier
 
-const PreviousDefaultServer = "ws://127.0.0.1:8090/ws"
+const
+  PreviousDefaultServer = "ws://127.0.0.1:8090/ws"
+  ReplayUploadLabel* = "Auto-upload replays"
+  ReplayUploadLocked* = "POLYWORLD_RECORDINGS has disabled replay uploads."
+  ReplayUploadTemporary* = "Could not save this setting. Check it again next time."
+  ReplayUploadDetails* = [
+    "Send every player's moves anonymously to Softmax.",
+    "Uploads omit names and chat. Local saves stay separate.",
+    "In multiplayer, the host controls uploads."
+  ]
 
 type
   MenusError* = object of CatchableError
@@ -624,6 +633,23 @@ proc settingsPanel*(
       sk.theme.defaultTextColor)
     sk.menuInput(window, "preferredServer", preferences.server,
       origin + vec2(210, 112), 510)
+    if recordingControlVisible():
+      let row = origin + vec2(0, 168)
+      if recordingControlLocked():
+        sk.drawLabel(ReplayUploadLocked, row, vec2(720, 36), sk.theme.disabledTextColor)
+      else:
+        let enabled = recordingControlEnabled()
+        var upload = enabled
+        sk.at = row
+        checkBox ReplayUploadLabel, upload
+        if upload != enabled:
+          setRecordingControl(upload)
+      for i, line in ReplayUploadDetails:
+        sk.drawLabel(line, row + vec2(0, 44 + i.float32 * 30), vec2(720, 30),
+          sk.theme.disabledTextColor)
+      if recordingControlTemporary():
+        sk.drawLabel(ReplayUploadTemporary, row + vec2(0, 134), vec2(720, 30),
+          sk.theme.disabledTextColor)
     if preferences != previous:
       preferences.savePreferences(app)
   of DisplaySettings:

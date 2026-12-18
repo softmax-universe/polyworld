@@ -36,10 +36,13 @@ then register game observations and actions. Schema hosts omit the seat; runtime
 hosts pass their policy slot. This keeps [optional annotations](coworld/integration.md#policy-annotations)
 and future shared policy capabilities consistent across native and browser games.
 
-Native matches in those three games upload [recordings to Softmax Traces](docs/recordings.md)
-by default, including local and headless play. Uploads omit names and chat
-text but include both teams' actions. Set `POLYWORLD_RECORDINGS=off`
-before launch to disable capture and sending on this device.
+Light vs Dark, Gods of the Arena and Cards and Casters automatically
+[send recordings to Softmax Traces](docs/recordings.md) without a login.
+This includes browser, desktop, private room and headless matches. Uploads
+contain every player's moves and omit names and chat text. Only the original
+host sends a multiplayer recording. Turn off **Settings → Networking →
+Auto-upload replays** or set `POLYWORLD_RECORDINGS=off` before launching
+a native game to keep it local.
 
 ## Run locally
 

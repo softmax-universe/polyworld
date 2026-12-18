@@ -103,6 +103,20 @@ proc replayStoreEntries*(library: ReplayLibrary,
 
 when not defined(emscripten):
   import std/[os, strutils, sysrand]
+  when defined(posix):
+    from std/posix import usleep, Useconds
+
+  proc waitForStore*(attempt: var int) =
+    ## Windy replies asynchronously. Short operations typically finish within
+    ## one scheduler turn. Back off to 1 ms for larger reads and writes.
+    if attempt < 4:
+      when defined(posix):
+        discard usleep(Useconds(50 shl attempt))
+      else:
+        sleep(0)
+      inc attempt
+    else:
+      sleep(1)
 
   proc uniqueReplayName*(stem: string): string =
     ## Gives concurrent desktop saves and imports distinct display names.
@@ -117,6 +131,7 @@ when not defined(emscripten):
   proc finishReplayStoreRequest*(request: FileStoreRequest): FileStoreResponse =
     ## Waits for a native store operation from a synchronous caller.
     var pendingRequest = request
+    var attempt = 0
     defer: pendingRequest.discardFileRequest()
     if not pendingRequest.pending:
       raise newException(ReplayError, "Could not start a replay storage request.")
@@ -126,7 +141,7 @@ when not defined(emscripten):
         if result.error.len > 0:
           raise newException(ReplayError, result.error)
         return
-      sleep(1)
+      waitForStore(attempt)
 
   proc storeImportedReplay*(library: ReplayLibrary, bytes, name: string,
       id = ""): ReplayEntry =

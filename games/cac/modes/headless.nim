@@ -111,10 +111,10 @@ proc runHeadless*() =
   let seats = options.botGroups.botCount
   if seats notin 2 .. MaxPlayers:
     fail("supply 2 to " & $MaxPlayers & " bots with --bot PATH[:COUNT]")
-  var classOverride: seq[Seat]
+  var seated: seq[Seat]
   if parsed.classNames.len > 0:
     try:
-      classOverride = seatClasses(parsed.classNames, seats)
+      seated = seatClasses(parsed.classNames, seats)
     except ValueError as error:
       fail("--classes: " & error.msg)
   var
@@ -136,15 +136,17 @@ proc runHeadless*() =
         of ValuePrint: stdout.write(event.value)
         of FixedPrint: stdout.write(event.fixedValue)
         of NewlinePrint: stdout.write("\n")
-  let
-    seated =
-      if classOverride.len > 0: classOverride
-      else: setupBotSeats(bots, options.seed.int64)
-    recorder = initReplayRecorder(
-      matchSetup(seated, options.seed, options.maximumTicks.uint32),
-      GameConfig(players: players, seed: options.seed,
-        maxTicks: options.maximumTicks,
-        headlessTickRate: options.headlessTickRate))
+  var setupMessages: seq[ReplayAction]
+  if seated.len == 0:
+    for bot in bots:
+      seated.add bot.setupRecordedSeat(seats, options.seed.int64, setupMessages)
+  let recorder = initReplayRecorder(
+    matchSetup(seated, options.seed, options.maximumTicks.uint32),
+    GameConfig(players: players, seed: options.seed,
+      maxTicks: options.maximumTicks,
+      headlessTickRate: options.headlessTickRate))
+  for message in setupMessages:
+    recorder.record(message)
   for player, bot in bots:
     for problem in bot.deckProblems:
       echo "player ", player, " illegal deck: ", problem
@@ -160,7 +162,8 @@ proc runHeadless*() =
   while played.step():
     pacer.pace()
   when not defined(coworld):
-    session.finish(recorder.data, true, encodeReplay)
+    let completed = played.outcome in {MatchWon, MatchDrawn, MatchTimedOut}
+    session.finish(recorder.data, completed, encodeReplay)
   if options.recordPath.len > 0:
     saveReplay(options.recordPath, recorder.data)
   echo "Match ", played.outcomeLabel, " after ", played.tick, " ticks, ",

@@ -3,7 +3,7 @@ import
   std/[os, random, strutils, uri],
   bumpy, chroma, jsony, silky, vmath, windy,
   polyworld/[renderer, displays, chrome, connections, menus, roomclients, rooms, policies,
-    pointers, keygrabs, sounds, viewers],
+    pointers, keygrabs, recordingcontrols, recordingsessions, sounds, viewers],
   content, controls, game, graphics, homes, lobbies, multiplayer, presets, replays,
   rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions,
   cogentchat, cogentopponents, cogentpanels, cogentreplays, reconnectstore,
@@ -132,9 +132,9 @@ proc runFrontend*() =
     if not client.leavingRoom and snapshot.room.len > 0 and
         snapshot.phase in {rooms.Lobby, rooms.Playing, Waiting} and
         snapshot.humanSeatFor(client.participant) >= 0:
-      current = SavedLvdRoom(
-        server: connection.address, room: snapshot.room, token: client.token)
-    if current == rememberedRoom:
+      current = connection.membership()
+    if current.sameMembership(rememberedRoom) and
+        (snapshot.phase != rooms.Lobby or current == rememberedRoom):
       return
     forgetRoom(rememberedRoom)
     rememberedRoom = current
@@ -296,8 +296,8 @@ proc runFrontend*() =
           preferences.server = serverUrl(preferences.server)
           preferences.savePreferences(AppName)
           connection.close()
-          rememberedRoom = SavedLvdRoom()
           rejoining = if rejoinRequested: savedRoom else: SavedLvdRoom()
+          rememberedRoom = rejoining
           rejoinRequested = false
           connection = connect(
             preferences.server,
@@ -426,12 +426,13 @@ proc runFrontend*() =
           if not client.catchingUp:
             if client.snapshot.phase == rooms.Ended:
               forgetRoom(rejoining)
-            rejoining = SavedLvdRoom()
             launchNetwork = true
         except CatchableError as problem:
           stopRejoining(problem.msg)
           continue
     if launchNetwork:
+      let restart = rejoining
+      rejoining = SavedLvdRoom()
       run = prepared.game
       options.playerSlot = int32(
         prepared.humanPlayerFor(connection.client.participant) + 1
@@ -441,7 +442,16 @@ proc runFrontend*() =
         quitToMenu = false
         matchError: string
       try:
-        let hooks = GraphicsHooks(frame: proc(): bool =
+        proc rememberRecording(session: var Recording) =
+          let current = connection.roomRecording(restart, session, recordingOptOutId())
+          if restart.room.len > 0 and session.started > 0:
+            session.resumeRecording()
+          if current.sameMembership(rememberedRoom) and current != rememberedRoom:
+            rememberedRoom = current
+            savedRoom = current
+            discard saveLvdRoom(current, lvdIdentity())
+
+        let hooks = GraphicsHooks(recording: rememberRecording, frame: proc(): bool =
           rememberRoom()
           false
         )

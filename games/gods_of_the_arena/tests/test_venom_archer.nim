@@ -572,4 +572,49 @@ block:
   w.advance(w.venomPoisons[0].next-w.tick)
   doAssert w.venomPoisons.len==0
 
+echo "Checking Virulent Sting release position and impact-anchored poison"
+for rank in 1'i32 .. 3:
+  for offset in [-80'i32,80]:
+    let w=fixture()
+    let h=w.heroes[0]
+    let e=w.heroes[1]
+    h.abilityLevels[UltimateAbility]=rank
+    e.position=WorldPoint(x:referenceDistance(300))
+    let spec=VirulentSting.abilitySpec(rank)
+    doAssert w.applyCastTarget(h.id,UltimateAbility.ord.int32,e.id)
+    w.advance(millisecondsToTicks(150))
+    h.position=WorldPoint(x:referenceDistance(offset))
+    let pending=w.clone()
+    w.advance(spec.castTicks-millisecondsToTicks(150)-1)
+    doAssert not w.casts[0].released and h.mana==10000
+    w.advance(1)
+    doAssert w.casts[0].released and w.casts[0].origin==h.position
+    doAssert w.casts[0].position==h.position # Travel starts on the next step.
+    doAssert h.mana==10000-spec.manaCost and h.cooldowns[UltimateAbility]==spec.cooldownTicks
+    doAssert w.venomPoisons.len==0 and e.hp==10000 and e.venom.strikeTicks==0
+    let distance=referenceDistance(300-offset)
+    let travel=(distance+referenceStep(1200)-1) div referenceStep(1200)
+    h.position.x=referenceDistance(7000);h.hp=0;h.state=Dying
+    w.advance(travel-1)
+    doAssert not w.casts[0].resolved and w.venomPoisons.len==0
+    w.advance(1)
+    doAssert w.casts[0].resolved and w.venomPoisons.len==1
+    doAssert w.venomPoisons[0].started==w.tick and e.hp==10000
+    let impact=w.tick
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    w.advance(spec.castTicks-millisecondsToTicks(150))
+    let restored=w.heroes[0]
+    restored.position.x=referenceDistance(7000);restored.hp=0;restored.state=Dying
+    w.advance(travel)
+    doAssert Game(world:w).stateHash()==hash
+    let victim=w.heroes[1]
+    w.advance(1)
+    doAssert victim.venom.moveSlow==spec.slowPercent
+    w.advance(impact+millisecondsToTicks(1000)-w.tick-1)
+    doAssert victim.hp==10000
+    w.advance(1)
+    doAssert (10000'i64-victim.hp)*10000+victim.damageRemainder==int64(spec.damage)*7500
+    doAssert victim.venom.moveSlow==spec.slowPercent*4 div 5
+
 echo "Venom Archer tests passed"

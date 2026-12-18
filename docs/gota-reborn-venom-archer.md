@@ -304,3 +304,43 @@ controls, tooltips, observations, attacks, buybacks and Grove Sentinel passed
 the fix and passed afterward. The archive SHA-256, SB4/SA4 strict comparisons,
 four-second GJI constant and embedded guide synchronization were verified.
 No reference archive, raw export, source or artwork is tracked.
+
+
+## Virulent Sting release-position follow-up — gameplay 147
+
+A080 is native AEsh with three normal ranks. Its NightElfAbilityFunc entry
+explicitly sets `Missilespeed=1200`, `MissileHoming=1` and `MissileArc=0.0`.
+The normal object rows author 60/100/145 DPS, 40/60/80% movement/attack slow,
+one-second poison intervals and 5.1-second duration. No normal-rank initial
+damage is authored. R remains trainable at hero levels 6/11/16, with mana
+125/175/250 and cooldowns 80/50/30 seconds.
+
+The existing homing adapter now initializes the missile origin and position
+from the caster when the 0.3s windup releases. Previously it retained the
+cast-start position, so displacement during windup could shift the impact and
+therefore the poison's whole schedule. Released missiles still follow their
+selected living target independently of later caster displacement or death.
+
+Poison remains impact-anchored: no initial nuke, first damage after one second,
+five ordinary pulses, with the existing per-second slow recovery. The existing
+adapter begins travel on the step after release. This fixes its planar launch
+position; it does not establish historical native missile launch offsets,
+substep/event ordering, rank/resource selection during windup, or every native
+Shadow Strike buff exception. The 30ms timing and existing native interpretation
+above remain explicit limits. Names, stats, damage tables, learning gates and
+original colorful Virulent Sting art are unchanged. Gameplay version 147
+rejects older-rule replays; the tape container remains 9.
+
+The new regression fails on the previous cast-start launch point. For all three
+R ranks it displaces the caster in both directions during windup, verifies no
+early release or resource spending, checks the live origin and travel delay,
+then confirms impact starts the poison without damage, correct initial slow,
+the first one-second damage/recovery callback, persistence after caster movement
+and death, and pending-cast snapshot/hash reproduction.
+
+Release-position validation passed: Venom Archer, content, base, spells,
+abilities, replays, host, controls, tooltips, observations, attacks, Ironbolt
+and Veilbinder (13 modules), plus the native GotA build. The archive SHA-256,
+A080's normal-rank damage/slow/interval/duration/learning fields, authored
+homing metadata and embedded guide synchronization were verified. No reference
+archive or extracted content is tracked.

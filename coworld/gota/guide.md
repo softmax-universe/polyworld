@@ -924,8 +924,9 @@ their own callbacks unless another hit extends the deadline first. Retaliation c
 by damage from an already-dead attacker keeps its timer: dead pulses are lost,
 and an early revival or buyback receives only the remaining pulses. A later
 death cancels it.
-R Virulent Sting is a homing projectile: five one-second pulses of 60/100/145
-magical damage, initial 40/60/80% attack/movement slow recovering over five
+R Virulent Sting launches a 1200-speed homing projectile from the caster’s
+position when casting finishes. Poison starts on impact, with no initial nuke:
+five one-second pulses of 60/100/145 magical damage, initial 40/60/80% attack/movement slow recovering over five
 seconds. Slows affect immune units, damage does not. Afflicted allied heroes
 below 25% life can be explicitly denied. R costs 125/175/250 mana, cooldown
 80/50/30s, range 500, cast point 0.3s. Q/W/E gates are 1/3/5/7; R 6/11/16.

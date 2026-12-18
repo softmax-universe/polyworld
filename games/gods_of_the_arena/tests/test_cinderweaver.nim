@@ -1,4 +1,5 @@
 ## Traced normal 6.78c fire caster: piercing wave, delayed stun and stacked haste.
+import std/algorithm
 import polyworld/[metrics,pathing,rngs]
 import ../[content,maps,replays,sim]
 
@@ -35,6 +36,7 @@ doAssert Arcanist.heroAttackRange==referenceDistance(635)
 doAssert Arcanist.heroSpec.reference.projectileSpeed==900
 for rank in 1'i32 .. 4:
   let q=FrostLance.abilitySpec(rank)
+  doAssert q.maxTotalDamage==99999
   let w=MeteorStrike.abilitySpec(rank)
   doAssert q.damage==[100'i32,170,230,280][rank-1]
   doAssert q.manaCost==[90'i32,105,125,140][rank-1]
@@ -227,5 +229,120 @@ block:
   doAssert game.stateHash()==hash
   for i in 0 ..< ticks(8):game.tickWorld(nil)
   doAssert w.heroes[0].cinder.ticks==0
+
+proc crowdedWave(count:int,rank:int32):World =
+  result=fixture()
+  result.heroes.setLen(1)
+  result.stats=newCombatStats(1)
+  result.stats.teams[0]=RedTeam.ord
+  for i in 0 ..< count:
+    result.footmen.add Footman(id:1000+i.int32,team:BlueTeam,hp:10000,
+      position:WorldPoint(z:referenceDistance(400)))
+  result.casts.add SpellCast(ability:FrostLance,level:rank,heroId:100,
+    released:true,started: -FrostLance.abilitySpec(rank).castTicks,
+    origin:WorldPoint(),position:WorldPoint(z:referenceDistance(1075)),
+    direction:heading(0,WorldScale),ends:ticks(2))
+
+proc rawLoss(unit:Footman):int64 =
+  (10000'i64-unit.hp)*10000+unit.damageRemainder
+
+echo "Checking authored wave ceiling and fractional sharing at every rank"
+for rank in 1'i32 .. 4:
+  let damage=FrostLance.abilitySpec(rank).damage
+  let count=99999 div damage+10
+  let w=crowdedWave(count.int,rank)
+  w.advanceSpells()
+  var total=0'i64
+  var low=int64.high
+  var high=0'i64
+  for unit in w.footmen:
+    let loss=unit.rawLoss()
+    total+=loss
+    low=min(low,loss);high=max(high,loss)
+  doAssert total==99999'i64*10000
+  doAssert high-low<=1 # At most one ten-thousandth from deterministic allocation.
+  w.advance(ticks(1))
+  var later=0'i64
+  for unit in w.footmen:later+=unit.rawLoss()
+  doAssert later==total # Staying in the wave cannot spend damage again.
+block:
+  let w=crowdedWave(350,4)
+  for i in 0 ..< 10:
+    w.footmen.add Footman(id:2000+i.int32,team:BlueTeam,hp:10000,
+      position:WorldPoint(z:referenceDistance(900)))
+    w.footmen.add Footman(id:3000+i.int32,team:BlueTeam,hp:10000,
+      position:WorldPoint(z:referenceDistance(1150)))
+  w.advanceSpells()
+  var first=0'i64
+  for i in 0 ..< 350:first+=w.footmen[i].rawLoss()
+  doAssert first==98000'i64*10000
+  w.heroes[0].hp=0 # A released wave retains its remaining budget after caster death.
+  let snapshot=w.clone()
+  let savedHash=Game(world:w).stateHash()
+  inc w.casts[0].waveDamageSpent
+  doAssert Game(world:w).stateHash()!=savedHash
+  w.restore(snapshot)
+  w.advance(ticks(1))
+  var total=0'i64
+  for unit in w.footmen:
+    total+=unit.rawLoss()
+    if unit.id>=3000:doAssert unit.hp==10000
+    elif unit.id>=2000:doAssert unit.rawLoss()==1999'i64*1000
+  doAssert total==99999'i64*10000
+  let expected=Game(world:w).stateHash()
+  w.restore(snapshot)
+  w.advance(ticks(1))
+  doAssert Game(world:w).stateHash()==expected
+
+echo "Checking eligibility, resistance and stable fractional remainder allocation"
+block:
+  let w=crowdedWave(1,4)
+  for i in 0 ..< 400:
+    w.footmen.add Footman(id:2000+i.int32,team:RedTeam,hp:10000,
+      position:WorldPoint(z:referenceDistance(400)))
+  w.footmen.add Footman(id:3000,team:BlueTeam,hp:0,
+    position:WorldPoint(z:referenceDistance(400)))
+  w.heroes.add Hero(id:105,class:Ranger,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    position:WorldPoint(z:referenceDistance(400)),grove:GroveStatus(repelTicks:ticks(5)))
+  w.stats=newCombatStats(2);w.stats.teams[0]=0;w.stats.teams[1]=1
+  w.advanceSpells()
+  doAssert w.footmen[0].hp==9720 and w.heroes[1].hp==10000
+  for i in 1 .. 400:doAssert w.footmen[i].hp==10000
+  doAssert w.casts[0].waveDamageSpent==280'i64*10000
+block:
+  let w=crowdedWave(400,4)
+  w.heroes.add Hero(id:105,class:Ranger,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+    position:WorldPoint(z:referenceDistance(400)))
+  w.stats=newCombatStats(2);w.stats.teams[0]=0;w.stats.teams[1]=1
+  w.advanceSpells()
+  doAssert w.casts[0].waveDamageSpent==99999'i64*10000
+  let share=99999'i64*10000 div 401
+  let extras=99999'i64*10000 mod 401
+  let heroRaw=share+(if extras>0:1'i64 else:0'i64) # Lowest ID receives the first remainder.
+  let actual=(10000'i64-w.heroes[1].hp)*10000+w.heroes[1].damageRemainder
+  doAssert actual==heroRaw*75 div 100
+  doAssert w.footmen[0].rawLoss()==share+(if extras>1:1'i64 else:0'i64)
+block:
+  let forward=crowdedWave(401,4)
+  let reverse=crowdedWave(401,4)
+  reverse.footmen.reverse()
+  forward.advanceSpells();reverse.advanceSpells()
+  for unit in forward.footmen:
+    let other=reverse.footmanById(unit.id)
+    doAssert unit.hp==other.hp and unit.damageRemainder==other.damageRemainder
+block:
+  let w=crowdedWave(401,4)
+  w.advanceSpells()
+  let original=w.casts[0]
+  var second=SpellCast(ability:FrostLance,level:4,heroId:100,released:true,
+    started:w.tick-FrostLance.abilitySpec(4).castTicks,origin:WorldPoint(),
+    position:WorldPoint(z:referenceDistance(1075)),direction:heading(0,WorldScale),ends:w.tick+ticks(2))
+  w.casts.add second
+  w.advanceSpells()
+  doAssert w.casts[0].waveDamageSpent==original.waveDamageSpent
+  doAssert w.casts[1].waveDamageSpent==99999'i64*10000
+  var total=0'i64
+  for unit in w.footmen:total+=unit.rawLoss()
+  doAssert total==2*99999'i64*10000 # A new cast owns a fresh independent budget.
 
 echo "Cinderweaver checks passed"

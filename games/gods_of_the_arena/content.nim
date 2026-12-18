@@ -136,6 +136,7 @@ type
     procPercent*: int32
     rangeBonusUnits*: int32 # Reference units, combined before world-distance quantization.
     damage*: int32
+    maxTotalDamage*: int32 # Zero is uncapped; nominal damage before mitigation.
     selfDamage*: int32
     attackBonus*: int32
     passive*, toggle*, autocast*: bool
@@ -546,7 +547,7 @@ const
       name: "Emberwake", icon: "emberwake", kind: Strike, casting: ProjectileCast,
       cooldownTicks: millisecondsToTicks(8500), manaCost: 90,
       castTicks: millisecondsToTicks(450), range: referenceDistance(800),
-      projectileSpeed: referenceStep(1200), damage: 100
+      projectileSpeed: referenceStep(1200), damage: 100, maxTotalDamage: 99999
     ),
     MeteorStrike: AbilitySpec(
       slot: SecondaryAbility, targetKind: PointSpellTarget, damageKind: MagicDamage,

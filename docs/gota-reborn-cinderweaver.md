@@ -3,7 +3,8 @@
 The approved Arcanist → Lina mapping now appears as **Cinderweaver**, keeping
 Arcanist's stable enum ordinal and its own existing model and portrait.
 Four stable ability IDs now display Emberwake, Flare Pillar, Kindled Tempo
-and Sunfire Lance. Gameplay version is 98; the tape container remains 9.
+and Sunfire Lance. The core port used gameplay version 98; the wave-budget
+follow-up uses 110. The tape container remains 9.
 
 ## Authoritative records
 
@@ -42,7 +43,7 @@ and attribute-derived physical attacks apply.
 
 | Slot / new name | DotA reference | Normal rank values |
 | --- | --- | --- |
-| Q / Emberwake | Dragon Slave | 100/170/230/280 magical damage; 90/105/125/140 mana; 8.5s cooldown; 800 cast range; 1200 wave speed; 275 starting radius, 150 ending radius, 800 travelling distance |
+| Q / Emberwake | Dragon Slave | 100/170/230/280 magical damage; 90/105/125/140 mana; 8.5s cooldown; 800 cast range; 1200 wave speed; 275 starting radius, 150 ending radius, 800 travelling distance; 99,999 total nominal damage per wave |
 | W / Flare Pillar | Light Strike Array | 90/150/210/280 magical damage; 90/100/110/125 mana; 7s cooldown; 600 cast range; 225 radius; 0.5s delay after release; 1.6s stun at all ranks |
 | E / Kindled Tempo | Fiery Soul | Per-stack attack speed 40/55/70/85%, movement 4/5/6/7%; at most three stacks; seven-second shared refresh duration |
 | R / Sunfire Lance | Laguna Blade | 450/675/950 magical damage; 280/420/680 mana; 70/60/50s cooldown; 600 cast range; one selected enemy, without bounces or stun |
@@ -65,6 +66,28 @@ fixtures. The source's 800 is not replaced with another patch's distance.
 Supporting native engine measurements and model are documented in
 [the Shockwave engine notes](https://saschb2b.github.io/open-work-work/docs/games/warcraft-3/shockwave/).
 This supports interpreting map fields; it does not supply the hero's balance.
+
+### Authored wave damage ceiling
+
+A01F's inherited `AbilityData` record sets DataB to **99999 at all four
+normal ranks**, with no binary overrides. Each released wave now has its own
+99,999 nominal damage budget. New eligible victims in a simulation step share
+up to the remaining budget equally. Damage is accounted before resistance,
+shields and other mitigation; these do not refund capacity. Allies, dead units,
+structures and spell-immune victims do not spend it. Previously hit victims
+cannot spend it again. Exhausting the budget leaves the wave's travel intact.
+
+The budget ledger survives caster death, clones with the spell and contributes
+to replay hashes. Damage shares retain 1/10,000 HP precision. Actor IDs resolve
+the tiny indivisible remainder deterministically; this ordering is a GotA
+choice. Separate casts have independent budgets.
+
+The linked Shockwave engine notes measured shared fractional damage under a
+cap in retail **1.29.2**, using 0.1-second damage batches. This is supporting
+engine context, not a historical 1.26/6.78c runtime verification. GotA retains
+its existing **30ms swept collision batches**. Exact historical batch cadence,
+victim ordering and callback behavior remain unverified; the implemented
+budget adapter must not be described as complete native runtime parity.
 
 ### Delayed area and targeted burst
 
@@ -117,8 +140,8 @@ GLBs, and missing Pillow for character-source verification.
 Historical Warcraft runtime parity is not asserted for every native edge case.
 Wave collision/launch interpretation and native damage staging have supporting
 engine evidence but have not been replayed in the historical Warcraft runtime.
-W currently uses center-in-radius area membership. AOsh's authored 99999
-aggregate damage ceiling is not modeled for extreme synthetic crowds. Generic
+W currently uses center-in-radius area membership. Native organic/mechanical
+and other Warcraft target-category exceptions are not fully represented. Generic
 invisibility, illusions, evasion, spell immunity, positive dispels, full native
 buff-stacking exceptions, item/Scepter upgrades and attribute training remain
 separate engine/roster migrations. The original terrain and assets are not used.
@@ -129,10 +152,26 @@ wave travel/taper, moving victims and hit-once behavior, delayed occupants,
 interruption, stack/rank transitions, expiry, single-target delayed damage,
 caster death, clone isolation, real tick publication and state hashes.
 
-Validation passed: dedicated Cinderweaver checks plus content, spells, base,
+Original core-port validation passed: dedicated Cinderweaver checks plus content, spells, base,
 controls, progression, Frost Regent, Stormbound Knight, Duskwarden, Rime
 Huntress, Ironbolt, replays, tooltips, leveling, drafts, abilities, structures,
 observations, attacks, targets, host, effects and audio (23 modules total).
 The native GotA executable also compiled successfully. Older generic fixtures
 now use a still-unported spell where their purpose is testing legacy projectile
 behavior; cast/range assertions for the new hero are tested independently.
+
+## Gameplay 110 follow-up validation
+
+The dedicated regression first demonstrated that the previous implementation
+exceeded the map's cap. It now checks all four ranks, exact aggregate damage,
+fractional sharing, later victim batches, exhausted waves, allied/dead/immune
+exclusions, mitigation accounting, storage-order independence, caster death,
+independent casts, snapshots and budget-sensitive hashes. The public reference
+card and BASIC guide now show Cinderweaver's current names, stats, learned-rank
+damage and 1/3/5/7 versus 6/11/16 gates, using the existing original color art.
+
+Follow-up validation passed: Cinderweaver, content, base, spells, abilities,
+replays, structures, observations, host, controls and tooltips (11 modules),
+plus a native GotA build. The embedded guide matches its source Markdown;
+all four reference-card ability images exist. The authoritative archive hash
+still matches `AGENTS.md`, and no map archives or raw extracts are tracked.

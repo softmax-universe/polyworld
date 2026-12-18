@@ -595,6 +595,29 @@ if selfRespawnTicks > 0 then
 end if
 ```
 
+## Cinderweaver fire caster kit
+
+Cinderweaver uses stable class token `Arcanist` (ID 2). Strength is 18 + 1.5,
+agility 16 + 1.5, primary intelligence 27 + 3.2 per level. At levels 1/25,
+HP is 492/1176, mana 351/1339 and average ordinary attack damage 49/125.
+Movement is 295 reference units/s and attack range 635 reference units.
+
+Q Emberwake deals 100/170/230/280 magical damage once per enemy along a
+tapering wave. Mana is 90/105/125/140, cooldown 8.5s, cast range 800 reference
+units. Each wave has a 99,999 nominal damage budget before mitigation; its
+remaining budget is shared by newly encountered victims in a simulation step.
+W Flare Pillar deals 90/150/210/280 magical damage and stuns for 1.6s in a
+225-unit radius, 0.5s after release. Mana is 90/100/110/125, cooldown 7s,
+cast range 600. E Kindled Tempo is passive: each successful Q/W/R release
+grants 40/55/70/85% attack speed and 4/5/6/7% movement per stack, up to three
+stacks with a shared seven-second refresh. After changing E rank, the next
+cast starts at one new-rank stack. R Sunfire Lance hits one enemy for
+450/675/950 magical damage, 0.25s after release. Mana is 280/420/680,
+cooldown 70/60/50s and range 600. Active spells have a 0.45s cast point.
+Q/W/E rank gates are 1/3/5/7, R 6/11/16; hero levels do not amplify spell
+damage automatically. Timings round up to 30ms ticks.
+See [the port notes](../../docs/gota-reborn-cinderweaver.md) for engine limits.
+
 ## Nightveil assassin kit
 
 Nightveil has a targeted pure-damage Q (Numbing Shard), an allied/enemy blink W

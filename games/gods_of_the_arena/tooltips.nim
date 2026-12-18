@@ -239,6 +239,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
   of FrostLance:
     result.subtitle = rankLabel & " / Piercing fire wave"
     result.description = "Launches a travelling wave that damages each enemy unit once. It starts ahead of you, continues through enemies, narrows as it travels, and does not damage buildings. Aiming nearby still sends it its full distance."
+    result.rows.add ("Maximum total damage", $spec.maxTotalDamage)
     result.rows.add ("Wave travel", tiles(referenceDistance(800)))
     result.rows.add ("Starting offset", tiles(referenceDistance(275)))
     result.rows.add ("Starting radius", tiles(referenceDistance(275)))

@@ -354,6 +354,7 @@ type
     bouncesLeft*, nextBounceTick*, serial*: int32
     effectStarted*, effectStep*: int32
     carrierHit*: bool
+    waveDamageSpent*: int64 # Nominal wave damage in ten-thousandths of one HP.
     hitIds*: seq[int32] # Per-wave victims; pierces each eligible unit once.
 
   ItemUse* = object
@@ -6944,15 +6945,32 @@ proc advanceEmberwake(world: World, spell: var SpellCast) =
     let x=int64(point.x-center.x)
     let z=int64(point.z-center.z)
     x*x+z*z <= radius*radius
-  template strike(unit: untyped, enemy: bool) =
+  let remaining=if spec.maxTotalDamage>0:
+    max(0'i64,int64(spec.maxTotalDamage)*10000-spell.waveDamageSpent)
+    else:int64.high
+  var victims:seq[int32]
+  template collect(unit: untyped, enemy: bool) =
     let radius = if unit.body.radius > 0'fx: tilesToWorld(unit.body.radius,WorldScale)
       else: referenceDistance(when typeof(unit) is Hero: 24 else: 16)
     if enemy and unit.hp > 0 and unit.state != Dying and unit.id notin spell.hitIds and not world.spellBlocked(unit.id,FrostLance) and swept(unit.position,radius):
-      spell.hitIds.add unit.id
-      world.hitSpellTarget(spell,unit.id)
-  for hero in world.heroes: strike(hero,hero.team != team)
-  for creep in world.footmen:
-    if not world.returning(creep): strike(creep,creep.faction != team.ord.int32)
+      victims.add unit.id
+  if remaining>0:
+    for hero in world.heroes: collect(hero,hero.team != team)
+    for creep in world.footmen:
+      if not world.returning(creep): collect(creep,creep.faction != team.ord.int32)
+  if victims.len>0:
+    # AOsh shares a frame's remaining nominal budget across its new victims.
+    # Spend before mitigation; shields/resistance do not refund wave capacity.
+    let budget=min(remaining,int64(spec.damage)*10000*victims.len.int64)
+    let share=budget div victims.len.int64
+    let extra=int(budget mod victims.len.int64)
+    victims.sort() # Stable one-ten-thousandth remainder allocation by actor ID.
+    spell.waveDamageSpent+=budget
+    for i,id in victims:
+      spell.hitIds.add id
+      let amount=share+(if i<extra:1'i64 else:0'i64)
+      world.hitTarget(UnitHit,id,int32(amount div 10000),spell.heroId,
+        AbilityEffect,FrostLance.ord.int32,fraction=int32(amount mod 10000))
   if lastDistance >= length:
     spell.resolved = true
     spell.ends = world.tick + 12
@@ -8855,6 +8873,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(spell.nextBounceTick)
     hash.addHashy(spell.effectStarted)
     hash.addHashy(spell.effectStep)
+    hash.addHashy(spell.waveDamageSpent)
     hash.addHashy(spell.carrierHit)
     hash.addHashy(spell.hitIds.len)
     for id in spell.hitIds: hash.addHashy(id)

@@ -859,165 +859,82 @@
           </div>
         </article>
 
-        <!-- Arcanist -->
+        <!-- Cinderweaver -->
         <article class="hero-card" id="arcanist">
           <div class="hero-head">
             <div class="portrait blue">
-              <img src="../../../../polyworld_art/characters/chargen/portraits/arcanist.profile.png" alt="Arcanist">
-              <div class="lvl">1-20</div>
+              <img src="../../../../polyworld_art/characters/chargen/portraits/arcanist.profile.png" alt="Cinderweaver">
+              <div class="lvl">1–25</div>
             </div>
             <div>
               <div class="team blue">BLUE TEAM</div>
-              <h3>ARCANIST</h3>
-              <div class="role" style="color:var(--blue)">MAGE · BURST MAGE</div>
+              <h3>CINDERWEAVER</h3>
+              <div class="role" style="color:var(--blue)">RANGED · FIRE MAGE</div>
               <div class="stats">
-                <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>288 → 1010</b><span class="muted">HP +38/LVL</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/mana.png" alt=""><div><b>185 → 773</b><span class="muted">MANA · LEVEL 1 → 20</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>26 → 216</b><span class="muted">BASIC DAMAGE +10/LVL</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>5.00</b><span class="muted">RANGE</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>2.53 → 3.07</b><span class="muted">MOVE</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/damage.png" alt=""><div><b>0.80</b><span class="muted">ATTACKS / S</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>492 → 1176</b><span class="muted">HP · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/mana.png" alt=""><div><b>351 → 1339</b><span class="muted">MANA · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>49 → 125</b><span class="muted">AVERAGE BASIC DAMAGE · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>635</b><span class="muted">RANGE · REFERENCE UNITS</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>295</b><span class="muted">REFERENCE UNITS / S</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/damage.png" alt=""><div><b>1.7s</b><span class="muted">BASE ATTACK TIME · BEFORE HASTE</span></div></div>
               </div>
-              <div class="bars">
-                <div class="bar hp"><i style="width:21%"></i><div class="bar-label"><span>HEALTH</span><span>288 → 1010</span></div></div>
-                <div class="bar mp"><i style="width:93%"></i><div class="bar-label"><span>MANA</span><span>185 → 773</span></div></div>
-              </div>
+              <p>Strength 18 + 1.5/level · Agility 16 + 1.5/level · Primary intelligence 27 + 3.2/level. Level-one armor 1.24. Cast point 0.45s. Base health regeneration 0.25 HP/s before attributes.</p>
+              <p>Spend skill points: Q/W/E ranks unlock at levels 1/3/5/7, R at 6/11/16. Spell damage depends on learned rank. Distances below use reference units (128 per terrain tile); timings round up to 30ms simulation ticks.</p>
             </div>
           </div>
           <div class="abilities">
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/frost_lance.png" alt="" loading="lazy">
-                  <kbd class="key">Q</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="11"/><path class="icon-line" d="M24 5v10m0 18v10M5 24h10m18 0h10"/><circle class="icon-core" cx="24" cy="24" r="3"/></svg>
-                  <div><span>Affects</span><b>Single target</b></div>
-                </div>
-              </div>
-              <h4>Frost Lance</h4>
-              <p class="cast-type">Projectile</p>
-              <table class="ability-levels" aria-label="Frost Lance spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/emberwake.png" alt="Emberwake" loading="lazy"><kbd class="key">Q</kbd></div></div>
+              <h4>Emberwake</h4>
+              <p class="cast-type">Piercing fire wave</p>
+              <table class="ability-levels" aria-label="Emberwake ranks">
+                <caption>Learned rank values · magical damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th><th scope="col">Mana</th><th scope="col">Cooldown</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>41</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>61</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>82</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>102</td></tr>
+                  <tr><th scope="row">1</th><td>1</td><td>100</td><td>90</td><td>8.5s</td></tr>
+                  <tr><th scope="row">2</th><td>3</td><td>170</td><td>105</td><td>8.5s</td></tr>
+                  <tr><th scope="row">3</th><td>5</td><td>230</td><td>125</td><td>8.5s</td></tr>
+                  <tr><th scope="row">4</th><td>7</td><td>280</td><td>140</td><td>8.5s</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>28</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>3</span><span class="ability-charge-pips" aria-hidden="true"><span></span><span></span><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>2s</dd></div>
-                <div><dt>Recharge</dt><dd>12s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>Instant</dd></div>
-                <div><dt>Cast range</dt><dd>5.5 tiles</dd></div>
-              </dl>
-              <p class="bonus">Follows the selected enemy. A ground shot hits the first enemy along its path.</p>
+              <p class="bonus">800 cast range; 800 travel after a 275 starting offset, tapering from 275 to 150 radius. Hits each enemy once, excludes buildings. Each wave has a 99,999 total nominal damage budget before mitigation; newly encountered victims share any remaining budget.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/meteor_strike.png" alt="" loading="lazy">
-                  <kbd class="key">W</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="18"/></svg>
-                  <div><span>Footprint</span><b>Circle</b></div>
-                </div>
-              </div>
-              <h4>Meteor Strike</h4>
-              <p class="cast-type">Area cast</p>
-              <table class="ability-levels" aria-label="Meteor Strike spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/flare_pillar.png" alt="Flare Pillar" loading="lazy"><kbd class="key">W</kbd></div></div>
+              <h4>Flare Pillar</h4>
+              <p class="cast-type">Delayed area stun</p>
+              <table class="ability-levels" aria-label="Flare Pillar ranks">
+                <caption>Learned rank values · magical damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th><th scope="col">Mana</th><th scope="col">Cooldown</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>69</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>103</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>138</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>172</td></tr>
+                  <tr><th scope="row">1</th><td>1</td><td>90</td><td>90</td><td>7s</td></tr>
+                  <tr><th scope="row">2</th><td>3</td><td>150</td><td>100</td><td>7s</td></tr>
+                  <tr><th scope="row">3</th><td>5</td><td>210</td><td>110</td><td>7s</td></tr>
+                  <tr><th scope="row">4</th><td>7</td><td>280</td><td>125</td><td>7s</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>53</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>9s</dd></div>
-                <div><dt>Recharge</dt><dd>9s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>1s</dd></div>
-                <div><dt>Cast range</dt><dd>6 tiles</dd></div>
-                <div><dt>Radius</dt><dd>2 tiles</dd></div>
-                <div><dt>Visual effect</dt><dd>Circle</dd></div>
-              </dl>
-              <p class="bonus">Locks at your aimed map position. Hits all enemies in the circle at impact.</p>
+              <p class="bonus">600 cast range, 225 radius. Erupts 0.5s after release and stuns for 1.6s at every rank. Moving out before impact avoids it.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/mana_crystal.png" alt="" loading="lazy">
-                  <kbd class="key">E</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><circle class="icon-core" cx="24" cy="24" r="4"/></svg>
-                  <div><span>Affects</span><b>Self</b></div>
-                </div>
-              </div>
-              <h4>Mana Crystal</h4>
-              <p class="cast-type">Self cast</p>
-              <table class="ability-levels" aria-label="Mana Crystal spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Mana</th></tr></thead>
-                <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>28 mana</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>42 mana</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>56 mana</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>70 mana</td></tr>
-                </tbody>
-              </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>0</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>6s</dd></div>
-                <div><dt>Recharge</dt><dd>6s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>Instant</dd></div>
-              </dl>
-              <p class="bonus">Restores your mana.</p>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/kindled_tempo.png" alt="Kindled Tempo" loading="lazy"><kbd class="key">E</kbd></div></div>
+              <h4>Kindled Tempo</h4>
+              <p class="cast-type">Passive spell-cast haste</p>
+              <p class="bonus">Successful Q/W/R releases add a stack, up to three, refreshing the shared seven-second duration. Each stack gives 40/55/70/85% attack speed and 4/5/6/7% movement. Changing passive rank makes the next cast start at one new-rank stack.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/arcane_meteor.png" alt="" loading="lazy">
-                  <kbd class="key">R</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="18"/></svg>
-                  <div><span>Footprint</span><b>Circle</b></div>
-                </div>
-              </div>
-              <h4>Arcane Meteor</h4>
-              <p class="cast-type">Area cast</p>
-              <table class="ability-levels" aria-label="Arcane Meteor spell levels">
-                <caption>Base rank values · 3 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/sunfire_lance.png" alt="Sunfire Lance" loading="lazy"><kbd class="key">R</kbd></div></div>
+              <h4>Sunfire Lance</h4>
+              <p class="cast-type">Selected enemy burst</p>
+              <table class="ability-levels" aria-label="Sunfire Lance ranks">
+                <caption>Learned rank values · magical damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th><th scope="col">Mana</th><th scope="col">Cooldown</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>6</td><td>255</td></tr>
-                  <tr><th scope="row">2</th><td>12</td><td>382</td></tr>
-                  <tr><th scope="row">3</th><td>18</td><td>510</td></tr>
+                  <tr><th scope="row">1</th><td>6</td><td>450</td><td>280</td><td>70s</td></tr>
+                  <tr><th scope="row">2</th><td>11</td><td>675</td><td>420</td><td>60s</td></tr>
+                  <tr><th scope="row">3</th><td>16</td><td>950</td><td>680</td><td>50s</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>100</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>25s</dd></div>
-                <div><dt>Recharge</dt><dd>25s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>1.5s</dd></div>
-                <div><dt>Cast range</dt><dd>7 tiles</dd></div>
-                <div><dt>Radius</dt><dd>3 tiles</dd></div>
-                <div><dt>Visual effect</dt><dd>Circle</dd></div>
-              </dl>
-              <p class="bonus">Locks at your aimed map position. Hits all enemies in the circle at impact.</p>
+              <p class="bonus">600 cast range. Deals magical damage to one selected enemy 0.25s after release. No bounces or stun.</p>
             </article>
           </div>
         </article>

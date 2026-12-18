@@ -143,3 +143,33 @@ block flask:
   let before = h.heroAttackDamage
   doAssert w.applyUseItem(h.id, 0)
   doAssert h.heroAttackDamage == before * 2 and h.river.charges == 3
+
+block hiddenTarget:
+  let w = arena().world
+  let h = w.heroes[0]
+  let enemy = w.heroes[5]
+  enemy.place(h.position)
+  enemy.river.active = Concealment
+  w.rebuildVision()
+  doAssert not w.revealed(h.team, enemy)
+  h.class = VanguardKnight
+  h.mana = 1000
+  doAssert w.applyLevelAbility(h.id, 0)
+  doAssert not w.applyCastTarget(h.id, 0, enemy.id)
+  w.wards.add Ward(position: enemy.position, team: h.team, detecting: true, expires: 100)
+  doAssert w.revealed(h.team, enemy) and w.applyCastTarget(h.id, 0, enemy.id)
+
+block attributes:
+  let w = arena().world
+  let h = w.heroes[0]
+  let hp = h.maxHp
+  let mana = h.maxMana
+  let damage = h.heroAttackDamage
+  doAssert w.applyReplayAction(ReplayAction(kind: ActionLevelAbility, slot: AttributeSlot, heroId: h.id))
+  doAssert h.abilityPoints == 0 and h.maxHp == hp + 38 and h.maxMana == mana + 26
+  doAssert h.heroAttackDamage == damage + 2
+  h.level = 2
+  doAssert not w.applyLevelAbility(h.id, AttributeSlot)
+  h.level = 25
+  for rank in 2..10: doAssert w.applyLevelAbility(h.id, AttributeSlot)
+  doAssert not w.applyLevelAbility(h.id, AttributeSlot) and h.abilityPoints == 15

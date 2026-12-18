@@ -1545,6 +1545,9 @@ proc runGraphics*(
           return
         if shopOpen and not PauseInput.matches(button):
           return
+        if button == KeyU and not repeatedPress:
+          queueLevelAbility(run.world.heroes[options.playerSlot - 1].id, AttributeSlot)
+          return
         if button == KeyJ and not repeatedPress:
           queueFortify(run.world.heroes[options.playerSlot - 1].id)
           return

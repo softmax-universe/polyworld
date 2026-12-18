@@ -257,6 +257,14 @@ proc abilityProc(heroId: int32, field: AbilityField): HostProc =
   result = proc(arguments: openArray[int32]): int32 =
     ## Returns zero for invalid slots without changing command feedback.
     let index = activeGame.world.heroIndex(heroId)
+    if index >= 0 and arguments[0] == AttributeSlot:
+      let h = activeGame.world.heroes[index]
+      case field
+      of AbilityLevel: return h.attributeRank
+      of AbilityMaximum: return 10
+      of AbilityRequirement: return 1 + 2 * h.attributeRank
+      of AbilityCanLevel: return int32(activeGame.world.phase != Drafting and h.attributeError == NoActionError)
+      else: return 0
     if index < 0 or arguments[0] < 0 or arguments[0] > HeroAbilitySlot.high.ord:
       return 0
     let

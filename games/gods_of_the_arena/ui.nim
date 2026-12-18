@@ -1542,7 +1542,7 @@ proc drawUi*(
       let count = selection.abilityPoints
       writeInt(hudScratch, count)
       hudScratch.add(if count == 1: " ability point" else: " ability points")
-      hudScratch.add " | " & ShiftInput.actionLabel & " + ability to learn"
+      hudScratch.add " | " & ShiftInput.actionLabel & " + skill | U +2 stats"
       sk.drawLabel(
         hudScratch,
         hpBar.origin - vec2(0, 26),

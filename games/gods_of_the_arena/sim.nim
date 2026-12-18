@@ -201,6 +201,7 @@ type
     creepXpRemainder*: int
       ## Carries fractional shared creep XP between deaths.
     gold*: int
+    attributeRank*: int32
     river*: RiverState
     relicUntil*: int32
     reviving*: bool
@@ -1273,7 +1274,7 @@ proc abilityToggled*(hero: Hero, slot: HeroAbilitySlot): bool =
   else: false
 
 proc rangerAgility*(hero: Hero): int32 =
-  hero.class.heroAgility(hero.level) + hero.ranger.bonusAgility * 100
+  hero.class.heroAgility(hero.level) + (hero.ranger.bonusAgility + hero.attributeRank * 2) * 100
 
 proc clearRangerLifeState(hero: Hero) =
   ## Toggles and periodic phases survive death; temporary combat state does not.
@@ -1506,7 +1507,7 @@ proc applyDamage[T: Hero | Footman](
   if physical:
     var armor = 0'i32
     when T is Hero:
-      armor = target.class.heroArmorHundredths(target.level) + target.ranger.bonusAgility * 14
+      armor = target.class.heroArmorHundredths(target.level) + (target.ranger.bonusAgility + target.attributeRank * 2) * 14
     when T is Footman:
       if target.boss: armor = 300
       if target.camp == 0:
@@ -1812,8 +1813,8 @@ proc refreshHeroStats*(
     previousMaxHp = hero.maxHp
     previousMaxMana = hero.maxMana
     bonus = hero.heroItemBonus()
-  hero.maxHp = heroMaxHp(hero.class, hero.level) + bonus.maxHp
-  hero.maxMana = heroMaxMana(hero.class, hero.level) + bonus.maxMana
+  hero.maxHp = heroMaxHp(hero.class, hero.level) + bonus.maxHp + hero.attributeRank * 38
+  hero.maxMana = heroMaxMana(hero.class, hero.level) + bonus.maxMana + hero.attributeRank * 26
   if previousMaxHp == 0 or (hero.hp > 0 and hero.state != Dying):
     hero.hp = max(1'i32, hero.hp + hero.maxHp - previousMaxHp)
   if hero.state != Dying and hero.hp > 0:
@@ -1831,10 +1832,11 @@ proc refreshHeroStats*(
 
 proc knightAttackDamage(hero: Hero, base: int32): int32 =
   ## Percent damage affects base/attribute damage, not flat equipment damage.
-  var damage = base + hero.ranger.bonusAgility
+  let primary = base + hero.ranger.bonusAgility + hero.attributeRank * 2
+  var damage = primary
   if hero.river.active == DoublePower: damage *= 2
   if hero.knight.mightTicks > 0 and hero.knight.mightDelayTicks == 0:
-    damage += (base + hero.ranger.bonusAgility) * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
+    damage += primary * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
   damage + hero.heroItemBonus().damage + hero.ranger.auraDamage
 
 proc heroAttackDamage*(hero: Hero): int32 =
@@ -1844,9 +1846,19 @@ proc heroAttackDamage*(hero: Hero): int32 =
 proc abilityPoints*(hero: Hero): int32 =
   ## Returns banked points, including the first point granted at hero level one.
   result = int32(clamp(hero.level, 0, hero.class.heroLevelCap))
+  result -= hero.attributeRank
   for rank in hero.abilityLevels:
     result -= rank
   result = max(0'i32, result)
+
+const AttributeSlot* = 4'i32
+
+proc attributeError*(hero: Hero): ActionError =
+  if hero.hp <= 0 or hero.state == Dying: return ActionNotAlive
+  if hero.attributeRank >= 10: return ActionAbilityMaxLevel
+  if hero.abilityPoints == 0: return ActionNoAbilityPoints
+  if hero.level < 1 + 2 * hero.attributeRank: return ActionHeroLevelRequired
+  NoActionError
 
 proc abilityLevelError*(hero: Hero, slot: HeroAbilitySlot): ActionError =
   ## Checks an upgrade without spending points or changing action feedback.
@@ -1871,6 +1883,12 @@ proc applyLevelAbility*(world: World, heroId, slotId: int32): bool =
   var error = NoActionError
   if index < 0:
     error = ActionNotAlive
+  elif slotId == AttributeSlot:
+    let hero = world.heroes[index]
+    error = hero.attributeError()
+    if error == NoActionError:
+      inc hero.attributeRank
+      hero.refreshHeroStats(world, Command, AttributeSlot)
   elif slotId < 0 or slotId > HeroAbilitySlot.high.ord:
     error = ActionInvalidSlot
   else:
@@ -1926,7 +1944,7 @@ proc heroAttackTicks*(world: World, hero: Hero): int32 =
     let milliseconds = hero.class.heroSpec.reference.baseAttackMilliseconds
     let speed = max(2000'i32, 10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed - hero.grove.groveSlow * 100 - slow)
     return millisecondsToTicks((int64(milliseconds) * 10000 + speed - 1) div speed)
-  let speed = max(2000'i32, 10000 + hero.dusk.duskAttackSpeed - hero.grove.groveSlow * 100 - slow)
+  let speed = max(2000'i32, 10000 + hero.attributeRank * 200 + hero.dusk.duskAttackSpeed - hero.grove.groveSlow * 100 - slow)
   (base * 10000 + speed - 1) div speed
 
 proc heroHitTicks*(world: World, hero: Hero): int32 =
@@ -5182,9 +5200,11 @@ proc regenHeroMana(world: World, hero: Hero, tick: int32) =
   if hero.class.heroSpec.reference.enabled:
     let r = hero.class.heroSpec.reference
     let intelligence = referenceAttribute(r.intelligence, r.intelligenceGrowth, hero.level)
-    let amount = fractionalRegen(1 + intelligence div 100 * 4, tick)
+    let amount = fractionalRegen(1 + (intelligence div 100 + 2 * hero.attributeRank) * 4, tick)
     if amount > 0: world.restoreMana(hero, amount, hero.id, Regeneration, 0)
     return
+  if hero.attributeRank > 0:
+    world.restoreMana(hero, fractionalRegen(hero.attributeRank * 8, tick), hero.id, Regeneration, 0)
   if rateDelta(4, tick) > 0 and hero.mana < hero.maxMana:
     world.restoreMana(hero, 1, hero.id, Regeneration, 0)
 
@@ -5231,8 +5251,10 @@ proc recoverHero(world: World, hero: Hero) =
   if hero.class.heroSpec.reference.enabled:
     let r = hero.class.heroSpec.reference
     let strength = referenceAttribute(r.strength, r.strengthGrowth, hero.level)
-    let amount = fractionalRegen(25 + strength div 100 * 3, world.tick)
+    let amount = fractionalRegen(25 + (strength div 100 + 2 * hero.attributeRank) * 3, world.tick)
     if amount > 0: world.healHero(hero, amount, hero.id, Regeneration, 0)
+  elif hero.attributeRank > 0:
+    world.healHero(hero, fractionalRegen(hero.attributeRank * 6, world.tick), hero.id, Regeneration, 0)
   if health > 0:
     world.healHero(hero, health, hero.id, Regeneration, 0)
   if mana > 0:
@@ -7894,6 +7916,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.creepXpRemainder)
     hash.addHashy(hero.gold)
     hash.addHashy(hero.reviving)
+    hash.addHashy(hero.attributeRank)
     hash.addHashy(hero.river)
     hash.addHashy(hero.relicUntil)
     hash.addHashy(hero.buybackReady)

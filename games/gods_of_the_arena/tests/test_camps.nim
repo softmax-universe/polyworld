@@ -19,6 +19,7 @@ proc campGame(size = defaultConfig().mapSize): Game =
     hero.state = Dying
     hero.deathTicks = -100_000
   result.world.syncBuildings()
+  result.world.tick = ticks(30) - 1
   result.tickWorld(nil)
 
 proc member(world: World, camp: int, leader = false): int =
@@ -239,16 +240,18 @@ block:
   world.camps.setLen(1)
   world.footmen.setLen(0)
   world.camps[0].state = EmptyCamp
-  world.camps[0].respawnTick = world.tick + 1
+  world.tick = ticks(60) - 1
   var creep = Footman(id: world.nextFootmanId, team: RedTeam,
     hp: 10_000, kind: MeleeCreep, swingTicks: -1)
   inc world.nextFootmanId
-  creep.place(center)
+  creep.place(WorldPoint(x: center.x + CampRespawnRadius + 1, y: center.y, z: center.z))
   creep.controls[StunControl] =
     ControlTimer(started: world.tick, ends: world.tick + 100)
   world.footmen.add creep
   game.tickWorld(nil)
   doAssert world.footmen.len == world.camps[0].count + 1
+  world.footmen[0].place(world.footmen[1].position)
+  game.tickWorld(nil)
   doAssert world.camps[0].state == FightingCamp
   doAssert world.camps[0].targetId == creep.id
 
@@ -335,12 +338,14 @@ block:
       unit.hp = 0
   game.tickWorld(nil)
   let deadline = world.camps[0].respawnTick
-  doAssert deadline == world.tick + CampRespawnTicks
-  for tick in 0 ..< CampRespawnTicks:
+  doAssert deadline == ticks(60)
+  for tick in world.tick ..< deadline:
     game.tickWorld(nil)
   doAssert world.tick == deadline
   doAssert world.camps[0].state == EmptyCamp
   hero.place(WorldPoint(x: center.x + CampRespawnRadius + WorldScale, y: center.y, z: center.z))
+  world.tick = ticks(120) - 1
+  hero.place(world.forts[0].center)
   game.tickWorld(nil)
   doAssert world.camps[0].state == RestingCamp
   for unit in world.footmen:

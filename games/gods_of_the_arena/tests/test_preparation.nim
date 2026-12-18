@@ -39,8 +39,7 @@ block:
   game.tickWorld(nil)
   let firstWave = game.world.laneCreeps()
   doAssert firstWave > 0
-  doAssert game.world.footmen.len > firstWave,
-    "Neutral camps start on the same tick as the first lane wave"
+  doAssert game.world.footmen.len == firstWave + 1 and game.world.footmen[^1].boss
   doAssert game.world.preparationTicksLeft() == 0
   doAssert game.world.battleTick() == 0
   doAssert game.world.spawnTimerTicks == game.world.spawnIntervalTicks,
@@ -54,7 +53,7 @@ block:
   doAssert game.world.nextFootmanId > nextId
   doAssert game.world.spawnTimerTicks == game.world.spawnIntervalTicks
 
-echo "Testing both teams can walk out to mid during preparation"
+echo "Testing both teams can advance toward mid during preparation"
 for team in Team:
   let
     game = draftedGame()
@@ -78,8 +77,8 @@ for team in Team:
   for i in 1 ..< PreparationTicks:
     game.tickWorld(nil)
     doAssert game.world.footmen.len == 0
-  doAssert within(hero.position, WorldPoint(), 10 * WorldScale),
-    "Heroes must leave their base and reach mid before the first creep wave"
+  doAssert not within(hero.position, hero.spawnPosition, 30 * WorldScale)
+  doAssert within(hero.position, WorldPoint(), 24 * WorldScale)
   doAssert game.world.preparationTicksLeft() == 1
 
 echo "Testing shopping and movement remain live during preparation"

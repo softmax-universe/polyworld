@@ -646,7 +646,7 @@ const
   NeutralObjectKind* = 6'i32
   NeutralAggroTiles* = 2'i32
   NeutralLeash* = 12 * WorldScale
-  CampRespawnRadius* = 10 * WorldScale
+  CampRespawnRadius* = 3 * WorldScale
   CampRespawnTicks* = ticks(60)
   NeutralHealth* = [100'i32, 180, 300]
   NeutralDamage* = [8'i32, 14, 20]
@@ -4399,6 +4399,14 @@ proc provokeCamp(world: World, index: int,
         target: world.eventEntity(memberId), detail: index.int32,
         cause: Proximity, related: -1)
 
+proc blockedCamp(world: World, point: WorldPoint): bool =
+  for hero in world.heroes:
+    if hero.hp > 0 and within(hero.position, point, CampRespawnRadius): return true
+  for unit in world.footmen:
+    if unit.hp > 0 and within(unit.position, point, CampRespawnRadius): return true
+  for ward in world.wards:
+    if within(ward.position, point, CampRespawnRadius): return true
+
 proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
   ## Handles whole-group leashes, full resets, and delayed full-camp respawns.
   var activity = newSeq[tuple[alive: int, away, outside: bool]](
@@ -4415,30 +4423,35 @@ proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
       not within(unit.position, world.camps[index].center, NeutralLeash)
   for index in 0 ..< world.camps.len:
     let camp = world.camps[index]
-    if not camp.started:
-      if world.tick >= camp.respawnTick:
-        world.camps[index].respawnTick = world.tick + ticks(1)
-        world.spawnCamp(index, targets)
-      continue
     let
       alive = activity[index].alive
       home = not activity[index].away
       outside = activity[index].outside
+    if not camp.boss:
+      let clock = world.battleTick
+      if clock >= ticks(30) and (clock == ticks(30) or clock mod CampRespawnTicks == 0) and
+          world.tick >= camp.respawnTick:
+        if not world.blockedCamp(camp.center):
+          world.spawnCamp(index, targets)
+          if alive > 0:
+            world.camps[index].state = camp.state
+            world.camps[index].targetId = camp.targetId
+        world.camps[index].respawnTick = world.tick + CampRespawnTicks - clock mod CampRespawnTicks
+        continue
+      if alive == 0:
+        world.camps[index].state = EmptyCamp
+        world.camps[index].targetId = 0
+        continue
+    elif not camp.started:
+      world.spawnCamp(index, targets)
+      continue
     if alive == 0:
       if camp.state != EmptyCamp:
         world.camps[index].state = EmptyCamp
         world.camps[index].targetId = 0
-        world.camps[index].respawnTick = world.tick + (if camp.boss: ticks(600) else: CampRespawnTicks)
+        world.camps[index].respawnTick = world.tick + ticks(600)
       elif world.tick >= camp.respawnTick:
-        var blocked = false
-        for hero in world.heroes:
-          if hero.hp > 0 and hero.state != Dying and
-            within(hero.position, camp.center, CampRespawnRadius):
-              blocked = true
-              break
-        if not blocked:
-          world.camps[index].respawnTick = world.tick + ticks(1)
-          world.spawnCamp(index, targets)
+        world.spawnCamp(index, targets)
     elif camp.state == ReturningCamp and home:
       for unit in world.footmen.mitems:
         if unit.camp == index + 1 and unit.hp > 0:

@@ -86,3 +86,23 @@ block guardian:
   w.rebuildVision()
   doAssert w.applyUseItem(h.id, 0)
   doAssert w.relicExpires > 0 and w.heroes[1].reliableGold == 200
+
+block stacking:
+  let g = arena()
+  let w = g.world
+  w.camps.setLen(1)
+  w.spawnTimerTicks = 100000
+  w.tick = ticks(30) - 1
+  g.tickWorld(nil)
+  let n = w.camps[0].count
+  doAssert w.footmen.len == n
+  for mob in w.footmen.mitems:
+    mob.position.x += 6 * WorldScale
+  w.tick = ticks(60) - 1
+  g.tickWorld(nil)
+  doAssert w.footmen.len == n * 2
+  w.footmen.setLen(0)
+  w.wards.add Ward(position: w.camps[0].center, expires: ticks(180))
+  w.tick = ticks(120) - 1
+  g.tickWorld(nil)
+  doAssert w.footmen.len == 0

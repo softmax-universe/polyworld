@@ -54,13 +54,12 @@ ultimates unlock at 6/11/16. Costs and effects remain ability-specific.
 ## Scope and unresolved reference data
 
 The shared XP, cap, skill gates, movement rule and lack of generic spell
-amplification now apply across the roster. Frost Regent, Stormbound Knight, Duskwarden and Rime Huntress have traced
-reference attributes and rolled normal attacks. The other six heroes still
+amplification now apply across the roster. Frost Regent, Stormbound Knight, Duskwarden, Rime Huntress and Ironbolt have traced
+reference attributes and rolled normal attacks. The other five heroes still
 have GotA's own stat/rank tables until their individual counterpart adaptations;
 this commit does not invent their missing Strength/Agility/Intelligence values.
 Their existing level-20 stat anchors are preserved, with their existing linear
-rates continuing through level 25; the old carry HP curve remains through 20
-and then continues using the declared HP-per-level rate. Those are temporary
+rates continuing through level 25. Those are temporary
 GotA catalog values, not asserted 6.78c hero numbers.
 
 Attribute Bonus is a separate learnable skill in the map, not an automatic extra
@@ -76,7 +75,8 @@ separate migrations and are not made equivalent by replacing the XP thresholds.
 The shared leveling change used gameplay version 93. The subsequent
 [Stormbound Knight port](gota-reborn-stormbound-knight.md) used 94, and
 [Duskwarden](gota-reborn-duskwarden.md) used 95.
-[Rime Huntress](gota-reborn-rime-huntress.md) advances gameplay version to 96;
+[Rime Huntress](gota-reborn-rime-huntress.md) used version 96;
+[Ironbolt](gota-reborn-ironbolt.md) advances gameplay version to 97;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

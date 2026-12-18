@@ -351,7 +351,7 @@ proc infoFunctions(host: var Host, heroId: int32) =
       )
     of 13: toValue(worldToTiles(hero.velocity.x, WorldScale))
     of 14: toValue(worldToTiles(hero.velocity.z, WorldScale))
-    of 15: toValue(worldToTiles(hero.class.heroAttackRange(), WorldScale))
+    of 15: toValue(worldToTiles(hero.heroAttackRange(), WorldScale))
     of 16: toValue(worldToTiles(hero.heroMoveSpeed(), WorldScale))
     of 17: toValue(worldToTiles(world.forts[1 - hero.team.ord].center.x,
       WorldScale))
@@ -1036,7 +1036,7 @@ proc runHeroScript(game: Game, index: int) =
       vm.runtime.setData(heroDataIds[DataSelfLayer], hero.navLayer)
       vm.runtime.setData(heroDataIds[DataSelfMoveSpeed], hero.heroMoveSpeed())
       vm.runtime.setData(
-        heroDataIds[DataSelfAttackRange], hero.class.heroAttackRange()
+        heroDataIds[DataSelfAttackRange], hero.heroAttackRange()
       )
       vm.runtime.setData(
         heroDataIds[DataSelfAttackDamage], hero.heroAttackDamage()

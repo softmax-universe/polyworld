@@ -43,6 +43,7 @@ proc attackGame(class: HeroClass): Game =
 proc enemyHero(game: Game, offset: int32): Hero =
   ## Places a passive enemy hero east of the attacker.
   result = game.world.heroes[5]
+  result.class = Warlock
   result.state = Marching
   result.hp = 100_000
   result.maxHp = 100_000
@@ -50,6 +51,13 @@ proc enemyHero(game: Game, offset: int32): Hero =
   var point = game.world.heroes[0].position
   point.x += offset
   result.place(point)
+
+proc attackBounds(hero: Hero): tuple[low, high: int32] =
+  let r = hero.class.heroSpec.reference
+  if not r.enabled: return (hero.heroAttackDamage,hero.heroAttackDamage)
+  let dice = max(1'i32,r.damageDice)
+  let base = hero.heroAttackDamage - dice * (r.damageSides + 1) div 2
+  (base + dice, base + dice * r.damageSides)
 
 proc addCreep(game: Game, id: int32, offset: int32, team = BlueTeam) =
   ## Adds a living creep at a measured offset from the attacking hero.
@@ -94,7 +102,8 @@ for class in HeroClass:
     if not within(hero.position, other.position, range):
       doAssert other.hp == hp
   doAssert hero.position.x > start.x, $class & " did not chase"
-  doAssert other.hp == hp - hero.heroAttackDamage, $class
+  let bounds = hero.attackBounds
+  doAssert hp - other.hp in bounds.low .. bounds.high, $class
   doAssert hero.attacksLanded == 1, $class
   doAssert within(hero.position, other.position, range + 100), $class
   let inRange = hero.position
@@ -117,10 +126,11 @@ block:
     if game.world.attackEffects.len > 0:
       doAssert game.world.attackEffects[0].sourceId == hero.id
       doAssert game.world.attackEffects[0].position == targetPosition
-      doAssert other.hp <= 0
       sawShot = true
       break
   doAssert sawShot
+  for tick in 0 ..< ticks(1): game.tickWorld(nil)
+  doAssert other.hp <= 0
   for tick in 0 ..< int(heroAttackTicks(Crossbowman)):
     game.tickWorld(nil)
     doAssert game.world.attackEffects.len == 0
@@ -181,13 +191,12 @@ for class in HeroClass:
     doAssert class.heroAttackCasting in {MeleeCast, ProjectileCast}
     doAssert hero.class.heroSpec.abilities.len == 4
     doAssert game.world.applyAttackTarget(hero.id, other.id)
-    let damage = class.heroSpec.baseDamage +
-      int32(level - 1) * class.heroSpec.damagePerLevel
+    let bounds = hero.attackBounds
     for tick in 0 ..< int(heroAttackTicks(class)):
       game.tickWorld(nil)
       if other.hp < 100_000:
         break
-    doAssert other.hp == 100_000 - damage, $class & " level " & $level
+    doAssert 100_000 - other.hp in bounds.low .. bounds.high, $class & " level " & $level
     doAssert hero.attacksLanded == 1
     doAssert hero.mana == 0 and game.world.casts.len == 0
     for slot in HeroAbilitySlot:
@@ -239,7 +248,9 @@ block:
   doAssert game.world.applyCastTarget(
     hero.id, PrimaryAbility.ord.int32, other.id
   )
-  game.tickWorld(nil)
+  for tick in 0 ..< ticks(2):
+    game.tickWorld(nil)
+    if other.hp <= 0: break
   doAssert other.hp <= 0
   doAssert hero.attacksLanded == 0
   doAssert hero.attackObjectId == 0 and not hero.hasMoveTarget
@@ -273,7 +284,7 @@ for class in HeroClass:
     hero = game.world.heroes[0]
     other = game.enemyHero(60_000)
     duration = game.world.heroAttackTicks(hero)
-    windup = duration * 45 div 100
+    windup = game.world.heroHitTicks(hero)
   doAssert game.world.heroAttackCooldown(hero) == windup
   doAssert game.world.applyAttackTarget(hero.id, other.id)
   for tick in 1 .. duration + windup:
@@ -281,9 +292,13 @@ for class in HeroClass:
     game.tickWorld(nil)
     let hits = if tick < windup: 0 elif tick < duration + windup: 1 else: 2
     doAssert hero.attacksLanded == hits, $class & " tick " & $tick
-    doAssert other.hp == 100_000 - hits * hero.heroAttackDamage,
-      $class & " tick " & $tick & " target HP " & $other.hp &
-      " attacker HP " & $hero.hp & " target hits " & $other.attacksLanded
+    # Ranged releases land after flight, not at the windup endpoint.
+    let bounds = hero.attackBounds
+    if class.heroAttackCasting == MeleeCast:
+      doAssert 100_000 - other.hp in hits * bounds.low .. hits * bounds.high
+    else:
+      doAssert 100_000 - other.hp >= 0
+      doAssert 100_000 - other.hp <= hits * bounds.high
     if tick == windup or tick == duration + windup:
       doAssert remaining == 1
       doAssert game.world.heroAttackCooldown(hero) == duration
@@ -296,7 +311,7 @@ block:
     game = attackGame(Ranger)
     hero = game.world.heroes[0]
     other = game.enemyHero(60_000)
-    windup = game.world.heroAttackTicks(hero) * 45 div 100
+    windup = game.world.heroHitTicks(hero)
   doAssert game.world.applyAttackTarget(hero.id, other.id)
   game.tickWorld(nil)
   doAssert game.world.heroAttackCooldown(hero) == windup - 1

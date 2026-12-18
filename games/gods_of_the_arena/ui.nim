@@ -481,7 +481,7 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
         spec = hero.class.heroSpec
         moveSpeed = hero.heroMoveSpeed.float32 *
           TickRate.float32 / WorldScale.float32
-        attackRange = heroAttackRange(hero.class).float32 /
+        attackRange = heroAttackRange(hero).float32 /
           WorldScale.float32
         attackTicks = run.world.heroAttackTicks(hero).float32
       return SelectedUnit(

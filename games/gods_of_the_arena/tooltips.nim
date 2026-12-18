@@ -82,6 +82,22 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of SiegeScarab:
+    result.subtitle = rankLabel & " / Ground bombardment"
+    result.description = "After a short delay, damages enemies nine times, once per second. Slows movement for two seconds on each pulse. Buildings take one third damage. Reveals the selected area."
+    result.rows.add ("Movement slow", $spec.slowPercent & "%")
+    result.rows.add ("Pulses", "9")
+  of LodestoneSurge:
+    result.subtitle = rankLabel & " / Passive / Physical attacks"
+    result.description = "Basic attacks can deal bonus physical damage and briefly stun enemy units. The bonus and stun arrive with the bolt. Uses progressive proc chances."
+    result.rows.add ("Nominal chance", "40%")
+  of FinalMeasure:
+    result.subtitle = rankLabel & " / Passive / Attack range"
+    result.description = "Permanently extends basic attack range. Does not amplify spells."
+    result.rows.add ("Extra range", tiles(spec.range))
+  of ClockworkCharge:
+    result.subtitle = rankLabel & " / Selected enemy / Aimed shot"
+    result.description = "A long, interruptible aim releases a homing bolt with magical damage and a brief stun. Reveals the target's surroundings while aiming. Moving before release cancels without spending mana."
   of VerdantArrow:
     result.subtitle = rankLabel & " / Attack modifier / Autocast"
     result.description = "Fires an ordinary physical attack with a movement slow. Mana is spent when the arrow is fired, not when ordered. Left-click or Q selects a target; right-click the button toggles autocast."

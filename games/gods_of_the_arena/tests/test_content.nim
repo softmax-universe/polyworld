@@ -82,7 +82,7 @@ block:
     icons.add spec.icon
     case spec.kind
     of Strike:
-      doAssert spec.damage > 0 or spec.bonusPercent > 0 or spec.armorBonus > 0 or spec.durationTicks > 0 or spec.agilityBonus > 0, $ability & " strike has no damage"
+      doAssert spec.damage > 0 or spec.bonusPercent > 0 or spec.armorBonus > 0 or spec.durationTicks > 0 or spec.agilityBonus > 0 or spec.rangeBonusUnits > 0, $ability & " strike has no damage"
       doAssert spec.range > 0 or spec.casting == SelfCast, $ability & " strike has no range"
     of Heal:
       doAssert spec.heal > 0, $ability & " heal has no heal"
@@ -107,37 +107,14 @@ block:
       class.heroSpec.abilities[PrimaryAbility]
     doAssert abilityIconKey(heroAbility(class, PassiveAbility)).len > 8
 
-echo "Testing carries stay fragile early and retain late health"
+echo "Testing source-derived marksman growth and rank damage"
 block:
-  for class in [Crossbowman]:
-    doAssert class.heroMaxHp(3) < Arcanist.heroMaxHp(3)
-    doAssert class.heroMaxHp(5) < 550
-    doAssert class.heroMaxHp(10) < 1400
-    doAssert class.heroMaxHp(20) in 3600 .. 3900
-    doAssert class.heroMaxHp(0) == class.heroMaxHp(1)
-    doAssert class.heroMaxHp(21) == class.heroMaxHp(20) + class.heroSpec.hitPointsPerLevel
-    var previousGain = 0'i32
-    for level in 2 .. 20:
-      let gain = class.heroMaxHp(level) - class.heroMaxHp(level - 1)
-      doAssert gain > previousGain
-      previousGain = gain
-
-echo "Testing carry spells delay damage without losing their final power"
-block:
-  for (ability, finalDamage) in [
-    (FinalMeasure, 52'i32), (SiegeScarab, 130'i32),
-    (LodestoneSurge, 175'i32), (ClockworkCharge, 470'i32)
-  ]:
-    let slot = ability.abilitySpec.slot
-    doAssert ability.abilitySpec(0).damage == 0
-    doAssert ability.abilitySpec(1).damage == ability.abilitySpec.damage
-    doAssert ability.abilitySpec(slot.abilityMaxLevel).damage == finalDamage
-    doAssert ability.abilitySpec(int32.high).damage == finalDamage
-    for rank in 2'i32 .. slot.abilityMaxLevel:
-      doAssert ability.abilitySpec(rank).damage >
-        ability.abilitySpec(rank - 1).damage
-  doAssert LodestoneSurge.abilitySpec(1).damage == 31
-  doAssert ClockworkCharge.abilitySpec(1).damage < 120
+  doAssert Crossbowman.heroMaxHp(1) == 454
+  doAssert Crossbowman.heroMaxHp(25) == 1214
+  doAssert SiegeScarab.abilitySpec(4).damage == 48
+  doAssert LodestoneSurge.abilitySpec(4).damage == 90
+  doAssert FinalMeasure.abilitySpec(4).range == referenceDistance(300)
+  doAssert ClockworkCharge.abilitySpec(3).damage == 655
 
 echo "Testing the shop catalog has distinct usable items"
 block:

@@ -120,6 +120,7 @@ type
     cooldownTicks*: int32
     manaCost*: int32
     range*: int32
+    rangeBonusUnits*: int32 # Reference units, combined before world-distance quantization.
     damage*: int32
     selfDamage*: int32
     passive*, toggle*, autocast*: bool
@@ -314,23 +315,23 @@ const
       abilities: [AfterlightSickle, WitheringIdol, SanguineChalice, DarkEclipse]
     ),
     HeroSpec(
-      name: "Crossbowman",
-      role: "Heavy ranged carry",
+      name: "Ironbolt",
+      reference: ReferenceAttributes(
+        enabled: true, primary: AgilityAttribute, daySight: 1800, nightSight: 1000,
+        projectileSpeed: 3000, strength: 1600, agility: 2100, intelligence: 1500,
+        strengthGrowth: 170, agilityGrowth: 290, intelligenceGrowth: 260,
+        baseDamage: 13, damageSides: 4, damageDice: 2,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 170,
+        turnRateHundredths: 60
+      ),
+      role: "Long-range marksman",
       attackStyle: RangedAttack,
-      baseHitPoints: 225,
-      hitPointsPerLevel: 192,
-      healthGrowth: DelayedGrowth,
-      baseMana: 49,
-      maxLevelMana: 631,
-      baseDamage: 19,
-      damagePerLevel: 24,
-      baseMovePerTick: legacyStep(6_791),
-      movePerLevel: legacyStep(168),
-      attackRange: 360_000,
-      attackTicks: legacyTicks(30),
-      abilities: [
-        SiegeScarab, LodestoneSurge, FinalMeasure, ClockworkCharge
-      ]
+      baseHitPoints: 454, hitPointsPerLevel: 32,
+      baseMana: 195, maxLevelMana: 1001,
+      baseDamage: 39, damagePerLevel: 3,
+      baseMovePerTick: referenceStep(290),
+      attackRange: referenceDistance(550), attackTicks: millisecondsToTicks(1700),
+      abilities: [SiegeScarab, LodestoneSurge, FinalMeasure, ClockworkCharge]
     ),
     HeroSpec(
       name: "Frost Regent",
@@ -541,32 +542,29 @@ const
       cooldownTicks: ticks(60), durationTicks: ticks(3)
     ),
     FinalMeasure: AbilitySpec(
-      slot: PassiveAbility,
-      name: "Final Measure", icon: "final_measure",
-      kind: Strike, cooldownTicks: legacyTicks(216),
-      range: 420_000, damage: 9,
-      damageRanks: [9, 19, 36, 52]
+      slot: PassiveAbility, passive: true, targetKind: SelfSpellTarget,
+      name: "Farwatch", icon: "farwatch", kind: Strike, casting: SelfCast,
+      range: referenceDistance(75), rangeBonusUnits: 75
     ),
     SiegeScarab: AbilitySpec(
-      slot: PrimaryAbility,
-      name: "Siege Scarab", icon: "siege_scarab",
-      kind: Strike, cooldownTicks: legacyTicks(120), manaCost: 22,
-      range: 400_000, damage: 23,
-      damageRanks: [23, 47, 91, 130]
+      slot: PrimaryAbility, targetKind: PointSpellTarget, damageKind: MagicDamage,
+      name: "Splinter Rain", icon: "splinter_rain", kind: Strike, casting: AreaCast,
+      cooldownTicks: ticks(15), manaCost: 120, castTicks: millisecondsToTicks(300),
+      range: referenceDistance(1800), damage: 12, slowPercent: 15,
+      durationTicks: millisecondsToTicks(9400)
     ),
     LodestoneSurge: AbilitySpec(
-      slot: SecondaryAbility,
-      name: "Lodestone Surge", icon: "lodestone_surge",
-      kind: Strike, cooldownTicks: legacyTicks(240), manaCost: 40,
-      range: 360_000, damage: 31,
-      damageRanks: [31, 63, 122, 175]
+      slot: SecondaryAbility, passive: true, targetKind: SelfSpellTarget,
+      name: "Vital Bolt", icon: "vital_bolt", kind: Strike, casting: SelfCast,
+      damage: 15, bonusPercent: 40,
+      control: StunControl, controlTicks: millisecondsToTicks(250)
     ),
     ClockworkCharge: AbilitySpec(
-      slot: UltimateAbility,
-      name: "Clockwork Charge", icon: "clockwork_charge",
-      kind: Strike, cooldownTicks: legacyTicks(552), manaCost: 70,
-      range: 450_000, damage: 106,
-      damageRanks: [106, 240, 470, 0]
+      slot: UltimateAbility, targetKind: EnemyUnitSpellTarget, damageKind: MagicDamage,
+      name: "Final Verdict", icon: "final_verdict", kind: Strike, casting: ProjectileCast,
+      cooldownTicks: ticks(20), manaCost: 175, castTicks: millisecondsToTicks(2000),
+      range: referenceDistance(2000), damage: 355, projectileSpeed: referenceStep(1000),
+      control: StunControl, controlTicks: millisecondsToTicks(10)
     ),
     FrostSigil: AbilitySpec(
       slot: SecondaryAbility, name: "Rime Mantle", icon: "frost_sigil",
@@ -786,6 +784,12 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {SiegeScarab, LodestoneSurge, FinalMeasure, ClockworkCharge}:
+    result.charges = if result.passive: 0 else: 1
+    result.rechargeTicks = result.cooldownTicks
+    result.area = FxArea(shape: CircleFootprint, radius: referenceDistance(425), height: 120000)
+    result.effect = AoeCircleShape
+    return
   if ability in {DragonSight, VerdantArrow, RicochetDisc, StormEagle}:
     result.charges = if result.passive: 0 else: 1
     result.rechargeTicks = result.cooldownTicks
@@ -960,6 +964,33 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {SiegeScarab, LodestoneSurge, FinalMeasure, ClockworkCharge}:
+    let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
+    case ability
+    of SiegeScarab:
+      result.damage = 12 * (r + 1)
+      result.slowPercent = 15 + 5 * r
+    of LodestoneSurge: result.damage = 15 + 25 * r
+    of FinalMeasure:
+      result.range = referenceDistance(75 * (r + 1))
+      result.rangeBonusUnits = 75 * (r + 1)
+    of ClockworkCharge:
+      result.damage = 355 + 150 * r
+      result.manaCost = 175 + 100 * r
+      result.cooldownTicks = ticks(20 - 5 * r)
+      result.castTicks = millisecondsToTicks([2000'i32, 1950, 1800][r])
+      result.range = referenceDistance(2000 + 500 * r)
+    else: discard
+    result.rechargeTicks = result.cooldownTicks
+    if rank <= 0:
+      result.charges = 0
+      result.damage = 0
+      result.bonusPercent = 0
+      result.slowPercent = 0
+      if ability == FinalMeasure:
+        result.range = 0
+        result.rangeBonusUnits = 0
+    return
   if ability in {DragonSight, VerdantArrow, RicochetDisc, StormEagle}:
     let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
     case ability

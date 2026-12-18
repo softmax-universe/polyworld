@@ -42,7 +42,7 @@ proc step(game: Game, ticks = 1) =
 proc target(game: Game, index: int, offset: int32, ally = false): Hero =
   ## Places a stationary target in sight of the caster.
   result = game.world.heroes[index]
-  result.class = Crossbowman
+  result.class = Warlock
   result.state = Marching
   result.hp = 10_000
   result.maxHp = 20_000
@@ -212,7 +212,7 @@ for team in Team:
 echo "Testing missing or dead targets leave ranged abilities armed"
 block:
   let
-    game = spellGame(Crossbowman)
+    game = spellGame(Arcanist)
     hero = game.world.heroes[0]
     enemy = game.target(5, 60_000)
   game.step()
@@ -291,7 +291,7 @@ block:
 
 block:
   let
-    game = spellGame(Crossbowman)
+    game = spellGame(Arcanist)
     hero = game.world.heroes[0]
   doAssert game.ground(PrimaryAbility)
   game.step(ticks(12))
@@ -328,7 +328,7 @@ block:
 echo "Testing targeted projectiles only hit their selected object"
 block:
   let
-    game = spellGame(Crossbowman)
+    game = spellGame(Arcanist)
     hero = game.world.heroes[0]
     first = game.target(5, 90_000)
     second = game.target(6, 120_000)
@@ -336,11 +336,11 @@ block:
   doAssert game.world.applyCastTarget(hero.id, int32(PrimaryAbility), first.id)
   doAssert first.hp == 10_000
   game.step(12)
-  doAssert first.hp == 10_000 - SiegeScarab.abilitySpec.damage
+  doAssert first.hp == 10_000 - FrostLance.abilitySpec.damage
   doAssert second.hp == 10_000
 
 echo "Testing empty-ground melee and projectile casts produce effects"
-for class in [DemonHunter, Crossbowman]:
+for class in [DemonHunter, Arcanist]:
   let game = spellGame(class)
   doAssert game.ground(PrimaryAbility)
   doAssert game.world.casts.len == 1
@@ -350,14 +350,14 @@ for class in [DemonHunter, Crossbowman]:
 echo "Testing ground projectiles stop at the first enemy during travel"
 block:
   let
-    game = spellGame(Crossbowman)
+    game = spellGame(Arcanist)
     near = game.target(5, 75_000)
     far = game.target(6, 210_000)
   game.step()
   doAssert game.ground(PrimaryAbility, 5)
   # Rounded flight time and the tile-center aim need three ticks here.
   game.step(3)
-  doAssert near.hp == 10_000 - SiegeScarab.abilitySpec.damage
+  doAssert near.hp == 10_000 - FrostLance.abilitySpec.damage
   doAssert far.hp == 10_000
   doAssert game.world.casts[0].resolved
   game.step(10)
@@ -365,7 +365,7 @@ block:
 
 echo "Testing a projectile cannot hit an already traversed part of its path"
 block:
-  let game = spellGame(Crossbowman)
+  let game = spellGame(Arcanist)
   doAssert game.ground(PrimaryAbility, 5)
   game.step(4)
   let behind = game.target(5, 60_000)
@@ -374,7 +374,7 @@ block:
 
 echo "Testing lines and cones hit multiple enemies and exclude their sides"
 for (class, slot) in [
-  (DemonHunter, SecondaryAbility), (Crossbowman, UltimateAbility)
+  (DemonHunter, SecondaryAbility), (Berserker, SecondaryAbility)
 ]:
   let
     game = spellGame(class)

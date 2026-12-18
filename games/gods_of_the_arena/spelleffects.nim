@@ -404,7 +404,9 @@ proc drawSpells*(
         offset = target - origin
         distance = length(vec2(offset.x, offset.z))
         height = spellArcHeight(ability, distance)
-      position = spellArcPoint(origin, target, progress, height)
+      position = if ability == ClockworkCharge:
+        (if spell.released: spell.position.spellPoint() else: origin)
+      else: spellArcPoint(origin, target, progress, height)
       position.y += 0.8
       if height > 0 and distance > 0.001'f:
         pitch = arctan2(offset.y + 4 * height * (1 - 2 * progress), distance)

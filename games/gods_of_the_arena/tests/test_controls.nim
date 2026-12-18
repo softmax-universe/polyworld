@@ -49,7 +49,6 @@ for team in Team:
     (Berserker, SecondaryAbility, RootControl, millisecondsToTicks(750), 35'i32),
     (Warlock, SecondaryAbility, SilenceControl, ticks(2), 84'i32),
     (DruidWarden, UltimateAbility, RootControl, ticks(2), 49'i32),
-    (Lich, SecondaryAbility, RootControl, millisecondsToTicks(1500), 49'i32)
   ]:
     let
       game = controlGame(class, team)
@@ -96,8 +95,7 @@ echo "Testing spell impacts also control creeps"
 for (class, slot) in [(VanguardKnight, PrimaryAbility),
     (VanguardKnight, UltimateAbility), (DeathKnight, PrimaryAbility),
     (DemonHunter, SecondaryAbility), (Berserker, SecondaryAbility),
-    (Warlock, SecondaryAbility), (DruidWarden, UltimateAbility),
-    (Lich, SecondaryAbility)]:
+    (Warlock, SecondaryAbility), (DruidWarden, UltimateAbility)]:
   let
     game = controlGame(class)
     world = game.world
@@ -282,10 +280,10 @@ invalid = objectSilenceTicks(-1) + objectStunTicks(99999) + objectRootTicks(-1)
   game.runBotDecisions()
   doAssert vm.runtime.getGlobal("seen") == 0
 
-echo "Testing replay seeking restores active control and exact expiration"
+echo "Testing replay seeking restores timed frost slowing and exact expiration"
 block:
   let
-    game = controlGame(Lich)
+    game = controlGame(FrostRegent)
     world = game.world
     caster = world.heroes[0]
     enemy = world.heroes[5]
@@ -296,22 +294,23 @@ block:
   point.z += WorldScale
   enemy.place(point)
   world.heroTurnTicks = 1
-  game.recorder = initReplayRecorder(game.currentSetup(100), game.map.preset)
+  game.recorder = initReplayRecorder(game.currentSetup(ticks(6).uint32), game.map.preset)
   let initial = world.clone()
   var activeHash: uint64
-  for tick in 1 .. 100:
+  for tick in 1 .. ticks(6):
     game.tickWorld(proc() =
       ## Records the same explicit cast that a policy would submit.
       if world.tick == 1:
-        game.recorder.recordCast(1, caster.id, SecondaryAbility.ord.int32,
+        game.recorder.recordCast(1, caster.id, PrimaryAbility.ord.int32,
           enemy.id, 0, false)
-        doAssert world.applyCastTarget(caster.id, SecondaryAbility.ord.int32,
+        doAssert world.applyCastTarget(caster.id, PrimaryAbility.ord.int32,
           enemy.id)
       world.heroTurnStart = (world.heroTurnStart + 1) mod world.heroes.len
     )
     if tick == legacyTicks(30):
-      doAssert enemy.controls[RootControl].ends > world.tick
+      doAssert enemy.frost.slowTicks > 0
       activeHash = game.stateHash()
+  doAssert enemy.frost.slowTicks == 0
   let
     data = decodeReplay(encodeReplay(game.recorder.data))
     playback = newGame(game.map, 100_000, 0, true, data)
@@ -320,7 +319,7 @@ block:
   for pass in 0 .. 1:
     playback.world.restore(initial)
     playback.replayPlayer.syncCursor(0)
-    for tick in 1 .. 100:
+    for tick in 1 .. ticks(6):
       playback.tickWorld(nil)
       if tick == legacyTicks(30):
         doAssert playback.stateHash() == activeHash

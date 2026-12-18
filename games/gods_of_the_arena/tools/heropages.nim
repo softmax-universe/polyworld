@@ -93,7 +93,7 @@ proc heroCatalog*(): JsonNode =
             of Restore: tuning.restore
         ranks.add %*{
           "rank": rank,
-          "required_level": slot.abilityRequiredLevel(rank),
+          "required_level": ability.abilityRequiredLevel(rank),
           "amount": amount,
           "mana_cost": tuning.manaCost
         }

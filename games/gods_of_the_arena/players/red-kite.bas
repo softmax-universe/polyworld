@@ -48,10 +48,10 @@
 ' 1,576 -> 10,465 per game on the diagnostic worlds. Parent N89e.
 ' N89e (2026-10-07): red-kite:v63 plus the N89d backswing cancel.
 ' N56c (2026-09-26): N56b with both spell rules gated to the Mage classes
-' (Arcanist, Lich) instead of every ranged seat. In the N56b mirrored screen
+' (Arcanist, FrostRegent) instead of every ranged seat. In the N56b mirrored screen
 ' (red-kite:v62, xreq_89ef8ba3) the Warlock seat lost 627 creep last-hit XP
 ' and 364 camp XP per game (basic attack 21 + 5 per level: Moth Hex was its
-' last-hit tool) while the Lich gained 663 hero-kill XP with creep last hits
+' last-hit tool) while the FrostRegent gained 663 hero-kill XP with creep last hits
 ' flat, and the Arcanist (xreq_bd870980) gained 319 hero-kill XP with creep
 ' last hits flat. Support seats (Warlock, DruidWarden) keep red-kite:v60's
 ' spell rules unchanged. Parent red-kite:v62 (N56b).
@@ -63,7 +63,7 @@
 ' free when a finishable hero enters lance range. Parent: N56 (below).
 ' N56 (2026-09-26): red-kite:v60 plus one spell rule for ranged seats: a
 ' damaging non-ground ability (the 3-charge primary: Frost Lance 5.5 tiles,
-' Ice Spear, Moth Hex; the Lich / Warlock ultimates) is cast at the lowest-hp
+' Ice Spear, Moth Hex; the FrostRegent / Warlock ultimates) is cast at the lowest-hp
 ' living enemy hero inside its cast range whenever that hero's hp is at or
 ' below the ability's damage, even while the basic-attack target is a creep.
 ' tools/finisher_windows.nim on the red-kite:v60 batches: the Arcanist's basic
@@ -124,9 +124,9 @@
 ' below-level-5 clash guard) plus B's N22 melee last-hit creep targeting, so a
 ' level-2 melee seat arriving with its first wave does not wade into the enemy
 ' wave chasing creeps (red-kite:v46 Berserker died at tick 1,377). Parent red-kite:v42.
-' N27 Lich draft re-rank (2026-09-25): Lich ranked above Warlock and Berserker
-' (live rounds 775-783: league Lich 4,954 XP per seat vs Warlock 3,430 /
-' Berserker 3,768; Andre / Ari take Lich as their second class at 7,296 /
+' N27 FrostRegent draft re-rank (2026-09-25): FrostRegent ranked above Warlock and Berserker
+' (live rounds 775-783: league FrostRegent 4,954 XP per seat vs Warlock 3,430 /
+' Berserker 3,768; Andre / Ari take FrostRegent as their second class at 7,296 /
 ' 6,487 while our Warlock / Berserker seats make 4,572 / 4,541). Parent red-kite:v40.
 ' N5b tower-margin lane farm (2026.9.24.2; N1c with the hold and the target
 ' filter moved outside the new 9-tile tower range): stay in the team-relative
@@ -185,7 +185,7 @@ sub chooseHero()
         score = 10
       elseif candidate = DemonHunter then
         score = 9
-      elseif candidate = Lich then
+      elseif candidate = FrostRegent then
         score = 8
       elseif candidate = Warlock then
         ' N157: the support seat drafts Warlock first (N155: James Botts /
@@ -409,7 +409,7 @@ sub readObject(index)
   end if
   ' N56: lowest-hp living enemy hero inside the primary ability's cast range
   ' (ranged seats), a finisher candidate for spells() whatever bestId is.
-  if kind = 2 and objectAlive(index) <> 0 and (selfClass = Arcanist or selfClass = Lich) then
+  if kind = 2 and objectAlive(index) <> 0 and (selfClass = Arcanist or selfClass = FrostRegent) then
     if distance <= castRange(1) * castRange(1) and hp < finishHp then
       finishId = id
       finishHp = hp
@@ -951,7 +951,7 @@ sub spells()
           ' N56: a targeted damaging ability finishes any enemy hero in its
           ' cast range ahead of the current attack target.
           castId = finishId
-        elseif damage > 0 and bestId <> 0 and spellSlot = 1 and bestKind <> 2 and (selfClass = Arcanist or selfClass = Lich) then
+        elseif damage > 0 and bestId <> 0 and spellSlot = 1 and bestKind <> 2 and (selfClass = Arcanist or selfClass = FrostRegent) then
           ' N56b: a ranged seat keeps its primary charges for enemy heroes.
           castId = 0
         elseif damage > 0 and bestKind <> 2 and spellSlot <= 2 and selfClass = Warlock then
@@ -1135,7 +1135,7 @@ if initialized = 0 then
     castRange(2) = 6
     castRange(3) = 7.5
     castDelay(2) = 17
-  elseif selfClass = Lich then
+  elseif selfClass = FrostRegent then
     castRange(0) = 6
     castRange(1) = 20 / 3
     castRange(2) = 5

@@ -119,20 +119,20 @@ block:
   doAssert world.footmen.len == 0 and world.casts.len == 0
   doAssert hero.position == position and hero.gold == gold
   doAssert hero.hp == hero.maxHp
-  doAssert world.applyDraft(hero.id, Lich.ord.int32)
+  doAssert world.applyDraft(hero.id, FrostRegent.ord.int32)
   when defined(replayEvents):
     doAssert world.events[^1].kind == HeroDrafted
     doAssert world.events[^1].actor.id == hero.id
-    doAssert world.events[^1].detail == Lich.ord
-  doAssert hero.class == Lich and hero.drafted
-  doAssert hero.hp == heroMaxHp(Lich, 1)
-  doAssert hero.mana == heroMaxMana(Lich, 1)
+    doAssert world.events[^1].detail == FrostRegent.ord
+  doAssert hero.class == FrostRegent and hero.drafted
+  doAssert hero.hp == heroMaxHp(FrostRegent, 1)
+  doAssert hero.mana == heroMaxMana(FrostRegent, 1)
   for slot in HeroAbilitySlot:
     doAssert hero.abilityLevels[slot] == 0 and hero.charges[slot] == 0
   doAssert hero.abilityPoints == 1
-  doAssert world.draftedClass(hero.id) == Lich.ord
-  doAssert not world.heroAvailable(Lich.ord.int32)
-  doAssert not world.applyDraft(other.id, Lich.ord.int32)
+  doAssert world.draftedClass(hero.id) == FrostRegent.ord
+  doAssert not world.heroAvailable(FrostRegent.ord.int32)
+  doAssert not world.applyDraft(other.id, FrostRegent.ord.int32)
   doAssert other.lastActionError == ActionHeroTaken
   doAssert not world.applyDraft(hero.id, Ranger.ord.int32)
   for class in HeroClass:
@@ -152,7 +152,7 @@ block:
   let
     game = draftGame()
     world = game.world
-    red = [DruidWarden, Warlock, Ranger, Crossbowman, Lich]
+    red = [DruidWarden, Warlock, Ranger, Crossbowman, FrostRegent]
     blue = [VanguardKnight, DeathKnight, Arcanist, DemonHunter, Berserker]
   while world.phase == Drafting:
     let
@@ -217,14 +217,14 @@ for choice in [
     game = draftGame(choice[1])
   game.loadBots([BotGroup(path: policy, count: 10)])
   var checkpoint: World
-  for i in 0 ..< 160:
+  for i in 0 ..< legacyTicks(160):
     game.tickWorld(proc() =
       ## Runs the live controller callback for this recorded tick.
       game.decide()
     )
-    if i == 49:
+    if checkpoint == nil and game.world.phase == Drafting and game.world.draftTurn == 5:
       checkpoint = game.world.clone()
-      doAssert checkpoint.phase == Drafting and checkpoint.draftTurn == 5
+  doAssert checkpoint != nil, "Must capture the fifth-pick checkpoint"
   doAssert game.world.phase == Playing
   for vm in game.heroVms:
     doAssert not vm.failed, vm.lastError
@@ -273,7 +273,7 @@ block:
   doAssert game.world.draftHeroId() == human.id
   doAssert game.world.battleTick() == 0
   queueDraft(human.id, Warlock.ord.int32)
-  for i in 0 ..< 160:
+  for i in 0 ..< legacyTicks(160):
     game.tickWorld(proc() =
       ## Applies the human pick and lets later bots fill missing roles.
       game.decide()

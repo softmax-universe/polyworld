@@ -9,7 +9,8 @@ doAssert PassiveAbility.ord == 2
 doAssert UltimateAbility.ord == 3
 for class in HeroClass:
   let first = class.ord * 4
-  for slot, offset in [1, 2, 0, 3]:
+  let offsets = if class == FrostRegent: [1, 0, 2, 3] else: [1, 2, 0, 3]
+  for slot, offset in offsets:
     doAssert class.heroAbility(HeroAbilitySlot(slot)).ord == first + offset
 
 echo "Testing the GoTA roster contains every hero class once"
@@ -86,7 +87,8 @@ block:
     of Heal:
       doAssert spec.heal > 0, $ability & " heal has no heal"
     of Restore:
-      doAssert spec.restore > 0, $ability & " restore has no restore"
+      doAssert spec.restore > 0 or spec.targetKind in
+        {AlliedUnitSpellTarget, AlliedCreepSpellTarget}, $ability & " restore has no effect"
   doAssert names.len == 40
 
 echo "Testing class stat curves use only the selected class and level"
@@ -97,7 +99,10 @@ block:
     doAssert heroMaxMana(class, 1) == class.heroSpec.baseMana
     doAssert heroMaxMana(class, HeroMaxLevel) == class.heroSpec.maxLevelMana
     doAssert heroDamage(class, 2) > heroDamage(class, 1)
-    doAssert heroMovePerTick(class, 2) > heroMovePerTick(class, 1)
+    if class.heroSpec.reference.enabled:
+      doAssert heroMovePerTick(class, 2) == heroMovePerTick(class, 1)
+    else:
+      doAssert heroMovePerTick(class, 2) > heroMovePerTick(class, 1)
     doAssert heroAttackRange(class) == class.heroSpec.attackRange
     doAssert heroAttackTicks(class) == class.heroSpec.attackTicks
     doAssert heroAbility(class, PrimaryAbility) ==
@@ -114,7 +119,7 @@ block:
     doAssert class.heroMaxHp(0) == class.heroMaxHp(1)
     doAssert class.heroMaxHp(21) == class.heroMaxHp(20)
     var previousGain = 0'i32
-    for level in 2 .. HeroMaxLevel:
+    for level in 2 .. class.heroLevelCap:
       let gain = class.heroMaxHp(level) - class.heroMaxHp(level - 1)
       doAssert gain > previousGain
       previousGain = gain

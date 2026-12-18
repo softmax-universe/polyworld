@@ -47,7 +47,7 @@
 ' tower keeps target priority below heroes, exit when uncovered and aimed at
 ' below 60 % or below 35 %) now runs on the mid towers. Parent N84b.
 ' N84b (2026-10-06): N84 died 6.0 times per game on the diagnostic worlds
-' (N79 2.25), mostly walking home below 25 % hp inside a Lich / Ranger's
+' (N79 2.25), mostly walking home below 25 % hp inside a FrostRegent / Ranger's
 ' reach (tools/death_story.nim, homeward = 1) or idle at low hp in mid. One
 ' change on N84: a ranged seat (attack range >= 3) retreats below 40 % hp
 ' instead of 25 % (Beta:v4 leaves its tower visits at 26-39 %). Parent N84.
@@ -66,8 +66,8 @@
 ' the Crossbowman draft score changes (4 -> 11). Parent black-kite:v49.
 ' N41d melee opening kit only (2026-09-26): Steel Helmet + Leather Gauntlets instead
 ' of Ranger Boots (and no Mana Potions) on melee heroes; no camp route. Parent black-kite:v43.
-' N27b Lich draft re-rank on B (2026-09-25): Lich ranked above Warlock and
-' Berserker (live rounds 775-783: league Lich 4,954 XP per seat vs Warlock
+' N27b FrostRegent draft re-rank on B (2026-09-25): FrostRegent ranked above Warlock and
+' Berserker (live rounds 775-783: league FrostRegent 4,954 XP per seat vs Warlock
 ' 3,430 / Berserker 3,768; B holds Warlock in 31 of 104 live seats at 4,911;
 ' A's same change = red-kite:v42, +726 score per seat hosted). Parent black-kite:v25.
 ' N22 melee last-hit targeting (2026-09-25): melee heroes (attack range < 3)
@@ -133,7 +133,7 @@ sub chooseHero()
         score = 10
       elseif candidate = Arcanist then
         score = 9
-      elseif candidate = Lich then
+      elseif candidate = FrostRegent then
         score = 8
       elseif candidate = Warlock then
         ' N158: the support seat drafts Warlock first (red-kite:v73's
@@ -1010,7 +1010,7 @@ if initialized = 0 then
     castRange(2) = 6
     castRange(3) = 7.5
     castDelay(2) = 17
-  elseif selfClass = Lich then
+  elseif selfClass = FrostRegent then
     castRange(0) = 6
     castRange(1) = 20 / 3
     castRange(2) = 5

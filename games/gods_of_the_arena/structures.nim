@@ -381,7 +381,7 @@ proc loadOwn(view: ArrayView, state: StructureLoader, field: int) =
         of arrayField("abilities.level"): scalar(rank)
         of arrayField("abilities.maxLevel"): scalar(slot.abilityMaxLevel)
         of arrayField("abilities.requiredLevel"):
-          scalar(slot.abilityRequiredLevel(rank + 1))
+          scalar(heroAbility(hero.class, slot).abilityRequiredLevel(rank + 1))
         of arrayField("abilities.canLevel"):
           scalar(world.phase != Drafting and
             hero.abilityLevelError(slot) == NoActionError)

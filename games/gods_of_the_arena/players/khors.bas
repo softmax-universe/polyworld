@@ -34,13 +34,13 @@ sub chooseHero()
   bestScore = -10000
   for candidate = 0 to 9
     if heroChoices(candidate).available then
-      ' Demon Hunter > Lich > Arcanist > Berserker > Druid > Warlock >
+      ' Demon Hunter > FrostRegent > Arcanist > Berserker > Druid > Warlock >
       ' Crossbowman > Vanguard > Death Knight > Ranger, 100 apart so the
       ' same-role penalty never reorders them.
       score = 100
       if candidate = DemonHunter then
         score = 1000
-      elseif candidate = Lich then
+      elseif candidate = FrostRegent then
         score = 900
       elseif candidate = Arcanist then
         score = 800
@@ -264,7 +264,7 @@ sub observe()
             dangerClass = objects(index).class
             if dangerClass = Crossbowman or dangerClass = Ranger then
               dangerReach = 6
-            elseif dangerClass = Lich then
+            elseif dangerClass = FrostRegent then
               dangerReach = 5.5
             elseif dangerClass = Arcanist then
               dangerReach = 5

@@ -1652,7 +1652,7 @@ proc drawUi*(
           CenterAlign
         )
         if rank == 0:
-          let required = slot.abilityRequiredLevel(1)
+          let required = selection.abilities[slot].abilityRequiredLevel(1)
           hudScratch.setLen(0)
           if selection.level < required:
             hudScratch.add "Needs L"

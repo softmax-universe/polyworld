@@ -11,7 +11,7 @@ const
   CardHover = rgbx(35, 49, 64, 255)
   DraftClasses = [
     VanguardKnight, DeathKnight, Ranger, Crossbowman, Arcanist,
-    Lich, DruidWarden, Warlock, DemonHunter, Berserker
+    FrostRegent, DruidWarden, Warlock, DemonHunter, Berserker
   ]
 
 type DraftCardState = enum

@@ -68,6 +68,7 @@ const
     "gota_warlock",
     "gota_berserker"
   ]
+  # Existing model preset IDs; player-facing names come from HeroSpecs.
   HeroPresets*: array[HeroClass, string] = [
     "Vanguard Knight", "Ranger", "Arcanist", "Druid Warden", "Demon Hunter",
     "Death Knight", "Crossbowman", "Lich", "Warlock", "Berserker"

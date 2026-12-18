@@ -556,7 +556,29 @@ sub castAbilities()
     if abilities(spellSlot).level > 0 and charges > 0 then
       if abilities(spellSlot).cooldownTicks = 0 and self.mana >= cost then
         castId = 0
-        if healing > 0 and healMissing >= healing \ 2 then
+        if self.class = FrostRegent and spellSlot = 2 then
+          ' Sacrifice uses current health and can consume a full-health creep.
+          bestReturn = cost
+          for candidate = 0 to match.objectCount - 1
+            if objects(candidate).kind = 3 and objects(candidate).team = self.team then
+              if objects(candidate).alive then
+                dx = objects(candidate).position.x - self.position.x
+                dy = objects(candidate).position.y - self.position.y
+                manaReturn = objects(candidate).hp * (.15 * abilities(spellSlot).level)
+                if dx * dx + dy * dy <= castRange(spellSlot) * castRange(spellSlot) then
+                  if manaReturn > bestReturn and self.maxMana - self.mana >= manaReturn / 2 then
+                    bestReturn = manaReturn
+                    castId = objects(candidate).id
+                  end if
+                end if
+              end if
+            end if
+          next candidate
+        elseif self.class = FrostRegent and spellSlot = 1 then
+          if bestId <> 0 and match.tick >= mantleUntil then
+            castId = self.id
+          end if
+        elseif healing > 0 and healMissing >= healing \ 2 then
           if (self.class = DruidWarden or self.class = Warlock) and spellSlot < 2 then
             castId = healId
           elseif self.class = VanguardKnight and spellSlot = 1 then
@@ -620,6 +642,9 @@ sub castAbilities()
           accepted = castTarget(spellSlot, castId)
           actionError = lastAction.error
           if accepted then
+            if self.class = FrostRegent and spellSlot = 1 then
+              mantleUntil = match.tick + floor(40 * (1000 / match.tickMilliseconds)) + 1
+            end if
             castIssued = 1
             orderMarch = -1
             exit sub
@@ -705,7 +730,8 @@ if initialized = 0 then
     castMinimum(3) = 2 / 3
   elseif self.class = Crossbowman then
     castDelay(1) = 17
-  elseif self.class = Lich then
+  elseif self.class = FrostRegent then
+    castGround(1) = 0
     castGround(3) = 0
   elseif self.class = Warlock then
     castDelay(1) = 25
@@ -715,6 +741,11 @@ if initialized = 0 then
     castDelay(1) = 17
     castDelay(3) = 33
   end if
+end if
+
+if self.deaths <> mantleDeaths then
+  mantleDeaths = self.deaths
+  mantleUntil = 0
 end if
 
 if self.hp < previousHp then

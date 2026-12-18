@@ -80,6 +80,23 @@ proc abilityDetails*(ability: Ability, rank: int32,
       else:
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
+  case ability
+  of IceSpear:
+    result.subtitle = "Selected enemy"
+    result.description = "Damages the selected enemy and nearby enemies, slowing their movement and attacks for four seconds."
+  of FrostSigil:
+    result.subtitle = "Selected ally"
+    result.description = "Adds armor for forty seconds. Melee attackers are chilled when they strike the protected unit."
+    result.rows.add ("Bonus armor", $([3, 5, 7, 9][clamp(rank - 1, 0'i32, 3'i32)]))
+  of BoneMarionette:
+    result.subtitle = "Allied lane creep"
+    result.description = "Consumes an allied lane creep to recover mana from its remaining health. Grants no kill gold or experience."
+    result.rows.add ("Health converted", $(15 * max(1'i32, rank)) & "%")
+  of BoundVoid:
+    result.subtitle = "Selected enemy"
+    result.description = "Launches a slowing orb that damages an enemy, then bounces to another nearby visible enemy. It can revisit earlier targets."
+    result.rows.add ("Additional bounces", "10")
+  else: discard
   if spec.damage > 0:
     result.rows.add ("Enemy damage", $spec.damage)
   if spec.heal > 0:
@@ -91,7 +108,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
   if rank == 0:
     result.description.add " Learn this ability before casting it."
     result.rows.add ("First rank unlocks", "Hero level " &
-      $spec.slot.abilityRequiredLevel(1))
+      $ability.abilityRequiredLevel(1))
   var
     cooldown = spec.cooldownTicks
     recharge = spec.rechargeTicks

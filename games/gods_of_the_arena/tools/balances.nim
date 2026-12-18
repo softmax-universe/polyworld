@@ -7,7 +7,7 @@ import
 
 const
   HeroNames* = ["Vanguard Knight", "Ranger", "Arcanist", "Druid Warden",
-    "Demon Hunter", "Death Knight", "Crossbowman", "Lich", "Warlock",
+    "Demon Hunter", "Death Knight", "Crossbowman", "FrostRegent", "Warlock",
     "Berserker"]
   MirrorSlots* = [3, 4, 2, 0, 1]
   StatNames* = ["level", "xp", "gold", "kills", "deaths", "assists"]
@@ -100,7 +100,7 @@ const Rules*: array[10, Rule] = [
     field: "attackTicks", increase: true, reason: "Slow reload")),
   Rule(strength: Lever(anchor: "BoneMarionette: AbilitySpec(",
     field: "controlTicks", increase: true, reason: "Longer control windows"),
-    weakness: Lever(anchor: "name: \"Lich\"",
+    weakness: Lever(anchor: "name: \"FrostRegent\"",
     field: "hitPointsPerLevel", reason: "Fragile control mage")),
   Rule(strength: Lever(anchor: "DreadTotem: AbilitySpec(",
     field: "heal", increase: true, reason: "Direct ally healing"),

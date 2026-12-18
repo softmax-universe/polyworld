@@ -34,7 +34,7 @@ end if
 if c = Crossbowman then
 score = 160
 end if
-if c = Lich then
+if c = FrostRegent then
 score = 150
 end if
 if c = DruidWarden then
@@ -170,7 +170,7 @@ if buyCore = 4 then
 buyWait = 5
 buyReserve = 100
 end if
-if selfClass = Ranger or selfClass = Crossbowman or selfClass = Arcanist or selfClass = Warlock or selfClass = Lich then
+if selfClass = Ranger or selfClass = Crossbowman or selfClass = Arcanist or selfClass = Warlock or selfClass = FrostRegent then
 buyCore = 0
 buySlot = 0
 while buySlot < 6
@@ -216,7 +216,7 @@ if buyCore = 3 then
 buyReserve = 140
 end if
 end if
-if selfClass = Arcanist or selfClass = DruidWarden or selfClass >= Lich then
+if selfClass = Arcanist or selfClass = DruidWarden or selfClass >= FrostRegent then
 buyCore = 0
 buySlot = 0
 while buySlot < 6
@@ -311,7 +311,7 @@ end if
 if canLevelAbility(3) = 1 then
 slot = 3
 end if
-if selfClass = Warlock or selfClass = Lich then
+if selfClass = Warlock or selfClass = FrostRegent then
 if selfLevel >= 2 and abilityLevel(2) = 0 and canLevelAbility(2) = 1 then
 slot = 2
 end if
@@ -333,7 +333,7 @@ end if
 ' @rule R_observe
 if active = 1 then
 dhBuy = 96
-if selfClass = DemonHunter or selfClass = Berserker or selfClass = Arcanist or selfClass = DruidWarden or selfClass = Warlock or selfClass = Lich then
+if selfClass = DemonHunter or selfClass = Berserker or selfClass = Arcanist or selfClass = DruidWarden or selfClass = Warlock or selfClass = FrostRegent then
 dhBuy = 64
 end if
 burstStock = 0
@@ -341,7 +341,7 @@ burstCredit = 0
 if selfClass = Ranger or selfClass = Crossbowman then
 burstCredit = selfAttackDamage
 end if
-if selfClass = Ranger or selfClass = Crossbowman or selfClass = Arcanist or selfClass = Warlock or selfClass = Lich or selfClass = DemonHunter then
+if selfClass = Ranger or selfClass = Crossbowman or selfClass = Arcanist or selfClass = Warlock or selfClass = FrostRegent or selfClass = DemonHunter then
 burstScan = 0
 while burstScan < 6
 if itemId(burstScan) = 4 then
@@ -379,7 +379,7 @@ if selfClass = DruidWarden then
 ccSlot = 3
 ccRadius = 5
 end if
-if selfClass = Lich then
+if selfClass = FrostRegent then
 ccSlot = 2
 ccRadius = 6
 end if
@@ -578,7 +578,7 @@ if objectTarget(idx) <> 0 and objectTarget(idx) <> selfId then
 nHandoff = 1
 end if
 end if
-if nCampNumber >= 0 and nCampNumber < campCount() and (distance <= 64 or ((selfClass = DemonHunter or selfClass = Berserker or selfClass = Arcanist or selfClass = DruidWarden or selfClass = Warlock or selfClass = Lich) and distance <= 100)) then
+if nCampNumber >= 0 and nCampNumber < campCount() and (distance <= 64 or ((selfClass = DemonHunter or selfClass = Berserker or selfClass = Arcanist or selfClass = DruidWarden or selfClass = Warlock or selfClass = FrostRegent) and distance <= 100)) then
 nTier = campTier(nCampNumber)
 if selfLevel >= 1 + (nTier - 1) * 3 or (selfClass = DemonHunter and selfLevel >= 1 + (nTier - 1) * 2) then
 nValue = 1000 - distance * 4 - hp
@@ -612,7 +612,7 @@ if objectSilenceTicks(idx) > ccHeld then
 ccHeld = objectSilenceTicks(idx)
 end if
 end if
-if selfClass = Lich or selfClass = DruidWarden then
+if selfClass = FrostRegent or selfClass = DruidWarden then
 if objectRootTicks(idx) > ccHeld then
 ccHeld = objectRootTicks(idx)
 end if
@@ -627,7 +627,7 @@ ccThreat = 1
 end if
 if selfClass = Warlock then
 ccMage = objectClass(idx)
-if ccMage = Arcanist or ccMage = Warlock or ccMage = Lich or ccMage = DruidWarden then
+if ccMage = Arcanist or ccMage = Warlock or ccMage = FrostRegent or ccMage = DruidWarden then
 if objectMana(idx) >= 15 then
 ccThreat = 1
 end if
@@ -787,7 +787,7 @@ buyItem(1)
 end if
 end if
 
-if selfClass = Arcanist or selfClass = DruidWarden or selfClass >= Lich then
+if selfClass = Arcanist or selfClass = DruidWarden or selfClass >= FrostRegent then
 restock = 0
 gearCount = 0
 healSlot = -1
@@ -1094,7 +1094,7 @@ retreat = 1
 end if
 end if
 else
-if selfClass = Ranger or selfClass = Crossbowman or selfClass = Arcanist or selfClass = Warlock or selfClass = Lich then
+if selfClass = Ranger or selfClass = Crossbowman or selfClass = Arcanist or selfClass = Warlock or selfClass = FrostRegent then
 gearCount = 0
 healSlot = -1
 healCount = 0
@@ -1403,7 +1403,7 @@ if dhBuy = 0 and selfClass = DemonHunter then
 item = 18
 score = 180
 end if
-if dhBuy = 3 and (selfClass = DemonHunter or selfClass = Ranger or selfClass = Crossbowman or selfClass = Arcanist or selfClass = Warlock or selfClass = Lich) then
+if dhBuy = 3 and (selfClass = DemonHunter or selfClass = Ranger or selfClass = Crossbowman or selfClass = Arcanist or selfClass = Warlock or selfClass = FrostRegent) then
 score = 1000000
 end if
 if selfGold >= score then
@@ -1422,7 +1422,7 @@ end if
 dhBuy = dhBuy + 1
 wend
 end if
-if selfClass = Ranger or selfClass = Crossbowman or selfClass = Arcanist or selfClass = Warlock or selfClass = Lich then
+if selfClass = Ranger or selfClass = Crossbowman or selfClass = Arcanist or selfClass = Warlock or selfClass = FrostRegent then
 if poisonCount < 2 and selfGold >= (selfDeaths + 1) * 100 + 140 then
 if empty > 0 or poisonCount > 0 then
 shoppingDue = 1
@@ -1599,7 +1599,7 @@ end if
 if active = 1 then
 laneAmount = 60
 laneCanHeal = 20
-if selfClass = Arcanist or selfClass = Lich or selfClass = Warlock then
+if selfClass = Arcanist or selfClass = FrostRegent or selfClass = Warlock then
 laneAmount = 80
 laneCanHeal = 40
 end if
@@ -1607,7 +1607,7 @@ if selfClass = DruidWarden then
 laneAmount = 70
 laneCanHeal = 30
 end if
-if selfClass = Arcanist or selfClass = DruidWarden or selfClass >= Lich then
+if selfClass = Arcanist or selfClass = DruidWarden or selfClass >= FrostRegent then
 if retreat = 1 and restock = 0 and canShop() = 0 and homeThreat = 0 then
 laneSafe = 1
 warnings = spellCount()
@@ -2344,7 +2344,7 @@ end if
 ' @rule R_neutral_farm
 if active = 1 then
 if worldTick < 19280 then
-if selfClass = Arcanist or selfClass = DruidWarden or selfClass = Warlock or selfClass = Lich then
+if selfClass = Arcanist or selfClass = DruidWarden or selfClass = Warlock or selfClass = FrostRegent then
 nPullStage = 0
 if stopped = 0 and retreat = 0 and restock = 0 and selfRootTicks = 0 then
 if homeThreat = 0 and towerAggro = 0 and worldTick >= tfShotDebtUntil then
@@ -2361,7 +2361,7 @@ end if
 end if
 end if
 end if
-if selfClass <> Arcanist and selfClass <> DruidWarden and selfClass <> Warlock and selfClass <> Lich then
+if selfClass <> Arcanist and selfClass <> DruidWarden and selfClass <> Warlock and selfClass <> FrostRegent then
 if selfClass <> DemonHunter and selfClass <> Berserker then
 if nPullStage > 0 then
 if stopped = 1 or retreat = 1 or selfHp * 2 < selfMaxHp or selfRootTicks > 0 then
@@ -2510,7 +2510,7 @@ end if
 ' @rule R_dh_hero_burst
 if active = 1 then
 score = 0
-if (selfClass = DemonHunter or selfClass = Arcanist or selfClass >= Lich) and selfHp > 0 and selfChannelTicks = 0 and selfSilenceTicks = 0 then
+if (selfClass = DemonHunter or selfClass = Arcanist or selfClass >= FrostRegent) and selfHp > 0 and selfChannelTicks = 0 and selfSilenceTicks = 0 then
 if coachHeroId > 0 and coachHeroHp > 0 and coachHeroDistance <= 36 then
 score = 0
 slot = 3
@@ -2540,7 +2540,7 @@ end if
 if selfTarget <> bestId or justHit = 1 then
 attackTarget(bestId)
 end if
-if selfClass = Ranger or selfClass = Crossbowman or selfClass = Arcanist or selfClass = Warlock or selfClass = Lich or selfClass = DemonHunter or selfClass = DruidWarden or selfClass = Berserker then
+if selfClass = Ranger or selfClass = Crossbowman or selfClass = Arcanist or selfClass = Warlock or selfClass = FrostRegent or selfClass = DemonHunter or selfClass = DruidWarden or selfClass = Berserker then
 if bestKind = 2 and poisonSlot >= 0 then
 burstDamage = 0
 if selfClass = Ranger or selfClass = Crossbowman then

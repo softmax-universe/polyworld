@@ -87,7 +87,7 @@ for class in HeroClass:
     for slot in [UltimateAbility, PrimaryAbility, SecondaryAbility,
       PassiveAbility]:
         while points > 0 and expected[slot] < slot.abilityMaxLevel and
-          level >= slot.abilityRequiredLevel(expected[slot] + 1):
+          level >= heroAbility(class, slot).abilityRequiredLevel(expected[slot] + 1):
             inc expected[slot]
             dec points
     let actions = game.decide()
@@ -95,7 +95,7 @@ for class in HeroClass:
     for action in actions:
       if action.kind == ActionLevelAbility:
         let slot = HeroAbilitySlot(action.slot)
-        doAssert level >= slot.abilityRequiredLevel(expected[slot])
+        doAssert level >= heroAbility(class, slot).abilityRequiredLevel(expected[slot])
   doAssert hero.abilityLevels == [4'i32, 4, 4, 3]
 
 echo "Testing all forty abilities are explicitly cast at suitable targets"
@@ -129,6 +129,10 @@ for team in Team:
           hero.maxHp - max(hero.maxHp div 2, spec.heal div 2))
       elif spec.kind == Restore:
         hero.mana -= spec.restore
+      if spec.targetKind == AlliedCreepSpellTarget:
+        hero.mana = 500
+        game.world.footmen.add Footman(id: 9000, team: team, hp: 550,
+          position: hero.position)
       hero.cooldowns = [0'i32, 0, 0, 0]
       hero.charges = [0'i32, 0, 0, 0]
       hero.charges[slot] = spec.charges
@@ -140,12 +144,19 @@ for team in Team:
       doAssert spell.ability == ability
       doAssert actions.hasAction(ActionCastTarget) or
         actions.hasAction(ActionCastPoint)
+      if spec.targetKind != LegacySpellTarget:
+        doAssert hero.charges[slot] == spec.charges # Windup reserves no charge.
+        game.world.tick += spec.castTicks
+        game.world.advanceSpells()
       doAssert hero.charges[slot] == spec.charges - 1
       if spec.casting == AreaCast:
         let target = if spec.kind == Heal: hero.position else: enemy.position
         doAssert spell.spellContains(spec.area, target), $team & " " & $ability
       else:
-        let target = if spec.kind == Strike: enemy.id else: hero.id
+        let target =
+          if spec.targetKind == AlliedCreepSpellTarget: 9000'i32
+          elif spec.kind == Strike: enemy.id
+          else: hero.id
         doAssert spell.targetId == target, $team & " " & $ability
 
 echo "Testing base shopping, safe portals, channels, and shared cooldowns"

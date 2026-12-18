@@ -2,18 +2,19 @@
 ## Graphics attach models and portraits to these identities separately.
 
 import polyworld/fxshapes
-import timing
-export timing
+import timing, referenceunits
+export timing, referenceunits
 
 export fxshapes
 
 const
   InventorySlots* = 6
-  HeroMaxLevel* = 20
+  HeroMaxLevel* = 25
+  LegacyHeroMaxLevel = 20
   MeleeCreepsPerBarracks* = 3
   CreepsPerBarracks* = MeleeCreepsPerBarracks + 1
   ## Normalized accelerating health growth avoids runtime floating point.
-  CarryHealthGrowth: array[HeroMaxLevel, int32] = [
+  CarryHealthGrowth: array[LegacyHeroMaxLevel, int32] = [
     0, 90, 273, 522, 827, 1181, 1581, 2024, 2506, 3025,
     3581, 4171, 4794, 5449, 6135, 6851, 7596, 8370, 9171, 10000
   ]
@@ -33,7 +34,7 @@ type
     DemonHunter,
     DeathKnight,
     Crossbowman,
-    Lich,
+    FrostRegent,
     Warlock,
     Berserker
   HeroAttackStyle* = enum
@@ -68,8 +69,20 @@ type
     SelfCast, MeleeCast, ProjectileCast, AreaCast
   HealthGrowth* = enum
     SteadyGrowth, DelayedGrowth
+  PrimaryAttribute* = enum
+    StrengthAttribute, AgilityAttribute, IntellectAttribute
+  ReferenceAttributes* = object
+    enabled*: bool
+    primary*: PrimaryAttribute
+    daySight*, nightSight*, projectileSpeed*, baseArmorHundredths*: int32
+    strength*, agility*, intelligence*: int32
+      ## Hundredths, including growth: never round each level separately.
+    strengthGrowth*, agilityGrowth*, intelligenceGrowth*: int32
+    baseDamage*, damageSides*: int32
+    baseAttackMilliseconds*, attackPointMilliseconds*: int32
   HeroSpec* = object
     name*: string
+    reference*: ReferenceAttributes
     role*: string
     attackStyle*: HeroAttackStyle
     baseHitPoints*: int32
@@ -85,8 +98,14 @@ type
     attackRange*: int32
     attackTicks*: int32
     abilities*: array[HeroAbilitySlot, Ability]
+  DamageKind* = enum LegacyDamage, PhysicalDamage, MagicDamage, PureDamage
+  SpellTargetKind* = enum
+    LegacySpellTarget, EnemyUnitSpellTarget, AlliedUnitSpellTarget,
+    AlliedCreepSpellTarget
   AbilitySpec* = object
     slot*: HeroAbilitySlot
+    targetKind*: SpellTargetKind
+    damageKind*: DamageKind
     name*: string
     icon*: string
     kind*: AbilityKind
@@ -167,7 +186,7 @@ const
   RedHeroClasses*: array[HeroClassesPerTeam, HeroClass] = [
     DeathKnight,
     Crossbowman,
-    Lich,
+    FrostRegent,
     Warlock,
     Berserker
   ]
@@ -308,22 +327,22 @@ const
       ]
     ),
     HeroSpec(
-      name: "Lich",
-      role: "Control mage",
+      name: "Frost Regent",
+      reference: ReferenceAttributes(
+        enabled: true, primary: IntellectAttribute, daySight: 1800, nightSight: 800,
+        projectileSpeed: 900, strength: 1800, agility: 1500, intelligence: 1800,
+        strengthGrowth: 155, agilityGrowth: 200, intelligenceGrowth: 325,
+        baseDamage: 23, damageSides: 10,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 460
+      ),
+      role: "Frost support",
       attackStyle: MagicAttack,
-      baseHitPoints: 312,
-      hitPointsPerLevel: 42,
-      baseMana: 204,
-      maxLevelMana: 830,
-      baseDamage: 24,
-      damagePerLevel: 10,
-      baseMovePerTick: legacyStep(7_409),
-      movePerLevel: legacyStep(59),
-      attackRange: 330_000,
-      attackTicks: legacyTicks(30),
-      abilities: [
-        IceSpear, BoneMarionette, FrostSigil, BoundVoid
-      ]
+      baseHitPoints: 492, hitPointsPerLevel: 29,
+      baseMana: 234, maxLevelMana: 1248,
+      baseDamage: 46, damagePerLevel: 3,
+      baseMovePerTick: referenceStep(315), movePerLevel: 0,
+      attackRange: referenceDistance(550), attackTicks: millisecondsToTicks(1700),
+      abilities: [IceSpear, FrostSigil, BoneMarionette, BoundVoid]
     ),
     HeroSpec(
       name: "Warlock",
@@ -537,29 +556,30 @@ const
       damageRanks: [106, 240, 470, 0]
     ),
     FrostSigil: AbilitySpec(
-      slot: PassiveAbility,
-      name: "Frost Sigil", icon: "frost_sigil",
-      kind: Strike, cooldownTicks: legacyTicks(192),
-      range: 360_000, damage: 14
+      slot: SecondaryAbility, name: "Rime Mantle", icon: "frost_sigil",
+      kind: Restore, casting: MeleeCast, targetKind: AlliedUnitSpellTarget,
+      castTicks: millisecondsToTicks(400), cooldownTicks: ticks(5), manaCost: 50,
+      range: referenceDistance(800)
     ),
     IceSpear: AbilitySpec(
-      slot: PrimaryAbility,
-      name: "Ice Spear", icon: "ice_spear",
-      kind: Strike, cooldownTicks: legacyTicks(96), manaCost: 30,
-      range: 400_000, damage: 49
+      slot: PrimaryAbility, name: "Winterburst", icon: "ice_spear",
+      kind: Strike, casting: MeleeCast, targetKind: EnemyUnitSpellTarget,
+      damageKind: MagicDamage,
+      castTicks: millisecondsToTicks(400), cooldownTicks: ticks(8), manaCost: 125,
+      range: referenceDistance(600), damage: 125
     ),
     BoneMarionette: AbilitySpec(
-      slot: SecondaryAbility,
-      name: "Bone Marionette", icon: "bone_marionette",
-      kind: Strike, cooldownTicks: legacyTicks(216), manaCost: 48,
-      range: 300_000, damage: 49,
-      control: RootControl, controlTicks: legacyTicks(36)
+      slot: PassiveAbility, name: "Soul Tithe", icon: "bone_marionette",
+      kind: Restore, casting: MeleeCast, targetKind: AlliedCreepSpellTarget,
+      castTicks: millisecondsToTicks(400), cooldownTicks: ticks(35), manaCost: 25,
+      range: referenceDistance(400)
     ),
     BoundVoid: AbilitySpec(
-      slot: UltimateAbility,
-      name: "Bound Void", icon: "bound_void",
-      kind: Strike, cooldownTicks: legacyTicks(648), manaCost: 110,
-      range: 390_000, damage: 262
+      slot: UltimateAbility, name: "Endless Winter", icon: "bound_void",
+      kind: Strike, casting: MeleeCast, targetKind: EnemyUnitSpellTarget,
+      damageKind: MagicDamage,
+      castTicks: millisecondsToTicks(400), cooldownTicks: ticks(145), manaCost: 200,
+      range: referenceDistance(750), damage: 280
     ),
     AetherSiphon: AbilitySpec(
       slot: PassiveAbility,
@@ -746,13 +766,19 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
   case class
   of VanguardKnight, DeathKnight: Frontline
   of Ranger, Crossbowman: Carry
-  of Arcanist, Lich: Mage
+  of Arcanist, FrostRegent: Mage
   of DruidWarden, Warlock: Support
   of DemonHunter, Berserker: Fighter
 
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {IceSpear, FrostSigil, BoneMarionette, BoundVoid}:
+    result.charges = 1
+    result.rechargeTicks = result.cooldownTicks
+    result.area = FxArea(shape: CircleFootprint, radius: referenceDistance(200), height: 120000)
+    result.effect = AoeCircleShape
+    return
   result.charges = 1
   result.rechargeTicks = result.cooldownTicks
   result.area = FxArea(
@@ -877,6 +903,8 @@ proc heroAbility*(class: HeroClass, slot: HeroAbilitySlot): Ability =
 
 proc canTarget*(spec: AbilitySpec, allied: bool): bool {.raises: [].} =
   ## Returns whether a spell can affect an ally or an enemy.
+  if spec.targetKind != LegacySpellTarget:
+    return allied == (spec.targetKind in {AlliedUnitSpellTarget, AlliedCreepSpellTarget})
   if allied:
     spec.heal > 0 or spec.restore > 0
   else:
@@ -892,9 +920,34 @@ proc abilityRequiredLevel*(slot: HeroAbilitySlot, rank: int32): int32 =
     return 0
   if slot == UltimateAbility: rank * 6 else: rank * 2 - 1
 
+proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
+  let slot = ability.abilitySpec.slot
+  if ability in {IceSpear, FrostSigil, BoneMarionette, BoundVoid} and
+    slot == UltimateAbility and rank in 1'i32 .. 3'i32:
+      return 6 + (rank - 1) * 5
+  slot.abilityRequiredLevel(rank)
+
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Scales ranked effects by hero level, preserving costs, timing and geometry.
   result = ability.abilitySpec
+  if ability in {IceSpear, FrostSigil, BoneMarionette, BoundVoid}:
+    let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
+    case ability
+    of IceSpear:
+      result.damage = [125'i32, 200, 275, 350][r]
+      result.manaCost = [125'i32, 150, 170, 190][r]
+    of BoneMarionette:
+      result.cooldownTicks = ticks([35'i32, 30, 25, 20][r])
+    of BoundVoid:
+      result.damage = [280'i32, 370, 460][r]
+      result.manaCost = [200'i32, 325, 500][r]
+      result.cooldownTicks = ticks([145'i32, 115, 60][r])
+    else: discard
+    result.rechargeTicks = result.cooldownTicks
+    if rank <= 0:
+      result.damage = 0
+      result.charges = 0
+    return
   let
     level = clamp(rank, 0'i32, result.slot.abilityMaxLevel)
     scale = if level == 0: 0'i32 else: level + 1
@@ -908,7 +961,7 @@ proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
     result.damage = result.damage * scale div 2
   result.heal = result.heal * scale div 2
   result.restore = result.restore * scale div 2
-  let potency = int64(100 + 5 * (clamp(heroLevel, 1, HeroMaxLevel) - 1))
+  let potency = int64(100 + 5 * (clamp(heroLevel, 1, LegacyHeroMaxLevel) - 1))
   result.damage = int32(int64(result.damage) * potency div 100)
   result.heal = int32(int64(result.heal) * potency div 100)
   result.restore = int32(int64(result.restore) * potency div 100)
@@ -948,28 +1001,59 @@ proc itemIconKey*(item: Item): string =
   ## Returns the atlas name without constructing it during drawing.
   ItemIconKeys[item]
 
+proc heroLevelCap*(class: HeroClass): int =
+  if class.heroSpec.reference.enabled: HeroMaxLevel else: LegacyHeroMaxLevel
+
+proc referenceAttribute*(base, growth: int32, level: int): int32 =
+  base + growth * int32(clamp(level, 1, HeroMaxLevel) - 1)
+
+proc heroAgility*(class: HeroClass, level: int): int32 =
+  let r = class.heroSpec.reference
+  referenceAttribute(r.agility, r.agilityGrowth, level) div 100 * 100
+
+proc heroPrimaryAttribute*(class: HeroClass, level: int): int32 =
+  let r = class.heroSpec.reference
+  case r.primary
+  of StrengthAttribute: referenceAttribute(r.strength, r.strengthGrowth, level) div 100
+  of AgilityAttribute: referenceAttribute(r.agility, r.agilityGrowth, level) div 100
+  of IntellectAttribute: referenceAttribute(r.intelligence, r.intelligenceGrowth, level) div 100
+
+proc heroArmorHundredths*(class: HeroClass, level: int): int32 =
+  if class.heroSpec.reference.enabled:
+    class.heroSpec.reference.baseArmorHundredths - 100 + class.heroAgility(level) * 14 div 100
+  else: 0
+
 proc heroMaxHp*(class: HeroClass, level: int): int32 =
   ## Returns class hit points using its declared deterministic growth curve.
   let
     spec = class.heroSpec
-    level = clamp(level, 1, HeroMaxLevel)
+    level = clamp(level, 1, class.heroLevelCap)
+  if spec.reference.enabled:
+    return 150 + referenceAttribute(spec.reference.strength,
+      spec.reference.strengthGrowth, level) div 100 * 19
   case spec.healthGrowth
   of SteadyGrowth:
     spec.baseHitPoints + int32(level - 1) * spec.hitPointsPerLevel
   of DelayedGrowth:
-    spec.baseHitPoints + int32(HeroMaxLevel - 1) *
+    spec.baseHitPoints + int32(LegacyHeroMaxLevel - 1) *
       spec.hitPointsPerLevel * CarryHealthGrowth[level - 1] div 10_000
 
 proc heroMaxMana*(class: HeroClass, level: int): int32 =
   ## Interpolates maximum mana between the first and final hero levels.
   let spec = class.heroSpec
-  spec.baseMana + int32(level - 1) *
-    (spec.maxLevelMana - spec.baseMana) div int32(HeroMaxLevel - 1)
+  if spec.reference.enabled:
+    return referenceAttribute(spec.reference.intelligence,
+      spec.reference.intelligenceGrowth, level) div 100 * 13
+  spec.baseMana + int32(clamp(level, 1, LegacyHeroMaxLevel) - 1) *
+    (spec.maxLevelMana - spec.baseMana) div int32(LegacyHeroMaxLevel - 1)
 
 proc heroDamage*(class: HeroClass, level: int): int32 =
   ## Returns class basic-attack damage at one level.
   let spec = class.heroSpec
-  spec.baseDamage + int32(level - 1) * spec.damagePerLevel
+  if spec.reference.enabled:
+    return spec.reference.baseDamage + (spec.reference.damageSides + 1) div 2 +
+      class.heroPrimaryAttribute(level)
+  spec.baseDamage + int32(clamp(level, 1, LegacyHeroMaxLevel) - 1) * spec.damagePerLevel
 
 proc heroMovePerTick*(class: HeroClass, level: int): int32 =
   ## Returns class movement distance for one authoritative tick.

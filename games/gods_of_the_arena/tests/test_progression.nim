@@ -113,7 +113,7 @@ block:
           doAssert world.applyLevelAbility(hero.id, slot.ord.int32)
         doAssert hero.abilityLevels[slot] <= slot.abilityMaxLevel
   doAssert hero.abilityLevels == [4'i32, 4, 4, 3]
-  doAssert hero.abilityPoints == HeroMaxLevel - 15
+  doAssert hero.abilityPoints == hero.class.heroLevelCap - 15
   for slot in HeroAbilitySlot:
     world.reject(slot.ord.int32, ActionAbilityMaxLevel)
 
@@ -150,11 +150,20 @@ for class in HeroClass:
   doAssert hero.level > 1
   doAssert hero.abilityPoints == hero.level
   doAssert hero.abilityLevels == [0'i32, 0, 0, 0]
-  doAssert hero.heroAttackDamage == damage +
-    int32(hero.level - 1) * class.heroSpec.damagePerLevel
+  if class.heroSpec.reference.enabled:
+    let stats = class.heroSpec.reference
+    doAssert hero.heroAttackDamage == damage +
+      (stats.intelligence + stats.intelligenceGrowth * int32(hero.level - 1)) div 100 -
+      stats.intelligence div 100
+  else:
+    doAssert hero.heroAttackDamage == damage +
+      int32(hero.level - 1) * class.heroSpec.damagePerLevel
 
-echo "Testing ranked effects for every ability and rank"
+echo "Testing legacy ranked effects for every legacy ability and rank"
 for class in HeroClass:
+  # Map-derived targeting, windups and rank tables have their own functional
+  # cases in test_frost_regent; they do not use the legacy scaling contract.
+  if class.heroSpec.reference.enabled: continue
   for slot in HeroAbilitySlot:
     let ability = heroAbility(class, slot)
     for rank in 1'i32 .. slot.abilityMaxLevel:
@@ -211,7 +220,8 @@ for ability in Ability:
       ability.abilitySpec(rank, HeroMaxLevel)
     for level in 2 .. HeroMaxLevel:
       var scaled = ability.abilitySpec(rank, level)
-      let potency = 100 + 5 * (level - 1)
+      let potency = if base.targetKind == LegacySpellTarget:
+        100 + 5 * (min(level, 20) - 1) else: 100
       doAssert scaled.damage == base.damage * potency div 100
       doAssert scaled.heal == base.heal * potency div 100
       doAssert scaled.restore == base.restore * potency div 100
@@ -280,7 +290,7 @@ block:
   restored.charges[PrimaryAbility] = 0
   restored.state = Dying
   restored.hp = 0
-  restored.deathTicks = 24 + ticks(8) - 1
+  restored.deathTicks = HeroDeathTicks + ticks(8) - 1
   game.step(2)
   doAssert restored.hp > 0 and restored.abilityPoints == 0
   doAssert restored.abilityLevels == [1'i32, 0, 0, 0]

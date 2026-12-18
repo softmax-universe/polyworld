@@ -267,7 +267,7 @@ proc abilityProc(heroId: int32, field: AbilityField): HostProc =
     case field
     of AbilityLevel: rank
     of AbilityMaximum: slot.abilityMaxLevel
-    of AbilityRequirement: slot.abilityRequiredLevel(rank + 1)
+    of AbilityRequirement: heroAbility(hero.class, slot).abilityRequiredLevel(rank + 1)
     of AbilityCanLevel:
       int32(activeGame.world.phase != Drafting and
         hero.abilityLevelError(slot) == NoActionError)

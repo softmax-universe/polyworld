@@ -1,0 +1,197 @@
+## Functional regression checks for the first map-derived Reborn hero.
+import polyworld/[metrics, rngs, pathing]
+import ../[content, maps, replays, sim]
+
+proc fixture(): World =
+  result = World(stats: newCombatStats(3), rng: initRng(54), heroes: @[
+    Hero(id: 100, class: FrostRegent, team: RedTeam, level: 25,
+      hp: 5000, maxHp: 5000, mana: 5000, maxMana: 5000,
+      abilityLevels: [4'i32, 4, 4, 3]),
+    Hero(id: 105, class: VanguardKnight, team: BlueTeam, level: 1,
+      hp: 10000, maxHp: 10000, position: WorldPoint(x: 120000)),
+    Hero(id: 101, class: Ranger, team: RedTeam, level: 1,
+      hp: 5000, maxHp: 5000, position: WorldPoint(x: 60000))
+  ])
+  for i, hero in result.heroes: result.stats.teams[i] = hero.team.ord
+  for team in Team:
+    result.teamVisible[team.ord] = newSeq[uint8](GridTiles * GridTiles)
+    for cell in result.teamVisible[team.ord].mitems: cell = 255
+
+proc advance(world: World, duration: int32) =
+  for i in 0 ..< duration:
+    inc world.tick
+    world.advanceSpells()
+    world.advanceTowerShots()
+
+proc invoke(world: World, slot: HeroAbilitySlot, target: int32): bool =
+  world.applyCastTarget(100, slot.ord.int32, target)
+
+echo "Checking map-derived stats and exact rank tables"
+doAssert FrostRegent.heroSpec.name == "Frost Regent"
+doAssert FrostRegent.heroMaxHp(1) == 492
+doAssert FrostRegent.heroMaxHp(2) == 511
+doAssert FrostRegent.heroMaxHp(25) == 1195
+doAssert FrostRegent.heroMaxMana(1) == 234
+doAssert FrostRegent.heroMaxMana(25) == 1248
+doAssert FrostRegent.heroMovePerTick(1) == FrostRegent.heroMovePerTick(25)
+doAssert FrostRegent.heroLevelCap == 25
+doAssert Ranger.heroLevelCap == 20
+block:
+  let w = fixture()
+  doAssert w.heroSightRange(w.heroes[0]) == referenceDistance(1800)
+  w.tick = ticks(360)
+  doAssert w.heroSightRange(w.heroes[0]) == referenceDistance(800)
+  w.tick = ticks(720)
+  doAssert w.heroSightRange(w.heroes[0]) == referenceDistance(1800)
+for rank in 1'i32 .. 4:
+  let nova = IceSpear.abilitySpec(rank, 25)
+  doAssert nova.damage == [125'i32, 200, 275, 350][rank - 1]
+  doAssert nova.damage == IceSpear.abilitySpec(rank, 1).damage
+  doAssert nova.manaCost == [125'i32, 150, 170, 190][rank - 1]
+  doAssert nova.charges == 1
+  doAssert BoneMarionette.abilitySpec(rank).cooldownTicks == ticks(40 - 5 * rank)
+doAssert BoundVoid.abilitySpec(3).damage == 460
+doAssert BoundVoid.abilityRequiredLevel(1) == 6
+doAssert BoundVoid.abilityRequiredLevel(2) == 11
+doAssert BoundVoid.abilityRequiredLevel(3) == 16
+
+echo "Checking interrupted and replaced cast windups spend nothing"
+block:
+  let w = fixture()
+  doAssert w.invoke(PrimaryAbility, 105)
+  doAssert w.heroes[0].mana == 5000
+  doAssert w.applyStop(100)
+  w.advance(millisecondsToTicks(400))
+  doAssert w.heroes[0].mana == 5000 and w.heroes[1].hp == 10000
+  doAssert w.heroes[0].cooldowns[PrimaryAbility] == 0
+  doAssert w.invoke(PrimaryAbility, 105)
+  doAssert w.invoke(SecondaryAbility, 100) # Replaces an order on the same tick.
+  w.advance(millisecondsToTicks(400))
+  doAssert w.heroes[0].mana == 4950
+  doAssert w.heroes[1].hp == 10000
+  doAssert w.heroes[0].frost.armorRank == 4
+
+echo "Checking primary plus splash damage, slow, and no building damage"
+block:
+  let w = fixture()
+  w.footmen.add Footman(id: 1000, hp: 5000, team: BlueTeam,
+    position: WorldPoint(x: 180000))
+  w.buildings.add Building(id: 10, hp: 10000, team: BlueTeam,
+    position: WorldPoint(x: 120000))
+  doAssert w.invoke(PrimaryAbility, 105)
+  doAssert w.heroes[0].mana == 5000
+  doAssert w.heroes[1].hp == 10000
+  w.advance(millisecondsToTicks(400))
+  doAssert w.heroes[0].mana == 4810
+  doAssert w.heroes[1].hp == 9650
+  doAssert w.footmen[0].hp == 4850
+  doAssert w.buildings[0].hp == 10000
+  doAssert w.heroes[1].frost.slowTicks == ticks(4)
+  doAssert not w.invoke(PrimaryAbility, 105)
+
+echo "Checking armor targets and a full-health allied creep sacrifice"
+block:
+  let w = fixture()
+  w.heroes[0].mana = 2000
+  doAssert not w.invoke(SecondaryAbility, 105)
+  doAssert w.invoke(SecondaryAbility, 101)
+  w.advance(millisecondsToTicks(400))
+  doAssert w.heroes[2].frost.armorRank == 4
+  doAssert w.heroes[2].frost.armorTicks == ticks(40)
+  w.towerShots.add TowerShot(sourceId: 105, targetId: 101,
+    team: BlueTeam, damage: 100, started: 0, position: w.heroes[2].position)
+  w.advanceTowerShots()
+  doAssert w.heroes[2].hp == 5000 - 64
+  doAssert w.heroes[1].frost.slowTicks == ticks(2)
+  w.footmen.add Footman(id: 1000, hp: 550, team: RedTeam,
+    position: WorldPoint(x: 60000))
+  let gold = w.heroes[0].gold
+  let xp = w.heroes[0].totalXp
+  let mana = w.heroes[0].mana
+  doAssert not w.invoke(PassiveAbility, 100)
+  doAssert w.invoke(PassiveAbility, 1000)
+  w.advance(millisecondsToTicks(400))
+  doAssert w.footmen[0].hp == 0 and w.footmen[0].state == Dying
+  doAssert w.heroes[0].mana == mana - 25 + 330
+  doAssert w.heroes[0].gold == gold and w.heroes[0].totalXp == xp
+
+echo "Checking travelling chain, alternating targets, 11 hits, and clone state"
+block:
+  let w = fixture()
+  w.heroes[2].team = BlueTeam
+  w.heroes[2].position.x = 180000
+  doAssert w.invoke(UltimateAbility, 105)
+  let clone = w.clone()
+  let hash = Game(world: w).stateHash()
+  inc clone.casts[0].bouncesLeft
+  doAssert Game(world: clone).stateHash() != hash
+  dec clone.casts[0].bouncesLeft
+  clone.heroes[0].frost.armorTicks = 100
+  doAssert Game(world: clone).stateHash() != hash
+  clone.heroes[0].frost.armorTicks = 0
+  doAssert Game(world: clone).stateHash() == hash
+  doAssert w.casts[0].bouncesLeft == 10
+  w.advance(1)
+  doAssert w.heroes[1].hp == 10000
+  w.advance(ticks(20) - 1)
+  clone.advance(ticks(20))
+  # Only two eligible enemies: the chain must alternate and stop at 11 hits.
+  doAssert w.heroes[1].hp == 10000 - 6 * 460
+  doAssert w.heroes[2].hp == 5000 - 5 * 460
+  doAssert clone.heroes[1].hp == w.heroes[1].hp
+  doAssert clone.heroes[2].hp == w.heroes[2].hp
+  doAssert clone.rng == w.rng
+  doAssert w.casts.len == 0
+
+echo "Checking reference magic mitigation preserves fractional damage"
+block:
+  let w = fixture()
+  w.heroes[1].class = FrostRegent
+  doAssert w.invoke(PrimaryAbility, 105)
+  w.advance(millisecondsToTicks(400))
+  doAssert w.heroes[1].hp == 10000 - 262
+  doAssert w.heroes[1].damageRemainder == 5000
+  w.heroes[0].cooldowns[PrimaryAbility] = 0
+  w.heroes[0].charges[PrimaryAbility] = 1
+  doAssert w.invoke(PrimaryAbility, 105)
+  w.advance(millisecondsToTicks(400))
+  doAssert w.heroes[1].hp == 10000 - 525
+  doAssert w.heroes[1].damageRemainder == 0
+
+echo "Checking normal attack projectile travel and original target identity"
+block:
+  let w = fixture()
+  w.towerShots.add TowerShot(sourceId: 100, targetId: 105, team: RedTeam,
+    damage: 50, position: WorldPoint(), started: 0)
+  w.advance(1)
+  doAssert w.heroes[1].hp == 10000
+  w.advance(ticks(1))
+  doAssert w.heroes[1].hp == 9950
+  doAssert w.heroes[2].hp == 5000
+
+echo "Checking cooldowns continue through death and survive buyback"
+block:
+  let game = newGame(generateMap(54), 100000, 10, false, ReplayData(), drafting = false)
+  let w = game.world
+  w.camps.setLen(0)
+  w.spawnTimerTicks = 100000
+  w.heroTurnTicks = 100000
+  let hero = w.heroes[0]
+  hero.class = FrostRegent
+  hero.hp = 0
+  hero.state = Dying
+  hero.deaths = 1
+  hero.deathTicks = 0
+  hero.gold = 1000
+  hero.spellsReady = true
+  hero.abilityLevels[UltimateAbility] = 1
+  hero.charges[UltimateAbility] = 0
+  hero.cooldowns[UltimateAbility] = ticks(100)
+  hero.recharges[UltimateAbility] = ticks(100)
+  for i in 0 ..< 10: game.tickWorld(nil)
+  doAssert hero.cooldowns[UltimateAbility] == ticks(100) - 10
+  doAssert w.applyBuyback(hero.id)
+  doAssert hero.cooldowns[UltimateAbility] == ticks(100) - 10
+  doAssert hero.charges[UltimateAbility] == 0
+
+echo "Frost Regent checks passed"

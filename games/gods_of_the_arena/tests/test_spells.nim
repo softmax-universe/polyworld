@@ -72,7 +72,7 @@ block:
     game = spellGame(VanguardKnight)
     hero = game.world.heroes[0]
     x = mapCoordinate(hero.position.x)
-    y = mapCoordinate(hero.position.z) + 2
+    y = mapCoordinate(hero.position.z) + 1
   game.step()
   hero.hp -= 50
   let hp = hero.hp
@@ -362,7 +362,8 @@ block:
     far = game.target(6, 210_000)
   game.step()
   doAssert game.ground(PrimaryAbility, 5)
-  game.step(2)
+  # Rounded flight time and the tile-center aim need three ticks here.
+  game.step(3)
   doAssert near.hp == 10_000 - VerdantArrow.abilitySpec.damage
   doAssert far.hp == 10_000
   doAssert game.world.casts[0].resolved
@@ -399,17 +400,18 @@ for (class, slot) in [
   doAssert second.hp == 10_000 - spec.damage
   doAssert side.hp == 10_000
 
-echo "Testing targeted rings place the selected enemy inside their band"
+echo "Testing Frost Regent ultimate starts a travelling chain"
 block:
   let
-    game = spellGame(Lich)
+    game = spellGame(FrostRegent)
     hero = game.world.heroes[0]
     other = game.target(5, 150_000)
     spec = BoundVoid.abilitySpec
   game.step()
   doAssert game.world.applyCastTarget(hero.id, int32(UltimateAbility), other.id)
-  doAssert game.world.casts[0].spellContains(spec.area, other.position)
-  game.step(int(spec.castTicks))
+  doAssert game.world.casts[0].position == hero.position
+  doAssert game.world.casts[0].bouncesLeft == 10
+  game.step(int(ticks(2)))
   doAssert other.hp == 10_000 - spec.damage
 
 echo "Testing ground areas respect protected towers"
@@ -611,16 +613,25 @@ for class in HeroClass:
     hero.mana = 1000
     game.step()
     let mana = hero.mana
-    let targetId = if spec.casting == SelfCast: hero.id else: other.id
+    var targetId = if spec.casting == SelfCast: hero.id else: other.id
+    if spec.targetKind == AlliedCreepSpellTarget:
+      targetId = 9000
+      game.world.footmen.add Footman(id: targetId, hp: 60, team: hero.team,
+        position: hero.position)
     doAssert game.world.applyCastTarget(hero.id, int32(slot), targetId),
       $class & " " & $slot
-    doAssert hero.charges[slot] == spec.charges - 1
-    doAssert hero.cooldowns[slot] == spec.cooldownTicks
-    doAssert hero.recharges[slot] == spec.rechargeTicks
-    if spec.kind != Restore:
-      doAssert hero.mana == mana - spec.manaCost
+    if spec.targetKind != LegacySpellTarget:
+      doAssert hero.charges[slot] == spec.charges
+      doAssert hero.cooldowns[slot] == 0 and hero.recharges[slot] == 0
+      doAssert hero.mana == mana
     else:
-      doAssert hero.mana == min(hero.maxMana, mana + spec.restore)
+      doAssert hero.charges[slot] == spec.charges - 1
+      doAssert hero.cooldowns[slot] == spec.cooldownTicks
+      doAssert hero.recharges[slot] == spec.rechargeTicks
+      if spec.kind != Restore or spec.targetKind != LegacySpellTarget:
+        doAssert hero.mana == mana - spec.manaCost
+      else:
+        doAssert hero.mana == min(hero.maxMana, mana + spec.restore)
     doAssert game.world.casts.len == 1
 
 echo "Testing pending spells and charges survive cloning and affect hashes"

@@ -59,6 +59,10 @@ type
     x*, y*, z*: int32
   Heading* = object
     x*, z*: int32
+  Courier* = object
+    recipient*, ready*: int32
+    cargo*: Item
+    position*: WorldPoint
   Ward* = object
     position*: WorldPoint
     team*: Team
@@ -425,6 +429,7 @@ type
     teamHeroDeaths*: array[2, int]
     relicDrop*: WorldPoint
     relicExpires*: int32
+    couriers*: array[Team, Courier]
     wards*: seq[Ward]
     teamVisible*: array[2, seq[uint8]]
     teamExplored*: array[2, seq[uint8]]
@@ -3834,8 +3839,11 @@ proc purchaseError(world: World, heroId, itemId: int32): ActionError =
   let item = itemFromId(itemId)
   if item == NoItem:
     return ActionUnknownItem
-  if not world.heroes[index].canShop:
-    return ActionOutsideKeep
+  let buyer = world.heroes[index]
+  let courier = world.couriers[buyer.team]
+  if courier.cargo != NoItem and (courier.recipient == heroId or not buyer.canShop):
+    return ActionCourierBusy
+  if buyer.hp <= 0 and buyer.state != Dying: return ActionNotAlive
   let style = world.heroes[index].class.heroSpec.attackStyle
   if item in [BattleAxe, SunsteelLongsword] and style != MeleeAttack:
     return ActionMeleeOnly
@@ -3932,17 +3940,17 @@ proc applyBuyItem*(world: World, heroId, itemId: int32): bool =
   elif emptySlot < 0:
     return world.finishAction(heroId, ActionBuyItem, 0, itemId, 0,
       ActionInventoryFull)
-  let slot = if stackSlot >= 0: stackSlot else: emptySlot
-  when defined(replayEvents):
-    let beforeCount = hero.itemCounts[slot]
-  hero.inventory[slot] = item
-  if stackSlot >= 0:
+  if hero.canShop:
+    let slot = if stackSlot >= 0: stackSlot else: emptySlot
+    hero.inventory[slot] = item
     inc hero.itemCounts[slot]
+    when defined(replayEvents):
+      world.valueEvent(ItemPurchased, heroId, heroId, EquipmentChange, itemId,
+        hero.itemCounts[slot] - 1, hero.itemCounts[slot], 1)
   else:
-    hero.itemCounts[slot] = 1
+    world.couriers[hero.team] = Courier(recipient: hero.id, cargo: item,
+      position: hero.spawnPosition)
   when defined(replayEvents):
-    world.valueEvent(ItemPurchased, heroId, heroId, EquipmentChange, itemId,
-      beforeCount, hero.itemCounts[slot], 1)
     let beforeGold = hero.gold
   hero.gold -= price
   hero.reliableGold = min(hero.reliableGold, hero.gold)
@@ -3951,6 +3959,37 @@ proc applyBuyItem*(world: World, heroId, itemId: int32): bool =
       beforeGold, hero.gold, -price)
   hero.refreshHeroStats(world, EquipmentChange, itemId)
   world.finishAction(heroId, ActionBuyItem, 0, itemId, 0, NoActionError)
+
+proc updateCouriers(world: World) =
+  for team, courier in world.couriers.mpairs:
+    if courier.cargo == NoItem or courier.ready > world.tick: continue
+    let buyer = world.heroById(courier.recipient)
+    if buyer.id == 0: continue
+    for enemy in world.heroes:
+      if enemy.team != team and enemy.hp > 0 and
+          within(enemy.position, courier.position, WorldScale):
+        courier.position = buyer.spawnPosition
+        courier.ready = world.tick + ticks(180)
+        break
+    if courier.ready > world.tick: continue
+    let destination = if buyer.hp > 0: buyer.position else: buyer.spawnPosition
+    if not within(courier.position, destination, WorldScale):
+      courier.position = courier.position + scaledPlanar(destination - courier.position, referenceStep(350))
+      continue
+    var slot = -1
+    for i, held in buyer.inventory:
+      if held == courier.cargo:
+        slot = i
+        break
+      if held == NoItem and slot < 0: slot = i
+    if slot < 0: continue
+    buyer.inventory[slot] = courier.cargo
+    inc buyer.itemCounts[slot]
+    buyer.refreshHeroStats(world, EquipmentChange, courier.cargo.ord.int32)
+    when defined(replayEvents):
+      world.valueEvent(ItemPurchased, buyer.id, buyer.id, EquipmentChange,
+        courier.cargo.ord.int32, buyer.itemCounts[slot] - 1, buyer.itemCounts[slot], 1)
+    courier = Courier()
 
 proc sellError(world: World, heroId, slot: int32): ActionError =
   ## All gates precede any inventory, stat or gold mutation.
@@ -7640,6 +7679,7 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.draftOrder.len)
   for index in world.draftOrder:
     hash.addHashy(index)
+  for courier in world.couriers: hash.addHashy(courier)
   for ward in world.wards: hash.addHashy(ward)
   hash.addHashy(world.relicExpires)
   hash.addHashy(world.relicDrop)
@@ -7993,6 +8033,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
         hero.relicUntil = world.relicExpires
         world.relicExpires = 0
         break
+  world.updateCouriers()
   world.updateWards()
   let elapsedMs = world.battleTick.int64 * TickMilliseconds
   if elapsedMs > 0 and elapsedMs mod 1000 < TickMilliseconds:

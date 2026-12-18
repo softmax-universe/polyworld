@@ -263,7 +263,11 @@ proc drawShop*(sk: Silky, window: Window, world: World, hero: Hero,
   sk.drawLabel($hero.gold & " gold", wallet.origin + vec2(44, 0),
     wallet.size - vec2(44, 0), Gold, "Bold")
   sk.drawSprite("shop", title.origin, vec2(40))
-  sk.drawLabel("ITEM SHOP", title.origin + vec2(52, 0),
+  let delivery = world.couriers[hero.team]
+  let shopHeading = if delivery.cargo != NoItem: "IN TRANSIT  " & delivery.cargo.itemSpec.name
+                elif not hero.canShop: "SHOP WITH COURIER"
+                else: "ITEM SHOP"
+  sk.drawLabel(shopHeading, title.origin + vec2(52, 0),
     vec2(title.size.x - 52, 40), White, "H1")
   for group in ShopGroup:
     let panel = layout.groups[group]

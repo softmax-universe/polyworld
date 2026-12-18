@@ -3474,6 +3474,10 @@ proc runGraphics*(
             if run.world.relicExpires > run.world.tick and (viewMode == 0 or
                 run.world.visible(Team(viewMode - 1), run.world.relicDrop)):
               mapLabel(run.world.relicDrop, "Revival Relic")
+            for team, courier in run.world.couriers:
+              if courier.cargo != NoItem and courier.ready <= run.world.tick and
+                  visibleInView(team, courier.position):
+                mapLabel(courier.position, "Courier")
             for ward in run.world.wards:
               if viewMode == 0 or viewMode == ward.team.ord + 1 or
                   run.world.detects(Team(viewMode - 1), ward.position):

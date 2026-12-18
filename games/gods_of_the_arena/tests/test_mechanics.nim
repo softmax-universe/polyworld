@@ -119,3 +119,14 @@ block siege:
     if mob.siege: inc engines
     elif mob.kind == MeleeCreep: doAssert mob.unitMaxHp == 570
   doAssert engines == 6 and w.footmen.len == 36
+
+block delivery:
+  let g = arena()
+  let w = g.world
+  let h = w.heroes[0]
+  h.place(WorldPoint())
+  doAssert not h.canShop and w.applyBuyItem(h.id, RubyAmulet.ord)
+  doAssert RubyAmulet notin h.inventory and not w.applyBuyItem(h.id, ManaPotion.ord)
+  w.couriers[h.team].position = h.position
+  g.tickWorld(nil)
+  doAssert RubyAmulet in h.inventory and w.couriers[h.team].cargo == NoItem

@@ -232,7 +232,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Radius",tiles(spec.range))
   of GolemSeed:
     result.subtitle = rankLabel & " / Self cast / Nearby allied units"
-    result.description = "Grants nearby allied units 1000 armor and 25 health per second. Physical attacks still deal small amounts of damage; pure and magical damage remain dangerous."
+    result.description = "Grants nearby allied units 1000 armor and 25 health per second, up to their maximum health. Physical attacks still deal small amounts of damage; pure and magical damage remain dangerous."
     result.rows.add ("Bonus armor","1000")
     result.rows.add ("Regeneration","25 HP/s")
     result.rows.add ("Duration",seconds(spec.durationTicks))

@@ -616,7 +616,8 @@ E Withering Presence passively slows movement and attack speed by 7/14/21/28%
 within 315, including unseen or immune enemies. Its native aura timing uses
 the documented GotA sampling/linger adapter. It is not a cast command.
 R Sanctuary Canopy grants allied heroes and creeps within 600 +1000 armor
-and 25 HP/s regeneration for 5/6/7s. Mana is 125/175/250, cooldown 150s.
+and 25 HP/s regeneration for 5/6/7s, capped at actual maximum health for
+heroes and creeps. Mana is 125/175/250, cooldown 150s.
 This is armor, not physical invulnerability. Units retain the buff after leaving
 the caster or caster death. All active skills use a 0.5s cast point. Q/W/E
 rank gates are 1/3/5/7; R 6/11/16. Hero levels do not amplify spells

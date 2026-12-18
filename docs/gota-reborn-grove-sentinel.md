@@ -219,3 +219,39 @@ Release-rank validation passed: Grove Sentinel, content, base, spells, abilities
 replays, host, controls, tooltips, observations, attacks and Iron Guardian
 (12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
 synchronization were verified. No reference archive or extracted source is tracked.
+
+
+## Protection regeneration cap follow-up — gameplay 143
+
+The downloaded A0ER / ANbr row authors 1000 armor (DataB) and 25 HP/s
+regeneration (DataC), with 5/6/7s normal-rank duration and 600 range. Those
+values remain unchanged. The existing adapter accumulates the regeneration
+on 30ms steps and grants whole HP when its credit reaches one HP.
+
+The creep branch previously clamped displayed HP but retained fractional
+damage even when a healing grant truly exceeded maximum life. A protected
+creep displaying full HP could consequently retain a small injury indefinitely.
+Sanctuary Canopy now clears that remainder on genuine overhealing, consistent
+with the existing hero healing and direct creep-heal paths. If displayed HP
+only reaches the maximum while actual life remains below it, the remaining
+fraction is preserved until enough healing arrives.
+
+This fixes the maximum-life cap while retaining the integer regeneration-pulse
+adapter; it does not add substep continuous native regeneration or change its
+credit phase. Damage, armor, spell durations, mana, cooldowns, hero stats and
+unlock gates are unchanged. Existing colorful original art is reused. Gameplay
+version 143 excludes older-rule replays; the tape container remains 9.
+
+Regressions cast all three ultimate ranks on allied creeps at maximum HP with
+0, 0.0001, 0.5 and 0.9999 HP deficits, plus larger injuries. They check the
+first whole-HP grant, preservation of underhealing fractions, eventual exact
+maximum life, and snapshot/hash reproduction. A real physical projectile hit
+under the protection also leaves a small fractional injury that regeneration
+fully repairs. The new fractional-cap regression fails before the fix and
+passes afterward.
+
+Regeneration-cap validation passed: Grove Sentinel, content, base, spells,
+abilities, replays, host, controls, tooltips, observations, attacks, Frost
+Regent and Veilbinder (13 modules), plus the native GotA build. The A0ER normal
+regeneration ranks, archive SHA-256 and embedded guide synchronization were
+verified. No reference archive or extracted source is tracked.

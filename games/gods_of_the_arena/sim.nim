@@ -5271,7 +5271,9 @@ proc tickGroveStatus*[T:Hero | Footman](world:World,unit:var T) =
       if amount > 0:
         when T is Hero:
           world.healHero(unit,amount,unit.grove.guardCaster,AbilityEffect,GolemSeed.ord.int32)
-        else: unit.hp=min(unit.unitMaxHp,unit.hp+amount)
+        else:
+          if int64(unit.hp)+amount>unit.unitMaxHp:unit.damageRemainder=0
+          unit.hp=min(unit.unitMaxHp,unit.hp+amount)
     dec unit.grove.guardTicks
 
 proc tickHeroCooldowns(world: World, hero: Hero) =

@@ -311,4 +311,53 @@ for rank in 2'i32 .. 4:
     w.advance(1)
     doAssert Game(world:w).stateHash()==hash
 
+echo "Checking protection regeneration reaches actual maximum creep life"
+for rank in 1'i32 .. 3:
+  for sample in [(FootmanHp,0'i32,FootmanHp,0'i32),
+                 (FootmanHp,1'i32,FootmanHp,0'i32),
+                 (FootmanHp,5000'i32,FootmanHp,0'i32),
+                 (FootmanHp,9999'i32,FootmanHp,0'i32),
+                 (FootmanHp-1,5000'i32,FootmanHp,5000'i32),
+                 (FootmanHp-3,5000'i32,FootmanHp-2,5000'i32)]:
+    let w=fixture()
+    w.heroes[0].abilityLevels[UltimateAbility]=rank
+    w.footmen= @[Footman(id:1000,team:RedTeam,hp:sample[0],
+      damageRemainder:sample[1],position:WorldPoint(z:referenceDistance(500)))]
+    doAssert w.applyCastTarget(100,UltimateAbility.ord.int32,100)
+    w.advance(millisecondsToTicks(500))
+    doAssert w.footmen[0].grove.guardTicks==ticks(4+rank)
+    let snapshot=w.clone()
+    w.advance(1)
+    doAssert w.footmen[0].hp==sample[0] and w.footmen[0].damageRemainder==sample[1]
+    w.advance(1) # The existing integer-heal adapter grants its first whole HP.
+    doAssert w.footmen[0].hp==sample[2] and w.footmen[0].damageRemainder==sample[3]
+    var steps=2'i32
+    if sample[2]==FootmanHp and sample[3]>0:
+      w.advance(1)
+      inc steps
+      doAssert w.footmen[0].hp==FootmanHp and w.footmen[0].damageRemainder==0
+    let hash=Game(world:w).stateHash()
+    w.restore(snapshot)
+    w.advance(steps)
+    doAssert Game(world:w).stateHash()==hash
+
+block:
+  let w=fixture()
+  w.footmen= @[Footman(id:1000,team:RedTeam,hp:FootmanHp,
+    position:WorldPoint(z:referenceDistance(500)))]
+  doAssert w.applyCastTarget(100,UltimateAbility.ord.int32,100)
+  w.advance(millisecondsToTicks(500))
+  var point=w.footmen[0].position;point.y+=WorldScale
+  w.towerShots.add TowerShot(sourceId:105,targetId:1000,team:BlueTeam,
+    damage:1,position:point,started:w.tick-1)
+  w.advanceTowerShots()
+  doAssert w.footmen[0].hp==FootmanHp and w.footmen[0].damageRemainder>0
+  let snapshot=w.clone()
+  w.advance(2)
+  doAssert w.footmen[0].hp==FootmanHp and w.footmen[0].damageRemainder==0
+  let hash=Game(world:w).stateHash()
+  w.restore(snapshot)
+  w.advance(2)
+  doAssert Game(world:w).stateHash()==hash
+
 echo "Grove Sentinel checks passed"

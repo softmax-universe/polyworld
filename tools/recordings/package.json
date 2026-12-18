@@ -1,0 +1,17 @@
+{
+  "name": "polyworld-recordings",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun server.ts",
+    "check": "tsc --noEmit --strict --module preserve --target esnext --skipLibCheck server.ts"
+  },
+  "dependencies": {
+    "@softmax-universe/identity": "0.12.0",
+    "@softmax-universe/traces-sdk": "4.5.1"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.14",
+    "typescript": "5.9.3"
+  }
+}

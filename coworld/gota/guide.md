@@ -245,7 +245,7 @@ Their normal movement and combat logic runs after drafting.
 
 `selfClass` is -1 until your pick. Class constants are `VanguardKnight`,
 `Ranger`, `Arcanist`, `DruidWarden`, `DemonHunter`, `DeathKnight`,
-`Crossbowman`, `FrostRegent`, `Warlock`, `Berserker`, and `IronGuardian`, with IDs 0 through 10. `HeroClassCount` is 11; match seats remain 10.
+`Crossbowman`, `FrostRegent`, `Warlock`, `Berserker`, `IronGuardian`, and `VenomArcher`, with IDs 0 through 11. `HeroClassCount` is 12; match seats remain 10.
 Draft queries update immediately. Other sampled self data updates next
 turn. `worldTick` includes draft ticks for action replay timing.
 
@@ -620,7 +620,7 @@ See [the port notes](../../docs/gota-reborn-embermaw.md) for engine limits.
 
 ## Iron Guardian frontline kit
 
-Iron Guardian is class ID 10. There are eleven hero choices and ten player
+Iron Guardian is class ID 10. There are twelve hero choices and ten player
 seats; `HeroClassCount` reports the roster size. Q Iron Challenge forces
 nearby enemies to attack the caster and grants 40 armor for 1.5/2/2.5/3s.
 W Searing Grudge deals 15/21/27/33 magical damage each second for
@@ -633,6 +633,27 @@ otherwise deals 150/250/300 delayed magical damage. A threshold execution
 hastes allied heroes within 625 by 25% for six seconds; cooldown does not reset.
 Q/W/E rank gates are 1/3/5/7 and R 6/11/16. Forced orders report ActionTaunted.
 See [the port notes](../../docs/gota-reborn-iron-guardian.md) for costs and limits.
+
+## Venom Archer poison kit
+
+Venom Archer is class ID 11; `HeroClassCount` is 12 while match seats remain 10.
+Q Caustic Bolts is an autocast attack modifier: self-target toggles it, enemy
+selection orders one manually enhanced attack (600 range instead of 575).
+It costs 20 mana per fired attack, adds 1 physical damage, then deals
+10/16/22/28 magical damage per second for two seconds and slows attack and
+movement by 10/20/30/40%. Cooldowns are 4/3/0/0 seconds; repeated hits refresh
+rather than stack poison. Passive W Withering Venom snapshots flat attack
+bonus from five target-health bands, doubling at 80/60/40/20% life; the maximum
+is 40/80/120/160 against heroes and half against other targets, rounded down.
+Passive E Barbed Scales grants 10/15/20/25% additional magic resistance;
+enemy nonbuilding damage sources receive 10/15/20/25 magical damage per second
+and matching attack/movement slows. Refresh preserves the first source/rank.
+R Virulent Sting is a homing projectile: five one-second pulses of 60/100/145
+magical damage, initial 40/60/80% attack/movement slow recovering over five
+seconds. Slows affect immune units, damage does not. Afflicted allied heroes
+below 25% life can be explicitly denied. R costs 125/175/250 mana, cooldown
+80/50/30s, range 500, cast point 0.3s. Q/W/E gates are 1/3/5/7; R 6/11/16.
+See [the port notes](../../docs/gota-reborn-venom-archer.md) for engine limits.
 
 ## Crowd control
 

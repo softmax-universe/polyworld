@@ -123,7 +123,7 @@ for team in Team:
         spec = ability.abilitySpec(hero.abilityLevels[slot], hero.level)
       if spec.passive or spec.toggle or spec.autocast: continue # Automatic effects are covered by the hero tests.
       hero.hp = hero.maxHp
-      if class == Ranger: hero.ranger.arrowsAuto = true
+      if class in {Ranger,VenomArcher}: hero.ranger.arrowsAuto = true
       if class == DruidWarden and slot == SecondaryAbility:
         hero.hp = hero.maxHp div 2
       if class == Warlock and slot == SecondaryAbility:

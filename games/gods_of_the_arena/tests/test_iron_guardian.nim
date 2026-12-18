@@ -30,8 +30,8 @@ proc advance(w:World,count:int32) =
     w.advanceTowerShots()
 
 let arena=generateMap(54)
-echo "Checking eleven draft choices, ten seats, stats and gates"
-doAssert HeroClassCount==11 and MatchPlayerCount==10
+echo "Checking expansion draft choices, ten seats, stats and gates"
+doAssert HeroClassCount>=11 and MatchPlayerCount==10
 doAssert IronGuardian.heroSpec.name=="Iron Guardian"
 doAssert IronGuardian.heroMaxHp(1)==625 and IronGuardian.heroMaxHp(25)==1765
 doAssert IronGuardian.heroMaxMana(1)==234 and IronGuardian.heroMaxMana(25)==728

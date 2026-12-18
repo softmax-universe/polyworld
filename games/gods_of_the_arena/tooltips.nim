@@ -82,6 +82,26 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of CausticBolts:
+    result.subtitle=rankLabel & " / Attack modifier / Autocast"
+    result.description="Adds one physical damage to an ordinary attack and poisons its target for two seconds, slowing movement and attacks. Mana is paid when fired. Right-click toggles autocast; a manual shot can reach 600 reference units. Poison does not stack with itself and can finish its victim."
+    result.rows.add ("Poison damage per second",$spec.damage)
+    result.rows.add ("Movement and attack slow",$spec.slowPercent & "%")
+    result.rows.add ("Orb cooldown",seconds(spec.cooldownTicks))
+  of WitheringVenom:
+    result.subtitle=rankLabel & " / Passive / Missing-health bands"
+    result.description="Adds physical attack damage based on the target's health at attack start. Damage doubles at 80%, 60%, 40% and 20% remaining health. Non-heroes, including buildings, receive half the bonus. Each bonus is floored to whole damage and held briefly."
+    result.rows.add ("Maximum hero bonus",$spec.bonusPercent)
+  of BarbedScales:
+    result.subtitle=rankLabel & " / Passive / Damage retaliation"
+    result.description="Enemy units that damage you become poisoned and slowed in movement and attack speed. Towers do not trigger it; spell-immune attackers are excluded. Also grants extra magic resistance, multiplying with ordinary hero resistance."
+    result.rows.add ("Extra magic resistance",$spec.bonusPercent & "%")
+    result.rows.add ("Retaliation damage per second",$spec.damage)
+  of VirulentSting:
+    result.subtitle=rankLabel & " / Selected enemy / Homing poison"
+    result.description="A homing sting applies a five-pulse magical poison. Its movement and attack slow fades each second. Slow affects spell-immune units while the damage is blocked. Afflicted allied heroes below 25% health can be denied."
+    result.rows.add ("Damage per second",$spec.damage)
+    result.rows.add ("Initial movement and attack slow",$spec.slowPercent & "%")
   of IronChallenge:
     result.subtitle=rankLabel & " / Self cast / Forced attacks"
     result.description="Forces enemy units within 300 reference units to attack you and grants 40 armor. Affects spell-immune enemies. Leaving the radius does not end the forced attack."

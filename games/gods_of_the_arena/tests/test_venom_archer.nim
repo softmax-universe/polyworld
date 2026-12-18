@@ -1,0 +1,289 @@
+## Normal 6.78c ranged poison carry; old attack-band bonus, not a ground zone.
+import polyworld/[metrics,pathing,rngs]
+import ../[content,maps,replays,sim]
+
+proc fixture():World =
+  result=World(tick:1,stats:newCombatStats(3),rng:initRng(61),heroes: @[
+    Hero(id:100,class:VenomArcher,team:RedTeam,level:25,hp:10000,maxHp:10000,
+      mana:10000,maxMana:10000,abilityLevels:[4'i32,4,4,3]),
+    Hero(id:101,class:Ranger,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+      position:WorldPoint(z:referenceDistance(100))),
+    Hero(id:105,class:Ranger,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+      position:WorldPoint(z:referenceDistance(500)))])
+  for i,h in result.heroes:result.stats.teams[i]=h.team.ord
+  result.footmen= @[Footman(id:1000,team:BlueTeam,hp:FootmanHp,
+    position:WorldPoint(z:referenceDistance(300)))]
+  for team in Team:
+    result.teamVisible[team.ord]=newSeq[uint8](GridTiles*GridTiles)
+    for cell in result.teamVisible[team.ord].mitems:cell=255
+
+proc advance(w:World,count:int32) =
+  for i in 0 ..< count:
+    inc w.tick
+    for h in w.heroes:
+      var unit=h
+      w.tickGroveStatus(unit)
+    for c in w.footmen.mitems:w.tickGroveStatus(c)
+    w.updateVenomMechanics()
+    w.advanceSpells()
+    w.advanceTowerShots()
+
+proc magic(w:World,source,target:int32,ability=ArcaneMeteor) =
+  w.casts.add SpellCast(ability:ability,heroId:source,targetId:target,level:1,
+    released:true,impact:w.tick,ends:w.tick+10)
+  w.advanceSpells()
+
+proc physical(w:World,source,target,amount:int32,rank=0'i32) =
+  var point=w.heroes[w.heroIndex(target)].position
+  point.y+=WorldScale
+  w.towerShots.add TowerShot(sourceId:source,targetId:target,team:BlueTeam,
+    damage:amount,causticRank:rank,position:point,started:w.tick-1)
+  w.advanceTowerShots()
+
+echo "Checking source stats, twelve choices, rank tables and gates"
+doAssert HeroClassCount==12 and MatchPlayerCount==10
+doAssert VenomArcher.heroSpec.name=="Venom Archer"
+doAssert VenomArcher.heroMaxHp(1)==530 and VenomArcher.heroMaxHp(25)==1385
+doAssert VenomArcher.heroMaxMana(1)==195 and VenomArcher.heroMaxMana(25)==754
+doAssert VenomArcher.heroDamage(1)==45 and VenomArcher.heroDamage(25)==105
+doAssert VenomArcher.heroArmorHundredths(1)==194
+doAssert VenomArcher.heroMovePerTick(25)==referenceStep(285)
+doAssert VenomArcher.heroAttackRange==referenceDistance(575)
+doAssert VenomArcher.heroSpec.reference.projectileSpeed==1200
+for rank in 1'i32 .. 4:
+  let q=CausticBolts.abilitySpec(rank)
+  let w=WitheringVenom.abilitySpec(rank)
+  let e=BarbedScales.abilitySpec(rank)
+  doAssert q.damage==4+6*rank and q.attackBonus==1
+  doAssert q.slowPercent==10*rank and q.manaCost==20 and q.durationTicks==ticks(2)
+  doAssert q.cooldownTicks==ticks([4'i32,3,0,0][rank-1]) and q.autocast
+  doAssert w.passive and w.bonusPercent==40*rank
+  doAssert e.passive and e.damage==5+5*rank and e.bonusPercent==5+5*rank
+  for slot in PrimaryAbility .. PassiveAbility:
+    doAssert slot.abilityRequiredLevel(rank)==2*rank-1
+for rank in 1'i32 .. 3:
+  let r=VirulentSting.abilitySpec(rank)
+  doAssert r.damage==[60'i32,100,145][rank-1] and r.slowPercent==20+20*rank
+  doAssert r.manaCost==[125'i32,175,250][rank-1]
+  doAssert r.cooldownTicks==ticks([80'i32,50,30][rank-1])
+  doAssert r.durationTicks==millisecondsToTicks(5100) and r.range==referenceDistance(500)
+  doAssert UltimateAbility.abilityRequiredLevel(rank)==6+5*(rank-1)
+
+echo "Checking all five health bands, inclusive boundaries, flooring and non-heroes"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.abilityLevels[SecondaryAbility]=rank
+  let e=w.heroes[1]
+  e.maxHp=1000
+  for (health,factor) in [(1000,1),(801,1),(800,2),(601,2),(600,4),(401,4),(400,8),(201,8),(200,16),(1,16)]:
+    e.hp=health.int32
+    doAssert w.venomBandBonus(h,e.id)==5*rank*factor.int32 div 2
+  w.footmen[0].hp=FootmanHp
+  doAssert w.venomBandBonus(h,1000)==5*rank div 4
+  w.footmen[0].hp=1
+  doAssert w.venomBandBonus(h,1000)==20*rank
+  e.team=RedTeam
+  doAssert w.venomBandBonus(h,e.id)==0
+
+block:
+  let w=fixture()
+  w.heroes[1].maxHp=1000;w.heroes[1].hp=801;w.heroes[1].damageRemainder=9999
+  doAssert w.venomBandBonus(w.heroes[0],101)==10 # 800.0001 HP is still above 80%.
+  w.heroes[1].hp=800
+  doAssert w.venomBandBonus(w.heroes[0],101)==20
+
+echo "Checking two nonstacking poison pulses, phase-preserving refresh and lethal damage"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  w.applyVenomPoison(CausticBolts,100,101,rank)
+  w.advance(1)
+  doAssert w.heroes[1].venom.moveSlow==10*rank
+  doAssert w.heroes[1].venom.attackSlow==10*rank
+  w.advance(millisecondsToTicks(1000)-1)
+  doAssert w.heroes[1].hp==10000-(4+6*rank)*75 div 100
+  w.advance(millisecondsToTicks(2000)-millisecondsToTicks(1000))
+  doAssert w.heroes[1].hp==10000-2*(4+6*rank)*75 div 100
+  doAssert w.venomPoisons.len==0 and w.heroes[1].venom.moveSlow==0
+block:
+  let w=fixture()
+  w.applyVenomPoison(CausticBolts,100,101,1)
+  w.advance(20)
+  w.applyVenomPoison(CausticBolts,100,101,4)
+  doAssert w.venomPoisons.len==1
+  w.advance(millisecondsToTicks(1000)-20)
+  doAssert w.heroes[1].hp==9979 # Latest rank, original pulse clock.
+  w.heroes[0].hp=0;w.heroes[0].state=Dying
+  w.heroes[1].hp=1
+  w.advance(ticks(2))
+  doAssert w.heroes[1].hp<=0
+
+block:
+  let w=fixture()
+  w.applyVenomPoison(CausticBolts,100,101,4)
+  w.advance(1)
+  inc w.heroes[1].venom.dispelSerial
+  w.advance(ticks(3))
+  doAssert w.heroes[1].hp==10000 and w.heroes[1].venom.moveSlow==0
+
+echo "Checking extra magic resistance, pure damage, retaliation, pinned rank and immunity"
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  # Lina rank-one nuke is 450; ordinary hero resistance then 25% extra resistance.
+  w.magic(101,100) # Rank-one Arcane Meteor supplies 450 magical damage.
+  doAssert h.hp==9747 and h.damageRemainder==1250
+  doAssert w.venomPoisons.len==1 and w.venomPoisons[0].kind==BarbedScales
+  w.advance(ticks(1))
+  doAssert w.heroes[1].hp==9982 # 25*75%, floored, fractional carry retained.
+  doAssert w.heroes[1].venom.moveSlow==25
+  h.abilityLevels[PassiveAbility]=1
+  w.physical(101,100,10)
+  doAssert w.venomPoisons.len==1 and w.venomPoisons[0].rank==4
+  let before=h.hp
+  w.casts.add SpellCast(ability:VoidBlade,heroId:101,targetId:100,level:4,
+    released:true,position:h.position,effectStarted:w.tick-1,ends:w.tick+10)
+  w.advanceSpells()
+  doAssert h.hp==before-100 # Pure damage is not reduced by Barbed Scales.
+block:
+  let w=fixture()
+  w.heroes[1].grove.repelTicks=ticks(10)
+  w.physical(101,100,100)
+  doAssert w.venomPoisons.len==0
+  w.physical(10,100,100) # Tower sources are excluded.
+  doAssert w.venomPoisons.len==0
+block:
+  let w=fixture()
+  w.physical(101,100,100)
+  w.advance(millisecondsToTicks(4000))
+  doAssert w.heroes[1].hp==9925 # Four 25-damage pulses, hero resistance.
+  doAssert w.venomPoisons.len==1 # Strict expiry is checked at the next callback.
+  w.advance(ticks(1))
+  doAssert w.venomPoisons.len==0 and w.heroes[1].venom.moveSlow==0
+
+echo "Checking homing ultimate, five pulses, decaying slows, immunity and caster death"
+for rank in 1'i32 .. 3:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.abilityLevels[UltimateAbility]=rank
+  doAssert w.applyCastTarget(100,UltimateAbility.ord.int32,101)
+  w.advance(millisecondsToTicks(300))
+  doAssert w.venomPoisons.len==0
+  w.advance(ticks(1))
+  doAssert w.venomPoisons.len==1
+  let impact=w.venomPoisons[0].started
+  h.hp=0;h.state=Dying
+  w.advance(1)
+  doAssert w.heroes[1].venom.moveSlow==20+20*rank
+  let remaining=impact+millisecondsToTicks(1000)-w.tick
+  w.advance(remaining)
+  doAssert w.heroes[1].venom.moveSlow==(20+20*rank)*4 div 5
+  w.advance(impact+millisecondsToTicks(5100)-w.tick)
+  doAssert w.heroes[1].hp==10000-VirulentSting.abilitySpec(rank).damage*5*75 div 100
+  doAssert w.venomPoisons.len==0 and w.heroes[1].venom.strikeTicks==0
+block:
+  let w=fixture()
+  w.heroes[1].grove.repelTicks=ticks(10)
+  doAssert w.applyCastTarget(100,UltimateAbility.ord.int32,101)
+  w.advance(ticks(1))
+  doAssert w.venomPoisons.len==1
+  w.advance(1)
+  doAssert w.heroes[1].venom.moveSlow==80
+  w.advance(ticks(6))
+  doAssert w.heroes[1].hp==10000
+
+echo "Checking allied hero deny boundary, original deny rewards and clone/hash state"
+block:
+  let w=fixture()
+  let ally=w.heroes[1]
+  let denier=w.heroes[2]
+  ally.maxHp=1000;ally.hp=250
+  w.applyVenomPoison(VirulentSting,100,101,1)
+  doAssert not w.canDeny(denier,ally.id)
+  ally.hp=249
+  doAssert w.canDeny(denier,ally.id)
+  doAssert not w.canDeny(ally,ally.id)
+  let gold=denier.gold
+  let xp=denier.totalXp
+  doAssert w.applyAttackTarget(105,101)
+  w.physical(105,101,1000)
+  doAssert ally.hp<=0 and w.denyEffects.len==1
+  doAssert denier.gold==gold and denier.totalXp==xp
+  let c=w.clone()
+  let old=Game(world:w).stateHash()
+  inc w.venomPoisons[0].rank
+  doAssert Game(world:w).stateHash()!=old
+  w.restore(c)
+  doAssert Game(world:w).stateHash()==old
+
+echo "Checking real manual/autocast attacks, mana/cooldown, target rank snapshot and evasion"
+proc battle():Game =
+  result=newGame(generateMap(54),100000,10,false,ReplayData(),drafting=false)
+  let w=result.world
+  w.camps.setLen(0);w.spawnTimerTicks=100000;w.heroTurnTicks=100000
+  for h in w.heroes:
+    h.hp=0;h.state=Dying;h.deathTicks= -100000
+  for b in w.buildings.mitems:b.hp=0
+  let h=w.heroes[0]
+  h.class=VenomArcher;h.level=1;h.abilityLevels=[1'i32,1,0,0]
+  h.refreshHeroStats();h.hp=h.maxHp;h.state=Marching;h.mana=1000;h.maxMana=1000;h.spellsReady=false
+  let mid=lanePathPoints[1][lanePathPoints[1].len div 2]
+  const Unit=WorldScale div PathUnitsPerTile
+  h.place(WorldPoint(x:mid.x*Unit,y:mid.y*Unit,z:mid.z*Unit))
+  let e=w.heroes[5]
+  e.class=DemonHunter;e.hp=10000;e.maxHp=10000;e.state=Marching
+  e.abilityLevels=[0'i32,0,4,0];e.night.evadeFailures=100
+  var point=h.position;point.z+=referenceDistance(500);e.place(point)
+  w.applyControl(e.id,StunControl,ticks(100))
+  for team in Team:
+    for cell in w.teamVisible[team.ord].mitems:cell=255
+
+block:
+  let g=battle()
+  let w=g.world
+  let h=w.heroes[0]
+  let e=w.heroes[5]
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,h.id)
+  doAssert h.abilityToggled(PrimaryAbility)
+  doAssert w.applyAttackTarget(h.id,e.id)
+  var fired=0
+  for i in 0 ..< 100:
+    g.tickWorld(nil)
+    for shot in w.towerShots:
+      if shot.sourceId==h.id and shot.started==w.tick and shot.causticRank>0:
+        inc fired
+        doAssert shot.causticRank==1 and shot.damage in 47 .. 49
+        doAssert h.cooldowns[PrimaryAbility]==ticks(4)
+    if e.night.evadeFailures==0:break
+  doAssert fired==1 and e.hp==10000 and w.venomPoisons.len==0
+  doAssert h.mana in 980 .. 981
+  doAssert not w.applyCastTarget(h.id,PrimaryAbility.ord.int32,e.id)
+  doAssert h.lastActionError==ActionCooldown
+  e.abilityLevels[PassiveAbility]=0
+  h.cooldowns[PrimaryAbility]=0
+  h.abilityLevels[PrimaryAbility]=4
+  h.swingTicks= -1;h.damageLanded=false
+  for i in 0 ..< 100:
+    g.tickWorld(nil)
+    if w.venomPoisons.len>0:break
+  doAssert w.venomPoisons.len==1 and w.venomPoisons[0].rank==4
+  h.abilityLevels[PrimaryAbility]=1
+  doAssert w.venomPoisons[0].rank==4
+
+block:
+  let g=battle()
+  let w=g.world
+  let h=w.heroes[0]
+  let e=w.heroes[5]
+  doAssert not h.abilityToggled(PrimaryAbility)
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,e.id)
+  doAssert not h.abilityToggled(PrimaryAbility)
+  doAssert h.heroAttackRange==referenceDistance(600)
+  doAssert h.mana==1000
+  let c=w.clone()
+  for i in 0 ..< 14:g.tickWorld(nil)
+  doAssert h.mana<1000
+  w.restore(c)
+  doAssert w.heroes[0].mana==1000 and w.heroes[0].ranger.manualArrowTarget==e.id
+
+echo "Venom Archer tests passed"

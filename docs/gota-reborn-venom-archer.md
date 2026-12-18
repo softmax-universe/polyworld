@@ -1,0 +1,139 @@
+# Venom Archer: normal 6.78c poison carry
+
+The approved Viper mapping becomes **Venom Archer**, class ID 11, with
+**Caustic Bolts**, **Withering Venom**, **Barbed Scales** and **Virulent Sting**.
+There are 12 draft choices / 48 core abilities and ten match seats. Gameplay
+version is 104; the replay container remains version 9. Existing enum IDs remain
+unchanged. Default five-player team rosters remain unchanged.
+
+## Authority and source traces
+
+The sole numerical authority is the ignored `tmp/dota-6.78c/DotA v6.78c.w3x`,
+SHA-256 `ecff987f7df6cbb3c5b1cc82c8eab32b3f96ac2e95b86789d02e6b5fbdd7b087`.
+No map, extracted script, object table, terrain or reference artwork is committed.
+These independently implemented functional rules follow normal ranks, not
+extended ranks or later-patch upgrades.
+
+Hero object **EC77** supplies the attributes, weapon, movement and sight data.
+It is not the other native Viper unit row Naka. UnitBalance, UnitWeapons,
+UnitData and NightElfUnitFunc supply:
+
+| Property | Reference value |
+| --- | --- |
+| Strength | 20 + 1.9 per level |
+| Agility, primary | 21 + 2.5 per level |
+| Intelligence | 15 + 1.8 per level |
+| Base life / mana contribution | 150 life; shared attribute formulas |
+| Base regeneration | 0.25 HP/s, plus shared strength regeneration |
+| Base attack roll | 22 + 1d3, plus agility; level-one 44–46 |
+| Attack interval / attack point | 1.7s / 0.33s, adjusted by attack speed |
+| Attack backswing | 1s |
+| Cast point / backswing | 0.3s / 0.51s |
+| Attack range / projectile speed | 575 / 1200 Warcraft units/s |
+| Movement / turn rate | 285 units/s / 0.4 |
+| Sight day / night | 1800 / 800 |
+| Collision / hover height | 24 / 150 |
+| Derived level-one / level-25 HP | 530 / 1385 |
+| Derived level-one / level-25 mana | 195 / 754 |
+| Level-one armor | 1.94, from agility and the shared hero armor offset |
+
+Ordinary skills train at hero levels **1/3/5/7**, ultimate at **6/11/16**.
+Hero levels grant attributes and normal attack damage through primary agility;
+spell damage follows skill rank, with no automatic hero-level amplification.
+Attack/cast backswing, exact native turning and hovering are not new engine
+implementations. The playable hero uses Polyworld's own Ranger model/portrait
+and ground navigation, rather than reproducing the reference flying appearance.
+
+## Four abilities
+
+| GotA ability | Source | Normal-rank values |
+| --- | --- | --- |
+| Q Caustic Bolts | Poison Attack, A09V / AEpa | +1 physical attack damage; 10/16/22/28 magical DPS; 10/20/30/40% attack and movement slow; two seconds; mana 20; cooldown 4/3/0/0s; manual range 600 |
+| W Withering Venom | Nethertoxin, A1A3 and S84/S94/S74 | Base bonus 2.5 × rank, doubles at each 80/60/40/20% health boundary; half against nonheroes; integer floor after scaling; attack-start bonus lasts 0.35s |
+| E Barbed Scales | Corrosive Skin, A0MM and SA4–SE4 | Additional magic resistance 10/15/20/25%; retaliation 10/15/20/25 magical DPS and matching attack/movement slow; four-second refresh deadline |
+| R Virulent Sting | Viper Strike, A080 / AEsh | 60/100/145 magical DPS; initial attack/movement slow 40/60/80%; duration 5.1s; mana 125/175/250; cooldown 80/50/30s; range 500; homing speed 1200 |
+
+### Attack modifier and health bands
+
+A09V has no binary overrides. DataA is the single extra attack damage;
+DataB is poison DPS, DataC/D are attack/movement slow and stacking type 8
+allows lethal poison without stacking damage or speed modifiers. Autocast uses
+the ordinary 575 attack range; a manual enemy-target order uses 600. Self-target
+cast toggles autocast. Mana and cooldown are spent on release, and the projectile
+snapshots rank. Missed attacks do not apply poison. Successful repeated hits
+refresh the deadline, preserving the existing one-second pulse phase. Immunity
+and the supported ordinary dispel remove the Q poison. Native orb priority,
+autocast event sequencing and inherited poison clock details remain adapters.
+
+The W script calculates health at attack start, not projectile impact. Exact
+80/60/40/20% belongs to the next doubled band. At rank one the hero bonuses
+are 2/5/10/20/40; nonheroes, including buildings, get 1/2/5/10/20 after flooring.
+At rank four the maximum is 160 against heroes and 80 against other targets.
+The script applies flat attack damage through B61 and clears it after 0.35s.
+The adapter snapshots the bonus at swing start and expires it on that deadline;
+a heavily slowed attack can lose it before release. Source manual-cast and
+attack-start triggers share a lock; unusual cancellation/reordering of those
+native events is not claimed to be identical.
+
+### Retaliation and resistance
+
+A0MM's native item-defense factor supplies the extra multiplicative magical
+resistance: with normal hero resistance, rank four receives 75% × 75% of
+ordinary magical damage. Physical and pure damage do not receive this reduction.
+Any enemy nonstructure damage source can trigger the scripted retaliation,
+including a caster or periodic-damage source; immune attackers are excluded.
+The source's MHI test is its magic-immunity predicate. Retaliation is registered
+before supported shield absorption for positive incoming damage; native zero-hit,
+owned-dummy, illusion-owner and special unit-category behavior remains unverified.
+
+SB4 uses a global per-victim deadline, not a timer per caster. Refresh extends
+the deadline while preserving the first source, rank and pulse phase. SA4 checks
+once per second and removes the helpers if the deadline is **strictly earlier**
+than the callback or the target is immune. Thus the deterministic adapter permits
+a fourth pulse exactly at four seconds, removing its slow on the next callback
+if no refresh occurs. Native floating timer boundaries and a possible late-refresh
+window can differ. Caster death does not cancel a released timer. E's magic
+resistance remains a passive separate from the removable retaliation status.
+
+### Homing ultimate and native engine interpretation
+
+A080 has no normal-rank binary overrides. DataA is DPS; DataB/C are slows,
+DataD is the one-second decay interval, and **Cast1=1 is AEsh's poison pulse
+interval**, not the hero's cast point. The normal ranks have no authored DataE
+initial damage. The adapter therefore deals five pulses at seconds 1–5 after
+impact, totalling 300/500/725 before resistance, with no upfront nuke.
+
+The slow recovers linearly by 8/12/16 percentage points per second. Damage is
+blocked by spell immunity, but the slow applies through immunity. Afflicted
+allied heroes strictly below 25% maximum life can be explicitly attacked and
+denied; this path grants no ordinary kill gold/XP. Enemy deny-XP sharing remains
+a separate migration. Caster death after release does not cancel the projectile
+or poison. Native Shadow Strike dispel/buff-removal exceptions, repeated ultimate
+refreshes, and exact subsecond recovery/event priority are not fully reproduced.
+
+Supporting interpretation only: [AEpa bonus damage](https://www.hiveworkshop.com/threads/spell-ability-damage-types-and-what-they-mean.316271/),
+[AEsh pulse interval](https://www.hiveworkshop.com/threads/shadowstrike-casting-time-like-in-x-seconds-before-casting.301135/),
+[legacy slow and deny behavior](https://www.dotawiki.de/index.php?title=Viper).
+All actual balance values above come from the archive. Slows currently combine
+additively in GotA's shared slow model; native buff stacking priority is unverified.
+Timers round to the existing 30ms simulation steps, with repeating callbacks
+derived from their initial timestamp to avoid accumulated rounding drift.
+
+## Original art and verification
+
+Four new colorful 128×128 RGBA paintings, descriptions, CC0 provenance and hashes
+are stored in `polyworld_art/abilities/` (art commit `7c30a55`). They use original text-only generation,
+without external artwork. The hero model and portrait remain shared original
+assets pending a bespoke character.
+
+`test_venom_archer.nim` checks attributes, all rank gates, health-band boundaries
+and flooring, nonhero bonuses, poison refresh/dispels/lethality, resistance and
+pure damage, retaliation source/rank retention, immunity and strict deadline,
+homing and five pulses, slow recovery, caster death, allied deny boundaries and
+rewards, real manual/autocast release, cooldown/mana, evasion and clone/hash state.
+Roster, draft, bot, combat, replay, network and native frontend checks accompany
+this port. The reference policies enable the new attack toggle and support its
+single-target ultimate; their mirrored sources remain identical.
+
+Validation completed: 40 relevant test modules and the native GotA build pass.
+Scoped new-art image, color, manifest hash, catalog coverage and LFS checks pass.

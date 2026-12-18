@@ -87,6 +87,11 @@ type
     startLayer, startX, startZ, finishLayer, finishX, finishZ: int
     tieOrder: PathTieOrder
 
+  VenomStatus* = object
+    moveSlow*, attackSlow*, bonusTicks*, bonusDamage*, dispelSerial*, strikeTicks*: int32
+  VenomPoison* = object
+    source*, target*, rank*, started*, next*, ends*, pulses*, dispelSerial*: int32
+    kind*: Ability
   GuardianStatus* = object
     callTicks*, tauntTicks*, tauntSource*, spinTicks*, victoryTicks*: int32
     hungerTicks*, hungerMovePercent*, auraMilliseconds*: int32
@@ -172,6 +177,7 @@ type
     night*: NightStatus
     ember*: EmberStatus
     guardian*: GuardianStatus
+    venom*: VenomStatus
     controls*: array[ControlEffect, ControlTimer]
 
   HeroOrder* = object
@@ -259,6 +265,7 @@ type
     night*: NightStatus
     ember*: EmberStatus
     guardian*: GuardianStatus
+    venom*: VenomStatus
     vitalFailures*: int32
     cinder*: CinderStatus
     controls*: array[ControlEffect, ControlTimer]
@@ -349,12 +356,12 @@ type
     gold*, xp*: int
 
   DenyEffect* = object
-    ## Records one hero's lethal basic hit against an allied lane creep.
+    ## Records one hero's lethal basic hit against a denyable allied unit.
     heroId*, victimId*: int32
     position*: WorldPoint
 
   TowerShot* = object
-    sourceId*, targetId*, damage*, rimeRank*, vitalStun*: int32
+    sourceId*, targetId*, damage*, rimeRank*, vitalStun*, causticRank*: int32
     team*: Team
     previous*, position*: WorldPoint
     started*, impact*: int32
@@ -368,7 +375,7 @@ type
     detail: int32
     priority: uint32
     sourceKey: HitKey
-    rimeRank, vitalStun: int32
+    rimeRank, vitalStun, causticRank: int32
     cannotMiss: bool
   DeathReward = object
     target, source: int32
@@ -390,6 +397,7 @@ type
     scars*: seq[ScarStack]
     grudges*: seq[GrudgeTimer]
     guardianStarts*: seq[AttackStart]
+    venomPoisons*: seq[VenomPoison]
     itemUses*: seq[ItemUse]
     attackEffects*: seq[AttackEffect]
     rewardEffects*: seq[RewardEffect]
@@ -1233,11 +1241,16 @@ proc applyKnightCleave*(world:World,hero:Hero,damage,targetId:int32,
 proc hitTarget(
     world: World, kind: HitKind, target, damage, source: int32,
     cause = BasicAttack, detail = 0'i32, fraction = 0'i32, rimeRank = 0'i32, vitalStun = 0'i32,
-    cannotMiss = false, evasionChecked = false
+    cannotMiss = false, evasionChecked = false, causticRank = 0'i32
 )
   ## Collects a hit during the tick or resolves an isolated command directly.
 
+proc applyVenomPoison*(world:World,kind:Ability,source,target,rank:int32)
+proc venomRetaliate(world:World,victim,source:int32)
+
 proc abilityToggled*(hero: Hero, slot: HeroAbilitySlot): bool =
+  if hero.class==VenomArcher and slot==PrimaryAbility and hero.abilityLevels[slot]>0:
+    return hero.ranger.arrowsAuto
   if hero.class != Ranger or hero.abilityLevels[slot] <= 0: return false
   if slot == PrimaryAbility: hero.ranger.arrowsAuto
   elif slot == PassiveAbility: not hero.ranger.creepsDisabled
@@ -1245,6 +1258,14 @@ proc abilityToggled*(hero: Hero, slot: HeroAbilitySlot): bool =
 
 proc rangerAgility*(hero: Hero): int32 =
   hero.class.heroAgility(hero.level) + hero.ranger.bonusAgility * 100
+
+proc clearVenomTarget(world:World,id:int32) =
+  var write=0
+  for poison in world.venomPoisons:
+    if poison.target!=id:
+      world.venomPoisons[write]=poison
+      inc write
+  world.venomPoisons.setLen(write)
 
 proc clearRangerLifeState(hero: Hero) =
   ## Toggles and periodic phases survive death; temporary combat state does not.
@@ -1330,6 +1351,8 @@ proc rangerMovePenalty(status: RangerStatus): int32 =
 
 proc heroAttackRange*(hero: Hero): int32 =
   result = hero.class.heroAttackRange
+  if hero.class==VenomArcher and hero.ranger.manualArrowTarget!=0:
+    result=referenceDistance(600)
   if hero.class == Crossbowman:
     result = referenceDistance(550 + FinalMeasure.abilitySpec(hero.abilityLevels[PassiveAbility]).rangeBonusUnits)
 
@@ -1350,7 +1373,7 @@ proc spellImmune*(world: World, id: int32): bool =
 
 proc immunityAllows*(ability: Ability): bool =
   ## Universal auras, physical cleave/bash and self buffs remain applicable.
-  ability in {IronChallenge,ReprisalWhirl,SeveringVerdict,NatureTalisman,GolemSeed,LionGuard,LodestoneSurge,
+  ability in {VirulentSting,IronChallenge,ReprisalWhirl,SeveringVerdict,NatureTalisman,GolemSeed,LionGuard,LodestoneSurge,
     DarkEclipse,BlazingBlade,InfernoAegis,DreadTotem,VoidPortal}
 
 proc spellBlocked*(world: World, id: int32, ability: Ability): bool =
@@ -1396,6 +1419,7 @@ proc burstShell*(world: World, targetId: int32)
 
 proc dispelDuskDebuffs[T: Hero | Footman](target: var T) =
   ## The map removes negative engine buffs and its custom disable abilities.
+  inc target.venom.dispelSerial
   target.controls = default(typeof(target.controls))
   target.frost.slowTicks = 0
   target.dusk.winterMarkTicks = 0
@@ -1604,6 +1628,11 @@ proc applyDamage[T: Hero | Footman](
       not (Ability(detail) == AfterlightSickle and source == target.id):
         # Hero column of the map's active Magic/Spells damage row is 0.75.
         scaledDamage = scaledDamage * 75 div 100
+        if target.class==VenomArcher and target.abilityLevels[PassiveAbility]>0:
+          scaledDamage=scaledDamage*(100-BarbedScales.abilitySpec(target.abilityLevels[PassiveAbility]).bonusPercent) div 100
+  when T is Hero:
+    if target.class==VenomArcher and scaledDamage>0 and cause!=Execution:
+      world.venomRetaliate(target.id,source)
   if cause == AbilityEffect and detail == SanguineChalice.ord.int32:
     # Native poison does not finish a victim; retain its tiny authored damage.
     scaledDamage = min(scaledDamage, max(0'i64,
@@ -1875,7 +1904,7 @@ proc knightAttackDamage(hero: Hero, base: int32): int32 =
   var damage = base + hero.ranger.bonusAgility
   if hero.knight.mightTicks > 0 and hero.knight.mightDelayTicks == 0:
     damage += (base + hero.ranger.bonusAgility) * [100'i32, 150, 200][clamp(hero.knight.mightRank - 1, 0'i32, 2'i32)] div 100
-  damage + hero.heroItemBonus().damage + hero.ranger.auraDamage + hero.ember.furnaceDamage
+  damage + hero.heroItemBonus().damage + hero.ranger.auraDamage + hero.ember.furnaceDamage + hero.venom.bonusDamage
 
 proc heroAttackDamage*(hero: Hero): int32 =
   ## Returns basic-attack damage including current buffs and held equipment.
@@ -1964,7 +1993,7 @@ proc heroAttackTicks*(world: World, hero: Hero): int32 =
   let slow = if hero.frost.slowTicks > 0: 2000'i32 else: 0'i32
   if hero.class.heroSpec.reference.enabled:
     let milliseconds = hero.class.heroSpec.reference.baseAttackMilliseconds
-    let speed = clamp(10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed + hero.nightAttackSpeed + hero.emberAttackSpeed - hero.grove.groveSlow * 100 - slow,2000'i32,50000'i32)
+    let speed = clamp(10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed + hero.nightAttackSpeed + hero.emberAttackSpeed - hero.grove.groveSlow * 100 - hero.venom.attackSlow * 100 - slow,2000'i32,50000'i32)
     return millisecondsToTicks((int64(milliseconds) * 10000 + speed - 1) div speed)
   let speed = max(2000'i32, 10000 + hero.dusk.duskAttackSpeed - hero.grove.groveSlow * 100 - slow)
   (base * 10000 + speed - 1) div speed
@@ -1973,7 +2002,7 @@ proc heroHitTicks*(world: World, hero: Hero): int32 =
   ## Returns the basic-attack impact tick shared with its visual animation.
   if hero.class.heroSpec.reference.enabled:
     let slow = if hero.frost.slowTicks > 0: 2000'i32 else: 0'i32
-    let speed = clamp(10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed + hero.nightAttackSpeed + hero.emberAttackSpeed - hero.grove.groveSlow * 100 - slow,2000'i32,50000'i32)
+    let speed = clamp(10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed + hero.nightAttackSpeed + hero.emberAttackSpeed - hero.grove.groveSlow * 100 - hero.venom.attackSlow * 100 - slow,2000'i32,50000'i32)
     return millisecondsToTicks((int64(hero.class.heroSpec.reference.attackPointMilliseconds) *
       10000 + speed - 1) div speed)
   world.heroAttackTicks(hero) * 45 div 100
@@ -1994,7 +2023,7 @@ proc heroAttackCooldown*(world: World, hero: Hero): int32 =
 proc heroMoveSpeed*(hero: Hero): int32 =
   ## Returns movement distance including held equipment.
   result = heroMovePerTick(hero.class, hero.level) + hero.heroItemBonus().movePerTick
-  let speedPercent = 100'i32 - hero.ranger.rangerMovePenalty + hero.dusk.duskMovePercent + hero.cinderMovePercent - hero.grove.groveSlow -
+  let speedPercent = 100'i32 - hero.ranger.rangerMovePenalty + hero.dusk.duskMovePercent + hero.cinderMovePercent - hero.grove.groveSlow - hero.venom.moveSlow -
     (if hero.veil.slowTicks > 0: hero.veil.slowPercent else:0) -
     (if hero.night.slowTicks>0:50 else:0) -
     (if hero.ember.shockTicks>0:hero.ember.shockPercent else:0) +
@@ -2504,7 +2533,7 @@ proc tryMove(
     footman.body,
     toPlanar(direction),
     worldToTiles(clamp(FootmanMovePerTick *
-      (100'i32 - footman.ranger.rangerMovePenalty - footman.grove.groveSlow -
+      (100'i32 - footman.ranger.rangerMovePenalty - footman.grove.groveSlow - footman.venom.moveSlow -
         (if footman.veil.slowTicks > 0: footman.veil.slowPercent else:0) -
         (if footman.night.slowTicks>0:50 else:0) -
         (if footman.ember.shockTicks>0:footman.ember.shockPercent else:0) -
@@ -3686,9 +3715,15 @@ proc applyAttackMove*(world: World, heroId, mapX, mapY: int32,
   )
 
 proc canDeny*(world: World, hero: Hero, targetId: int32): bool =
-  ## Allows an explicit basic attack on an allied lane creep below half HP.
+  ## Allows lane-creep denies below half HP and afflicted hero denies below 25%.
   if hero == nil or targetId == 0:
     return false
+  let ally=world.heroIndex(targetId)
+  if ally>=0:
+    let unit=world.heroes[ally]
+    return unit.id!=hero.id and unit.team==hero.team and unit.hp>0 and
+      unit.state!=Dying and unit.venom.strikeTicks>0 and
+      (int64(unit.hp)*10000-unit.damageRemainder)*4<int64(unit.maxHp)*10000
   let index = world.footmanIndex(targetId)
   if index < 0:
     return false
@@ -4082,7 +4117,7 @@ proc footmanAttackRange*(kind: CreepKind): int32 =
 
 proc footmanAttackTicks(unit: Footman): int32 =
   let base = footmanAttackTicks(unit.swingClip)
-  let speed = max(2000'i32, 10000 + unit.dusk.duskAttackSpeed - unit.grove.groveSlow * 100 -
+  let speed = max(2000'i32, 10000 + unit.dusk.duskAttackSpeed - unit.grove.groveSlow * 100 - unit.venom.attackSlow * 100 -
     (if unit.frost.slowTicks > 0: 2000'i32 else: 0'i32))
   (base * 10000 + speed - 1) div speed
 
@@ -4127,6 +4162,22 @@ proc winterAttackBoon*(world: World, attackerId, targetId: int32) =
   if hero >= 0: world.heroes[hero].dusk.winterBoon(rank)
   elif creep >= 0: world.footmen[creep].dusk.winterBoon(rank)
 
+proc venomBandBonus*(world:World,hero:Hero,target:int32):int32 =
+  if hero.class!=VenomArcher or hero.abilityLevels[SecondaryAbility]<=0:return
+  for i in 0 ..< world.rawWorldObjectCount:
+    var obj:WorldObject
+    if world.rawWorldObjectAt(i,obj) and obj.id==target:
+      if obj.faction==hero.team.ord.int32 or not obj.alive or obj.maxHp<=0:return
+      let h=world.heroIndex(target)
+      let c=world.footmanIndex(target)
+      let fraction=if h>=0:world.heroes[h].damageRemainder elif c>=0:world.footmen[c].damageRemainder else:0'i32
+      let life=int64(obj.hp)*10000-fraction
+      var multiplier=1'i64
+      for boundary in [80'i64,60,40,20]:
+        if life*100<=int64(obj.maxHp)*10000*boundary:multiplier*=2
+      let denominator=if h>=0:2'i64 else:4'i64
+      return int32(5*hero.abilityLevels[SecondaryAbility].int64*multiplier div denominator)
+
 proc startSwing(world: World, footman: var Footman) =
   ## Begins a randomly selected attack animation and damage cycle.
   footman.dusk.winterBoon(world.winterAttackRank(footman.id,
@@ -4138,6 +4189,9 @@ proc startSwing(world: World, footman: var Footman) =
 
 proc startSwing(world: World, hero: Hero) =
   ## Begins a randomly selected hero melee animation and damage cycle.
+  if hero.class==VenomArcher and hero.venom.bonusTicks==0:
+    hero.venom.bonusDamage=world.venomBandBonus(hero,hero.attackObjectId)
+    hero.venom.bonusTicks=millisecondsToTicks(350)
   world.guardianStarts.add AttackStart(source:hero.id,target:hero.attackObjectId)
   hero.dusk.winterBoon(world.winterAttackRank(hero.id, hero.attackObjectId))
   if hero.night.blinkTicks>0:
@@ -4282,7 +4336,7 @@ proc advanceTowerShots*(world: World) =
         shot.position = target
         shot.impact = world.tick
         world.hitTarget(hitKind,shot.targetId,shot.damage,shot.sourceId,
-          rimeRank=shot.rimeRank,vitalStun=shot.vitalStun,cannotMiss=shot.vitalStun>0)
+          rimeRank=shot.rimeRank,vitalStun=shot.vitalStun,cannotMiss=shot.vitalStun>0,causticRank=shot.causticRank)
       else:
         let
           offset = target - shot.position
@@ -4886,6 +4940,8 @@ proc respawn(world: World, hero: Hero) =
   hero.clearNightLife()
   hero.ember=EmberStatus()
   hero.guardian=GuardianStatus()
+  hero.venom=VenomStatus()
+  world.clearVenomTarget(hero.id)
   hero.controls = default(typeof(hero.controls))
   hero.recoveryItems = default(typeof(hero.recoveryItems))
   hero.recoverySources = default(typeof(hero.recoverySources))
@@ -5076,6 +5132,8 @@ proc applyDraft*(
   world.finishAction(heroId, ActionDraft, 0, classId, 0, NoActionError)
 
 proc tickGroveStatus*[T:Hero | Footman](world:World,unit:var T) =
+  unit.venom.bonusTicks=max(0'i32,unit.venom.bonusTicks-1)
+  if unit.venom.bonusTicks==0:unit.venom.bonusDamage=0
   unit.guardian.callTicks=max(0'i32,unit.guardian.callTicks-1)
   unit.guardian.tauntTicks=max(0'i32,unit.guardian.tauntTicks-1)
   unit.guardian.spinTicks=max(0'i32,unit.guardian.spinTicks-1)
@@ -5265,7 +5323,7 @@ proc winterImpact[T: Hero | Footman](world: World, target: var T, source: int32,
 proc hitTarget(
     world: World, kind: HitKind, target, damage, source: int32,
     cause = BasicAttack, detail = 0'i32, fraction = 0'i32, rimeRank = 0'i32, vitalStun = 0'i32,
-    cannotMiss = false, evasionChecked = false
+    cannotMiss = false, evasionChecked = false, causticRank = 0'i32
 ) =
   ## Collects damage without removing another unit's turn in this tick.
   if damage <= 0 and fraction <= 0:
@@ -5287,7 +5345,7 @@ proc hitTarget(
     priority = priority xor (priority shr 16)
     world.hits.add CombatHit(kind: kind, target: target, source: source,
       damage: damage, fraction: fraction, cause: cause, detail: detail, priority: priority,
-      sourceKey: sourceKey,rimeRank:rimeRank,vitalStun:vitalStun,cannotMiss:cannotMiss)
+      sourceKey: sourceKey,rimeRank:rimeRank,vitalStun:vitalStun,cannotMiss:cannotMiss,causticRank:causticRank)
     return
   if kind == UnitHit and cause == AbilityEffect and detail in 0'i32 .. Ability.high.ord.int32 and
       not (detail == AfterlightSickle.ord.int32 and source == target) and
@@ -5317,6 +5375,7 @@ proc hitTarget(
       elif creep>=0 and world.footmen[creep].hp>0:
         world.applyKnightCleave(world.heroes[attacker],damage,target,world.footmen[creep].position)
     world.applyRimeSlow(target,rimeRank)
+    if causticRank>0:world.applyVenomPoison(CausticBolts,source,target,causticRank)
     if vitalStun>0:
       world.applyControl(target,StunControl,vitalStun,source,LodestoneSurge.ord.int32)
   case kind
@@ -5361,6 +5420,8 @@ proc hitTarget(
     if victim < 0 or world.heroes[victim].hp <= 0:
       return
     let killer = if source == target: -1 else: world.heroIndex(source)
+    let deny=killer>=0 and cause==BasicAttack and world.heroes[killer].team==world.heroes[victim].team
+    if deny and not world.canDeny(world.heroes[killer],target):return
     var recipient = world.heroes[victim]
     world.winterImpact(recipient, source, cause)
     let bonus=if cause==BasicAttack:world.scarDamage(source,target) else:0
@@ -5369,17 +5430,19 @@ proc hitTarget(
       let spec = BaseAbilitySpecs[Ability(detail)]
       world.applyControl(target, spec.control, spec.controlTicks, source, detail)
     let killed = world.heroes[victim].hp <= 0
-    world.stats.hitHero(killer, victim, world.tick, TickRateNumerator, killed, TickRateDenominator)
+    world.stats.hitHero(if deny: -1 else:killer, victim, world.tick, TickRateNumerator, killed, TickRateDenominator)
     if killed:
       world.clearGrudgeOnKill(source)
       # Every accepted hit is hostile, including tower and creep hits.
       let victimTeam = world.heroes[victim].team
       let sourceCreep = world.footmanIndex(source)
-      if source == target or (sourceCreep >= 0 and world.footmen[sourceCreep].camp > 0):
+      if deny or source == target or (sourceCreep >= 0 and world.footmen[sourceCreep].camp > 0):
         inc world.teamHeroDeaths[victimTeam.ord]
       else:
         world.recordHeroKill(Team(1 - victimTeam.ord), victimTeam)
-      if killer >= 0:
+      if deny:
+        world.denyEffects.add DenyEffect(heroId:source,victimId:target,position:world.heroes[victim].position)
+      elif killer >= 0:
         world.rewardDeath(target, source)
   of StructureHit:
     let building = world.buildingIndex(target)
@@ -5472,6 +5535,24 @@ proc applyHeroHit(
           world.valueEvent(ManaChanged,hero.id,hero.id,AbilityEffect,
             VerdantArrow.ord.int32,beforeMana,hero.mana,-12)
       if hero.class == Ranger: hero.ranger.manualArrowTarget = 0
+      var caustic=0'i32
+      if hero.class==VenomArcher and hero.abilityLevels[PrimaryAbility]>0 and
+          (hero.ranger.arrowsAuto or hero.ranger.manualArrowTarget==target) and
+          hero.mana>=20 and hero.cooldowns[PrimaryAbility]==0 and
+          hero.controls[SilenceControl].ends<=world.tick and
+          not world.spellBlocked(target,CausticBolts) and
+          ((targetHero>=0 and world.heroes[targetHero].team!=hero.team) or
+           (targetFootman>=0 and world.footmen[targetFootman].faction!=hero.team.ord.int32)):
+        caustic=hero.abilityLevels[PrimaryAbility]
+        hero.mana-=20
+        hero.cooldowns[PrimaryAbility]=CausticBolts.abilitySpec(caustic).cooldownTicks
+        when defined(replayEvents):
+          world.valueEvent(ManaChanged,hero.id,hero.id,AbilityEffect,CausticBolts.ord.int32,
+            hero.mana+20,hero.mana,-20)
+          world.emit GameEvent(kind:SpellReleased,actor:world.eventEntity(hero.id),
+            target:world.eventEntity(target),cause:AbilityEffect,detail:CausticBolts.ord.int32,
+            slot:PrimaryAbility.ord.int32,related: -1)
+      if hero.class==VenomArcher:hero.ranger.manualArrowTarget=0
       var bonus, stun: int32
       if ((targetHero >= 0 and world.heroes[targetHero].team != hero.team) or
           (targetFootman >= 0 and world.footmen[targetFootman].faction != hero.team.ord.int32)) and
@@ -5479,7 +5560,7 @@ proc applyHeroHit(
         bonus = LodestoneSurge.abilitySpec(hero.abilityLevels[SecondaryAbility]).damage
         stun = millisecondsToTicks(250)
       world.towerShots.add TowerShot(sourceId: hero.id, targetId: target,
-        team: hero.team, damage: damage + bonus, rimeRank:rime, vitalStun:stun, previous: hero.position,
+        team: hero.team, damage: damage + bonus + (if caustic>0:CausticBolts.abilitySpec(caustic).attackBonus else:0), rimeRank:rime, vitalStun:stun, causticRank:caustic, previous: hero.position,
         position: hero.position, started: world.tick)
     return
   if targetFootman >= 0:
@@ -5512,6 +5593,8 @@ proc die(world: World, hero: Hero) =
   hero.clearNightLife()
   hero.ember=EmberStatus()
   hero.guardian=GuardianStatus()
+  hero.venom=VenomStatus()
+  world.clearVenomTarget(hero.id)
   hero.controls = default(typeof(hero.controls))
   inc hero.deaths
   hero.deathTicks = 0
@@ -5535,9 +5618,9 @@ proc resolveCombat(world: World) =
   world.hits.sort(proc(first, second: CombatHit): int =
     ## Gives simultaneous hit attribution a reproducible total ordering.
     cmp((first.target, first.priority, first.sourceKey, first.source,
-      first.cause, first.detail, first.damage, first.fraction,first.rimeRank,first.vitalStun,first.cannotMiss),
+      first.cause, first.detail, first.damage, first.fraction,first.rimeRank,first.vitalStun,first.cannotMiss,first.causticRank),
       (second.target, second.priority, second.sourceKey, second.source,
-      second.cause, second.detail, second.damage, second.fraction,second.rimeRank,second.vitalStun,second.cannotMiss))
+      second.cause, second.detail, second.damage, second.fraction,second.rimeRank,second.vitalStun,second.cannotMiss,second.causticRank))
   )
   var retained=0
   for read in 0 ..< world.hits.len:
@@ -5553,11 +5636,11 @@ proc resolveCombat(world: World) =
     let
       victim = world.heroIndex(hit.target)
       killer = world.heroIndex(hit.source)
-    if victim >= 0 and killer >= 0:
+    if victim >= 0 and killer >= 0 and world.heroes[victim].team!=world.heroes[killer].team:
       world.stats.hitHero(killer, victim, world.tick, TickRateNumerator, false, TickRateDenominator)
   for hit in world.hits:
     world.hitTarget(hit.kind, hit.target, hit.damage, hit.source,
-      hit.cause, hit.detail, hit.fraction,hit.rimeRank,hit.vitalStun,hit.cannotMiss,true)
+      hit.cause, hit.detail, hit.fraction,hit.rimeRank,hit.vitalStun,hit.cannotMiss,true,hit.causticRank)
   world.hits.setLen(0)
   world.resolvingHits = false
   for creep in world.footmen.mitems:
@@ -6915,6 +6998,95 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
       hero.id, spell.ability.ord.int32)
   true
 
+proc applyVenomPoison*(world:World,kind:Ability,source,target,rank:int32) =
+  let h=world.heroIndex(target)
+  let c=world.footmanIndex(target)
+  if rank<=0 or (h<0 and c<0):return
+  if kind!=VirulentSting and world.spellImmune(target):return
+  let spec=kind.abilitySpec(rank)
+  if kind==VirulentSting:
+    if h>=0:world.heroes[h].venom.strikeTicks=spec.durationTicks
+    else:world.footmen[c].venom.strikeTicks=spec.durationTicks
+  let serial=if h>=0:world.heroes[h].venom.dispelSerial else:world.footmen[c].venom.dispelSerial
+  for i in 0 ..< world.venomPoisons.len:
+    var old=world.venomPoisons[i]
+    if old.target==target and old.kind==kind and old.ends>=world.tick:
+      old.ends=world.tick+spec.durationTicks
+      if kind!=BarbedScales:
+        old.source=source
+        old.rank=rank
+        old.dispelSerial=serial
+      world.venomPoisons[i]=old
+      return
+  world.venomPoisons.add VenomPoison(source:source,target:target,rank:rank,kind:kind,
+    started:world.tick,next:world.tick+millisecondsToTicks(1000),
+    ends:world.tick+spec.durationTicks,dispelSerial:serial)
+
+proc venomRetaliate(world:World,victim,source:int32) =
+  let index=world.heroIndex(victim)
+  if index<0 or world.heroes[index].abilityLevels[PassiveAbility]<=0:return
+  let h=world.heroIndex(source)
+  let c=world.footmanIndex(source)
+  if (h<0 and c<0) or world.spellImmune(source):return
+  let team=world.heroes[index].team
+  if (h>=0 and (world.heroes[h].team==team or world.heroes[h].hp<=0)) or
+      (c>=0 and (world.footmen[c].faction==team.ord.int32 or world.footmen[c].hp<=0)):return
+  world.applyVenomPoison(BarbedScales,victim,source,world.heroes[index].abilityLevels[PassiveAbility])
+
+proc updateVenomMechanics*(world:World) =
+  for hero in world.heroes:
+    hero.venom.moveSlow=0;hero.venom.attackSlow=0;hero.venom.strikeTicks=0
+  for creep in world.footmen.mitems:
+    creep.venom.moveSlow=0;creep.venom.attackSlow=0;creep.venom.strikeTicks=0
+  var write=0
+  var pending:seq[tuple[source,target,damage:int32,kind:Ability]]
+  for read in 0 ..< world.venomPoisons.len:
+    var poison=world.venomPoisons[read]
+    let h=world.heroIndex(poison.target)
+    let c=world.footmanIndex(poison.target)
+    if (h<0 and c<0) or (h>=0 and world.heroes[h].hp<=0) or (c>=0 and world.footmen[c].hp<=0):continue
+    let serial=if h>=0:world.heroes[h].venom.dispelSerial else:world.footmen[c].venom.dispelSerial
+    if poison.kind==CausticBolts and (serial!=poison.dispelSerial or world.spellImmune(poison.target)):continue
+    let spec=poison.kind.abilitySpec(poison.rank)
+    if world.tick>=poison.next:
+      if poison.kind==BarbedScales and (poison.next>poison.ends or world.spellImmune(poison.target)):continue
+      if poison.next<=poison.ends:
+        if not world.spellImmune(poison.target):pending.add (poison.source,poison.target,spec.damage,poison.kind)
+        inc poison.pulses
+        poison.next=poison.started+millisecondsToTicks(1000*(poison.pulses+1))
+    if poison.kind!=BarbedScales and world.tick>=poison.ends:continue
+    var slow=spec.slowPercent
+    if poison.kind==VirulentSting:
+      let elapsed=(world.tick-poison.started)*TickMilliseconds div 1000
+      slow=spec.slowPercent*max(0'i32,5-elapsed) div 5
+    template status(unit:untyped) =
+      unit.venom.moveSlow+=slow
+      unit.venom.attackSlow+=slow
+      if poison.kind==VirulentSting:unit.venom.strikeTicks=max(0'i32,poison.ends-world.tick)
+    if h>=0:status(world.heroes[h])
+    elif c>=0:status(world.footmen[c])
+    world.venomPoisons[write]=poison
+    inc write
+  world.venomPoisons.setLen(write)
+  for hit in pending:
+    world.hitTarget(UnitHit,hit.target,hit.damage,hit.source,AbilityEffect,hit.kind.ord.int32)
+
+proc advanceVirulentSting(world:World,spell:var SpellCast) =
+  var target:WorldObject
+  if not world.spellTarget(spell.targetId,target) or not target.alive:
+    spell.resolved=true
+    return
+  spell.ends=world.tick+ticks(1)
+  if world.tick<=spell.effectStarted:return
+  let step=referenceStep(1200)
+  if within(spell.position,target.position,step):
+    spell.position=target.position
+    world.applyVenomPoison(VirulentSting,spell.heroId,target.id,spell.level)
+    spell.resolved=true
+    spell.impact=world.tick
+    spell.ends=world.tick+12
+  else:spell.position=spell.position+scaledPlanar(target.position-spell.position,step)
+
 proc advanceSpells*(world: World) =
   ## Resolves due effects and bounds the retained impact presentation state.
   var write = 0
@@ -6927,7 +7099,9 @@ proc advanceSpells*(world: World) =
             world.casts[write] = spell
             inc write
           continue
-      if spell.ability==SeveringVerdict:
+      if spell.ability==VirulentSting:
+        world.advanceVirulentSting(spell)
+      elif spell.ability==SeveringVerdict:
         world.advanceSeveringVerdict(spell)
       elif spell.ability==VoidBlade:
         world.advanceNumbingShard(spell)
@@ -7041,7 +7215,7 @@ proc aimAbility*(
       max(spec.projectileSpeed,1)))
   if ability == BoundVoid:
     spell.bouncesLeft = 10
-  if ability in {BoundVoid, FirebrandSword, ClockworkCharge,MothHex,VoidBlade}:
+  if ability in {BoundVoid, FirebrandSword, ClockworkCharge,MothHex,VoidBlade,VirulentSting}:
     spell.position = hero.position
   spell.ends = spell.impact + 12
   if ability == SiegeScarab:
@@ -7081,6 +7255,9 @@ proc castAbility(
     return NoActionError
   if spec.autocast:
     if hero.mana < spec.manaCost: return ActionInsufficientMana
+    if hero.class==VenomArcher:
+      if hero.cooldowns[slot]>0:return ActionCooldown
+      if world.spellBlocked(targetId,CausticBolts):return ActionTargetUnavailable
     let victim = world.heroIndex(targetId)
     let creep = world.footmanIndex(targetId)
     if (victim < 0 and creep < 0) or not world.isEnemyTarget(hero,targetId):
@@ -7632,7 +7809,7 @@ proc updateHero(world: World, hero: Hero) =
       targetHero = heroIndex(world, hero.attackObjectId)
       if targetHero >= 0:
         let other = world.heroes[targetHero]
-        if other.team == hero.team or other.state == Dying or
+        if (other.team == hero.team and not world.canDeny(hero,other.id)) or other.state == Dying or
             other.hp <= 0 or not visible(world, hero.team, other.position):
           targetHero = -1
     if targetFootman < 0 and targetHero < 0:
@@ -7678,7 +7855,7 @@ proc updateHero(world: World, hero: Hero) =
           targetHero = heroIndex(world, hero.attackObjectId)
           if targetHero >= 0:
             let other = world.heroes[targetHero]
-            if other.team == hero.team or other.state == Dying or
+            if (other.team == hero.team and not world.canDeny(hero,other.id)) or other.state == Dying or
                 other.hp <= 0:
               targetHero = -1
         if targetFootman < 0 and targetHero < 0:
@@ -7926,6 +8103,8 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.heroTurnStart)
   hash.addHashy(world.rng)
   hash.addHashy(world.matchSeed)
+  hash.addHashy(world.venomPoisons.len)
+  for poison in world.venomPoisons:hash.addHashy(poison)
   hash.addHashy(world.grudges.len)
   for timer in world.grudges:hash.addHashy(timer)
   hash.addHashy(world.scars.len)
@@ -7989,6 +8168,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.night)
     hash.addHashy(hero.ember)
     hash.addHashy(hero.guardian)
+    hash.addHashy(hero.venom)
     hash.addHashy(hero.mana)
     hash.addHashy(hero.maxMana)
     hash.addHashy(hero.level)
@@ -8106,6 +8286,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.night)
     hash.addHashy(footman.ember)
     hash.addHashy(footman.guardian)
+    hash.addHashy(footman.venom)
     hash.addHashy(footman.hp)
     hash.addHashy(footman.state.ord)
     hash.addHashy(footman.waypointIndex)
@@ -8159,6 +8340,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(shot.targetId)
     hash.addHashy(shot.damage)
     hash.addHashy(shot.rimeRank)
+    hash.addHashy(shot.causticRank)
     hash.addHashy(shot.vitalStun)
     hash.addHashy(shot.team.ord)
     hash.addHashy(shot.previous)
@@ -8275,6 +8457,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   world.updateNightMechanics()
   world.updateEmberMechanics()
   world.updateGuardianMechanics()
+  world.updateVenomMechanics()
   world.guardianStarts.setLen(0)
   profileBlock "vision":
     rebuildVision(world)

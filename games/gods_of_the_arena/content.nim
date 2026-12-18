@@ -37,7 +37,8 @@ type
     FrostRegent,
     Warlock,
     Berserker,
-    IronGuardian
+    IronGuardian,
+    VenomArcher
   HeroAttackStyle* = enum
     MeleeAttack,
     RangedAttack,
@@ -60,7 +61,8 @@ type
     FrostSigil, IceSpear, BoneMarionette, BoundVoid,
     AetherSiphon, MothHex, DreadTotem, VoidPortal,
     RageCrucible, MoltenFist, WingedBoot, VolcanicEruption,
-    IronChallenge, SearingGrudge, ReprisalWhirl, SeveringVerdict
+    IronChallenge, SearingGrudge, ReprisalWhirl, SeveringVerdict,
+    CausticBolts, WitheringVenom, BarbedScales, VirulentSting
   AbilityKind* = enum
     Strike, Heal, Restore
   ControlEffect* = enum
@@ -129,6 +131,7 @@ type
     rangeBonusUnits*: int32 # Reference units, combined before world-distance quantization.
     damage*: int32
     selfDamage*: int32
+    attackBonus*: int32
     passive*, toggle*, autocast*: bool
     slowPercent*, agilityBonus*: int32
     bonusPercent*, armorBonus*, movePercent*, durationTicks*: int32
@@ -411,6 +414,20 @@ const
       baseDamage: 51, damagePerLevel: 2, baseMovePerTick: referenceStep(290),
       attackRange: referenceDistance(128), attackTicks: millisecondsToTicks(1700),
       abilities: [IronChallenge,SearingGrudge,ReprisalWhirl,SeveringVerdict]
+    ),
+    HeroSpec(
+      name: "Venom Archer", role: "Poison ranged carry", attackStyle: RangedAttack,
+      reference: ReferenceAttributes(
+        enabled: true, primary: AgilityAttribute, daySight: 1800, nightSight: 800,
+        projectileSpeed: 1200, strength: 2000, agility: 2100, intelligence: 1500,
+        strengthGrowth: 190, agilityGrowth: 250, intelligenceGrowth: 180,
+        baseDamage: 22, damageDice: 1, damageSides: 3,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 330, turnRateHundredths: 40
+      ),
+      baseHitPoints: 530, hitPointsPerLevel: 36, baseMana: 195, maxLevelMana: 754,
+      baseDamage: 45, damagePerLevel: 2, baseMovePerTick: referenceStep(285),
+      attackRange: referenceDistance(575), attackTicks: millisecondsToTicks(1700),
+      abilities: [CausticBolts,WitheringVenom,BarbedScales,VirulentSting]
     )
   ]
   BaseAbilitySpecs*: array[Ability, AbilitySpec] = [
@@ -695,6 +712,30 @@ const
       castTicks: millisecondsToTicks(300), effectDelayTicks: millisecondsToTicks(250),
       manaCost: 120, cooldownTicks: ticks(75), range: referenceDistance(150),
       movePercent: 25, durationTicks: ticks(6)
+    ),
+    CausticBolts: AbilitySpec(
+      slot: PrimaryAbility, name: "Caustic Bolts", icon: "caustic_bolts", autocast: true,
+      targetKind: EnemyUnitSpellTarget, kind: Strike, casting: ProjectileCast,
+      damageKind: MagicDamage, damage: 10, attackBonus: 1, slowPercent: 10,
+      manaCost: 20, cooldownTicks: ticks(4), range: referenceDistance(600),
+      projectileSpeed: referenceStep(1200), durationTicks: ticks(2)
+    ),
+    WitheringVenom: AbilitySpec(
+      slot: SecondaryAbility, name: "Withering Venom", icon: "withering_venom", passive: true,
+      targetKind: SelfSpellTarget, kind: Strike, casting: SelfCast, damageKind: PhysicalDamage,
+      damage: 2, bonusPercent: 40, durationTicks: millisecondsToTicks(350)
+    ),
+    BarbedScales: AbilitySpec(
+      slot: PassiveAbility, name: "Barbed Scales", icon: "barbed_scales", passive: true,
+      targetKind: SelfSpellTarget, kind: Strike, casting: SelfCast, damageKind: MagicDamage,
+      damage: 10, slowPercent: 10, bonusPercent: 10, durationTicks: ticks(4)
+    ),
+    VirulentSting: AbilitySpec(
+      slot: UltimateAbility, name: "Virulent Sting", icon: "virulent_sting",
+      targetKind: EnemyUnitSpellTarget, kind: Strike, casting: ProjectileCast,
+      damageKind: MagicDamage, damage: 60, slowPercent: 40, castTicks: millisecondsToTicks(300),
+      manaCost: 125, cooldownTicks: ticks(80), range: referenceDistance(500),
+      projectileSpeed: referenceStep(1200), durationTicks: millisecondsToTicks(5100)
     )
   ]
   ItemSpecs*: array[Item, ItemSpec] = [
@@ -832,7 +873,7 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
   ## Groups heroes into the five complementary draft roles.
   case class
   of VanguardKnight, DeathKnight, IronGuardian: Frontline
-  of Ranger, Crossbowman: Carry
+  of Ranger, Crossbowman, VenomArcher: Carry
   of Arcanist, FrostRegent: Mage
   of DruidWarden, Warlock: Support
   of DemonHunter, Berserker: Fighter
@@ -840,6 +881,12 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {CausticBolts,WitheringVenom,BarbedScales,VirulentSting}:
+    result.charges=if result.passive:0 else:1
+    result.rechargeTicks=result.cooldownTicks
+    result.area=FxArea(shape:CircleFootprint,radius:referenceDistance(128),height:120000)
+    result.effect=SphereShape
+    return
   if ability in {IronChallenge,SearingGrudge,ReprisalWhirl,SeveringVerdict}:
     result.charges=if result.passive:0 else:1
     result.rechargeTicks=result.cooldownTicks
@@ -1058,6 +1105,33 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {CausticBolts,WitheringVenom,BarbedScales,VirulentSting}:
+    let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
+    case ability
+    of CausticBolts:
+      result.damage=10+6*r
+      result.slowPercent=10+10*r
+      result.cooldownTicks=ticks([4'i32,3,0,0][r])
+    of WitheringVenom:
+      result.damage=(5*(r+1)) div 2
+      result.bonusPercent=40*(r+1)
+    of BarbedScales:
+      result.damage=10+5*r
+      result.slowPercent=10+5*r
+      result.bonusPercent=10+5*r
+    of VirulentSting:
+      result.damage=[60'i32,100,145][r]
+      result.slowPercent=[40'i32,60,80][r]
+      result.manaCost=[125'i32,175,250][r]
+      result.cooldownTicks=ticks([80'i32,50,30][r])
+    else:discard
+    result.rechargeTicks=result.cooldownTicks
+    if rank<=0:
+      result.charges=0
+      result.damage=0
+      result.bonusPercent=0
+      result.slowPercent=0
+    return
   if ability in {IronChallenge,SearingGrudge,ReprisalWhirl,SeveringVerdict}:
     let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
     case ability

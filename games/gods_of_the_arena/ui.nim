@@ -552,7 +552,8 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
         id: footman.id,
         kind: SelectedMob,
         team: footman.team, neutral: footman.camp > 0,
-        callsign: if footman.ward: "WARD"
+        callsign: if footman.neutral != LegacyNeutral: footman.neutral.neutralSpec.name
+          elif footman.ward: "WARD"
           elif footman.camp > 0: NeutralNames[footman.appearance]
           elif footman.kind == RangedCreep: "CASTER" else: "FOOTMAN",
         classLabel: if footman.ward: "VISION WARD"
@@ -576,7 +577,7 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
         level: (if footman.ward: 0 else: 1),
         damage: footman.unitDamage,
         moveSpeed: moveSpeed,
-        attackSpeed: (if footman.ward: 0'f32 else: TickRate.float32 / (if footman.boss: footman.footmanAttackTicks
+        attackSpeed: (if footman.ward: 0'f32 else: TickRate.float32 / (if footman.boss or footman.neutral != LegacyNeutral: footman.footmanAttackTicks
           else: footmanAttackTicks(attackClips[0])).float32),
         attackRange: (if footman.ward: 0'f32 else: attackRange)
       )

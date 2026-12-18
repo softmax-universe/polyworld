@@ -14,10 +14,10 @@ import
   polyworld/[bodies, hashes, metrics, noises, pathing, profiles, rngs, tapes,
     visions, mailboxes],
   chats, combat, content, events, motions, progression, statuses, targets,
-  maps,
+  maps, neutralprofiles,
   replays
 
-export combat, events, statuses, HeroMaxLevel, progression
+export combat, events, statuses, neutralprofiles, HeroMaxLevel, progression
 
 ## Deterministic animation slots shared by every backend.
 
@@ -87,6 +87,7 @@ type
     state*: CampState
     targetId*, respawnTick*, lastSeenTick*: int32
     started*: bool
+    smallVariant*: int32 = -1
 
   HeroVm* = ref object
     output*: PrintProc
@@ -182,6 +183,7 @@ type
     id*: int32
     boss*: bool
     ward*: bool
+    neutral*: NeutralKind
     echoEnds*, echoDamage*, echoHp*: int32
     siege*: bool
     upgrades*: int32
@@ -446,6 +448,9 @@ type
 
   TowerShot* = object
     laneShot*: bool
+    projectileStep*: int32
+    weaponOverride*: bool
+    attackWeapon*: Weapon
     sourceId*, targetId*, damage*, rimeRank*, vitalStun*, causticRank*: int32
     team*: Team
     previous*, position*: WorldPoint
@@ -462,6 +467,8 @@ type
     sourceKey: HitKey
     rimeRank, vitalStun, causticRank: int32
     cannotMiss: bool
+    weaponOverride: bool
+    attackWeapon: Weapon
   HeroDamageTrace = object
     tick, source, target: int32
   DeathReward = object
@@ -827,6 +834,7 @@ proc bossArmorHundredths*(unit: Footman): int32 =
 
 proc unitMaxHp*(unit: Footman): int32 =
   if unit.ward: return WardHp
+  if unit.neutral != LegacyNeutral: return unit.neutral.neutralSpec.hp
   ## Returns a lane creep's health or the camp tier and leader health.
   if unit.camp == 0:
     if unit.echoEnds > 0: return unit.echoHp
@@ -840,6 +848,9 @@ proc unitMaxHp*(unit: Footman): int32 =
 
 proc unitDamage*(unit: Footman): int32 =
   if unit.ward: return 0
+  if unit.neutral != LegacyNeutral:
+    let spec = unit.neutral.neutralSpec
+    return spec.damageBase + spec.damageDice
   ## Returns the melee damage for a lane creep or neutral camp member.
   if unit.camp == 0:
     if unit.echoEnds > 0: return unit.echoDamage
@@ -1543,7 +1554,8 @@ proc applyKnightCleave*(world:World,hero:Hero,damage,targetId:int32,
 proc hitTarget(
     world: World, kind: HitKind, target, damage, source: int32,
     cause = BasicAttack, detail = 0'i32, fraction = 0'i32, rimeRank = 0'i32, vitalStun = 0'i32,
-    cannotMiss = false, evasionChecked = false, causticRank = 0'i32
+    cannotMiss = false, evasionChecked = false, causticRank = 0'i32,
+    weaponOverride = false, attackWeapon = HeroWeapon
 )
   ## Collects a hit during the tick or resolves an isolated command directly.
 
@@ -2106,7 +2118,8 @@ proc applyDamage[T: Hero | Footman](
     target: var T,
     amount, source: int32,
     cause = BasicAttack,
-    detail = 0'i32, fraction = 0'i32
+    detail = 0'i32, fraction = 0'i32,
+    weaponOverride = false, attackWeapon = HeroWeapon
 ) =
   ## Applies a unit hit and records its actual health change.
   when T is Footman:
@@ -2115,11 +2128,12 @@ proc applyDamage[T: Hero | Footman](
     let before = target.hp
   if target.effects.untargetable(world.tick) or
       target.effects[SleepEffect].protectedUntil > world.tick: return
+  let hitWeapon = if weaponOverride: attackWeapon else: world.weapon(source)
   var scaledDamage = int64(amount) * 10000 + fraction
   let physical = cause == BasicAttack or (cause == AbilityEffect and
     detail in 0'i32 .. Ability.high.ord.int32 and
     BaseAbilitySpecs[Ability(detail)].damageKind == PhysicalDamage)
-  let magicalAttack = cause == BasicAttack and world.weapon(source) in {MagicWeapon, SpellsWeapon}
+  let magicalAttack = cause == BasicAttack and hitWeapon in {MagicWeapon, SpellsWeapon}
   if physical and (target.effects.active(PhysicalImmunityEffect, world.tick) or
       (target.effects.active(EtherealEffect, world.tick) and not magicalAttack)): return
   if cause == BasicAttack and magicalAttack and world.spellImmune(target.id): return
@@ -2136,7 +2150,7 @@ proc applyDamage[T: Hero | Footman](
         if target.empowered: armor += 100
     if target.combat.enabled: armor = target.combat.armorHundredths
     if cause == BasicAttack:
-      scaledDamage = scaledDamage * AttackPercent[world.weapon(source)][target.defenseClass] div 100
+      scaledDamage = scaledDamage * AttackPercent[hitWeapon][target.defenseClass] div 100
     if target.frost.armorTicks > 0:
       armor += (1 + 2 * target.frost.armorRank) * 100
       let attacker = world.heroIndex(source)
@@ -2784,8 +2798,14 @@ proc gainCreepRewards(world: World, creep: Footman, source: int32) =
       elif creep.siege: 88
       elif creep.kind == RangedCreep: 41
       else: CreepNearbyXp
-    goldReward = if creep.camp > 0:
-      NeutralGold[creep.campTier - 1] * (if creep.leader: 2 else: 1)
+    goldReward = if creep.neutral != LegacyNeutral:
+      block:
+        let spec = creep.neutral.neutralSpec
+        var gold = spec.bountyBase.int
+        for die in 0..<spec.bountyDice: gold += 1 + world.rng.below(spec.bountySides).int
+        gold
+      elif creep.camp > 0:
+        NeutralGold[creep.campTier - 1] * (if creep.leader: 2 else: 1)
       elif creep.siege: 66 + world.rng.below(15).int
       else: (if creep.kind == MeleeCreep: 38 else: 43) + world.rng.below(11).int
   for i, hero in world.heroes:
@@ -3320,6 +3340,7 @@ proc unitMovePerTick*(unit: Footman): int32 =
   if unit.ward: return 0
   ## Authored ground movement, before slows, buffs and the common speed limits.
   if unit.hexState.ticks > 0: referenceStep(100)
+  elif unit.neutral != LegacyNeutral: referenceStep(unit.neutral.neutralSpec.moveSpeed)
   elif unit.boss: referenceStep(270) # n00L UnitBalance.spd
   else: FootmanMovePerTick
 
@@ -5039,17 +5060,19 @@ proc footmanAttackSpeed(unit: Footman): int32 =
     (if unit.frost.slowTicks>0 or unit.winter.novaTicks>0 or unit.winter.fieldTicks>0:2000'i32 else:0'i32))
 
 proc footmanAttackRange*(unit: Footman): int32 =
-  if unit.boss: referenceDistance(200) # n00L ground attack, not its air weapon.
+  if unit.neutral != LegacyNeutral: referenceDistance(unit.neutral.neutralSpec.reach)
+  elif unit.boss: referenceDistance(200) # n00L ground attack, not its air weapon.
   elif unit.camp != 0: FootmanMeleeRange
   else: unit.kind.footmanAttackRange
 
-proc bossAttackTicks(unit: Footman, milliseconds: int32): int32 =
+proc scaledUnitAttackTicks(unit: Footman, milliseconds: int32): int32 =
   # Round once after applying attack speed to the authored duration.
   let speed = unit.footmanAttackSpeed
   max(1'i32, (milliseconds * 10000 + TickMilliseconds * speed - 1) div (TickMilliseconds * speed))
 
 proc footmanAttackTicks*(unit: Footman): int32 =
-  if unit.boss: return unit.bossAttackTicks(1000)
+  if unit.neutral != LegacyNeutral: return unit.scaledUnitAttackTicks(unit.neutral.neutralSpec.intervalMs)
+  if unit.boss: return unit.scaledUnitAttackTicks(1000)
   let base = if unit.siege: millisecondsToTicks(2700)
              elif unit.camp == 0: ticks(1)
              else: footmanAttackTicks(unit.swingClip)
@@ -5057,8 +5080,9 @@ proc footmanAttackTicks*(unit: Footman): int32 =
   (base * 10000 + speed - 1) div speed
 
 proc footmanHitTicks*(unit: Footman): int32 =
+  if unit.neutral != LegacyNeutral: return unit.scaledUnitAttackTicks(unit.neutral.neutralSpec.pointMs)
   if unit.boss:
-    return unit.bossAttackTicks(300)
+    return unit.scaledUnitAttackTicks(300)
   let point: int32 = if unit.camp != 0: 450 elif unit.kind == MeleeCreep: 467
               elif unit.team == BlueTeam: 500 else: 530
   (unit.footmanAttackTicks * point + 999) div 1000
@@ -5269,7 +5293,8 @@ proc advanceTowerShots*(world: World) =
       let
         sourceBuilding = world.buildingIndex(shot.sourceId)
         sourceHero = world.heroIndex(shot.sourceId)
-        step = if sourceHero >= 0 and world.heroes[sourceHero].class.heroSpec.reference.enabled:
+        step = if shot.projectileStep > 0: shot.projectileStep
+        elif sourceHero >= 0 and world.heroes[sourceHero].class.heroSpec.reference.enabled:
           referenceStep(world.heroes[sourceHero].class.heroSpec.reference.projectileSpeed)
         elif sourceBuilding >= 0 and world.buildings[sourceBuilding].fountain: referenceStep(1500)
         elif shot.laneShot: referenceStep(900)
@@ -5304,7 +5329,8 @@ proc advanceTowerShots*(world: World) =
         shot.position = target
         shot.impact = world.tick
         world.hitTarget(hitKind,shot.targetId,shot.damage,shot.sourceId,
-          rimeRank=shot.rimeRank,vitalStun=shot.vitalStun,cannotMiss=shot.vitalStun>0,causticRank=shot.causticRank)
+          rimeRank=shot.rimeRank,vitalStun=shot.vitalStun,cannotMiss=shot.vitalStun>0,causticRank=shot.causticRank,
+          weaponOverride=shot.weaponOverride,attackWeapon=shot.attackWeapon)
       else:
         let
           offset = target - shot.position
@@ -5341,6 +5367,9 @@ proc initCamps(world: World, map: MapData) =
       world.camps[index].tier = tier
       world.camps[index].count = count
       world.camps[index].appearance = appearance
+      if tier == 1:
+        world.camps[index].smallVariant = 0
+        world.camps[index].count = SmallCampMembers[world.camps[index].smallVariant].len
 
   # A separate neutral objective on walkable ground off the middle lane.
   var pit: NavTile
@@ -5360,8 +5389,14 @@ proc updateBossProgression*(world: World) =
 
 proc spawnCamp(world: World, index: int, targets: TargetSpace) =
   ## Places a mirrored group on open camp tiles with fresh lifetime IDs.
+  var camp = world.camps[index]
+  if camp.smallVariant >= 0:
+    # Use a paired seed/minute roll, preserving generated-map symmetry.
+    var poolRng = initRng(int32((world.matchSeed.int64 + (index div 2).int64 * 104729 +
+      (max(0'i32, world.battleTick) div ticks(60)).int64 * 7919) mod int32.high))
+    camp.smallVariant = poolRng.below(6)
+    camp.count = SmallCampMembers[camp.smallVariant].len
   let
-    camp = world.camps[index]
     team =
       if camp.center.x < 0 or (camp.center.x == 0 and camp.center.z < 0):
         BlueTeam
@@ -5396,18 +5431,25 @@ proc spawnCamp(world: World, index: int, targets: TargetSpace) =
       return
     occupied.add PathTile(layer: tile.layer.int32,
       x: tile.x.int32, z: tile.z.int32)
+    let species = if camp.smallVariant >= 0: SmallCampMembers[camp.smallVariant][slot] else: LegacyNeutral
     let leader = slot == 0 and (camp.boss or camp.count > 1)
     var unit = Footman(
       id: world.nextFootmanId + slot.int32,
       boss: camp.boss, upgrades: (if camp.boss: bossUpgradeLevel(world.battleTick) else: 0),
       camp: index + 1, campTier: camp.tier, appearance: camp.appearance,
-      leader: leader, team: team, kind: MeleeCreep,
+      leader: leader, team: team, neutral: species,
+      kind: (if species.neutralSpec.ranged: RangedCreep else: MeleeCreep),
       position: point, home: point, navLayer: tile.layer.int32,
       surfaceHint: point.y, state: Marching, animClip: idleClip,
       swingTicks: -1, moveRevision: -1,
       facing: heading(0, direction * WorldScale),
       body: bindBody(point, heading(0, direction * WorldScale),
         if leader: 0.3'fx else: FootmanBodyRadius))
+    if species != LegacyNeutral:
+      let spec = species.neutralSpec
+      unit.combat = CombatProfile(enabled: true, weapon: spec.weapon,
+        defense: spec.defense, armorHundredths: spec.armorHundredths)
+      unit.body.radius = worldToTiles(referenceDistance(24), WorldScale)
     unit.hp = unit.unitMaxHp
     unit.damageRemainder = 0
     group.add unit
@@ -5417,6 +5459,8 @@ proc spawnCamp(world: World, index: int, targets: TargetSpace) =
   for i in first ..< world.footmen.len:
     let unit {.cursor.} = world.footmen[i]
     targets.insert(i, unit.position.x, unit.position.z)
+  world.camps[index].smallVariant = camp.smallVariant
+  world.camps[index].count = camp.count
   world.camps[index].started = true
   world.camps[index].state = RestingCamp
   world.camps[index].targetId = 0
@@ -5671,11 +5715,23 @@ proc updateNeutral(world: World, unit: var Footman,
     if world.attackEffects.len < 512:
       world.attackEffects.add AttackEffect(
         sourceId: unit.id,
-        style: MeleeAttack,
+        style: (if unit.kind == RangedCreep: MagicAttack else: MeleeAttack),
         origin: unit.position,
         position: point
       )
-    world.hitTarget(UnitHit, targetId, unit.unitDamage + unit.ranger.auraDamage, unit.id)
+    var damage = unit.unitDamage + unit.ranger.auraDamage
+    if unit.neutral != LegacyNeutral:
+      let spec = unit.neutral.neutralSpec
+      for die in 0..<spec.damageDice: damage += world.rng.below(spec.damageSides)
+    if unit.neutral != LegacyNeutral and unit.neutral.neutralSpec.ranged:
+      var origin = unit.position
+      origin.y += referenceDistance(unit.neutral.neutralSpec.launchHeight)
+      world.towerShots.add TowerShot(sourceId: unit.id, targetId: targetId, team: unit.team,
+        damage: damage, position: origin, previous: origin,
+        projectileStep: referenceStep(unit.neutral.neutralSpec.missileSpeed),
+        weaponOverride: true, attackWeapon: unit.neutral.neutralSpec.weapon, started: world.tick)
+    else:
+      world.hitTarget(UnitHit, targetId, damage, unit.id)
   if unit.swingTicks >= unit.footmanAttackTicks:
     world.startSwing(unit)
   unit.animClip = unit.swingClip
@@ -6449,7 +6505,8 @@ proc winterImpact[T: Hero | Footman](world: World, target: var T, source: int32,
 proc hitTarget(
     world: World, kind: HitKind, target, damage, source: int32,
     cause = BasicAttack, detail = 0'i32, fraction = 0'i32, rimeRank = 0'i32, vitalStun = 0'i32,
-    cannotMiss = false, evasionChecked = false, causticRank = 0'i32
+    cannotMiss = false, evasionChecked = false, causticRank = 0'i32,
+    weaponOverride = false, attackWeapon = HeroWeapon
 ) =
   ## Collects damage without removing another unit's turn in this tick.
   if damage <= 0 and fraction <= 0:
@@ -6472,7 +6529,8 @@ proc hitTarget(
     priority = priority xor (priority shr 16)
     world.hits.add CombatHit(kind: kind, target: target, source: source,
       damage: damage, fraction: fraction, cause: cause, detail: detail, priority: priority,
-      sourceKey: sourceKey,rimeRank:rimeRank,vitalStun:vitalStun,cannotMiss:cannotMiss,causticRank:causticRank)
+      sourceKey: sourceKey,rimeRank:rimeRank,vitalStun:vitalStun,cannotMiss:cannotMiss,causticRank:causticRank,
+      weaponOverride:weaponOverride,attackWeapon:attackWeapon)
     return
   if kind == UnitHit and cause == AbilityEffect and detail in 0'i32 .. Ability.high.ord.int32 and
       not (detail == AfterlightSickle.ord.int32 and source == target) and
@@ -6545,7 +6603,7 @@ proc hitTarget(
             world.camps[camp - 1].lastSeenTick = world.tick
         world.winterImpact(world.footmen[creep], source, cause)
         let bonus=if cause==BasicAttack:world.scarDamage(source,target) else:0
-        world.applyDamage(world.footmen[creep], damage+bonus, source, cause, detail, fraction)
+        world.applyDamage(world.footmen[creep], damage+bonus, source, cause, detail, fraction, weaponOverride, attackWeapon)
         if world.footmen[creep].hp<=0:world.clearGrudgesFor(source)
         if deny and world.footmen[creep].hp <= 0:
           world.denyEffects.add DenyEffect(
@@ -6568,7 +6626,7 @@ proc hitTarget(
     var recipient = world.heroes[victim]
     world.winterImpact(recipient, source, cause)
     let bonus=if cause==BasicAttack:world.scarDamage(source,target) else:0
-    world.applyDamage(world.heroes[victim], damage+bonus, source, cause, detail, fraction)
+    world.applyDamage(world.heroes[victim], damage+bonus, source, cause, detail, fraction, weaponOverride, attackWeapon)
     if cause == AbilityEffect:
       let spec = BaseAbilitySpecs[Ability(detail)]
       world.applyControl(target, spec.control, spec.controlTicks, source, detail)
@@ -6816,7 +6874,7 @@ proc resolveCombat(world: World) =
       world.stats.hitHero(killer, victim, world.tick, TickRateNumerator, false, TickRateDenominator)
   for hit in world.hits:
     world.hitTarget(hit.kind, hit.target, hit.damage, hit.source,
-      hit.cause, hit.detail, hit.fraction,hit.rimeRank,hit.vitalStun,hit.cannotMiss,true,hit.causticRank)
+      hit.cause, hit.detail, hit.fraction,hit.rimeRank,hit.vitalStun,hit.cannotMiss,true,hit.causticRank,hit.weaponOverride,hit.attackWeapon)
   world.hits.setLen(0)
   world.resolvingHits = false
   for creep in world.footmen.mitems:
@@ -10324,6 +10382,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(camp.center)
     hash.addHashy(camp.tier)
     hash.addHashy(camp.count)
+    hash.addHashy(camp.smallVariant)
     hash.addHashy(camp.appearance)
     hash.addHashy(camp.state.ord)
     hash.addHashy(camp.targetId)
@@ -10337,6 +10396,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.empowered)
     hash.addHashy(footman.boss)
     hash.addHashy(footman.ward)
+    hash.addHashy(footman.neutral.ord)
     hash.addHashy(footman.echoEnds)
     hash.addHashy(footman.echoDamage)
     hash.addHashy(footman.echoHp)
@@ -10427,6 +10487,9 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(shot.sourceId)
     hash.addHashy(shot.targetId)
     hash.addHashy(shot.laneShot)
+    hash.addHashy(shot.projectileStep)
+    hash.addHashy(shot.weaponOverride)
+    hash.addHashy(shot.attackWeapon.ord)
     hash.addHashy(shot.damage)
     hash.addHashy(shot.rimeRank)
     hash.addHashy(shot.causticRank)
@@ -10556,6 +10619,9 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   world.collectingHits = true
   for footman in world.footmen.mitems:
     if footman.echoEnds > 0 and world.tick >= footman.echoEnds: footman.hp = 0
+    if footman.neutral != LegacyNeutral and footman.hp > 0:
+      let amount = fractionalRegen(footman.neutral.neutralSpec.regenHundredths, world.battleTick)
+      footman.hp = min(footman.unitMaxHp, footman.hp + amount)
     if footman.boss and footman.hp > 0 and elapsedMs mod 1000 < TickMilliseconds:
       footman.hp = min(footman.unitMaxHp, footman.hp + 20)
     if footman.camp == 0 and not footman.ward and footman.hp > 0 and not footman.siege:

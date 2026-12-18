@@ -63,9 +63,11 @@ acquisition/vision profiles and exact camp-assistance ordering are not newly
 reproduced. The existing three-second lost-visibility timeout is retained as an
 adapter; it is not identified with the native no-hit GuardReturnTime timer.
 
-Ordinary neutral species, their native regeneration rates, abilities and bounty
-profiles remain the existing generic-tier adapters. This change removes the
-invented full reset rather than substituting an unverified regeneration rate.
+At gameplay 182, ordinary neutral species, regeneration, abilities and bounties
+remained generic-tier adapters. [Gameplay 186](gota-reborn-small-camps.md) adds
+ten small-camp physical profiles, native regeneration and bounty dice. Medium
+and large camps and creature spell kits remain separate work. The guard change
+removed the invented full reset.
 Boss leash/immunity/full-reset policy remains pending its own region audit.
 Seed generation, camp spawn blocking, stacking deadlines and placement remain.
 No new persistent fields are needed. Gameplay 182 rejects older-rule replays;

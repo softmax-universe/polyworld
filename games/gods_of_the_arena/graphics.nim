@@ -1011,9 +1011,9 @@ proc runGraphics*(
       let
         strike = footman.kind.creepStrikeTime()
         tick = footman.animTicks.float32 + animationAlpha
-        hit = (if footman.boss: footman.footmanHitTicks
+        hit = (if footman.boss or footman.neutral != LegacyNeutral: footman.footmanHitTicks
           else: footmanHitTicks(footman.animClip)).float32
-        finish = (if footman.boss: footman.footmanAttackTicks
+        finish = (if footman.boss or footman.neutral != LegacyNeutral: footman.footmanAttackTicks
           else: footmanAttackTicks(footman.animClip)).float32
       if tick <= hit:
         return tick / hit * strike

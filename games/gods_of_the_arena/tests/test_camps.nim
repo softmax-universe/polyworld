@@ -60,7 +60,10 @@ for size in [defaultConfig().mapSize]:
     doAssert camp.started, "Camp did not fit: " & $size & " " & $index
     if camp.boss: continue
     inc tiers[camp.tier - 1]
-    doAssert camp.count in camp.tier .. (if camp.tier == 3: 5 else: camp.tier + 1)
+    if camp.smallVariant >= 0:
+      doAssert camp.count == SmallCampMembers[camp.smallVariant].len
+    else:
+      doAssert camp.count in camp.tier .. (if camp.tier == 3: 5 else: camp.tier + 1)
     let pair = world.camps[index xor 1]
     doAssert camp.tier == pair.tier and camp.count == pair.count
     doAssert camp.appearance == pair.appearance

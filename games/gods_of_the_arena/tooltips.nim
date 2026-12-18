@@ -135,7 +135,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Orb cooldown",seconds(spec.cooldownTicks))
   of WitheringVenom:
     result.subtitle=rankLabel & " / Passive / Missing-health bands"
-    result.description="Adds physical attack damage based on the target's health at attack start. Damage doubles at 80%, 60%, 40% and 20% remaining health. Non-heroes, including buildings, receive half the bonus. Each bonus is floored to whole damage and held briefly."
+    result.description="Adds physical attack damage based on the target's health at attack start. Damage doubles at 80%, 60%, 40% and 20% remaining health. Non-heroes, including buildings, receive half the bonus. Each bonus is floored to whole damage and held briefly. Manually ordered Caustic Bolts recalculate it during the ordinary attack lock. An earlier bonus expiry can clear a newer bonus."
     result.rows.add ("Maximum hero bonus",$spec.bonusPercent)
   of BarbedScales:
     result.subtitle=rankLabel & " / Passive / Damage retaliation"

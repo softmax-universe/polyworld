@@ -905,6 +905,9 @@ rather than stack poison, preserving the existing pulse phase. Passive W
 Withering Venom snapshots flat attack
 bonus from five target-health bands, doubling at 80/60/40/20% life; the maximum
 is 40/80/120/160 against heroes and half against other targets, rounded down.
+Ordinary attack starts briefly keep the sampled bonus; manually ordered Caustic
+Bolts recalculate it even within that 0.35s lock. Each calculation keeps its own
+0.35s expiry, so an earlier expiry can clear a newer bonus.
 Passive E Barbed Scales grants 10/15/20/25% additional magic resistance;
 enemy nonbuilding damage sources receive 10/15/20/25 magical damage per second
 and matching attack/movement slows. Refresh preserves the first source/rank.

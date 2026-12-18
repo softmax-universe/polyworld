@@ -324,4 +324,66 @@ block:
   doAssert w.venomPoisons.len==0
   doAssert (10000'i64-w.heroes[1].hp)*10000+w.heroes[1].damageRemainder==3*10*7500
 
+proc finishBonusWindows(g:Game,firstDeadline,secondDeadline,rank:int32):uint64 =
+  let w=g.world
+  let h=w.heroes[0]
+  let e=w.heroes[5]
+  doAssert w.applyStop(h.id)
+  w.advance(firstDeadline-w.tick-1)
+  doAssert h.venom.bonusDamage==40*rank
+  w.advance(1)
+  doAssert h.venom.bonusDamage==0 and h.venom.bonusTicks==0
+  e.hp=10000
+  doAssert w.applyAttackTarget(h.id,e.id)
+  g.tickWorld(nil)
+  doAssert h.venom.bonusDamage==5*rank div 2
+  let laterDeadline=w.venomBonusClears[^1].ends
+  doAssert w.applyStop(h.id)
+  w.advance(secondDeadline-w.tick-1)
+  doAssert h.venom.bonusDamage==5*rank div 2
+  w.advance(1)
+  doAssert h.venom.bonusDamage==0 and h.venom.bonusTicks==0
+  doAssert w.venomBonusClears.len==1
+  w.advance(laterDeadline-w.tick)
+  doAssert w.venomBonusClears.len==0
+  g.stateHash()
+
+echo "Checking manual poison recomputes the health-band bonus during its lock"
+for rank in 1'i32 .. 4:
+  let g=battle()
+  let w=g.world
+  let h=w.heroes[0]
+  let e=w.heroes[5]
+  h.level=7;h.abilityLevels=[4'i32,rank,0,0]
+  h.refreshHeroStats();h.hp=h.maxHp;h.spellsReady=false
+  e.abilityLevels=[0'i32,0,0,0]
+  doAssert w.applyAttackTarget(h.id,e.id)
+  g.tickWorld(nil)
+  doAssert h.venom.bonusDamage==5*rank div 2
+  doAssert w.applyStop(h.id)
+  w.advance(3)
+  e.hp=2000
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,e.id)
+  g.tickWorld(nil)
+  doAssert h.venom.bonusDamage==40*rank
+  doAssert w.venomBonusClears.len==2
+  let firstDeadline=w.venomBonusClears[0].ends
+  let secondDeadline=w.venomBonusClears[1].ends
+  let snapshot=w.clone()
+  let hash=g.stateHash()
+  inc w.venomBonusClears[0].ends
+  doAssert g.stateHash()!=hash and Game(map:g.map,world:snapshot).stateHash()==hash
+  w.restore(snapshot)
+  let finalHash=g.finishBonusWindows(firstDeadline,secondDeadline,rank)
+  w.restore(snapshot)
+  doAssert g.finishBonusWindows(firstDeadline,secondDeadline,rank)==finalHash
+block:
+  let g=battle()
+  let h=g.world.heroes[0]
+  h.abilityLevels=[4'i32,0,0,0]
+  doAssert g.world.applyCastTarget(h.id,PrimaryAbility.ord.int32,g.world.heroes[5].id)
+  g.tickWorld(nil)
+  doAssert h.venom.bonusTicks==0 and h.venom.bonusDamage==0
+  doAssert g.world.venomBonusClears.len==0
+
 echo "Venom Archer tests passed"

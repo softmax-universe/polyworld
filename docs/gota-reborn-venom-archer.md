@@ -72,9 +72,9 @@ are 2/5/10/20/40; nonheroes, including buildings, get 1/2/5/10/20 after flooring
 At rank four the maximum is 160 against heroes and 80 against other targets.
 The script applies flat attack damage through B61 and clears it after 0.35s.
 The adapter snapshots the bonus at swing start and expires it on that deadline;
-a heavily slowed attack can lose it before release. Source manual-cast and
-attack-start triggers share a lock; unusual cancellation/reordering of those
-native events is not claimed to be identical.
+a heavily slowed attack can lose it before release. S94’s ordinary attack-start path honors its lock, while the explicit poison-
+cast path bypasses it. Each S84 calculation owns a separate S74 clear callback;
+see the manual-bonus follow-up below for the implemented event adapter.
 
 ### Retaliation and resistance
 
@@ -176,3 +176,46 @@ abilities, replays, host, controls, tooltips, observations, attacks, Duskwarden
 and Grove Sentinel passed (13 modules total), as did the native GotA build.
 Archive hash, EC77 attributes, A09V/A080 damage fields, SA4's deadline test,
 existing original card assets and embedded guide synchronization were verified.
+
+
+## Manual bonus/callback follow-up — gameplay 140
+
+S94's EVENT_PLAYER_UNIT_SPELL_CAST branch calls S84 for A09V without checking
+the 4277 lock. Its ordinary attack-start branch checks that lock first. S84
+always samples the selected victim's health and current A1A3 rank, then creates
+an independent 0.35s trigger. S74 unconditionally clears the B61 bonus and lock.
+Consequently a later calculation does not cancel earlier clear callbacks.
+
+The old port rejected recalculation during the ordinary lock for manual shots
+too, and represented the lifetime with only one countdown. Manually ordered
+Caustic Bolts now recalculate Withering Venom at their attack start even while
+locked. Each calculation records its own clear callback. An earlier callback
+can remove a newer manual bonus; the later callback can in turn clear another
+bonus created after the first expires. Ordinary starts still respect the lock.
+An unlearned W creates neither a bonus nor a clear callback.
+
+The callback ledger is cloned/restored with the world and included in replay
+hashes. It retains callbacks through death, matching S74's lack of a life check;
+removed recipients are ignored on expiry. Damage tables, health bands, mana,
+poison, attack cadence, stats and skill gates are unchanged. Existing colorful
+original icons are reused. Gameplay version 140 excludes older-rule replays;
+the tape container remains 9.
+
+The explicit native spell-cast event is adapted to the beginning of GotA's
+manually ordered attack swing, after range/target acquisition rather than when
+the command is accepted. Exact native orb/autocast event ordering, same-step
+callback priority and the old client's substep clock remain unverified. Callbacks
+quantize upward to 30ms steps and run before planning the next attacks.
+
+Regressions exercise real ordinary and manually ordered attacks at all four W
+ranks, change the target from full life to the 20% band during the lock, and
+check the recomputed bonus. They then verify both overlapping clear callbacks,
+a fresh ordinary bonus between them, full cleanup, ledger hash sensitivity,
+independent snapshots, exact restore/replay results and no timers at rank zero.
+The manual-bonus regression fails before the fix and passes afterward.
+
+Manual-bonus validation passed: Venom Archer, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks, Rime Huntress and
+Nightveil (13 modules), plus the native GotA build. Archive SHA-256 and embedded
+guide synchronization were verified. No reference archive or extracted source
+is tracked.

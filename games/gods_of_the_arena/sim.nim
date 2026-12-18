@@ -107,6 +107,8 @@ type
   VenomPoison* = object
     source*, target*, rank*, started*, next*, ends*, pulses*, dispelSerial*: int32
     kind*: Ability
+  VenomBonusClear* = object
+    source*, ends*: int32
   GuardianStatus* = object
     callTicks*, tauntTicks*, tauntSource*, spinTicks*, victoryTicks*: int32
     hungerTicks*, hungerMovePercent*, auraMilliseconds*: int32
@@ -419,6 +421,7 @@ type
     grudges*: seq[GrudgeTimer]
     guardianStarts*: seq[AttackStart]
     venomPoisons*: seq[VenomPoison]
+    venomBonusClears*: seq[VenomBonusClear]
     spikeImpacts*: seq[SpikeImpact]
     winterBinds*: seq[WinterBind]
     stormSights*: seq[StormSight]
@@ -4284,9 +4287,13 @@ proc startSwing(world: World, footman: var Footman) =
 
 proc startSwing(world: World, hero: Hero) =
   ## Begins a randomly selected hero melee animation and damage cycle.
-  if hero.class==VenomArcher and hero.venom.bonusTicks==0:
+  if hero.class==VenomArcher and hero.abilityLevels[SecondaryAbility]>0 and
+      (hero.venom.bonusTicks==0 or hero.ranger.manualArrowTarget==hero.attackObjectId):
+    # S94's explicit poison cast bypasses the ordinary attack-start lock.
     hero.venom.bonusDamage=world.venomBandBonus(hero,hero.attackObjectId)
     hero.venom.bonusTicks=millisecondsToTicks(350)
+    world.venomBonusClears.add VenomBonusClear(source:hero.id,
+      ends:world.tick+millisecondsToTicks(350))
   world.guardianStarts.add AttackStart(source:hero.id,target:hero.attackObjectId)
   hero.dusk.winterBoon(world.winterAttackRank(hero.id, hero.attackObjectId))
   if hero.night.blinkTicks>0:
@@ -7693,6 +7700,19 @@ proc venomRetaliate(world:World,victim,source:int32) =
   world.applyVenomPoison(BarbedScales,victim,source,world.heroes[index].abilityLevels[PassiveAbility])
 
 proc updateVenomMechanics*(world:World) =
+  # Every S84 calculation owns an S74 callback; an older callback can clear
+  # a newer bonus. Do not replace these independent timers with one deadline.
+  var clearWrite=0
+  for timer in world.venomBonusClears:
+    if world.tick>=timer.ends:
+      let source=world.heroIndex(timer.source)
+      if source>=0:
+        world.heroes[source].venom.bonusDamage=0
+        world.heroes[source].venom.bonusTicks=0
+    else:
+      world.venomBonusClears[clearWrite]=timer
+      inc clearWrite
+  world.venomBonusClears.setLen(clearWrite)
   for hero in world.heroes:
     hero.venom.moveSlow=0;hero.venom.attackSlow=0;hero.venom.strikeTicks=0
   for creep in world.footmen.mitems:
@@ -8799,6 +8819,8 @@ proc stateHash*(game: Game): uint64 =
   for sight in world.stormSights:hash.addHashy(sight)
   hash.addHashy(world.venomPoisons.len)
   for poison in world.venomPoisons:hash.addHashy(poison)
+  hash.addHashy(world.venomBonusClears.len)
+  for timer in world.venomBonusClears:hash.addHashy(timer)
   hash.addHashy(world.grudges.len)
   for timer in world.grudges:hash.addHashy(timer)
   hash.addHashy(world.scars.len)

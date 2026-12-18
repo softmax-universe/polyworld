@@ -226,8 +226,8 @@
 '   HomeBarAfter      Home Barracks (v1 melee macro) once this many archers
 '                     have been trained (or the rush has failed).
 '
-' Archers finish drawing before kiting away from melee during reload.
-' Track the start of the draw from the Attacking state. Otherwise
+' Archer micro is scenarios/kite2.bas: kite only from melee while reloading
+' (fire time tracked from the Attacking state, 29-tick cooldown); otherwise
 ' attack-move so the engine focus-fires the lowest-HP enemy in range. Orders
 ' are re-issued only when a unit's mode changes or it goes idle.
 '
@@ -298,6 +298,9 @@ AllyWatch = 1
 PxHunt = 1
 TowerAny = 1
 TowerSpots = 1
+' SpCheap (instruction limit; results/ilim.md): 1 the tower-spot tile test checks only the known towers
+'   near the 10x10 window (same result, ~1/10 the cost); 2 the spot sort + spacing run one tick later.
+SpCheap = 1
 RepKill = 1
 Regroup = 2
 EngMain = 1
@@ -343,6 +346,77 @@ RfBatch = 0
 ' RfWait = 40 (inlined)
 Hunt = 1
 CatHoldMin = 2
+' Replay fixes (Dec 15 human game, results/replay_fix1.md):
+' EngCat1 1 = in the Engage count, known towers stop counting as enemy army
+' once ONE catapult is with the army (within 20 of the contact, or of the hold
+' point while falling back), not two; the remembered enemy count then drops its
+' tower share at once (unit-only memory) instead of decaying 25% per 30 s.
+' 2 = the same, only at an ally's base (an ally hall within 40 of the fight).
+EngCat1 = 0
+' SmithEarly (CatOn) 1 = once an armed enemy tower is known within 40 of one
+' of our or an ally's halls, the Blacksmith goes first: ahead of Barracks #2,
+' the 2nd hall and Farms, without the 6-archer gate, beside one other
+' construction; 2 = also on a tower foundation seen there (unarmed); 3 = as 1,
+' but only from minute 4 with 4+ archers and after Barracks #2 (HomeBarracks).
+SmithEarly = 1
+' CatHomeFix 1 = CatRally: the catapults' toward-home flag (plain moves, no
+' TgtPri 4 building shots) is recomputed when the rally point drifts, so an
+' advancing army's catapults attack-move and shoot buildings in reach; in tower
+' mode an attacking catapult is put back onto the target tower between swings
+' (not left on a unit it auto-acquired); no such order inside a 20-tick wind-up.
+CatHomeFix = 0
+' TgStep 1 = an archer shooting while its nearest enemy unit is beyond its
+' reach (4.5 + Keenflight level, plus a margin) and a known enemy Town Hall is
+' in reach (so it shoots the hall) steps toward an enemy
+' fighter at most ~2 tiles beyond that reach (to 3 tiles from it; then attack-move as usual,
+' engine focus fire kept), only between its release and its next swing,
+' never into a known armed tower's reach.
+TgStep = 0
+' Replay fixes 2 (Dec 17 human games, results/replay_fix2.md); all 0 = the old play.
+' CatFirst 1 = a catapult's target is the nearest seen enemy Catapult 5 to 8.5
+' tiles away (outside the 4-tile minimum, in range 8) ahead of any building
+' (TgtPri 4 pick, tower mode) or unit; 2 = up to 10 tiles (walks into range).
+' No new order inside the catapult's 20-tick wind-up (hard rule 4).
+CatFirst = 1
+' CatNoLead 1 = with no building or tower order, a catapult that is nearer the
+' enemy (the nearest seen enemy fighter within 14, else the army's objective)
+' than the archers' main group walks back to 3 tiles behind that group instead
+' of its rally point (plain move).
+CatNoLead = 0
+' HallMore N = up to N halls: with every hall done, from minute HmMin, once we
+' have HmPeon Peons per done hall and nothing threatens home, the next hall goes
+' to the nearest free mine more than 12 from our halls (EcoMine's safety rules,
+' TvHall path rule, our half), its cost reserved (archers wait); the worker goal
+' grows by 12 per hall beyond two.
+HallMore = 4
+HmMin = 8
+HmPeon = 13
+' HmTeam 1 = HallMore only in team games (2+ enemy start halls at tick 1).
+HmTeam = 1
+' SolCut 1 = no more home Soldiers once our own scout found no rush (also
+' during the ally sweep); 2 = none once an enemy tower is known (towers, not
+' an army, are the threat); 3 = both.
+SolCut = 1
+' SolJob 1 = home Soldiers with nothing to do (no home or ally threat, no
+' other job) attack-move with the archers' main group, 2 tiles behind it,
+' once it has 6+ archers and is 15+ tiles from our main hall.
+SolJob = 0
+' BarInc N = Barracks beyond HomeBarracks (ExtraBar/EcoBar) only while
+' nBarAll < gold workers \ N (about 620 gold/min per gold worker; an archer
+' Barracks spends ~1,930/min).
+BarInc = 0
+' PlanCount 1 = a Peon walking to an unlaid build plan counts as a busy site
+' and as that building (Farm, Barracks, ...) for the build order.
+PlanCount = 1
+' SplitDef 1 = a home threat while the archers' main group is 20+ tiles from
+' it: send only the SdMul * threat + 2 archers nearest it (if that is at most
+' half the archers); the rest keep their objective; the detachment stays until
+' home has been quiet 10 s. Otherwise the old rule (all archers home).
+SplitDef = 0
+SdMul = 2
+' EngCatMin: the Engage comparison stops counting enemy towers as enemy
+' strength once this many of our Catapults are alive (2 = the old rule).
+EngCatMin = 1
 ' CatAngle 1: while gathering, run the TowerSpots search; if CatAngMin+
 ' reachable attack tiles on the target are out of every other tower's reach
 ' (only the target can shoot the archers there), don't wait for Catapults.
@@ -412,6 +486,10 @@ EmWood = 2000
 ' EmUse N (EcoMine 1): N+ gold workers on one mine far from our halls put the
 ' next hall at that mine (any side; see the scan).
 EmUse = 4
+' EmCheap 1 (EcoMine 1): the same mine scan at a lower instruction cost
+' (ally Peons and enemy fighters listed once per pass, one distance per
+' known tower); play-identical. Long 3v3 peak decisions spent 60-80k here.
+EmCheap = 1
 AllyWatchMin = 30
 AllyWatchT = 60
 ' AwSize 1: the lookout's death raises the ally alert only if an army of at
@@ -495,9 +573,20 @@ SmithArch = 0
 ' SgBleed 1 (catapult wait): SgBleedN archers lost since the wait (or the last
 ' back-off) began backs the staging point off 6 tiles from the tower (at most
 ' twice; toward the forward rally when blocked); 2 = the same, but end the wait (assault) when TowerWave+
-' are staged. SgEta > 0: end the wait when the nearest catapult is more
+' are staged; 3 = 2, and a group still short of TowerWave after both
+' back-offs falls back 12 tiles further toward the forward rally (fwdX, fwdY)
+' and waits there (staging restored to the first point when the wait ends).
+' Losses = drops in the archer count while waiting (any archer). SgBleedP > 0:
+' the loss trigger is also SgBleedP % of the archers at the wait start
+' (whichever is fewer, but at least 3). SgEta > 0: end the wait when the nearest catapult is more
 ' than SgEta s from the staging point (catapults walk 0.67 tiles/s) and
 ' TowerWave+ are staged.
+' With SgStage 1 or after a back-off, the assault takes in archers within
+' the staging point's distance + 10 of the target (not only 16), so a group
+' staged further out joins the assault.
+' SgLog 1 (prints only): RUSH siege lines with the staging point and its
+' reach, the enemies the gather ignores (count per 5 s) and why the catapult
+' wait ended.
 ' SgCatFwd 1: outside tower mode, while armed towers are known or a siege
 ' staged within SgCatT s, catapults rally at the last staging point when the
 ' army's lead group is no nearer the enemy (not to ally help / home-side
@@ -513,7 +602,9 @@ SgStageM = 5
 SgCalm = 0
 SgBleed = 0
 SgBleedN = 6
+SgBleedP = 0
 SgEta = 0
+SgLog = 0
 SgCatFwd = 0
 SgCatT = 300
 SgCatRet = 0
@@ -582,7 +673,36 @@ WkGrid = 2
 ' search and EngMain, scheduled archer control) also runs while our archers x
 ' visible live enemy units exceed WkPair (0 = off): in joint fights 47 archers
 ' met 97 enemy units at 367k work / 286k instructions.
-WkPair = 2000
+WkPair = 1500
+' RgGrid (bits, 0 = off; card t_23d6849d; exact: every bit plays the same
+' games as 0). 1: the Regroup anchor check (every 3rd tick: which archers
+' have an enemy fighter within 8) looks only at the fighters in the 3 x 3
+' cells of an 8-tile grid round each archer instead of all of them (up to
+' 64): 77 archers x 64 fighters cost 160k work per decision (VM fault at 72+
+' archers in long 3v3 games). 2 (WkGrid 1+): the archers' nearest-enemy
+' scan reads the own 12-tile cell first and skips neighbour cells whose
+' nearest tile is farther than the best so far. 4 (WkGrid 1+): the same
+' pruning in the Engage contact search.
+RgGrid = 7
+' RgCheap 1 (RgGrid 1): the same Regroup anchor at a lower instruction cost;
+' play-identical (card t_17aace76). An archer no nearer our hall than the
+' best anchor so far is not searched, and each 8-tile cell keeps the box of
+' its fighters: a cell whose box misses the archer's 8-tile square is
+' skipped, a hit in a non-corner cell needs no walk. Long 3v3 decisions spent
+' up to 92k here (80 archers x 64 fighters just out of reach).
+RgCheap = 1
+' SsCheap 1: the AntiTower tower-spot sort + spacing (tick 2 of the spot
+' search, SpCheap bit 2 off) at a lower instruction cost; play-identical
+' (card t_1200f173). The selection sort over up to 64 spots plus the spacing
+' pass cost up to 66k in long 3v3 decisions; with the knob a few k.
+SsCheap = 1
+' EcCheap 1 (WkGrid 1+, RgGrid 4): the same Engage contact pair at a lower
+' instruction cost; play-identical (card t_bc3792bb). Each 12-tile cell keeps
+' the box of its listed fighters (and one box for all of them): an archer or
+' cell whose box is farther than the best pair so far (or as far, from
+' another archer) is not walked. 21 archers x 64 fighters in contact cost up
+' to 76k per Engage decision in long 3v3 games.
+EcCheap = 1
 ' Unstick: a unit the engine reports as moving that has not left its tile for
 ' 3 s, with no enemy within 8 and not near its goal, side-steps 3-5 tiles
 ' across its heading, then gets its order back (unstick section at the end).
@@ -613,6 +733,35 @@ RdPeons = 10
 ' RdArmy = 8 (inlined)
 ' RdBldR = 20 (inlined)
 RdTwArmy = 4
+' Tower-rush defence (card t_869fac21, results/trush_defence.md; 0 = off).
+' TvCover 1: the home Soldiers' trespasser target (RushDef / Territory) is
+' never an armed enemy tower, nor a building or builder within reach + 1 of
+' a known armed enemy tower (a Soldier does 1 damage per hit to a Tower; the
+' Guard kills it in ~6 s). Once only such buildings trespass the target is
+' empty, so the rush defence (Peon cap, Mill hold) can end as usual.
+TvCover = 1
+' TvHall 1: no expansion hall at a mine within reach + 4 of a known armed
+' enemy tower, or whose straight line from the main hall passes within
+' reach + 1 of one (plain expansion and EcoMine).
+TvHall = 1
+' TvRally 1 (home mode): the archers' home rally (fwdX, fwdY) and the home
+' Soldiers' rally (rpX, rpY) move along the line through the main hall
+' (toward it, then past it) to the first passable point outside reach + 3
+' of every known armed enemy tower (back when the towers fall).
+TvRally = 1
+' TvRd 1: an enemy Tower more than 12 tiles from our hall centre (scout
+' sighting or a trespassing building) does not switch the rush defence on
+' (Peon cap, Mill hold, Soldiers only): it is a tower chain, not a proxy in
+' our base; the home Soldiers still take unarmed, uncovered trespassers.
+TvRd = 1
+' TvSol N > 0 (with TvRd): once a tower chain is recognised, HomeSoldiers
+' drops to N (Soldiers cannot hurt towers; Blacksmith and catapults sooner).
+TvSol = 0
+' TvSiege 1: with a catapult alive and a known armed enemy tower within 40
+' of our main hall, the archer wave may go at HomeWave archers without the
+' WaveSafe gates (WaveBlind with no enemy army seen): AntiTower then takes
+' the towers down with the catapults.
+TvSiege = 1
 ' RdMil Peons (militia) attack the builder of an unarmed base building.
 ' RdMil = 4 (inlined)
 ' Territory (home defence): our territory = within TerR tiles of any of our
@@ -662,16 +811,25 @@ LateGold = 2500
 Mages = 2
 CastLead = 1
 Healers = 1
-HealMin = 12
-HealArch = 30
-HealPer = 8
-HealMax = 6
+HealMin = 8
+HealArch = 12
+HealPer = 2
+HealMax = 16
 HealBank = 2000
+' HealRsv 1 (card t_3b0f4323): no HealBank wait; wanting the Church reserves its cost, the
+' Flesh Bind gold (750) is held back from the Barracks until the research starts, and a due
+' Cleric reserves its 700 (all 0 = the old play).
+HealRsv = 1
 ' HealEngV: archer-equivalents a nearby Cleric (30+ mana) adds to the Engage
 ' count (it heals the archers), so the army does not fall back from fights the
 ' healing wins.
-HealEngV = 0
+HealEngV = 1
 ReScout = 0
+' ScoutNat 1 (with ScoutClear): after its own points the opening scout also
+' walks to our natural (the nearest mine that is not the home mine) before
+' the search counts as clear and before the ally sweep. An enemy building or
+' fighter within 10 of that mine counts as a rush seen.
+ScoutNat = 1
 EsMin = 0
 EsPeriod = 90
 ' ReScRushMin = 6 (inlined)
@@ -713,6 +871,54 @@ JoinPct = 100
 ' targets, Defend at our hall / an ally hall we help, Warning at a sighted
 ' threat, Fallback at the hold point; 10 s per kind, 3 s between any two.
 Pings = 1
+' PingNo (bits, 0 = off; card t_45c06a04): Pings 1 sends no ping of kind K when
+' bit 2^K is set (2 Attack, 4 Defend, 8 Warning, 16 Fallback). Wave13 obeys
+' allied Defend pings (sends its army to the pinged hall) and Attack pings.
+PingNo = 0
+' MmComms (bits, 0 = off): speak macromackie v40's H2 ally DM protocol, only
+' with allied seats that sent us "H2 HI" (his opening handshake). 1 reply HI
+' once per such ally and send C<lane> once when an enemy start hall falls;
+' 2 his Mid's focus lane (F/GO) is our rush target; 4 his Mid's GO launches
+' our waiting archers (2+); 8 with a v40 Mid ally, before his first GO and
+' 5:00, hold our waves at his river staging point and vote R<our lane>
+' there (5+ archers); 16 send H<our lane> (every 96 ticks, before 15000)
+' while MmHThr+ enemy units threaten a hall within 25 of our start hall
+' (each H pulls his army to our start hall for 4 s); 32 reply HI only once
+' his Mid seat has said HI (his HI repeats every 2 s until 0:08), so a lone
+' v40 wing keeps Solo-Carry; 64 on his Mid's first GO our Soldiers
+' attack-move with his push onto the focus hall for up to 4 min (until a
+' home threat of 3+). TEAM mc / TEAM mcsum / TEAM mcjoin log lines.
+' MmMid (we are the Mid seat, seat mod 3 = 1): 0 no handshake (his seats
+' stay Solo-Carry), 1 handshake and follow, 2 also send F<our target lane>
+' every 2 s and GO<lane> at each of our waves.
+MmComms = 0
+MmMid = 0
+MmHThr = 8
+' CoOp (bits, 0 = off; card t_45c06a04): fight together with macromackie v40
+' allies (the seats that sent us "H2 HI"). 1 listen: read his H2 mail (no
+' MmComms needed; nothing is sent), track his field army by shared vision
+' every 24 ticks, COOP log lines. 2 also reply H2 HI once per v40 ally, only
+' once a v40 Mid seat has said HI (his handshake: a lone v40 Mid leaves
+' Solo-Carry for team mode; a lone v40 wing keeps Solo-Carry). 4 / 8: our waves
+' walk with his field army / hold while he has none (see 'CoOp 4' below).
+' 16: our home Soldiers join his first push before CoJoinT s ('CoOp 16').
+' 32: when our engaged group falls back while his field army is within 25 of
+' the fight, our Fallback ping goes to his army's centre instead of our hold
+' point (Wave13 obeys an allied Fallback near its formation; v40 ignores it).
+' 64: send no Defend ping while a macromackie ally (one that sent H2 HI) is in
+' the game (Wave13 sends its army to every allied Defend ping; v40 ignores them).
+' 128 (with 2): the HI reply waits until 4 s and goes to the Mid seat only, and
+' only when that Mid is our only macromackie ally.
+' CoField: a fighter is in the field CoField+ tiles out from our map edge.
+' CoMinN: his field army counts from CoMinN fighters. CoHoldT: max hold, s.
+' CoFwd: bit 4 follows only while his army's centre is CoFwd+ tiles out from
+' our map edge (90 = in the enemy half: join his attacks, not his waiting).
+CoOp = 195
+CoField = 40
+CoMinN = 6
+CoHoldT = 60
+CoJoinT = 300
+CoFwd = 0
 ' TeamDef (bits, 0 = off; team games): early team defence against a
 ' coordinated rush on one of our seats (macromackie v40's three-seat Soldier
 ' ball lands on our middle seat at ~5:00).
@@ -738,18 +944,132 @@ TdBack = 3
 TdHoldR = 8
 ' TdWork 1 = cheaper alert scan (other phase, bounding-box prefilter); 0 = as first tested.
 TdWork = 1
-
+' TeEco (bits, 0 = off): team-game economy (team = 2+ enemy start halls at
+' tick 1, home mode). 1 the 2nd hall from TeHallS seconds, right after the
+' first Barracks (ahead of Barracks #2, tech and Farms), unless our own hall
+' is the TeamDef target or homeThr >= 3; TeMidToo 0 = side seats only (our
+' start hall not between two allied halls), 1 = every seat. 2 worker goal
+' TePeon on one hall, TePeon2 once two are up (middle seat: only from
+' minute TdMin; with 256 only once the hall may go). 4 once the 2nd hall is up:
+' banked wood over TeWood sends cutters to gold, and the gold/wood
+' rebalance moves a worker every 0.5 s. 8 no Keenflight research while
+' that hall is wanted and unplaced. 16 the hall ahead of Farms and the
+' Lumber Mill too (only with no other site going). 32 TES debug prints.
+' 64 opening (first TeOpS s): the start mine is filled (6) before wood,
+' then wood for the hall while it is wanted. 128 while wood binds that
+' hall, gold is held back only in proportion to the wood banked.
+' 256 the hall waits out the opening fight: never while a TD alert is on,
+' and before TeHallS2 s only once an alert has come and gone.
+' TE log lines.
+TeEco = 0
+TeHallS2 = 330
+TeOpS = 150
+TeHallS = 180
+TeMidToo = 0
+TePeon = 20
+TePeon2 = 32
+TeWood = 600
+' KeenArch (0 = off): Keenflight waits until we own N archers (N < 0: team
+' games only); wave 1 doesn't wait for the research then.
+KeenArch = 0
+' MirScan (bits, 0 = off): mirror-invariant scans for the left seats (side 1).
+' The battle map mirrors each lane in x, but west-to-east scans and
+' first-found ties pick different mirrored spots on the two sides.
+' 1 ringPlace (Barracks, Farms, Mill, halls) scans east to west on the left.
+MirScan = 1
+' TePeonMax N (0 = off): in team games (2+ enemy start halls, home mode)
+' the worker goal is at most N until a 2nd hall is done (lean opening).
+TePeonMax = 0
+' Bar2S N (0 = off): Barracks #2 (the HomeBarracks rule) not before N s;
+' N < 0: only in team games, not before -N s.
+Bar2S = 0
+' ---- rules audit 1, section 7 (runs/rush_rules.py, results/rush_rules1.md); all 0 = the old play.
+' EtReuse 1 (HARD RULE 5): the known armed enemy tower list (nEt) reuses a slot whose tower is
+' down (etAlive 0) before appending, and holds 64 towers instead of 32.
+EtReuse = 0
+' RaWind (bits, 0 = off; HARD RULE 4): no new order inside an attack wind-up (pw6: archers 9 ticks).
+'   1 the archer kite (stepAway from melee) waits until RaKiteW ticks after the swing was first seen
+'     (the old rule took the first sight of state 3 as the release, a pw5 assumption);
+'   2 the Regroup 12-tick move and 4 the ArchDodge step skip an archer inside that window;
+'   8 Cleric / Mage follow moves and 16 the SolGroup 24-tick refresh and the focusHall attack skip a
+'     unit in state 3 (Attacking); 32 the micro's switch to attackMove (from rally, regroup, TgtPri
+'     or a new enemy) waits for the archer's swing to land.
+'   64 that switch and 128 the rally / regroup attackMove skip an archer in state 3 (Attacking).
+'   256 (with 2 / 4): an archer inside reach + 1 of a known armed tower (etAlive) is not held by bits
+'     2 and 4 (it obeys Regroup / ArchDodge in its wind-up; HARD RULE 1 wins over rule 4).
+'   512 the TgtPri attackUnit waits out the wind-up (as bit 2); 1024 it skips an archer in state 3.
+RaWind = 0
+RaKiteW = 7
+' EngCap 1 (HARD RULE 5): Engage tries up to 32 hot archers (not 8) as the contact archer, and counts
+' up to 128 enemy fighters (not 64; nEa and the WkGrid index gcQ stay equal).
+EngCap = 0
+' IdSlot 1 (HARD RULE 5): a per-unit slot (id mod 1024: Unstick, archer micro) held by another live
+' unit is not stolen; the newer unit waits until the slot frees (no thrash between two live units).
+IdSlot = 0
+' RaEmpty 1 (HARD RULE 3): the MillByCutter builder is an empty-handed woodcutter.
+RaEmpty = 0
+' TwSafe (bits, 0 = off; HARD RULE 1) keeps builders and units out of known armed towers' reach:
+'   1 the stalled-site helper skips a site within reach + 2 of one; 2 trySite rejects such a site;
+'   4 TeamDef's defence point does not override the staging goal in tower mode (tMode >= 1);
+'   8 a catapult closing on an unseen tower steps to 8 then 7 tiles, never 6 or into the tower;
+'   16 the fallback staging point keeps reach + 3 (not 8) from every tower;
+'   32 EcoMine rejects a mine within reach + 12 (not 10) of a tower.
+TwSafe = 0
+' Opening contract (results/compose.md): parts (parts/open/*.bas) are pasted after the
+' '@slot lines by tools/compose.py; without parts these lines are comments and every op*
+' name below is 0. Slots: knobs, subs, step (after the in-flight resolve), build (before
+' the building chooser), train (home troops).
+'@slot knobs
+' ==== part open_v10: knobs
 DIM mlId(31)
 DIM mlTg(31)
-DIM mlFlag(511)
 DIM mlOut(511)
+DIM swX(9)
+DIM swY(9)
+' ==== end part open_v10: knobs
 
-DIM eaI(63)
-DIM etId(31)
-DIM etX(31)
-DIM etY(31)
-DIM etAlive(31)
-DIM etSeen(31)
+' Militia Peons by id mod 512 (the worker loop leaves them alone; set by the v10 part's militia).
+' DIMmed here because the host reads it: an array a part DIMs is missing without the part.
+DIM mlFlag(511)
+
+DIM eaI(127)
+' RgGrid: 8-tile cell heads (stamp worldTick * 64 + fighter + 1) and chain links.
+DIM rgHd(1023)
+DIM rgNx(63)
+' RgCheap: the box (min/max x and y) of each cell's fighters, valid while rgHd's stamp is current.
+DIM rgLoX(1023)
+DIM rgHiX(1023)
+DIM rgLoY(1023)
+DIM rgHiY(1023)
+' EcCheap: ebSt cell stamp; ebX0-ebY1 box per listed occupied cell (ebCl id, ebCa / ebCb x / y);
+' per 6-tile quarter (4 * cell + quarter) a stamp, chain head and box; per fighter x, y, next.
+DIM ebSt(1023)
+DIM ebX0(1023)
+DIM ebX1(1023)
+DIM ebY0(1023)
+DIM ebY1(1023)
+DIM ebS6(4095)
+DIM ebH6(4095)
+DIM ebU0(4095)
+DIM ebU1(4095)
+DIM ebV0(4095)
+DIM ebV1(4095)
+DIM ebFx(127)
+DIM ebFy(127)
+DIM ebFn(127)
+DIM ebCl(127)
+DIM ebCa(127)
+DIM ebCb(127)
+' SsCheap: per-distance heads and links of the spot sort, stamped 12 x 12 grid of kept tiles.
+DIM ssHd(15)
+DIM ssNx(63)
+DIM ssGd(143)
+DIM etId(63)
+DIM spTq(63)
+DIM etX(63)
+DIM etY(63)
+DIM etAlive(63)
+DIM etSeen(63)
 DIM ehX(39)
 DIM ehY(39)
 DIM ehOwn(39)
@@ -781,9 +1101,12 @@ DIM barId(7)
 DIM mnX(63)
 DIM mnY(63)
 DIM mnId(63)
+' EmCheap lists (sub emScan): ally mining Peons, enemy non-Peon units.
+DIM emPx(255)
+DIM emPy(255)
+DIM emFx(255)
+DIM emFy(255)
 DIM mnVisit(63)
-DIM swX(7)
-DIM swY(7)
 DIM blkX(7)
 DIM blkY(7)
 DIM catId(15)
@@ -799,7 +1122,7 @@ DIM lnX0(9)
 DIM lnY0(9)
 DIM lnX1(9)
 DIM lnY1(9)
-DIM drawTick(1023)
+DIM fireTick(1023)
 DIM kMode(1023)
 ' dgInfo: 0-1023 dodge, 1024-2047 WaveSafe memory, 2048-2079 known tower reach,
 ' 2080-2335 attack tiles (x, y), 2336-3687 flood fill, 3688-4711 per-unit tile,
@@ -841,8 +1164,17 @@ DIM rsTag(1023)
 ' per catapult slot (id mod 1024) the building it was ordered onto (0 = none).
 DIM tgB(63)
 DIM tgCt(1023)
+' CatHomeFix: tick a catapult (id mod 1024) was first seen attacking (0 = not).
+DIM tgCw(1023)
+' MmComms state (see sub mcRx).
+DIM mcSt(63)
 ' SgCalm: armed towers near the target tower (x, y, reach per entry).
 DIM sgTw(47)
+' rules audit 1: one-shot CAP log flags; armed-tower reach (was etR(q)).
+DIM capLg(63)
+DIM etR(63)
+' Replay fixes 2: SplitDef detachment (see the r2 subs).
+DIM r2A(2143)
 
 ' In-flight orders (InFlight = 1). flAdd records one; flResolve (once per
 ' tick, after the scan) clears the ones whose effect shows, drops the ones
@@ -871,6 +1203,10 @@ sub flAdd(fty, ftg, fkd, fgo, fwo, fbs, ftag)
       exit sub
     end if
   next
+  if capLg(18) = 0 then
+    capLg(18) = 1
+    print "CAP in-flight order table full (16): order not tracked t "; worldTick
+  end if
 end sub
 
 sub flBusy(fbt)
@@ -933,6 +1269,11 @@ sub flResolve()
         end if
       elseif fty = 3 then
         if researchTicks(ftg) > 0 then
+          fok = 1
+        end if
+      elseif fty = 4 then
+        ' A tower upgrade (flAdd type 4, parts only) has landed once it runs or is done.
+        if towerUpgradeTicks(ftg) > 0 or towerUpgrade(ftg) > 0 then
           fok = 1
         end if
       elseif fty = 2 then
@@ -1007,9 +1348,22 @@ sub flResolve()
   peonCount = peonCount + flPeons
 end sub
 
+' trySite: place `wanted` with builderPeon at (siteX, siteY) if legal.
+' Outputs: placed (1 once a site is taken; later calls return at once),
+' placedX, placedY (the site's top-left).
 sub trySite(siteX, siteY)
   if placed <> 0 then
     exit sub
+  end if
+  ' TwSafe 2: not within reach + 2 of a known armed enemy tower.
+  if (TwSafe \ 2) mod 2 = 1 then
+    for lq = 0 to nEt - 1
+      if etAlive(lq) = 1 then
+        if distance(siteX + siteWidth \ 2, siteY + siteDepth \ 2, etX(lq), etY(lq)) <= etR(lq) + 2 then
+          exit sub
+        end if
+      end if
+    next
   end if
   if canPlaceFor(builderPeon, wanted, siteX, siteY) = 0 then
     exit sub
@@ -1069,18 +1423,34 @@ sub ringPlace(cx, cy, cw, cd, g0, g1)
     right = cx + cw + gap
     top = cy - siteDepth - gap
     bottom = cy + cd + gap
-    offset = left
-    while offset <= right and placed = 0
-      call trySite(offset, top)
-      call trySite(offset, bottom)
-      offset = offset + 1
-    wend
-    offset = top + 1
-    while offset < bottom and placed = 0
-      call trySite(left, offset)
-      call trySite(right, offset)
-      offset = offset + 1
-    wend
+    if MirScan mod 2 = 1 and side = 1 then
+      ' Left seat: the mirror image of the right seat's scan.
+      offset = right
+      while offset >= left and placed = 0
+        call trySite(offset, top)
+        call trySite(offset, bottom)
+        offset = offset - 1
+      wend
+      offset = top + 1
+      while offset < bottom and placed = 0
+        call trySite(right, offset)
+        call trySite(left, offset)
+        offset = offset + 1
+      wend
+    else
+      offset = left
+      while offset <= right and placed = 0
+        call trySite(offset, top)
+        call trySite(offset, bottom)
+        offset = offset + 1
+      wend
+      offset = top + 1
+      while offset < bottom and placed = 0
+        call trySite(left, offset)
+        call trySite(right, offset)
+        offset = offset + 1
+      wend
+    end if
     gap = gap + 1
   wend
 end sub
@@ -1091,6 +1461,8 @@ end sub
 ' Score: lateral offset (off the lane its waves walk), blocked tiles
 ' (trees/rock) around the site (tucked into cover, off any walking route),
 ' minus extra distance. Sets rSiteX/rSiteY (top-left) when a site is found.
+' Outputs: rSiteX, rSiteY, hsCovBest (best cover score; caller sets -1 first),
+' wanted (= fwdKind); placed/placedX/placedY via trySite.
 sub hideSearch(hsMx, hsMy)
   wanted = fwdKind
   siteWidth = buildWidth(wanted)
@@ -1179,6 +1551,12 @@ sub noteEnemyHall(nid, nx, ny, nowner)
       found = q
     end if
   next
+  if capLg(11) = 0 then
+    if found < 0 and nEh >= 40 then
+      capLg(11) = 1
+      print "CAP enemy hall list full (nEh 40) t "; worldTick
+    end if
+  end if
   if found < 0 and nEh < 40 then
     found = nEh
     nEh = nEh + 1
@@ -1232,6 +1610,10 @@ sub checkRusher(pid)
       isR = 1
     end if
   next
+  ' Opening contract: opWorker is the opening's own worker (left alone).
+  if pid = opWorker and pid <> 0 then
+    isR = 1
+  end if
   ' A worker with an order in flight (a build that has not landed yet) is
   ' left alone, so a harvest order cannot land after it and cancel it.
   if isR = 0 and flN > 0 then
@@ -1250,6 +1632,187 @@ sub tryStep(unitId, tx, ty)
   discardResult = moveUnit(unitId, tx, ty)
   moved = 1
 end sub
+' SpCheap 1: the live known towers (not tTi) whose reach + 2 overlaps the 10x10 spot window.
+sub spList()
+  spNq = 0
+  for spQ = 0 to nEt - 1
+    if spQ <> tTi and etAlive(spQ) = 1 then
+      spQr = etR(spQ) + 2
+      if etX(spQ) >= twOx - 4 - spQr and etX(spQ) <= twOx + 5 + spQr then
+        if etY(spQ) >= twOy - 4 - spQr and etY(spQ) <= twOy + 5 + spQr then
+          spTq(spNq) = spQ
+          spNq = spNq + 1
+        end if
+      end if
+    end if
+  next
+end sub
+
+' SpCheap 2: the spot sort + spacing (a copy of the inline passes), run on the tick after the tile scan.
+sub spSort()
+  if SsCheap = 1 then
+    call spSortC()
+  else
+  ' Nearest first; then tiles at least 2 apart to the front (spNs of them).
+  for q = 0 to spN - 1
+    dgInfo(5736 + q) = distance(dgInfo(2080 + q), dgInfo(2208 + q), cxs, cys)
+  next
+  for q = 0 to spN - 2
+    bq = q
+    for q2 = q + 1 to spN - 1
+      if dgInfo(5736 + q2) < dgInfo(5736 + bq) then
+        bq = q2
+      end if
+    next
+    t1 = dgInfo(2080 + q)
+    dgInfo(2080 + q) = dgInfo(2080 + bq)
+    dgInfo(2080 + bq) = t1
+    t1 = dgInfo(2208 + q)
+    dgInfo(2208 + q) = dgInfo(2208 + bq)
+    dgInfo(2208 + bq) = t1
+    t1 = dgInfo(5736 + q)
+    dgInfo(5736 + q) = dgInfo(5736 + bq)
+    dgInfo(5736 + bq) = t1
+  next
+  spNs = 0
+  for q = 0 to spN - 1
+    okq = 1
+    for q2 = 0 to spNs - 1
+      if okq = 1 and distance(dgInfo(2080 + q), dgInfo(2208 + q), dgInfo(2080 + q2), dgInfo(2208 + q2)) < 2 then
+        okq = 0
+      end if
+    next
+    if okq = 1 then
+      t1 = dgInfo(2080 + spNs)
+      dgInfo(2080 + spNs) = dgInfo(2080 + q)
+      dgInfo(2080 + q) = t1
+      t1 = dgInfo(2208 + spNs)
+      dgInfo(2208 + spNs) = dgInfo(2208 + q)
+      dgInfo(2208 + q) = t1
+      spNs = spNs + 1
+    end if
+  next
+  angOk = 0
+  if nSafe >= CatAngMin then
+    angOk = 1
+  end if
+  print "RUSH tower spots "; spN; " spaced "; spNs; " angle "; spAng; " safe "; nSafe
+  end if
+end sub
+
+' SsCheap 1: spSort's result (same order of dgInfo 2080/2208/5736, same spNs)
+' at a lower cost (card t_1200f173). The selection sort takes, at each step q,
+' the first tail position holding the smallest distance; the tail positions of
+' each distance are kept in an ascending linked list (ssHd/ssNx), so a step is
+' a list pop plus one sorted insert for the swapped-out tile instead of a scan
+' of the tail. The spots lie in a 10 x 10 window, so their distances to
+' (cxs, cys) span at most 10 values. Spacing (distance < 2 to a kept tile)
+' becomes a 3 x 3 lookup in a stamped 12 x 12 grid of the kept tiles.
+sub spSortC()
+  ssK = 999999
+  ssX0 = 999999
+  ssY0 = 999999
+  for q = 0 to spN - 1
+    dgInfo(5736 + q) = distance(dgInfo(2080 + q), dgInfo(2208 + q), cxs, cys)
+    if dgInfo(5736 + q) < ssK then
+      ssK = dgInfo(5736 + q)
+    end if
+    if dgInfo(2080 + q) < ssX0 then
+      ssX0 = dgInfo(2080 + q)
+    end if
+    if dgInfo(2208 + q) < ssY0 then
+      ssY0 = dgInfo(2208 + q)
+    end if
+  next
+  for ssM = 0 to 15
+    ssHd(ssM) = 9999
+  next
+  q = spN - 1
+  while q >= 0
+    ssM = dgInfo(5736 + q) - ssK
+    ssNx(q) = ssHd(ssM)
+    ssHd(ssM) = q
+    q = q - 1
+  wend
+  ssM = 0
+  for q = 0 to spN - 2
+    while ssHd(ssM) = 9999
+      ssM = ssM + 1
+    wend
+    bq = ssHd(ssM)
+    ssHd(ssM) = ssNx(bq)
+    if bq <> q then
+      ' q heads the list of its own distance: drop it, insert bq in order.
+      ssQ = dgInfo(5736 + q) - ssK
+      ssHd(ssQ) = ssNx(q)
+      ssP = ssHd(ssQ)
+      if bq < ssP then
+        ssNx(bq) = ssP
+        ssHd(ssQ) = bq
+      else
+        while ssNx(ssP) < bq
+          ssP = ssNx(ssP)
+        wend
+        ssNx(bq) = ssNx(ssP)
+        ssNx(ssP) = bq
+      end if
+      t1 = dgInfo(2080 + q)
+      dgInfo(2080 + q) = dgInfo(2080 + bq)
+      dgInfo(2080 + bq) = t1
+      t1 = dgInfo(2208 + q)
+      dgInfo(2208 + q) = dgInfo(2208 + bq)
+      dgInfo(2208 + bq) = t1
+      t1 = dgInfo(5736 + q)
+      dgInfo(5736 + q) = dgInfo(5736 + bq)
+      dgInfo(5736 + bq) = t1
+    end if
+  next
+  ssE = ssE + 1
+  spNs = 0
+  for q = 0 to spN - 1
+    ssC = (dgInfo(2208 + q) - ssY0 + 1) * 12 + dgInfo(2080 + q) - ssX0 + 1
+    okq = 1
+    if ssGd(ssC - 13) = ssE or ssGd(ssC - 12) = ssE or ssGd(ssC - 11) = ssE then
+      okq = 0
+    end if
+    if ssGd(ssC - 1) = ssE or ssGd(ssC) = ssE or ssGd(ssC + 1) = ssE then
+      okq = 0
+    end if
+    if ssGd(ssC + 11) = ssE or ssGd(ssC + 12) = ssE or ssGd(ssC + 13) = ssE then
+      okq = 0
+    end if
+    if okq = 1 then
+      ssGd(ssC) = ssE
+      t1 = dgInfo(2080 + spNs)
+      dgInfo(2080 + spNs) = dgInfo(2080 + q)
+      dgInfo(2080 + q) = t1
+      t1 = dgInfo(2208 + spNs)
+      dgInfo(2208 + spNs) = dgInfo(2208 + q)
+      dgInfo(2208 + q) = t1
+      spNs = spNs + 1
+    end if
+  next
+  angOk = 0
+  if nSafe >= CatAngMin then
+    angOk = 1
+  end if
+  print "RUSH tower spots "; spN; " spaced "; spNs; " angle "; spAng; " safe "; nSafe
+end sub
+
+' twUnsafe over the short list spTq(0 .. spNq - 1) (SpCheap 1: towers near the spot window).
+sub twUnsL(ulx, uly)
+  twUns = 0
+  for ulq = 0 to spNq - 1
+    ulk = spTq(ulq)
+    uldx = 2 * ulx - 2 * etX(ulk) + 1
+    uldy = 2 * uly - 2 * etY(ulk) + 1
+    ulr = 2 * (etR(ulk) + 1)
+    if uldx * uldx + uldy * uldy <= ulr * ulr then
+      twUns = 1
+    end if
+  next
+end sub
+
 
 ' twUns = 1 if tile (upx, upy) lies inside the reach (+1) of a live known tower
 ' other than the target tTi.
@@ -1257,10 +1820,10 @@ sub twUnsafe(upx, upy)
   twUns = 0
   for kk = 0 to nEt - 1
     if kk <> tTi and etAlive(kk) = 1 then
-      ddx = 2 * upx - 2 * etX(kk) + 1
-      ddy = 2 * upy - 2 * etY(kk) + 1
-      rr = 2 * (dgInfo(2048 + kk) + 1)
-      if ddx * ddx + ddy * ddy <= rr * rr then
+      twUdx = 2 * upx - 2 * etX(kk) + 1
+      twUdy = 2 * upy - 2 * etY(kk) + 1
+      twUr = 2 * (etR(kk) + 1)
+      if twUdx * twUdx + twUdy * twUdy <= twUr * twUr then
         twUns = 1
       end if
     end if
@@ -1335,11 +1898,11 @@ sub tgPick(tpx, tpy)
         tgMy = (tpy + obsY(tgPi)) \ 2
         for tgS = 0 to nEt - 1
           if etAlive(tgS) = 1 then
-            if distance(obsX(tgPi), obsY(tgPi), etX(tgS), etY(tgS)) <= dgInfo(2048 + tgS) + 1 or distance(tgMx, tgMy, etX(tgS), etY(tgS)) <= dgInfo(2048 + tgS) then
+            if distance(obsX(tgPi), obsY(tgPi), etX(tgS), etY(tgS)) <= etR(tgS) + 1 or distance(tgMx, tgMy, etX(tgS), etY(tgS)) <= etR(tgS) then
               twUns = 1
             end if
             if TgTw > 0 then
-              if distance(tpx, tpy, etX(tgS), etY(tgS)) <= dgInfo(2048 + tgS) + TgTw then
+              if distance(tpx, tpy, etX(tgS), etY(tgS)) <= etR(tgS) + TgTw then
                 twUns = 1
               end if
             end if
@@ -1359,7 +1922,7 @@ sub tgPick(tpx, tpy)
       twUns = 0
       for tgS = 0 to nEt - 1
         if etAlive(tgS) = 1 then
-          if distance(obsX(ei), obsY(ei), etX(tgS), etY(tgS)) <= dgInfo(2048 + tgS) + 1 then
+          if distance(obsX(ei), obsY(ei), etX(tgS), etY(tgS)) <= etR(tgS) + 1 then
             twUns = 1
           end if
         end if
@@ -1377,13 +1940,13 @@ end sub
 ' tiles away), 0 when none or an enemy fighter is within 4 of it.
 sub tgCatPick(tci)
   tgCid = 0
-  tcx = obsX(tci)
-  tcy = obsY(tci)
+  tgPx = obsX(tci)
+  tgPy = obsY(tci)
   tgThr = 0
   for tgS = 0 to nLe - 1
     tgL = leI(tgS)
     if obsSub(tgL) <> PeonKind then
-      if distance(tcx, tcy, obsX(tgL), obsY(tgL)) <= 4 then
+      if distance(tgPx, tgPy, obsX(tgL), obsY(tgL)) <= 4 then
         tgThr = 1
       end if
     end if
@@ -1392,7 +1955,7 @@ sub tgCatPick(tci)
     tgBd = 99
     for tgS = 0 to nEt - 1
       if etAlive(tgS) = 1 and etSeen(tgS) = 1 then
-        tgQd = distance(tcx, tcy, etX(tgS), etY(tgS))
+        tgQd = distance(tgPx, tgPy, etX(tgS), etY(tgS))
         if tgQd >= 5 and tgQd <= 9 and tgQd < tgBd then
           tgBd = tgQd
           tgCid = etId(tgS)
@@ -1402,12 +1965,678 @@ sub tgCatPick(tci)
     if tgCid = 0 then
       for tgS = 0 to nTgB - 1
         tgL = tgB(tgS)
-        tgQd = distance(tcx, tcy, obsX(tgL) + 1, obsY(tgL) + 1)
+        tgQd = distance(tgPx, tgPy, obsX(tgL) + 1, obsY(tgL) + 1)
         if tgQd >= 5 and tgQd <= 9 and tgQd < tgBd then
           tgBd = tgQd
           tgCid = obsId(tgL)
         end if
       next
+    end if
+  end if
+end sub
+
+' ---- Replay fixes (results/replay_fix1.md). Subs, not inline: the main
+' routine is at the 512-register limit. State in dgInfo 29992-29997:
+' 29992 Engage unit-only memory, 29993 SmithEarly 2 foundation (x*256+y+1),
+' 29994 smith-early logged, 29995 TgStep steps, 29996 EngCat1 catapult along,
+' 29997 Engage unit-only count this decision.
+
+' SmithEarly 2: an enemy tower (any state) at obs index si, owner so.
+sub rfSeTw(si, so)
+  if dgInfo(29993) = 0 and obsSub(si) = TowerKind then
+    if relation(so) = 2 then
+      dgInfo(29993) = obsX(si) * 256 + obsY(si) + 1
+    end if
+  end if
+end sub
+
+' SmithEarly: an (armed) enemy tower near our or an ally's hall: the
+' Blacksmith first (catapults outrange towers). Overrides wanted / expand.
+sub rfSmith()
+  if SmithEarly = 3 and (minute < 4 or nArch < 4 or nBarAll < HomeBarracks) then
+    exit sub
+  end if
+  if homeMode = 1 and CatOn = 1 and smithAny = 0 and nBarAll >= 1 and nHall >= 1 and busySites <= 1 and expand <> 2 and wanted <> MillKind and wanted <> BlacksmithKind then
+    t1 = 0
+    for q2 = 0 to nEt - 1
+      if etAlive(q2) = 1 then
+        for q = 0 to nHall - 1
+          if distance(etX(q2), etY(q2), hX(q) + 2, hY(q) + 1) <= 40 then
+            t1 = 1
+          end if
+        next
+        for q = 0 to nAlly - 1
+          if distance(etX(q2), etY(q2), aX(q) + 2, aY(q) + 1) <= 40 then
+            t1 = 1
+          end if
+        next
+      end if
+    next
+    if dgInfo(29993) > 0 and t1 = 0 then
+      cx2 = (dgInfo(29993) - 1) \ 256
+      cy2 = (dgInfo(29993) - 1) mod 256
+      for q = 0 to nHall - 1
+        if distance(cx2, cy2, hX(q) + 2, hY(q) + 1) <= 40 then
+          t1 = 1
+        end if
+      next
+      for q = 0 to nAlly - 1
+        if distance(cx2, cy2, aX(q) + 2, aY(q) + 1) <= 40 then
+          t1 = 1
+        end if
+      next
+      if t1 = 0 then
+        ' Seen far from every hall: look again.
+        dgInfo(29993) = 0
+      end if
+    end if
+    if t1 = 1 then
+      if dgInfo(29994) = 0 then
+        dgInfo(29994) = 1
+        print "RUSH smith early (was "; wanted; ") busy "; busySites; " g "; gNow; " w "; wNow; " arch "; nArch
+      end if
+      wanted = BlacksmithKind
+      expand = 0
+    end if
+  end if
+end sub
+
+' EngCat1: dgInfo(29996) = 1 when a catapult is within 20 of the fight (the
+' hold point while falling back, else the main group, else the archer in
+' contact); EngCat1 2: and an ally hall is within 40 of it.
+sub rfEcOk()
+  dgInfo(29996) = 0
+  dgInfo(29997) = 0
+  if nCat > 0 then
+    cx2 = -1
+    if engRet = 1 then
+      cx2 = engHX
+      cy2 = engHY
+    elseif EngMain = 1 and emN > 0 then
+      cx2 = emX
+      cy2 = emY
+    elseif fq >= 0 then
+      cx2 = obsX(fq)
+      cy2 = obsY(fq)
+    end if
+    if cx2 >= 0 then
+      for qe = 0 to nCat - 1
+        if distance(obsX(catI(qe)), obsY(catI(qe)), cx2, cy2) <= 20 then
+          dgInfo(29996) = 1
+        end if
+      next
+      if EngCat1 = 2 and dgInfo(29996) = 1 then
+        dgInfo(29996) = 0
+        for qe = 0 to nAlly - 1
+          if distance(aX(qe) + 2, aY(qe) + 1, cx2, cy2) <= 40 then
+            dgInfo(29996) = 1
+          end if
+        next
+      end if
+    end if
+  end if
+end sub
+
+' EngCat1: towers near the contact count as enemy army unless EngCatMin+ catapults
+' exist or one is along (dgInfo(29996)); records the unit-only count.
+sub rfEcTw()
+  dgInfo(29997) = engEn
+  for qt = 0 to nEt - 1
+    if etAlive(qt) = 1 and nCat < EngCatMin and dgInfo(29996) = 0 then
+      if distance(etX(qt), etY(qt), engEX, engEY) <= EngR + 3 then
+        engEn = engEn + TowerEngV * engU
+      end if
+    end if
+  next
+end sub
+
+' EngCat1: unit-only memory beside engMem; with a catapult along, engMem
+' drops its tower share at once.
+sub rfEcMem()
+  if dgInfo(29997) > dgInfo(29992) then
+    dgInfo(29992) = dgInfo(29997)
+  end if
+  if dgInfo(29992) > engMem then
+    dgInfo(29992) = engMem
+  end if
+  if dgInfo(29996) = 1 and engMem > dgInfo(29992) and nEtLive > 0 then
+    print "RUSH engage cat along: enemy memory "; engMem; " -> "; dgInfo(29992); " ret "; engRet
+    engMem = dgInfo(29992)
+  end if
+end sub
+
+' TgStep (archer micro, fight branch; ai, id, sl, ux, uy, ex, ey, d, melee
+' set): moved = 1 -> step to (ddx, ddy) now; 2 -> keep walking (no new
+' attack-move); 0 -> as before.
+sub rfTgStep()
+  if kMode(sl) = 15 and obsIdle(ai) = 1 then
+    kMode(sl) = 0
+  end if
+  if obsKind(ei) = 2 and melee = 0 and obsSub(ai) = ArcherKind then
+    tgQd = (ux - ex) * (ux - ex) + (uy - ey) * (uy - ey)
+    ' Our reach (squared, tiles): radius 4.5 + Keenflight level.
+    dd = ((9 + 2 * researchLevel(0)) * (9 + 2 * researchLevel(0))) \ 4
+    if kMode(sl) = 15 then
+      if tgQd > dd then
+        moved = 2
+      end if
+    elseif engRet = 0 and obsState(ai) = 3 and tgQd > dd + 4 and tgQd <= dd + 29 and worldTick - fireTick(sl) >= 8 and worldTick - fireTick(sl) <= Cooldown - 6 then
+      ' Attacking with the nearest enemy unit out of reach (margin: positions
+      ' lag), so a building: only when a known enemy Town Hall (4x3) is in
+      ' reach. A ranged enemy fighter up to ~2 tiles beyond our reach: step in
+      ' (after the release, before the next swing), outside armed tower reach.
+      t1 = 0
+      for q2 = 0 to nEh - 1
+        if ehAlive(q2) = 1 then
+          cx2 = 0
+          if ux < ehX(q2) then
+            cx2 = ehX(q2) - ux
+          elseif ux > ehX(q2) + 3 then
+            cx2 = ux - ehX(q2) - 3
+          end if
+          cy2 = 0
+          if uy < ehY(q2) then
+            cy2 = ehY(q2) - uy
+          elseif uy > ehY(q2) + 2 then
+            cy2 = uy - ehY(q2) - 2
+          end if
+          if cx2 * cx2 + cy2 * cy2 <= dd then
+            t1 = 1
+          end if
+        end if
+      next
+      if t1 = 1 then
+      ddx = ex + ((ux - ex) * 3) \ d
+      ddy = ey + ((uy - ey) * 3) \ d
+      if tilePassable(ddx, ddy) <> 0 then
+        moved = 1
+      end if
+      for tgS = 0 to nEt - 1
+        if etAlive(tgS) = 1 then
+          if distance(ddx, ddy, etX(tgS), etY(tgS)) <= etR(tgS) + 1 then
+            moved = 0
+          end if
+        end if
+      next
+      if moved = 1 then
+        dgInfo(29995) = dgInfo(29995) + 1
+      end if
+      end if
+    end if
+  end if
+end sub
+
+' CatHomeFix (CatRally small drift): drifting away from home ends the
+' toward-home flag.
+sub rfCatHome()
+  if catHome = 1 and engRet = 0 then
+    if distance(catRX, catRY, mainX, mainY) >= distance(catGX, catGY, mainX, mainY) then
+      catHome = 0
+    end if
+  end if
+end sub
+
+' CatHomeFix wind-up guard for the catapult at obs index wci (slot tgCs):
+' attack start seen on the 12-tick loop; a stone is released 20 ticks into
+' each swing, swings ~154 ticks apart. sx = 0: no new order now.
+sub rfCatWU(wci)
+  if obsState(wci) = 3 then
+    if tgCw(tgCs) <= 0 then
+      tgCw(tgCs) = worldTick
+    end if
+    dd = (worldTick + 3 - tgCw(tgCs)) mod 154
+    if dd < 21 or dd >= 140 then
+      sx = 0
+    end if
+  else
+    tgCw(tgCs) = 0
+  end if
+end sub
+
+' CatHomeFix, tower mode: an attacking catapult (maybe auto-acquired on a
+' unit) goes back onto the target tower tq between swings (sy = 1).
+sub rfCatTw(wci)
+  if sx = 1 and obsState(wci) = 3 and etSeen(tq) = 1 then
+    if distance(obsX(wci), obsY(wci), etX(tq), etY(tq)) <= 9 then
+      sy = 1
+    end if
+  end if
+end sub
+
+' ---- Replay fixes 2 (results/replay_fix2.md). Subs only (main routine at
+' the register limit); state in r2A: 0-1023 detached archer id by slot (id
+' mod 1024), 1024-2047 that slot's detachment epoch (SplitDef); 2048-2143
+' the enemy catapults seen this catapult pass (r2CatPrep).
+
+' CatFirst / CatNoLead, once per catapult pass (one scan of the enemy list):
+' r2Nc enemy Catapults seen (ids r2A(2048 + k), x 2080 + k, y 2112 + k, up to
+' 32, CAP log beyond); (r2Ex, r2Ey) = the enemy fighter nearest the catapults'
+' centre (ccx, ccy) within 14, else the objective (gx, gy); (r2Ax, r2Ay) = the
+' archers' main group (emX, emY with 3+ archers, else their centroid).
+sub r2CatPrep()
+  ' Every 6 ticks only (instruction budget: a full enemy-list scan each tick
+  ' crossed the 300,000 limit in a late c3 game); r2CatPick re-reads positions.
+  if worldTick < r2CN then
+    exit sub
+  end if
+  r2CN = worldTick + 6
+  r2Nc = 0
+  r2Ex = gx
+  r2Ey = gy
+  r2Bd = 15
+  for r2S = 0 to nLe - 1
+    r2L = leI(r2S)
+    r2K = obsSub(r2L)
+    if r2K <> PeonKind then
+      if r2K = CatapultKind then
+        if r2Nc < 32 then
+          r2A(2048 + r2Nc) = obsId(r2L)
+          r2A(2080 + r2Nc) = obsX(r2L)
+          r2A(2112 + r2Nc) = obsY(r2L)
+          r2Nc = r2Nc + 1
+        elseif capLg(40) = 0 then
+          capLg(40) = 1
+          print "CAP CatFirst enemy catapult list full (32) t "; worldTick
+        end if
+      end if
+      if CatNoLead = 1 then
+        r2D = distance(ccx, ccy, obsX(r2L), obsY(r2L))
+        if r2D < r2Bd then
+          r2Bd = r2D
+          r2Ex = obsX(r2L)
+          r2Ey = obsY(r2L)
+        end if
+      end if
+    end if
+  next
+  if CatNoLead = 1 and nArch >= 3 then
+    if EngMain = 1 and emN >= 3 then
+      r2Ax = emX
+      r2Ay = emY
+    else
+      r2Ax = 0
+      r2Ay = 0
+      for r2S = 0 to nArch - 1
+        r2Ax = r2Ax + obsX(acI(r2S))
+        r2Ay = r2Ay + obsY(acI(r2S))
+      next
+      r2Ax = r2Ax \ nArch
+      r2Ay = r2Ay \ nArch
+    end if
+  end if
+end sub
+
+' CatFirst: tgCid = the nearest seen enemy Catapult 5..8.5 tiles (CatFirst 2:
+' ..10) from the catapult at obs index r2ci (squared Euclidean, centre to
+' centre: outside the 4-tile minimum, inside range 8 + half a tile).
+sub r2CatPick(r2ci)
+  r2Cx = obsX(r2ci)
+  r2Cy = obsY(r2ci)
+  r2Bd = 999
+  r2Mx = 72
+  if CatFirst >= 2 then
+    r2Mx = 100
+  end if
+  for r2S = 0 to r2Nc - 1
+    r2L = obsIndexOf(r2A(2048 + r2S))
+    if r2L >= 0 then
+      r2Dx = obsX(r2L) - r2Cx
+      r2Dy = obsY(r2L) - r2Cy
+      r2D = r2Dx * r2Dx + r2Dy * r2Dy
+      if r2D >= 25 and r2D <= r2Mx and r2D < r2Bd then
+        r2Bd = r2D
+        tgCid = r2A(2048 + r2S)
+      end if
+    end if
+  next
+end sub
+
+' CatNoLead: r2Bk = 1 when the catapult at obs index r2ci is nearer the enemy
+' point (r2Ex, r2Ey) than the archers' main group (r2Ax, r2Ay) is;
+' (r2Bx, r2By) = 3 tiles behind that group, away from the enemy point.
+sub r2CatLead(r2ci)
+  r2Bk = 0
+  if nArch < 3 then
+    exit sub
+  end if
+  r2Cx = obsX(r2ci)
+  r2Cy = obsY(r2ci)
+  r2D = distance(r2Ax, r2Ay, r2Ex, r2Ey)
+  if distance(r2Cx, r2Cy, r2Ex, r2Ey) + 1 < r2D then
+    r2Bk = 1
+    if r2D < 1 then
+      r2D = 1
+    end if
+    r2Bx = r2Ax + ((r2Ax - r2Ex) * 3) \ r2D
+    r2By = r2Ay + ((r2Ay - r2Ey) * 3) \ r2D
+    if r2Bx < 2 then
+      r2Bx = 2
+    end if
+    if r2By < 2 then
+      r2By = 2
+    end if
+    if r2Bx > mapSize - 3 then
+      r2Bx = mapSize - 3
+    end if
+    if r2By > mapSize - 3 then
+      r2By = mapSize - 3
+    end if
+  end if
+end sub
+
+' Catapult loop hook for the catapult at obs index r2ci: CatFirst (wind-up
+' guard sx via rfCatWU, then the enemy-catapult pick over tgCid) and
+' CatNoLead (r2Bk) when no building / tower order applies.
+sub r2CatQ(r2ci)
+  if CatFirst >= 1 and bmSkip = 0 then
+    call rfCatWU(r2ci)
+    call r2CatPick(r2ci)
+  end if
+  r2Bk = 0
+  if CatNoLead = 1 and tgCid = 0 and tq < 0 and catHome = 0 and engRet = 0 and bmSkip = 0 then
+    call r2CatLead(r2ci)
+  end if
+end sub
+
+' CatNoLead order for catapult q (obs index r2ci): walk to (r2Bx, r2By).
+sub r2CatBack(r2q, r2ci)
+  if obsIdle(r2ci) = 1 or worldTick mod 48 = 7 or tgCt(tgCs) <> 0 then
+    if distance(obsX(r2ci), obsY(r2ci), r2Bx, r2By) > 2 then
+      discardResult = moveUnit(catId(r2q), r2Bx, r2By)
+    end if
+  end if
+  tgCt(tgCs) = 0
+end sub
+
+' HallMore: every 2 s, r2Hb = the nearest free mine (EcoMine's rules) more than
+' 12 from every hall of ours; emWant / emBest when its conditions hold.
+sub r2Hall()
+  if worldTick >= r2HN and worldTick mod 12 = 2 then
+    r2HN = worldTick + 2 * tickRate
+    r2Hb = -1
+    r2HD = 9999
+    for r2S = 0 to nMine - 1
+      r2L = obsIndexOf(mnId(r2S))
+      r2Ok = 0
+      if r2L >= 0 then
+        if obsResource(r2L) > EmMinGold and worldTick >= dgInfo(16640 + r2S) then
+          r2Ok = 1
+        end if
+      end if
+      if side * (mnX(r2S) - mapSize \ 2) > 0 then
+        r2Ok = 0
+      end if
+      r2D = 9999
+      if r2Ok = 1 then
+        for r2H = 0 to nHall - 1
+          r2Dx = distance(mnX(r2S) + 1, mnY(r2S) + 1, hX(r2H) + 2, hY(r2H) + 1)
+          if r2Dx < r2D then
+            r2D = r2Dx
+          end if
+        next
+        if r2D <= 12 or r2D >= r2HD then
+          r2Ok = 0
+        end if
+      end if
+      if r2Ok = 1 then
+        for r2H = 0 to nAlly - 1
+          if distance(mnX(r2S) + 1, mnY(r2S) + 1, aX(r2H) + 2, aY(r2H) + 1) <= 9 then
+            r2Ok = 0
+          end if
+        next
+        for r2H = 0 to nEh - 1
+          if ehAlive(r2H) = 1 then
+            if distance(mnX(r2S) + 1, mnY(r2S) + 1, ehX(r2H) + 2, ehY(r2H) + 1) <= 9 then
+              r2Ok = 0
+            end if
+          end if
+        next
+        for r2H = 0 to nEt - 1
+          if etAlive(r2H) = 1 then
+            if distance(mnX(r2S) + 1, mnY(r2S) + 1, etX(r2H), etY(r2H)) <= etR(r2H) + 6 then
+              r2Ok = 0
+            end if
+          end if
+        next
+      end if
+      if r2Ok = 1 then
+        r2HD = r2D
+        r2Hb = r2S
+      end if
+    next
+    ' TvHall: the walk from the main hall to the best mine (one tvPath call per
+    ' pass, work budget); refused: skip that mine 30 s, the next pass looks again.
+    if r2Hb >= 0 and TvHall >= 1 then
+      call tvPath(mnX(r2Hb) + 1, mnY(r2Hb) + 1)
+      if tvP = 1 then
+        dgInfo(16640 + r2Hb) = worldTick + 30 * tickRate
+        r2Hb = -1
+      end if
+    end if
+  end if
+  if r2Hb >= 0 and emWant = 0 and emBld = 0 and nHall = nHallDone and nHall >= 2 and nHall < HallMore and minute >= HmMin and peonCount >= HmPeon * nHallDone and ecoSafe = 1 and nBarAll >= 1 and (HmTeam = 0 or nStart0 >= 2) then
+    emWant = 1
+    emBest = r2Hb
+    if worldTick - r2HL > 30 * tickRate then
+      r2HL = worldTick
+      print "ECO more halls: next "; mnX(r2Hb); " "; mnY(r2Hb); " d "; r2HD; " halls "; nHall; " peons "; peonCount
+    end if
+  end if
+end sub
+
+' HallMore: the worker goal grows by 12 per done hall beyond two.
+sub r2Goal()
+  if nHallDone >= 3 and ecoSafe = 1 and homeMode = 1 then
+    r2D = HomePeonGoal + 12 * (nHallDone - 1)
+    if peonGoal < r2D then
+      peonGoal = r2D
+    end if
+  end if
+end sub
+
+' SolCut: r2SolOk = 0 stops the home Soldiers.
+sub r2Sol()
+  r2SolOk = 1
+  if SolCut mod 2 = 1 and swState = 2 then
+    r2SolOk = 0
+  end if
+  if SolCut >= 2 and nEtLive > 0 then
+    r2SolOk = 0
+  end if
+  if pxId <> 0 then
+    r2SolOk = 1
+  end if
+end sub
+
+' SolJob: r2Sj = 1 and (r2Sx, r2Sy) = 2 tiles behind the archers' main group
+' (toward our main hall) when the home Soldiers have nothing else to do.
+sub r2SolJob()
+  r2Sj = 0
+  if mode = 0 and homeThr = 0 and allyThr = 0 and nArch >= 6 then
+    if EngMain = 1 and emN >= 3 then
+      r2Sx = emX
+      r2Sy = emY
+    else
+      r2Sx = 0
+      r2Sy = 0
+      for r2S = 0 to nArch - 1
+        r2Sx = r2Sx + obsX(acI(r2S))
+        r2Sy = r2Sy + obsY(acI(r2S))
+      next
+      r2Sx = r2Sx \ nArch
+      r2Sy = r2Sy \ nArch
+    end if
+    r2D = distance(r2Sx, r2Sy, mainX + 2, mainY + 1)
+    if r2D >= 15 then
+      r2Sj = 1
+      r2Sx = r2Sx + ((mainX + 2 - r2Sx) * 2) \ r2D
+      r2Sy = r2Sy + ((mainY + 1 - r2Sy) * 2) \ r2D
+    end if
+  end if
+end sub
+
+sub r2SolOrd(r2q)
+  if distance(amX(r2q), amY(r2q), r2Sx, r2Sy) > 4 then
+    if changed = 1 or amIdle(r2q) = 1 or worldTick mod 48 = 0 then
+      call orderUnit(r2q, r2Sx, r2Sy)
+    end if
+  end if
+end sub
+
+' BarInc: r2BarOk = 0 holds the Barracks beyond HomeBarracks.
+sub r2Bar()
+  r2BarOk = 1
+  if BarInc > 0 then
+    if nBarAll >= goldN \ BarInc then
+      r2BarOk = 0
+    end if
+  end if
+end sub
+
+' PlanCount: Peons walking to an unlaid plan count as sites / buildings.
+sub r2Plans()
+  for r2S = ownBuildings to ownBuildings + ownUnits - 1
+    if obsSub(r2S) = PeonKind then
+      r2D = plannedBuildKind(obsId(r2S))
+      if r2D >= 0 then
+        busySites = busySites + 1
+        if r2D = FarmKind then
+          nFarm = nFarm + 1
+        elseif r2D = BarracksKind then
+          nBarAll = nBarAll + 1
+        elseif r2D = MillKind then
+          millAny = 1
+        elseif r2D = BlacksmithKind then
+          smithAny = 1
+        elseif r2D = ChurchKind then
+          churchAny = 1
+        elseif r2D = StablesKind then
+          stablesAny = 1
+        end if
+      end if
+    end if
+  next
+end sub
+
+' SplitDef, before the archers' home-defence rule: r2Sd = 1 while a
+' detachment (epoch r2Ep) holds home; homeThr is then hidden (r2Ht keeps it)
+' from the main group's objective rules until r2SplitEnd.
+sub r2Split()
+  r2Ht = homeThr
+  if homeThr > 0 then
+    r2SdQ = worldTick
+  end if
+  if r2Sd = 1 and homeThr = 0 and worldTick - r2SdQ > 10 * tickRate then
+    call r2Reset()
+    r2Sd = 0
+    print "SPLIT home quiet, detachment rejoins"
+  end if
+  if homeThr >= HomeDefendThr and defendHome = 0 then
+    r2K = SdMul * homeThr + 2
+    if r2K * 2 > nArch then
+      if r2Sd = 1 then
+        print "SPLIT threat "; homeThr; " too big for a detachment, all home"
+        call r2Reset()
+      end if
+      r2Sd = 0
+    else
+      ' Main group far from the threat? (EngMain group, else centroid)
+      if EngMain = 1 and emN >= 3 then
+        r2Ax = emX
+        r2Ay = emY
+      else
+        r2Ax = 0
+        r2Ay = 0
+        for r2S = 0 to nArch - 1
+          r2Ax = r2Ax + obsX(acI(r2S))
+          r2Ay = r2Ay + obsY(acI(r2S))
+        next
+        r2Ax = r2Ax \ nArch
+        r2Ay = r2Ay \ nArch
+      end if
+      r2N = 0
+      if r2Sd = 1 then
+        for r2S = 0 to nArch - 1
+          r2L = acId(r2S) mod 1024
+          if r2A(r2L) = acId(r2S) and r2A(1024 + r2L) = r2Ep then
+            r2N = r2N + 1
+          end if
+        next
+      end if
+      if r2Sd = 0 and distance(r2Ax, r2Ay, homeThrX, homeThrY) >= 20 then
+        r2Sd = 1
+        r2Ep = r2Ep + 1
+        r2N = 0
+        print "SPLIT threat "; homeThr; " at "; homeThrX; " "; homeThrY; " send "; r2K; " of "; nArch
+      end if
+      if r2Sd = 1 then
+        ' Top up to r2K: the archers nearest the threat not yet detached
+        ' (at most 6 per decision, the rest on the next ones: work budget).
+        r2It = 0
+        while r2N < r2K and r2It < 6
+          r2It = r2It + 1
+          r2Bd = 9999
+          r2Hb = -1
+          for r2S = 0 to nArch - 1
+            r2L = acId(r2S) mod 1024
+            if r2A(r2L) <> acId(r2S) or r2A(1024 + r2L) <> r2Ep then
+              r2D = distance(obsX(acI(r2S)), obsY(acI(r2S)), homeThrX, homeThrY)
+              if r2D < r2Bd then
+                r2Bd = r2D
+                r2Hb = r2S
+              end if
+            end if
+          next
+          if r2Hb < 0 then
+            r2N = r2K
+          else
+            r2L = acId(r2Hb) mod 1024
+            r2A(r2L) = acId(r2Hb)
+            r2A(1024 + r2L) = r2Ep
+            kMode(r2L) = 0
+            r2N = r2N + 1
+          end if
+        wend
+      end if
+    end if
+  end if
+  if r2Sd = 1 then
+    r2Hx = homeThrX
+    r2Hy = homeThrY
+    if homeThr = 0 then
+      r2Hx = rpX
+      r2Hy = rpY
+    end if
+    if distance(r2Hx, r2Hy, r2Px, r2Py) > 4 then
+      ' The detachment's point moved: its archers re-issue.
+      call r2Reset()
+      r2Px = r2Hx
+      r2Py = r2Hy
+    end if
+    homeThr = 0
+  end if
+end sub
+
+' SplitDef: detached archers (this epoch) get their order again (kMode 0).
+sub r2Reset()
+  for r2S = 0 to nArch - 1
+    r2L = acId(r2S) mod 1024
+    if r2A(r2L) = acId(r2S) and r2A(1024 + r2L) = r2Ep then
+      kMode(r2L) = 0
+    end if
+  next
+end sub
+
+sub r2SplitEnd()
+  homeThr = r2Ht
+end sub
+
+' SplitDef: r2Dt = 1 for a detached archer (id r2id): its point is (r2Hx, r2Hy).
+sub r2Det(r2id)
+  r2Dt = 0
+  if r2Sd = 1 then
+    if r2A(r2id mod 1024) = r2id and r2A(1024 + r2id mod 1024) = r2Ep then
+      r2Dt = 1
     end if
   end if
 end sub
@@ -1449,6 +2678,152 @@ end sub
 
 ' Hold point EngBack tiles from (hpx, hpy) toward the rally (fwdX, fwdY),
 ' on open ground.
+' EcCheap: this decision's listed Engage fighters (grid index = dgInfo 19648 =
+' eaI's index; ebFx / ebFy / ebFn) chained per 6-tile quarter of a 12-tile cell
+' (id 4 * cell + quarter: ebS6 stamp, ebH6 head, box ebU0-ebV1); the occupied
+' cells in a list (ebNc: ebCa / ebCb cell x / y, ebCl id, box ebX0-ebY1) and
+' the box of all of them (ebGx0-ebGy1, ebN fighters).
+sub ebBoxes()
+  ebN = 0
+  ebNc = 0
+  for ebq = 0 to nLe - 1
+    ebF = dgInfo(19648 + ebq)
+    if ebF >= 0 then
+      ebPx = dgInfo(19136 + ebq)
+      ebPy = dgInfo(19392 + ebq)
+      ebFx(ebF) = ebPx
+      ebFy(ebF) = ebPy
+      ebC = (ebPy \ 12) * gcN + ebPx \ 12
+      ebE = 4 * ebC + ((ebPy \ 6) mod 2) * 2 + (ebPx \ 6) mod 2
+      if ebS6(ebE) <> worldTick then
+        ebS6(ebE) = worldTick
+        ebH6(ebE) = -1
+        ebU0(ebE) = ebPx
+        ebU1(ebE) = ebPx
+        ebV0(ebE) = ebPy
+        ebV1(ebE) = ebPy
+        if ebSt(ebC) <> worldTick then
+          ebSt(ebC) = worldTick
+          ebCl(ebNc) = ebC
+          ebCa(ebNc) = ebPx \ 12
+          ebCb(ebNc) = ebPy \ 12
+          ebNc = ebNc + 1
+        end if
+      else
+        if ebPx < ebU0(ebE) then
+          ebU0(ebE) = ebPx
+        elseif ebPx > ebU1(ebE) then
+          ebU1(ebE) = ebPx
+        end if
+        if ebPy < ebV0(ebE) then
+          ebV0(ebE) = ebPy
+        elseif ebPy > ebV1(ebE) then
+          ebV1(ebE) = ebPy
+        end if
+      end if
+      ebFn(ebF) = ebH6(ebE)
+      ebH6(ebE) = ebF
+      ebN = ebN + 1
+    end if
+  next
+  ' Cell boxes from their quarters, and the box of all fighters.
+  ebGx0 = 99999
+  ebGx1 = -99999
+  ebGy0 = 99999
+  ebGy1 = -99999
+  for ebK = 0 to ebNc - 1
+    ebX0(ebK) = 99999
+    ebX1(ebK) = -99999
+    ebY0(ebK) = 99999
+    ebY1(ebK) = -99999
+    for ebE = 4 * ebCl(ebK) to 4 * ebCl(ebK) + 3
+      if ebS6(ebE) = worldTick then
+        if ebU0(ebE) < ebX0(ebK) then
+          ebX0(ebK) = ebU0(ebE)
+        end if
+        if ebU1(ebE) > ebX1(ebK) then
+          ebX1(ebK) = ebU1(ebE)
+        end if
+        if ebV0(ebE) < ebY0(ebK) then
+          ebY0(ebK) = ebV0(ebE)
+        end if
+        if ebV1(ebE) > ebY1(ebK) then
+          ebY1(ebK) = ebV1(ebE)
+        end if
+      end if
+    next
+    if ebX0(ebK) < ebGx0 then
+      ebGx0 = ebX0(ebK)
+    end if
+    if ebX1(ebK) > ebGx1 then
+      ebGx1 = ebX1(ebK)
+    end if
+    if ebY0(ebK) < ebGy0 then
+      ebGy0 = ebY0(ebK)
+    end if
+    if ebY1(ebK) > ebGy1 then
+      ebGy1 = ebY1(ebK)
+    end if
+  next
+end sub
+
+' EcCheap: the RgGrid 4 contact search for archer q (obs index ai, at ex, ey):
+' the fighters in the occupied cells of the 3 x 3 round it, walked by 6-tile
+' quarter, skipping a cell or quarter whose box is farther than bestC (or as
+' far, unless q already holds the best pair). The result is the minimum of
+' (distance, archer order, fighter index) over those fighters, as in the walk
+' of the whole 3 x 3.
+sub ebArch()
+  ebA = ex \ 12
+  ebB = ey \ 12
+  for ebK = 0 to ebNc - 1
+    if ebCa(ebK) >= ebA - 1 and ebCa(ebK) <= ebA + 1 and ebCb(ebK) >= ebB - 1 and ebCb(ebK) <= ebB + 1 then
+      call ebLow(ebX0(ebK), ebX1(ebK), ebY0(ebK), ebY1(ebK))
+      if ebLb < bestC or (ebLb = bestC and q = gcQ) then
+        for ebE = 4 * ebCl(ebK) to 4 * ebCl(ebK) + 3
+          if ebS6(ebE) = worldTick then
+            call ebLow(ebU0(ebE), ebU1(ebE), ebV0(ebE), ebV1(ebE))
+            if ebLb < bestC or (ebLb = bestC and q = gcQ) then
+              ebF = ebH6(ebE)
+              while ebF >= 0
+                dq = distance(ex, ey, ebFx(ebF), ebFy(ebF))
+                if dq < bestC then
+                  bestC = dq
+                  fq = ai
+                  gcQ = q
+                  gcI = ebF
+                elseif dq = bestC and q = gcQ and ebF < gcI then
+                  gcI = ebF
+                end if
+                ebF = ebFn(ebF)
+              wend
+            end if
+          end if
+        next
+      end if
+    end if
+  next
+end sub
+
+' EcCheap: Chebyshev distance from (ex, ey) to the box [ebAx, ebBx] x [ebAy, ebBy] in ebLb.
+sub ebLow(ebAx, ebBx, ebAy, ebBy)
+  ebLb = 0
+  if ebAx > ex then
+    ebLb = ebAx - ex
+  elseif ex > ebBx then
+    ebLb = ex - ebBx
+  end if
+  if ebAy > ey then
+    if ebAy - ey > ebLb then
+      ebLb = ebAy - ey
+    end if
+  elseif ey > ebBy then
+    if ey - ebBy > ebLb then
+      ebLb = ey - ebBy
+    end if
+  end if
+end sub
+
 ' Clerics (30+ mana) within cvR of (cvx, cvy), times HealEngV * engU, in cvOut.
 sub clerVal(cvx, cvy, cvR)
   cvOut = 0
@@ -1498,32 +2873,6 @@ sub addRsPoint(rpx, rpy)
   wend
 end sub
 
-' Append a scout point, snapped to the nearest passable tile within 5.
-sub addScoutPoint(apx, apy)
-  if nSw >= 8 then
-    exit sub
-  end if
-  apOk = 0
-  apr = 0
-  while apOk = 0 and apr <= 5
-    for apdx = 0 - apr to apr
-      for apdy = 0 - apr to apr
-        if apOk = 0 and apx + apdx >= 2 and apx + apdx <= mapSize - 3 and apy + apdy >= 2 and apy + apdy <= mapSize - 3 then
-          if tilePassable(apx + apdx, apy + apdy) <> 0 then
-            apOk = 1
-            swX(nSw) = apx + apdx
-            swY(nSw) = apy + apdy
-          end if
-        end if
-      next
-    next
-    apr = apr + 1
-  wend
-  if apOk = 1 then
-    nSw = nSw + 1
-  end if
-end sub
-
 ' Probe: mark the current enemy start tried; go to the nearest untried one.
 sub probeNext()
   dgInfo(6000 + pbT) = 1
@@ -1566,7 +2915,7 @@ sub holdPoint(hpx, hpy)
           ' and out of reach (+ 2) of every remembered armed enemy tower
           for twI = 0 to nEt - 1
             if etAlive(twI) = 1 then
-              twH = dgInfo(2048 + twI) + 2
+              twH = etR(twI) + 2
               if (etX(twI) - engHX) * (etX(twI) - engHX) + (etY(twI) - engHY) * (etY(twI) - engHY) < twH * twH then
                 hok = 0
               end if
@@ -1591,7 +2940,7 @@ end sub
 
 ' TowerRet 1: an archer at (ux, uy) walking to (twX, twY) whose straight line
 ' passes within reach + 2 of a remembered armed enemy tower (reach = range + 1
-' from the footprint centre, dgInfo(2048 + q)) gets a waypoint round the first
+' from the footprint centre, etR(q)) gets a waypoint round the first
 ' such tower instead: the tangent point at radius reach + 4, or 45 degrees
 ' round it once that close, turning the shorter way; a waypoint inside another
 ' tower's reach or on a blocked tile tries the other way, then 4 and 8 tiles
@@ -1605,7 +2954,7 @@ sub twWay()
   if twL > 0 then
     for twI = 0 to nEt - 1
       if etAlive(twI) = 1 then
-        twR = dgInfo(2048 + twI) + 2
+        twR = etR(twI) + 2
         twE = (etX(twI) - ux) * twA + (etY(twI) - uy) * twB
         twD = (etX(twI) - twX) * (etX(twI) - twX) + (etY(twI) - twY) * (etY(twI) - twY)
         if twE > 0 and twD > twR * twR then
@@ -1651,8 +3000,8 @@ sub twWay()
       twD = 1
     end if
     twOk = 0
-    twRho = dgInfo(2048 + twQ) + 4
-    while twOk = 0 and twRho <= dgInfo(2048 + twQ) + 12
+    twRho = etR(twQ) + 4
+    while twOk = 0 and twRho <= etR(twQ) + 12
       for twG = 0 to 1
         if twOk = 0 then
           twS = twK
@@ -1678,7 +3027,7 @@ sub twWay()
           if twOk <> 0 then
             for twI = 0 to nEt - 1
               if etAlive(twI) = 1 and twI <> twQ then
-                twH = dgInfo(2048 + twI) + 1
+                twH = etR(twI) + 1
                 if (etX(twI) - twF) * (etX(twI) - twF) + (etY(twI) - twE) * (etY(twI) - twE) < twH * twH then
                   twOk = 0
                 end if
@@ -2104,7 +3453,7 @@ sub rtPlanB()
       next
       for rtQt = 0 to nEt - 1
         if etAlive(rtQt) = 1 and rtNf > 0 and rtNf + rtNt < 32 then
-          rtR = dgInfo(2048 + rtQt) + 2
+          rtR = etR(rtQt) + 2
           rtD2 = distance(etX(rtQt), etY(rtQt), rtCx, rtCy)
           ' Towers only shape the flight from fighters (blocked bearings, walk
           ' and flee point out of reach): a cluster with no fighter threat keeps
@@ -2242,17 +3591,17 @@ sub rtPlanB()
           rtLy = -1
           rtT = 6
           while rtT <= 30 and rtFx < 0
-            rtX = rtCx + (rtDx * rtT) \ 1000
-            rtY = rtCy + (rtDy * rtT) \ 1000
-            if rtX >= 2 and rtY >= 2 and rtX < mapSize - 2 and rtY < mapSize - 2 then
-              if tilePassable(rtX, rtY) <> 0 then
-                rtLx = rtX
-                rtLy = rtY
+            rtBx = rtCx + (rtDx * rtT) \ 1000
+            rtBy = rtCy + (rtDy * rtT) \ 1000
+            if rtBx >= 2 and rtBy >= 2 and rtBx < mapSize - 2 and rtBy < mapSize - 2 then
+              if tilePassable(rtBx, rtBy) <> 0 then
+                rtLx = rtBx
+                rtLy = rtBy
                 rtOk = 1
                 ' 10+ from every fighter threat
                 for rtJ = 0 to rtNf - 1
-                  rtQx = rtA(7400 + 3 * rtJ) - rtX
-                  rtQy = rtA(7401 + 3 * rtJ) - rtY
+                  rtQx = rtA(7400 + 3 * rtJ) - rtBx
+                  rtQy = rtA(7401 + 3 * rtJ) - rtBy
                   if rtQx * rtQx + rtQy * rtQy < 100 then
                     rtOk = 0
                   end if
@@ -2260,15 +3609,15 @@ sub rtPlanB()
                 ' and out of reach + 2 of every live tower
                 for rtQt = 0 to nEt - 1
                   if etAlive(rtQt) = 1 then
-                    rtR = dgInfo(2048 + rtQt) + 2
-                    if (etX(rtQt) - rtX) * (etX(rtQt) - rtX) + (etY(rtQt) - rtY) * (etY(rtQt) - rtY) < rtR * rtR then
+                    rtR = etR(rtQt) + 2
+                    if (etX(rtQt) - rtBx) * (etX(rtQt) - rtBx) + (etY(rtQt) - rtBy) * (etY(rtQt) - rtBy) < rtR * rtR then
                       rtOk = 0
                     end if
                   end if
                 next
                 if rtOk = 1 then
-                  rtFx = rtX
-                  rtFy = rtY
+                  rtFx = rtBx
+                  rtFy = rtBy
                 end if
               end if
             end if
@@ -2566,10 +3915,124 @@ sub tcAllyW(pgX, pgY)
   end if
 end sub
 
+' MmComms: send mcM$ to every v40 ally (seats that said HI); count in mcSt(mcSl).
+' mcSt: 0-7 seat said HI (tick + 1); 8-15 HI sent to seat; rx counts 16 HI,
+' 17 F, 18 R, 19 GO, 20 H, 21 C, 22 ARCH, 23 other; tx counts 24 HI, 25 F,
+' 26 R, 27 GO, 28 H, 29 C; 30 last Mid F tick; 31 last H sent; 32 last F
+' sent; 33 last R sent; 35 waves launched on GO; 36 first GO tick; 37 join
+' logs done; 38 / 39 last H received tick / lane; 40-42 enemy start hall
+' (eh index) per lane; 45-47 C sent per lane.
+sub mcTx(mcSl)
+  for mcO = 0 to 7
+    if mcSt(mcO) > 0 and mcO <> selfPlayer then
+      discardResult = sendChat(mcO, mcM$)
+      mcSt(mcSl) = mcSt(mcSl) + 1
+    end if
+  next
+end sub
+
+' MmComms: lane (0-2) of the enemy start hall at our rush target -> mcTL (-1 none).
+sub mcTgLane()
+  mcTL = -1
+  for mcB = 0 to 2
+    mcQ = mcSt(40 + mcB)
+    if mcQ >= 0 then
+      if distance(ehX(mcQ) + 2, ehY(mcQ) + 1, rTX, rTY) <= 3 then
+        mcTL = mcB
+      end if
+    end if
+  next
+end sub
+
+' MmComms: one received mail tcS$ from seat tcO (0-7).
+sub mcRx()
+  if tcO = selfPlayer or relation(tcO) <> 3 then
+    exit sub
+  end if
+  mcK = tcO mod 3
+  mcL = asc(mid$(tcS$, len(tcS$), 1)) - 48
+  mcC$ = mid$(tcS$, 4, 1)
+  if tcS$ = "H2 HI" then
+    mcSt(16) = mcSt(16) + 1
+    if mcSt(tcO) = 0 then
+      mcSt(tcO) = worldTick + 1
+      mcN = mcN + 1
+      if mcK = 1 then
+        mcMid = 1
+      end if
+      print "TEAM mc hi from "; tcO; " lane "; mcK; " n "; mcN; " our lane "; mcLane
+    end if
+    if mcSt(8 + tcO) = 0 and (mcLane <> 1 or MmMid >= 1) and ((MmComms \ 32) mod 2 = 0 or mcMid = 1) and (CoOp = 0 or ((CoOp \ 2) mod 2 = 1 and mcMid = 1 and (CoOp \ 128) mod 2 = 0)) then
+      discardResult = sendChat(tcO, "H2 HI")
+      mcSt(8 + tcO) = 1
+      mcSt(24) = mcSt(24) + 1
+    end if
+  elseif tcS$ = "H2 ARCH" then
+    mcSt(22) = mcSt(22) + 1
+  elseif mcSt(tcO) = 0 then
+    mcSt(23) = mcSt(23) + 1
+  elseif len(tcS$) = 6 and mid$(tcS$, 4, 2) = "GO" and mcL >= 0 and mcL <= 2 then
+    mcSt(19) = mcSt(19) + 1
+    if mcK = 1 then
+      mcFoc = mcL
+      mcSt(30) = worldTick
+      mcGo = 1
+      if (MmComms \ 64) mod 2 = 1 and mcSt(36) = 0 and mcSt(40 + mcL) >= 0 then
+        mcJn = 1
+        mcJX = ehX(mcSt(40 + mcL)) + 2
+        mcJY = ehY(mcSt(40 + mcL)) + 1
+        print "TEAM mc soldiers join GO "; mcJX; " "; mcJY
+      end if
+      if mcSt(36) = 0 then
+        mcSt(36) = worldTick
+      end if
+      print "TEAM mc GO "; mcL; " from "; tcO
+    end if
+  elseif len(tcS$) = 5 and mcL >= 0 and mcL <= 2 then
+    if mcC$ = "F" then
+      mcSt(17) = mcSt(17) + 1
+      if mcK = 1 or worldTick - mcSt(30) > 192 then
+        if mcK = 1 then
+          mcSt(30) = worldTick
+        end if
+        if mcFoc <> mcL then
+          print "TEAM mc focus "; mcL; " from "; tcO
+        end if
+        mcFoc = mcL
+      end if
+    elseif mcC$ = "R" then
+      mcSt(18) = mcSt(18) + 1
+    elseif mcC$ = "H" then
+      mcSt(20) = mcSt(20) + 1
+      if mcL = mcK then
+        if worldTick - mcSt(38) > 20 * tickRate then
+          print "TEAM mc help asked lane "; mcL; " from "; tcO
+        end if
+        mcSt(38) = worldTick
+        mcSt(39) = mcL
+      end if
+    elseif mcC$ = "C" then
+      mcSt(21) = mcSt(21) + 1
+    else
+      mcSt(23) = mcSt(23) + 1
+    end if
+  else
+    mcSt(23) = mcSt(23) + 1
+  end if
+end sub
+
 ' Pings: a typed map ping (pgK: 1 Attack, 2 Defend, 3 Warning, 4 Fallback),
 ' at most one per kind per 10 s and one per 3 s overall.
 sub tcPing(pgX, pgY, pgK)
-  if Pings = 1 and pgX > 0 and pgY > 0 then
+  pgB = PingNo
+  for pgI = 1 to pgK
+    pgB = pgB \ 2
+  next
+  if (CoOp \ 64) mod 2 = 1 and mcN > 0 and pgK = 2 then
+    ' CoOp 64: no Defend pings while a macromackie ally (H2 HI) is in the game
+    pgB = 1
+  end if
+  if Pings = 1 and pgX > 0 and pgY > 0 and pgB mod 2 = 0 then
     if worldTick - dgInfo(28928 + pgK) >= 10 * tickRate and worldTick - dgInfo(28935) >= 3 * tickRate then
       discardResult = sendTypedMapPing(pgX, pgY, pgK)
       dgInfo(28928 + pgK) = worldTick
@@ -2579,6 +4042,302 @@ sub tcPing(pgX, pgY, pgK)
     end if
   end if
 end sub
+
+' Tower-rush defence. tvCov: tvC = 1 when (tvX, tvY) is within reach + tvM
+' of a known live armed enemy tower (etX/etY footprint centre, reach in
+' etR(q): Guard 7, Cannon 8).
+sub tvCov(tvX, tvY, tvM)
+  tvC = 0
+  for tvQ = 0 to nEt - 1
+    if etAlive(tvQ) = 1 then
+      if distance(tvX, tvY, etX(tvQ), etY(tvQ)) <= etR(tvQ) + tvM then
+        tvC = 1
+      end if
+    end if
+  next
+end sub
+
+' TvCover: the enemy building at obs index tvI is no Soldier target (btIn = 0)
+' when it is an armed tower or covered by one.
+sub tvBt(tvI)
+  if obsSub(tvI) = TowerKind and obsMaxHp(tvI) > 200 and obsUnderConstruction(tvI) = 0 then
+    btIn = 0
+  else
+    call tvCov(obsX(tvI) + 1, obsY(tvI) + 1, 1)
+    if tvC = 1 then
+      btIn = 0
+    end if
+  end if
+end sub
+
+' TvHall: tvP = 1 when a hall at the mine (tvMx, tvMy) would stand within
+' reach + 4 of a known armed enemy tower or the walk there from the main hall
+' (straight line, 8 steps) passes within reach + 1 of one.
+sub tvPath(tvMx, tvMy)
+  tvP = 0
+  call tvCov(tvMx, tvMy, 4)
+  if tvC = 1 then
+    tvP = 1
+  end if
+  for tvK = 1 to 7
+    if tvP = 0 then
+      call tvCov(mainX + 2 + ((tvMx - mainX - 2) * tvK) \ 8, mainY + 1 + ((tvMy - mainY - 1) * tvK) \ 8, 1)
+      if tvC = 1 then
+        tvP = 1
+      end if
+    end if
+  next
+end sub
+
+' EmCheap 1 (EcoMine, play-identical; card t_87a0a024): the 2 s mine scan
+' tested every observed object once per ally-hall mine (up to 3) and once
+' per far mine (EmUse): ~10k instructions each, with 590 objects in long
+' 3v3s. emScan lists the ally mining Peons (emPx/emPy) and the enemy
+' non-Peon units (emFx/emFy) in one pass, on first use in a pass (emSc).
+' A list over 256 entries is marked (emPo/emFo) and the check falls back to
+' the full scan, so the result is always the old one.
+sub emScan()
+  emSc = 1
+  emPn = 0
+  emFn = 0
+  emPo = 0
+  emFo = 0
+  for emI = ownBuildings + ownUnits to obsCount - 1
+    if obsKind(emI) = 2 then
+      emRl = relation(obsOwner(emI))
+      if obsSub(emI) = PeonKind then
+        if emRl = 3 then
+          emSt = obsState(emI)
+          if emSt >= 4 and emSt <= 7 then
+            if emPn < 256 then
+              emPx(emPn) = obsX(emI)
+              emPy(emPn) = obsY(emI)
+              emPn = emPn + 1
+            else
+              emPo = 1
+            end if
+          end if
+        end if
+      elseif emRl = 2 then
+        if emFn < 256 then
+          emFx(emFn) = obsX(emI)
+          emFy(emFn) = obsY(emI)
+          emFn = emFn + 1
+        else
+          emFo = 1
+        end if
+      end if
+    end if
+  next
+end sub
+
+' emOk = 0 when an ally Peon in a mining state stands within 6 of (emMx, emMy).
+sub emChkA(emMx, emMy)
+  if emSc = 0 then
+    call emScan()
+  end if
+  if emPo = 1 then
+    for emI = ownBuildings + ownUnits to obsCount - 1
+      if obsKind(emI) = 2 then
+        if obsSub(emI) = PeonKind then
+          if distance(obsX(emI), obsY(emI), emMx, emMy) <= 6 then
+            if relation(obsOwner(emI)) = 3 and obsState(emI) >= 4 and obsState(emI) <= 7 then
+              emOk = 0
+            end if
+          end if
+        end if
+      end if
+    next
+  else
+    emJ = 0
+    while emJ < emPn and emOk = 1
+      if distance(emPx(emJ), emPy(emJ), emMx, emMy) <= 6 then
+        emOk = 0
+      end if
+      emJ = emJ + 1
+    wend
+  end if
+end sub
+
+' emOk = 0 when an enemy non-Peon unit stands within 15 of (emMx, emMy).
+sub emChkF(emMx, emMy)
+  if emSc = 0 then
+    call emScan()
+  end if
+  if emFo = 1 then
+    for emI = ownBuildings + ownUnits to obsCount - 1
+      if obsKind(emI) = 2 then
+        if obsSub(emI) <> PeonKind and relation(obsOwner(emI)) = 2 then
+          if distance(emMx, emMy, obsX(emI), obsY(emI)) <= 15 then
+            emOk = 0
+          end if
+        end if
+      end if
+    next
+  else
+    emJ = 0
+    while emJ < emFn and emOk = 1
+      if distance(emMx, emMy, emFx(emJ), emFy(emJ)) <= 15 then
+        emOk = 0
+      end if
+      emJ = emJ + 1
+    wend
+  end if
+end sub
+
+' emOk = 0 when a known live armed enemy tower stands within 10 of (emMx, emMy)
+' (the EcoMine test with TwSafe bit 32 off).
+sub emChkT(emMx, emMy)
+  emJ = 0
+  while emJ < nEt and emOk = 1
+    if etAlive(emJ) = 1 then
+      if distance(emMx, emMy, etX(emJ), etY(emJ)) <= 10 then
+        emOk = 0
+      end if
+    end if
+    emJ = emJ + 1
+  wend
+end sub
+
+' TvRally: (tvRX, tvRY) = the first passable point from (tvX0, tvY0) along
+' the line through the main hall centre (quarter steps; up to as far past
+' the hall as the point was before it) outside reach + 3 of every known
+' armed enemy tower; the hall centre if none.
+sub tvRly(tvX0, tvY0)
+  tvRX = mainX + 2
+  tvRY = mainY + 1
+  tvF = 0
+  for tvK = 0 to 8
+    if tvF = 0 then
+      tvCx = tvX0 + ((mainX + 2 - tvX0) * tvK) \ 4
+      tvCy = tvY0 + ((mainY + 1 - tvY0) * tvK) \ 4
+      if tvCx >= 2 and tvCy >= 2 and tvCx <= mapSize - 3 and tvCy <= mapSize - 3 then
+        if tilePassable(tvCx, tvCy) <> 0 then
+          call tvCov(tvCx, tvCy, 3)
+          if tvC = 0 then
+            tvF = 1
+            tvRX = tvCx
+            tvRY = tvCy
+          end if
+        end if
+      end if
+    end if
+  next
+end sub
+
+' TvHall: tvHB = 1 (refreshed every 24 ticks) while we have one hall and
+' every mine the expansion could use is behind or under known armed enemy
+' towers (tvPath) and at least one was refused for that: no 2nd hall then
+' (not even the insurance hall by the main), so the expansion waits for
+' the mine to be freed.
+sub tvHallB()
+  if worldTick mod 24 = 0 then
+    tvHB = 0
+    if TvHall >= 1 and nEtLive > 0 and nHall = 1 then
+      tvOk = 0
+      tvBl = 0
+      for tvM2 = 0 to nMine - 1
+        tvMi = obsIndexOf(mnId(tvM2))
+        if tvMi >= 0 then
+          if obsResource(tvMi) > 2000 and side * (mnX(tvM2) - mapSize \ 2) <= 0 and distance(mnX(tvM2), mnY(tvM2), hX(0), hY(0)) > 9 then
+            call tvPath(mnX(tvM2) + 1, mnY(tvM2) + 1)
+            if tvP = 1 then
+              tvBl = 1
+            else
+              tvOk = 1
+            end if
+          end if
+        end if
+      next
+      if tvBl = 1 and tvOk = 0 then
+        tvHB = 1
+      end if
+    end if
+  end if
+end sub
+
+' TvRd: tvRdOk = 0 when the enemy object at obs index tvI is a Tower more
+' than 12 tiles from our hall centre (a tower chain, not a proxy in base).
+sub tvRdS(tvI)
+  if obsKind(tvI) = 1 and obsSub(tvI) = TowerKind then
+    if distance(obsX(tvI), obsY(tvI), homeX + 2, homeY + 1) > 12 then
+      tvRdOk = 0
+      call tvChainOn()
+    end if
+  end if
+end sub
+
+' A tower chain is recognised (TvRd): TvSol caps the home Soldiers (they
+' cannot hurt towers; the gold goes to the Blacksmith path instead).
+sub tvChainOn()
+  if tvChain = 0 then
+    tvChain = 1
+    print "TV chain seen"
+    if TvSol > 0 and HomeSoldiers > TvSol then
+      HomeSoldiers = TvSol
+    end if
+  end if
+end sub
+
+' TvSiege: tvNT = 1 when a known live armed enemy tower stands within 40 of
+' our main hall.
+sub tvNearT()
+  tvNT = 0
+  for tvQ = 0 to nEt - 1
+    if etAlive(tvQ) = 1 then
+      if distance(etX(tvQ), etY(tvQ), mainX + 2, mainY + 1) <= 40 then
+        tvNT = 1
+      end if
+    end if
+  next
+end sub
+
+' TvCover 2: home Soldiers (not the scout, not a wave, a probe or a
+' building attack) standing within reach of a known armed enemy tower walk
+' back to the Soldiers' rally (they chase the rusher into tower range).
+sub tvPull()
+  for tvA = 0 to nArmy - 1
+    if tvA <> scQ and amSub(tvA) = SoldierKind then
+      call tvCov(amX(tvA), amY(tvA), 0)
+      if tvC = 1 then
+        discardResult = moveUnit(amId(tvA), rpX, rpY)
+      end if
+    end if
+  next
+end sub
+
+'@slot subs
+' ==== part open_v10: subs
+' Append a scout point, snapped to the nearest passable tile within 5.
+sub addScoutPoint(apx, apy)
+  if nSw >= 10 then
+    if voCapSw = 0 then
+      voCapSw = 1
+      print "CAP scout point list full (10) t "; worldTick
+    end if
+    exit sub
+  end if
+  apOk = 0
+  apr = 0
+  while apOk = 0 and apr <= 5
+    for apdx = 0 - apr to apr
+      for apdy = 0 - apr to apr
+        if apOk = 0 and apx + apdx >= 2 and apx + apdx <= mapSize - 3 and apy + apdy >= 2 and apy + apdy <= mapSize - 3 then
+          if tilePassable(apx + apdx, apy + apdy) <> 0 then
+            apOk = 1
+            swX(nSw) = apx + apdx
+            swY(nSw) = apy + apdy
+          end if
+        end if
+      next
+    next
+    apr = apr + 1
+  wend
+  if apOk = 1 then
+    nSw = nSw + 1
+  end if
+end sub
+' ==== end part open_v10: subs
 
 ' ---------------------------------------------------------------- constants
 PeonKind = 0
@@ -2600,8 +4359,6 @@ MineRadius = 22
 HallGuardRadius = 20
 AllyGuardRadius = 15
 Cooldown = 29
-ArcherWindup = 9
-SpellWindup = 8
 KiteGap = 3
 StepLen = 3
 ' Income per worker used by SendMode 2, per 10 s (measured: ~60 gold, ~25 wood).
@@ -2670,6 +4427,23 @@ if inited = 0 then
     end if
   next
   nStart0 = nEh
+  ' MmComms: enemy start hall per lane (0 top, 1 mid, 2 bottom: rank by y).
+  for mcB = 0 to 2
+    mcSt(40 + mcB) = -1
+  next
+  if nStart0 = 3 then
+    for mcQ = 0 to 2
+      mcA = 0
+      for mcB = 0 to 2
+        if ehY(mcB) < ehY(mcQ) then
+          mcA = mcA + 1
+        end if
+      next
+      mcSt(40 + mcA) = mcQ
+    next
+  end if
+  mcLane = selfPlayer mod 3
+  mcFoc = -1
   ' Rush target among the (up to 3) mirrored start halls.
   ' TargetMode 0: opposite lane. 1: an adjacent (diagonal) lane enemy, i.e.
   ' one whose own nearest enemy is not us, so its first waves walk elsewhere.
@@ -2721,6 +4495,8 @@ if inited = 0 then
     resumed = 1
     fwdX = homeX + 2 + side * HomeRallyDist
     fwdY = homeY + 1
+'@slot init
+' ==== part open_v10: init
     swState = 0
     nSw = 0
     if ScoutClear = 1 then
@@ -2740,11 +4516,16 @@ if inited = 0 then
       swWp = 0
       scId = 0
     end if
+' ==== end part open_v10: init
   end if
   print "RUSH target "; rTX; " "; rTY; " fwd "; fwdX; " "; fwdY; " mode "; TargetMode; " opening "; Opening
 end if
 
 ' ---------------------------------------------------------------- observation pass
+' TvSol: the knob lines above reset HomeSoldiers every decision.
+if TvSol > 0 and tvChain = 1 and HomeSoldiers > TvSol then
+  HomeSoldiers = TvSol
+end if
 nHall = 0
 nHallDone = 0
 mainHall = 0
@@ -2846,7 +4627,7 @@ while i < obsCount and scanning = 1
           fb2I = i
         end if
       end if
-      if s = TowerKind and Opening = 3 and isFwd = 0 then
+      if s = TowerKind and (Opening = 3 or opTowers = 1) and isFwd = 0 then
         ' Any other own tower is the rush's second tower; never sent a
         ' home builder (the stalled-site helper would walk 140 tiles).
         isFwd = 1
@@ -2855,8 +4636,19 @@ while i < obsCount and scanning = 1
       end if
       if uc = 1 and isFwd = 0 then
         busySites = busySites + 1
-        if stalledSite < 0 and obsNeedsBuilder(i) = 1 then
+        twSk = 0
+        if TwSafe mod 2 = 1 and stalledSite < 0 and obsNeedsBuilder(i) = 1 then
+          call tvCov(obsX(i) + buildWidth(s) \ 2, obsY(i) + buildDepth(s) \ 2, 2)
+          twSk = tvC
+        end if
+        if stalledSite < 0 and obsNeedsBuilder(i) = 1 and twSk = 0 then
           stalledSite = i
+        end if
+      end if
+      if capLg(0) = 0 then
+        if s = HallKind and nHall >= 10 then
+          capLg(0) = 1
+          print "CAP own halls list full (10) t "; worldTick
         end if
       end if
       if s = HallKind and nHall < 10 then
@@ -2893,6 +4685,12 @@ while i < obsCount and scanning = 1
       elseif s = BarracksKind then
         if isFwd = 0 then
           nBarAll = nBarAll + 1
+          if capLg(1) = 0 then
+            if uc = 0 and nBar >= 8 then
+              capLg(1) = 1
+              print "CAP own Barracks list full (8) t "; worldTick
+            end if
+          end if
           if uc = 0 and nBar < 8 then
             barId(nBar) = obsId(i)
             nBar = nBar + 1
@@ -2945,6 +4743,12 @@ while i < obsCount and scanning = 1
             goldN = goldN + 1
           elseif st >= 8 and st <= 11 then
             woodN = woodN + 1
+            if capLg(2) = 0 then
+              if nWp >= 32 then
+                capLg(2) = 1
+                print "CAP woodcutter list full (32) t "; worldTick
+              end if
+            end if
             if nWp < 32 then
               wpI(nWp) = i
               nWp = nWp + 1
@@ -2987,12 +4791,24 @@ while i < obsCount and scanning = 1
           end if
         end if
         if s = ClericKind and Healers >= 1 then
+          if capLg(3) = 0 then
+            if nCler >= 16 then
+              capLg(3) = 1
+              print "CAP Cleric list full (16) t "; worldTick
+            end if
+          end if
           if nCler < 16 then
             dgInfo(8200 + nCler) = obsId(i)
             nCler = nCler + 1
           end if
         elseif s = 3 and Mages >= 1 then
           ' Mages: ids in dgInfo(8216 + k).
+          if capLg(4) = 0 then
+            if nMage >= 8 then
+              capLg(4) = 1
+              print "CAP Mage list full (8) t "; worldTick
+            end if
+          end if
           if nMage < 8 then
             dgInfo(8216 + nMage) = obsId(i)
             nMage = nMage + 1
@@ -3003,17 +4819,32 @@ while i < obsCount and scanning = 1
           acI(nArch) = i
           nArch = nArch + 1
         elseif s = CatapultKind and CatOn = 1 then
+          if capLg(5) = 0 then
+            if nCat >= 16 then
+              capLg(5) = 1
+              print "CAP catapult list full (16) t "; worldTick
+            end if
+          end if
           if nCat < 16 then
             catId(nCat) = obsId(i)
             catI(nCat) = i
             nCat = nCat + 1
           end if
         elseif inRush = 1 then
+          if capLg(6) = 0 then
+            if nArch >= 128 then
+              capLg(6) = 1
+              print "CAP archer list full (128) t "; worldTick
+            end if
+          end if
           if nArch < 128 then
             acId(nArch) = obsId(i)
             acI(nArch) = i
             nArch = nArch + 1
           end if
+        elseif opOn = 1 and s = SoldierKind then
+          ' Opening contract: while an opening runs its Soldiers are its own.
+          inRush = 0
         elseif nArmy < 128 then
           amId(nArmy) = obsId(i)
           amX(nArmy) = obsX(i)
@@ -3048,12 +4879,16 @@ while i < obsCount and scanning = 1
             d = d - 1000
           end if
         end if
+        if TvCover >= 1 and btIn = 1 then
+          call tvBt(i)
+        end if
         if btIn = 1 and d < btD then
           btD = d
           btId = obsId(i)
           btX = obsX(i)
           btY = obsY(i)
           btArm = 0
+          tvBtS = obsSub(i)
           if obsMaxHp(i) > 200 and obsUnderConstruction(i) = 0 and obsSub(i) = TowerKind then
             btArm = 1
           end if
@@ -3122,6 +4957,8 @@ while i < obsCount and scanning = 1
         siteSeen = 1
       end if
     end if
+'@slot obs
+' ==== part open_v10: obs
     rsWatch = 0
     if swState = 1 then
       rsWatch = 1
@@ -3131,12 +4968,18 @@ while i < obsCount and scanning = 1
     end if
     if rsWatch = 1 then
       if relation(o) = 2 and (k = 1 or (k = 2 and obsSub(i) <> PeonKind)) then
-        if distance(obsX(i), obsY(i), homeX + 2, homeY + 1) <= 34 then
+        if distance(obsX(i), obsY(i), homeX + 2, homeY + 1) <= 34 or (snDone = 1 and distance(obsX(i), obsY(i), snX, snY) <= 10) then
           ' A re-opened (provisional) clear switches on the full rush
           ' defence only before the Mill is placed; later it just resumes
           ' the home Soldiers (archers follow once the Mill is done).
           if RushDef > 0 and (swState = 1 or millAny = 0) then
-            rdOn = 1
+            tvRdOk = 1
+            if TvRd >= 1 then
+              call tvRdS(i)
+            end if
+            if tvRdOk = 1 then
+              rdOn = 1
+            end if
           end if
           swState = 3
           print "SCOUT rush seen kind "; k; " sub "; obsSub(i); " at "; obsX(i); " "; obsY(i)
@@ -3144,7 +4987,17 @@ while i < obsCount and scanning = 1
         end if
       end if
     end if
+' ==== end part open_v10: obs
     if k = 1 then
+      if SmithEarly >= 2 then
+        call rfSeTw(i, o)
+      end if
+      if capLg(7) = 0 then
+        if tgC = 1 and obsSub(i) <> TowerKind and nTgB >= 64 and relation(o) = 2 then
+          capLg(7) = 1
+          print "CAP enemy building list for catapults full (nTgB 64) t "; worldTick
+        end if
+      end if
       if tgC = 1 and obsSub(i) <> TowerKind and nTgB < 64 then
         if relation(o) = 2 then
           tgB(nTgB) = i
@@ -3160,16 +5013,37 @@ while i < obsCount and scanning = 1
               tf = q
             end if
           next
-          if tf < 0 and nEt < 32 then
+          ' EtReuse 1: a slot whose tower is down is reused first; the list holds 64.
+          etNew = 0
+          if tf < 0 and EtReuse = 1 then
+            for q = 0 to nEt - 1
+              if tf < 0 and etAlive(q) = 0 then
+                tf = q
+              end if
+            next
+            if tf >= 0 then
+              etNew = 1
+            end if
+          end if
+          if tf < 0 and (nEt < 32 or (EtReuse = 1 and nEt < 64)) then
             tf = nEt
             nEt = nEt + 1
+            etNew = 1
+          end if
+          if capLg(19) = 0 then
+            if tf < 0 then
+              capLg(19) = 1
+              print "CAP known armed enemy tower list full (nEt): new tower ignored t "; worldTick
+            end if
+          end if
+          if etNew = 1 then
             etId(tf) = obsId(i)
             etX(tf) = obsX(i) + 1
             etY(tf) = obsY(i) + 1
             ' Reach + 1 from the footprint centre: Guard (range 6) 7, Cannon (range 7) 8.
-            dgInfo(2048 + tf) = 7
+            etR(tf) = 7
             if obsMaxHp(i) >= 380 then
-              dgInfo(2048 + tf) = 8
+              etR(tf) = 8
             end if
             print "RUSH tower seen "; etX(tf); " "; etY(tf); " owner "; o
           end if
@@ -3181,6 +5055,12 @@ while i < obsCount and scanning = 1
       end if
       if obsSub(i) = HallKind then
         rel = relation(o)
+        if capLg(8) = 0 then
+          if rel = 3 and nAlly >= 16 then
+            capLg(8) = 1
+            print "CAP ally hall list full (16) t "; worldTick
+          end if
+        end if
         if rel = 2 then
           call noteEnemyHall(obsId(i), obsX(i), obsY(i), o)
         elseif rel = 3 and nAlly < 16 then
@@ -3210,6 +5090,12 @@ while i < obsCount and scanning = 1
       s = obsSub(i)
       ' Live enemy units for the rush micro (nearestEnemy also returns corpses,
       ' obsKind 5, which linger 31 s: archers stood on a dead Soldier's corpse).
+      if capLg(9) = 0 then
+        if relation(o) = 2 and obsHp(i) > 0 and nLe >= 256 then
+          capLg(9) = 1
+          print "CAP visible enemy unit list full (nLe 256) t "; worldTick
+        end if
+      end if
       if relation(o) = 2 and obsHp(i) > 0 and nLe < 256 then
         leI(nLe) = i
         nLe = nLe + 1
@@ -3305,6 +5191,12 @@ while i < obsCount and scanning = 1
       end if
     end if
   elseif k = 3 then
+    if capLg(10) = 0 then
+      if nMine >= 64 and minesInit = 0 then
+        capLg(10) = 1
+        print "CAP mine list full (64) t "; worldTick
+      end if
+    end if
     if nMine < 64 and minesInit = 0 then
       mnX(nMine) = obsX(i)
       mnY(nMine) = obsY(i)
@@ -3317,6 +5209,12 @@ while i < obsCount and scanning = 1
   i = i + 1
 wend
 minesInit = 1
+if capLg(17) = 0 then
+  if nArmy >= 128 then
+    capLg(17) = 1
+    print "CAP home army list full (nArmy 128) t "; worldTick
+  end if
+end if
 ' WkGrid: bucket the live enemy units (leI) into 12-tile cells; ex, ey scratch.
 ' (gcT huge = no grid this decision: every head reads as empty.)
 gcT = 2000000000
@@ -3331,7 +5229,13 @@ if WkGrid >= 1 and nLe > 40 and nArch > 0 then
     dgInfo(19136 + qe) = ex
     dgInfo(19392 + qe) = ey
     dgInfo(19648 + qe) = -1
-    if obsSub(li) <> PeonKind and gcQ < 64 then
+    if capLg(20) = 0 then
+      if obsSub(li) <> PeonKind and gcQ >= 64 and (EngCap = 0 or gcQ >= 128) then
+        capLg(20) = 1
+        print "CAP WkGrid enemy fighter index full (gcQ) t "; worldTick
+      end if
+    end if
+    if obsSub(li) <> PeonKind and (gcQ < 64 or (EngCap = 1 and gcQ < 128)) then
       dgInfo(19648 + qe) = gcQ
       gcQ = gcQ + 1
     end if
@@ -3401,6 +5305,7 @@ end if
 ' for the next hall (every 2 s).
 if EcoMine >= 1 and worldTick >= emNext then
   emNext = worldTick + 2 * tickRate
+  emSc = 0
   emGold = 0
   emLive = 0
   emBest = -1
@@ -3443,13 +5348,19 @@ if EcoMine >= 1 and worldTick >= emNext then
             end if
           end if
         next
+        if EmCheap >= 1 and (TwSafe \ 32) mod 2 = 0 then
+          ' EmCheap: one distance per tower (the TwSafe 32 term is off).
+          call emChkT(mnX(q) + 1, mnY(q) + 1)
+          h = nEt
+        else
         for h = 0 to nEt - 1
           if etAlive(h) = 1 then
-            if distance(mnX(q) + 1, mnY(q) + 1, etX(h), etY(h)) <= 10 then
+            if distance(mnX(q) + 1, mnY(q) + 1, etX(h), etY(h)) <= 10 or ((TwSafe \ 32) mod 2 = 1 and distance(mnX(q) + 1, mnY(q) + 1, etX(h), etY(h)) <= etR(h) + 12) then
               emOk = 0
             end if
           end if
         next
+        end if
       end if
       if emOk = 1 then
         emA = 0
@@ -3464,6 +5375,14 @@ if EcoMine >= 1 and worldTick >= emNext then
             ' A live ally hall's mine is free only if no ally Peon is near it.
             emQ = emQ + 1
             emOk = 1
+            if EmCheap >= 1 then
+              ' EmCheap: the ally mining Peons listed once this pass (same test).
+              call emChkA(mnX(q) + 1, mnY(q) + 1)
+              i = ownBuildings + ownUnits
+              if i < obsCount then
+                i = obsCount
+              end if
+            else
             for i = ownBuildings + ownUnits to obsCount - 1
               if obsKind(i) = 2 then
                 if obsSub(i) = PeonKind then
@@ -3475,6 +5394,7 @@ if EcoMine >= 1 and worldTick >= emNext then
                 end if
               end if
             next
+            end if
           end if
         end if
       end if
@@ -3573,10 +5493,26 @@ if EcoMine >= 1 and worldTick >= emNext then
           end if
         next
         for h = 0 to nEt - 1
-          if etAlive(h) = 1 and distance(mnX(q) + 1, mnY(q) + 1, etX(h), etY(h)) <= 10 then
+          if etAlive(h) = 1 and (distance(mnX(q) + 1, mnY(q) + 1, etX(h), etY(h)) <= 10 or ((TwSafe \ 32) mod 2 = 1 and distance(mnX(q) + 1, mnY(q) + 1, etX(h), etY(h)) <= etR(h) + 12)) then
             emOk = 0
           end if
         next
+        if emOk = 1 and TvHall >= 1 then
+          call tvPath(mnX(q) + 1, mnY(q) + 1)
+          if tvP = 1 then
+            emOk = 0
+          end if
+        end if
+        if EmCheap >= 1 then
+          ' EmCheap: the enemy fighters listed once this pass (same test).
+          if emOk = 1 then
+            call emChkF(mnX(q) + 1, mnY(q) + 1)
+          end if
+          i = ownBuildings + ownUnits
+          if i < obsCount then
+            i = obsCount
+          end if
+        else
         for i = ownBuildings + ownUnits to obsCount - 1
           if obsKind(i) = 2 then
             if obsSub(i) <> PeonKind and relation(obsOwner(i)) = 2 then
@@ -3586,6 +5522,7 @@ if EcoMine >= 1 and worldTick >= emNext then
             end if
           end if
         next
+        end if
       end if
       if emOk = 1 then
         emBest = q
@@ -3609,12 +5546,46 @@ if EcoMine >= 1 and emBld = 0 and emBest >= 0 and nHall = nHallDone and nHall < 
     print "ECO mines low gold "; emGold; " live "; emLive; " next "; mnX(emBest); " "; mnY(emBest); " d "; emBD; " halls "; nHall; " far "; emUz
   end if
 end if
+if HallMore > 0 then
+  call r2Hall()
+end if
 rpX = mainX + 2 + side * 7
 rpY = mainY + 1
+if TvRally >= 1 and homeMode = 1 and nEtLive > 0 then
+  ' Keep the base rally; fwdX/fwdY changed elsewhere since our last move is
+  ' a new base.
+  if fwdX <> tvAX or fwdY <> tvAY then
+    tvBX = fwdX
+    tvBY = fwdY
+  end if
+  call tvRly(tvBX, tvBY)
+  if tvRX <> fwdX or tvRY <> fwdY then
+    print "TV rally "; tvRX; " "; tvRY; " was "; tvBX; " "; tvBY
+  end if
+  fwdX = tvRX
+  fwdY = tvRY
+  tvAX = fwdX
+  tvAY = fwdY
+  call tvRly(rpX, rpY)
+  rpX = tvRX
+  rpY = tvRY
+elseif TvRally >= 1 and tvAX <> 0 then
+  if fwdX = tvAX and fwdY = tvAY then
+    fwdX = tvBX
+    fwdY = tvBY
+    print "TV rally back "; fwdX; " "; fwdY
+  end if
+  tvAX = 0
+  tvAY = 0
+end if
 if worldTick <= 1 then
   flLag = -1
 end if
 call flResolve()
+if PlanCount = 1 then
+  call r2Plans()
+end if
+'@slot step
 foodFree = foodCap - foodUsed - flUnits
 if InFlight = 1 and worldTick mod 1440 = 0 and worldTick > 0 then
   print "FLIGHT sent "; flSent; " ok "; flOk; " dropped "; flDrop; " lag "; flLag
@@ -4173,13 +6144,13 @@ if Territory = 1 then
       next
     end if
     if ownBuildings > 0 and terNear = 1 then
-      tcx = obsX(terI) \ TerCell
-      tcy = obsY(terI) \ TerCell
+      terCx = obsX(terI) \ TerCell
+      terCy = obsY(terI) \ TerCell
       for tdy = 0 - trc to trc
-        if tcy + tdy >= 0 and tcy + tdy < terN then
+        if terCy + tdy >= 0 and terCy + tdy < terN then
           for tdx = 0 - trc to trc
-            if tcx + tdx >= 0 and tcx + tdx < terN and tdx * tdx + tdy * tdy <= trc * trc then
-              dgInfo(6240 + (tcy + tdy) * terN + tcx + tdx) = worldTick
+            if terCx + tdx >= 0 and terCx + tdx < terN and tdx * tdx + tdy * tdy <= trc * trc then
+              dgInfo(6240 + (terCy + tdy) * terN + terCx + tdx) = worldTick
             end if
           next
         end if
@@ -4198,6 +6169,12 @@ if btId <> 0 and btPeL <> 0 then
   if bpi >= 0 then
     if obsHp(bpi) > 0 and distance(obsX(bpi), obsY(bpi), btX, btY) <= 8 then
       btPe = btPeL
+      if TvCover >= 1 then
+        call tvCov(obsX(bpi), obsY(bpi), 1)
+        if tvC = 1 then
+          btPe = 0
+        end if
+      end if
     end if
   end if
 end if
@@ -4207,6 +6184,12 @@ if btId <> 0 and btPe = 0 then
     li = leI(qe)
     if obsSub(li) = PeonKind then
       dq = distance(obsX(li), obsY(li), btX, btY)
+      if TvCover >= 1 and dq < btPd then
+        call tvCov(obsX(li), obsY(li), 1)
+        if tvC = 1 then
+          dq = 99
+        end if
+      end if
       if dq < btPd then
         btPd = dq
         btPe = obsId(li)
@@ -4254,7 +6237,12 @@ for q = 0 to nHall - 1
     homeThrHall = q
   end if
 next
-if Territory = 1 and RushDef > 0 and rdOn = 0 and btId <> 0 and millDone = 0 and btAlly = 0 then
+'@slot threat
+' ==== part open_v10: threat
+if Territory = 1 and RushDef > 0 and rdOn = 0 and btId <> 0 and millDone = 0 and btAlly = 0 and TvRd >= 1 and tvBtS = TowerKind and distance(btX, btY, homeX + 2, homeY + 1) > 12 then
+  call tvChainOn()
+end if
+if Territory = 1 and RushDef > 0 and rdOn = 0 and btId <> 0 and millDone = 0 and btAlly = 0 and (TvRd = 0 or tvBtS <> TowerKind or distance(btX, btY, homeX + 2, homeY + 1) <= 12) then
   rdOn = 1
   print "RUSH defence on: building in territory"
   call tcPing(btX, btY, 3)
@@ -4263,6 +6251,7 @@ if rdOn = 1 and homeThr = 0 and btId = 0 and nArmy >= 8 then
   rdOn = 2
   print "RUSH defence over army "; nArmy
 end if
+' ==== end part open_v10: threat
 allyThr = 0
 allyThrX = 0
 allyThrY = 0
@@ -4312,13 +6301,16 @@ end if
 
 ' TeamLT: read allies' LT mail (Andre's protocol); keep the last valid one
 ' per allied seat (at most 8 messages per decision; others are dropped).
-if TeamLT >= 1 then
+if TeamLT >= 1 or MmComms >= 1 or CoOp >= 1 then
   tcI = 0
   while tcI < 8 and mailboxCount() > 0
     tcS$ = pullMailbox$()
     tcO = mailboxId()
     tcI = tcI + 1
-    if tcO >= 0 and tcO < 8 and len(tcS$) = 21 then
+    if (MmComms >= 1 or CoOp >= 1) and tcO >= 0 and tcO < 8 and left$(tcS$, 3) = "H2 " then
+      call mcRx()
+    end if
+    if TeamLT >= 1 and tcO >= 0 and tcO < 8 and len(tcS$) = 21 then
       if tcO <> selfPlayer and left$(tcS$, 2) = "LT" then
         if relation(tcO) <> 2 then
           tcK = 0
@@ -4360,6 +6352,145 @@ if TeamLT >= 1 then
   wend
 end if
 
+' MmComms: H<lane> on a home threat, C<lane> per fallen enemy start hall,
+' F<our target lane> as Mid (MmMid 2), a summary line each minute.
+if MmComms >= 1 and mcN > 0 and (mcLane <> 1 or MmMid >= 1) then
+  if (MmComms \ 16) mod 2 = 1 and homeThr >= MmHThr and worldTick < 15000 and worldTick - mcSt(31) >= 96 and distance(homeThrX, homeThrY, homeX + 2, homeY + 1) <= 25 then
+    mcSt(31) = worldTick
+    mcM$ = "H2 H" + trim$(str$(mcLane))
+    call mcTx(28)
+  end if
+  if worldTick mod 24 = 13 then
+    for mcB = 0 to 2
+      mcQ = mcSt(40 + mcB)
+      if mcQ >= 0 then
+        if ehAlive(mcQ) = 0 and mcSt(45 + mcB) = 0 then
+          mcSt(45 + mcB) = 1
+          mcM$ = "H2 C" + trim$(str$(mcB))
+          call mcTx(29)
+          print "TEAM mc clear "; mcB
+        end if
+      end if
+    next
+  end if
+  if mcLane = 1 and MmMid = 2 and worldTick - mcSt(32) >= 48 then
+    mcSt(32) = worldTick
+    call mcTgLane()
+    if mcTL >= 0 then
+      mcM$ = "H2 F" + trim$(str$(mcTL))
+      call mcTx(25)
+    end if
+  end if
+end if
+if MmComms >= 1 and worldTick mod 1440 = 1439 and mcSt(16) > 0 then
+  print "TEAM mcsum n "; mcN; " rx HI "; mcSt(16); " F "; mcSt(17); " R "; mcSt(18); " GO "; mcSt(19); " H "; mcSt(20); " C "; mcSt(21); " ARCH "; mcSt(22); " x "; mcSt(23); " tx HI "; mcSt(24); " F "; mcSt(25); " R "; mcSt(26); " GO "; mcSt(27); " H "; mcSt(28); " C "; mcSt(29); " foc "; mcFoc; " gowaves "; mcSt(35)
+end if
+
+' MmComms 64: the Soldiers' join ends after 4 min or on a home threat of 3+.
+if mcJn = 1 then
+  if worldTick > mcSt(36) + 240 * tickRate or homeThr >= 3 then
+    mcJn = 0
+    print "TEAM mc soldiers join end thr "; homeThr
+  end if
+end if
+' CoOp: the v40 allies' fighters by shared vision, every 24 ticks (phase 17):
+' coVN all of them; coFN / coFX / coFY those in the field (CoField+ tiles out
+' from our map edge) and their centre; coFE enemy fighters within 12 of it.
+' Only for the bits that use it (4, 8, 16, 32): the scan costs work.
+if (CoOp \ 4) mod 16 > 0 and mcN > 0 and worldTick mod 24 = 17 then
+  coVN = 0
+  coFN = 0
+  coFX = 0
+  coFY = 0
+  coFE = 0
+  for coI = 0 to obsCount - 1
+    if obsKind(coI) = 2 then
+      coO = obsOwner(coI)
+      if coO >= 0 and coO < 8 then
+        if mcSt(coO) > 0 and coO <> selfPlayer and obsSub(coI) <> PeonKind and obsHp(coI) > 0 then
+          coVN = coVN + 1
+          coA = obsX(coI)
+          if side = -1 then
+            coA = mapSize - coA
+          end if
+          if coA >= CoField then
+            coFN = coFN + 1
+            coFX = coFX + obsX(coI)
+            coFY = coFY + obsY(coI)
+          end if
+        end if
+      end if
+    end if
+  next
+  if coFN > 0 then
+    coFX = coFX \ coFN
+    coFY = coFY \ coFN
+    for qe = 0 to nLe - 1
+      li = leI(qe)
+      if obsSub(li) <> PeonKind then
+        if distance(obsX(li), obsY(li), coFX, coFY) <= 12 then
+          coFE = coFE + 1
+        end if
+      end if
+    next
+  end if
+  if worldTick mod 240 = 17 then
+    coA = 0
+    coB = 0
+    for q = 0 to nArch - 1
+      coA = coA + obsX(acI(q))
+      coB = coB + obsY(acI(q))
+    next
+    if nArch > 0 then
+      coA = coA \ nArch
+      coB = coB \ nArch
+    end if
+    print "COOP v "; coVN; " f "; coFN; " "; coFX; " "; coFY; " e "; coFE; " arch "; nArch; " "; coA; " "; coB; " go "; archGo; " st "; coSt; " foc "; mcFoc
+  end if
+end if
+' CoOp 128 (with 2): reply HI at 4 s, to the Mid seat only, and only when it
+' is our only macromackie ally (two Wave13 allies already latch each other; our
+' HI then adds a seat to its launch barrier).
+if (CoOp \ 128) mod 2 = 1 and (CoOp \ 2) mod 2 = 1 and coHi = 0 and worldTick >= 96 then
+  coHi = 1
+  if mcN = 1 and mcMid = 1 and mcLane <> 1 then
+    for coI = 0 to 7
+      if mcSt(coI) > 0 and coI mod 3 = 1 and mcSt(8 + coI) = 0 then
+        discardResult = sendChat(coI, "H2 HI")
+        mcSt(8 + coI) = 1
+        mcSt(24) = mcSt(24) + 1
+        print "COOP hi to "; coI
+      end if
+    next
+  end if
+end if
+if CoOp >= 1 and worldTick mod 1440 = 1439 and mcSt(16) > 0 then
+  print "COOP sum n "; mcN; " rx HI "; mcSt(16); " F "; mcSt(17); " R "; mcSt(18); " GO "; mcSt(19); " H "; mcSt(20); " C "; mcSt(21); " x "; mcSt(23); " tx HI "; mcSt(24); " go1 "; mcSt(36)
+end if
+' CoOp 16: our home Soldiers go with his first push. Before CoJoinT s, once
+' the v40 Mid ally's field army (CoMinN+) is within 20 of the centre line or
+' past it, they attack-move on its centre (updated every 24 ticks) until
+' 4 min after or a home threat of 3+ (the MmComms 64 Soldier order).
+if (CoOp \ 16) mod 2 = 1 and mcMid = 1 and mcLane <> 1 and worldTick mod 24 = 17 and coFN >= CoMinN then
+  coA = coFX
+  if side = -1 then
+    coA = mapSize - coA
+  end if
+  if mcJn = 0 and coJ = 0 and worldTick < CoJoinT * tickRate and coA >= mapSize \ 2 - 20 then
+    coJ = 1
+    mcJn = 1
+    if mcSt(36) = 0 then
+      mcSt(36) = worldTick
+    end if
+    print "COOP soldiers join "; coFX; " "; coFY; " his "; coFN
+  end if
+  if mcJn = 1 and coJ = 1 then
+    mcJX = coFX
+    mcJY = coFY
+  end if
+end if
+'@slot militia
+' ==== part open_v10: militia
 ' ---------------------------------------------------------------- militia
 ' Peons fight enemy troops at our most threatened hall while our own army
 ' there is smaller: MilPer Peons per unit of enemy army value beyond ours (at
@@ -4503,6 +6634,7 @@ if (MilPer > 0 or RushDef > 0) and worldTick mod 6 = 2 then
     end if
   wend
 end if
+' ==== end part open_v10: militia
 
 ' ---------------------------------------------------------------- economy: workers
 saving = 0
@@ -4527,6 +6659,12 @@ if EcoTeam = 2 and nStart0 >= 2 then
   ecoSafe = 0
 end if
 ecoHallOk = ecoSafe
+if TvHall >= 1 then
+  call tvHallB()
+  if tvHB = 1 then
+    ecoHallOk = 0
+  end if
+end if
 if EcoTeam = 1 and nStart0 >= 2 then
   ecoHallOk = 0
 end if
@@ -4537,6 +6675,49 @@ if EcoCap > 0 and ecoSafe = 1 and minute >= EcoMin and homeMode = 1 then
   end if
 elseif peonGoal > 30 then
   peonGoal = 30
+end if
+if HallMore > 0 then
+  call r2Goal()
+end if
+teOn = 0
+if TeEco > 0 and nStart0 >= 2 and homeMode = 1 then
+  teOn = 1
+  if teChk = 0 and nAlly >= 2 then
+    ' Middle seat: our start hall lies between two allied halls.
+    teChk = 1
+    teMid = 0
+    for q = 0 to nAlly - 2
+      for qm = q + 1 to nAlly - 1
+        if (aX(q) - homeX) * (aX(qm) - homeX) + (aY(q) - homeY) * (aY(qm) - homeY) < 0 then
+          teMid = 1
+        end if
+      next
+    next
+    print "TE mid "; teMid; " allies "; nAlly
+  end if
+  tePost = 1
+  if (TeEco \ 256) mod 2 = 1 then
+    tePost = 0
+    if tdfOn = 0 and (tdfT0 > 0 or secs >= TeHallS2) then
+      tePost = 1
+    end if
+  end if
+  if (TeEco \ 2) mod 2 = 1 and tePost = 1 and (teMid = 0 or minute >= TdMin) then
+    if nHallDone >= 2 then
+      if peonGoal < TePeon2 then
+        peonGoal = TePeon2
+      end if
+    elseif peonGoal < TePeon then
+      peonGoal = TePeon
+    end if
+  end if
+  if nHallDone >= 2 and teH2 = 0 then
+    teH2 = 1
+    print "TE hall2 done peons "; peonCount; " gold "; gNow; " wood "; wNow
+  end if
+end if
+if TePeonMax > 0 and nStart0 >= 2 and homeMode = 1 and nHallDone < 2 and peonGoal > TePeonMax then
+  peonGoal = TePeonMax
 end if
 if saving = 1 then
   ' Split workers so the gold and wood still needed arrive together
@@ -4602,9 +6783,24 @@ else
     ' Banked wood: cutters go to gold (mines permitting).
     woodWant = peonCount \ 5
   end if
+  if teOn = 1 and (TeEco \ 4) mod 2 = 1 and nHallDone >= 2 and wNow > TeWood and wNow >= reserveWood + 300 then
+    woodWant = peonCount \ 5
+  end if
   if EcoHall = 2 and ecoHallOk = 1 and nHall = 1 and minute >= EcoHallMin - 1 and wNow < 1200 then
     ' Wood for the 2nd hall (1200) ahead of time: it binds, not gold.
     woodWant = peonCount \ 2 + 2
+  end if
+  if teOn = 1 and (TeEco \ 64) mod 2 = 1 and nHallDone = 1 then
+    if secs < TeOpS then
+      ' TeEco 64: team-game opening, the start mine saturated (6) first,
+      woodWant = peonCount - 6
+      if woodWant < 1 then
+        woodWant = 1
+      end if
+    elseif teGo = 1 and wNow < 1200 then
+      ' then wood for the 2nd hall once it is wanted.
+      woodWant = peonCount \ 2 + 2
+    end if
   end if
 end if
 if OpenSplit >= 2 and nBarAll = 0 and secs < OsSecs then
@@ -4615,6 +6811,10 @@ if OpenSplit >= 2 and nBarAll = 0 and secs < OsSecs then
   elseif OpenSplit = 4 then
     woodWant = 2
   end if
+end if
+' Opening contract: at least opWoodMin woodcutters while the opening asks for them.
+if opWoodMin > woodWant then
+  woodWant = opWoodMin
 end if
 
 unsatCalls = 0
@@ -4639,6 +6839,12 @@ if mainHall <> 0 then
         if depot <> 0 then
           discardResult = deposit(pid, depot)
           done = 1
+        end if
+      end if
+      if capLg(14) = 0 then
+        if done = 0 and woodN >= woodWant and unsatCalls >= 3 then
+          capLg(14) = 1
+          print "CAP idle-worker mine searches used up (unsatCalls 3): worker sent to wood t "; worldTick
         end if
       end if
       if done = 0 and woodN >= woodWant and unsatCalls < 3 then
@@ -4683,6 +6889,9 @@ if worldTick >= nextRebalance and mainHall <> 0 then
   nextRebalance = worldTick + 4 * tickRate
   if saving = 1 then
     nextRebalance = worldTick + 2 * tickRate
+  end if
+  if teOn = 1 and (TeEco \ 4) mod 2 = 1 and nHallDone >= 2 then
+    nextRebalance = worldTick + tickRate \ 2
   end if
   ecoWd = 1000
   if EcoWood > 0 and ecoSafe = 1 then
@@ -4730,7 +6939,10 @@ if worldTick >= nextRebalance and mainHall <> 0 then
   end if
 end if
 
+'@slot build
+
 ' ---------------------------------------------------------------- economy: buildings
+call r2Bar()
 wanted = -1
 expand = 0
 reserveGold = 0
@@ -4742,19 +6954,46 @@ end if
 if fb2 <> 0 then
   prodSlots = prodSlots + 1
 end if
+teGo = 0
+if teOn = 1 and TeEco mod 2 = 1 and nHall = 1 and nBarAll >= 1 and secs >= TeHallS and (teMid = 0 or TeMidToo = 1) and homeThr < 3 then
+  if (TeEco \ 256) mod 2 = 1 then
+    ' TeEco 256: after the opening fight: never while a TD alert is on,
+    ' and before TeHallS2 only once an alert has come and gone.
+    if tdfOn = 0 and (tdfT0 > 0 or secs >= TeHallS2) then
+      teGo = 1
+    end if
+  elseif tdfOn = 0 or tdfOwn = 0 then
+    teGo = 1
+  end if
+  if teGo = 1 and teW = 0 then
+    teW = 1
+    print "TE hall wanted g "; gNow; " w "; wNow; " peons "; peonCount
+  end if
+end if
 rushFailed = 0
 if rushState = 9 then
   rushFailed = 1
+end if
+b2Ok = 1
+if Bar2S > 0 and secs < Bar2S then
+  b2Ok = 0
+elseif Bar2S < 0 and nStart0 >= 2 and secs < 0 - Bar2S then
+  b2Ok = 0
 end if
 if nHall = 0 then
   ' No Town Hall at all: 15 s to place one or we are eliminated.
   wanted = HallKind
   expand = 2
+elseif teGo = 1 and (((TeEco \ 16) mod 2 = 1 and busySites = 0) or ((TeEco \ 256) mod 2 = 1 and busySites <= 1)) then
+  ' TeEco 16: the team-game 2nd hall ahead of Farms and the Lumber Mill
+  ' too (it brings 10 food); 256: likewise once the opening fight is over.
+  wanted = HallKind
+  expand = 1
 elseif FarmFirst = 1 and homeMode = 1 and nBarAll >= 1 and busySites <= 1 and foodFree <= 1 + prodSlots and foodCap < FoodMax and (foodCap - 10 * nHallDone) \ 4 >= nFarm then
   ' Anti-rush: a Farm ahead of the Mill (and next to one other building),
   ' so the first Barracks never stands idle on food.
   wanted = FarmKind
-elseif needMill = 1 and millAny = 0 and rdOn <> 1 and peonsQueued >= PeonsBeforeSave and (rushFailed = 0 or homeMode = 1) and (MillWait = 0 or homeSold >= HomeSoldiers or (swState = 2 and Probe = 0)) and (Opening <> 2 or rushState >= 3) then
+elseif needMill = 1 and millAny = 0 and (rdOn <> 1 or opMillOk = 1) and peonsQueued >= PeonsBeforeSave and (rushFailed = 0 or homeMode = 1) and (MillWait = 0 or homeSold >= HomeSoldiers or (swState = 2 and Probe = 0) or (opMillOk = 1 and nBarAll >= 1)) and (Opening <> 2 or rushState >= 3) then
   ' Archers need a completed Lumber Mill anywhere (Opening 2: only once
   ' the forward Barracks is paid).
   wanted = MillKind
@@ -4784,7 +7023,11 @@ elseif busySites = 0 or (busySites = 1 and gNow >= 1600 and wNow >= 600) then
   if homeMode = 1 then
     if FarmFirst = 2 and nFarm = 0 and nBarAll = 0 and peonCount >= HomeBarPeons then
       wanted = FarmKind
-    elseif nBarAll < HomeBarracks and peonCount >= HomeBarPeons and (nBarAll = 0 or MillWait = 0 or swState = 2 or homeSold >= HomeSoldiers or (RushDef = 2 and rdOn = 1)) then
+    elseif teGo = 1 then
+      ' TeEco 1: the team-game 2nd hall ahead of Barracks #2.
+      wanted = HallKind
+      expand = 1
+    elseif nBarAll < HomeBarracks and peonCount >= HomeBarPeons and (nBarAll = 0 or MillWait = 0 or swState = 2 or homeSold >= HomeSoldiers or (RushDef = 2 and rdOn = 1)) and (nBarAll = 0 or b2Ok = 1) then
       wanted = BarracksKind
     elseif EcoHall >= 1 and ecoHallOk = 1 and nHall = 1 and nBarAll >= 1 and minute >= EcoHallMin and foodFree >= 1 then
       ' Economy: the 2nd hall (more mines) ahead of tech and Farms.
@@ -4801,7 +7044,7 @@ elseif busySites = 0 or (busySites = 1 and gNow >= 1600 and wNow >= 600) then
       ' Catapult tech ahead of Farms (and a second hall) while some food is
       ' spare, once a tower is known (or from SmithMin).
       wanted = BlacksmithKind
-    elseif Healers >= 1 and churchAny = 0 and minute >= HealMin and millDone = 1 and nArch >= HealArch and foodFree >= 2 and busySites <= 1 and gNow >= HealBank then
+    elseif Healers >= 1 and churchAny = 0 and minute >= HealMin and millDone = 1 and nArch >= HealArch and foodFree >= 2 and busySites <= 1 and (gNow >= HealBank or HealRsv = 1) then
       ' Healers ahead of Farms too (wanting it reserves its cost).
       wanted = ChurchKind
     elseif Mages >= 1 and churchAny = 0 and minute >= LateMin and gNow >= LateGold and busySites <= 1 then
@@ -4809,16 +7052,16 @@ elseif busySites = 0 or (busySites = 1 and gNow >= 1600 and wNow >= 600) then
       wanted = ChurchKind
     elseif foodFree <= 1 + prodSlots and foodCap < FoodMax and (foodCap - 10 * nHallDone) \ 4 >= nFarm then
       wanted = FarmKind
-    elseif nHall = 1 and minute >= 5 and foodFree >= 1 then
+    elseif nHall = 1 and minute >= 5 and foodFree >= 1 and tvHB = 0 then
       wanted = HallKind
       expand = 1
     elseif CatOn = 1 and smithAny = 0 and smithGo = 1 and nArch >= 6 and busySites <= 1 then
       ' No gold check: wanting it reserves its cost, so archers wait.
       wanted = BlacksmithKind
-    elseif ExtraBar > nBarAll and nBarAll >= HomeBarracks and gNow >= 1500 and wNow >= 600 and busySites = 0 then
+    elseif ExtraBar > nBarAll and nBarAll >= HomeBarracks and gNow >= 1500 and wNow >= 600 and busySites = 0 and r2BarOk = 1 then
       ' Banked gold: another Barracks (up to ExtraBar).
       wanted = BarracksKind
-    elseif EcoBar = 1 and ecoSafe = 1 and ExtraBar > nBarAll and nBarAll >= HomeBarracks and minute >= EcoMin and gNow >= 800 and wNow >= 700 and foodFree >= 2 and busySites <= 1 then
+    elseif EcoBar = 1 and ecoSafe = 1 and ExtraBar > nBarAll and nBarAll >= HomeBarracks and minute >= EcoMin and gNow >= 800 and wNow >= 700 and foodFree >= 2 and busySites <= 1 and r2BarOk = 1 then
       ' Gold left over while every Barracks trains: one more.
       wanted = BarracksKind
     end if
@@ -4851,9 +7094,37 @@ elseif busySites = 0 or (busySites = 1 and gNow >= 1600 and wNow >= 600) then
     wanted = BarracksKind
   end if
 end if
+' Opening contract: opFarm 1 = a food-capped first Farm goes ahead of the Barracks while the
+' opening's reserve (opResW) holds the Barracks' wood back.
+if opFarm = 1 and homeMode = 1 and nFarm = 0 and foodFree <= 0 and busySites = 0 and nHall >= 1 then
+  if wanted = BarracksKind and wNow < buildCostWood(BarracksKind) + opResW and btId = 0 and homeThr = 0 then
+    wanted = FarmKind
+  end if
+end if
+if SmithEarly >= 1 then
+  call rfSmith()
+end if
+' Opening contract: while an opening runs it owns the first Barracks; opHold 1 = no
+' tech, towers or extra Barracks (Farms and halls only), 2 = rush defence (Farms only).
+if opOn = 1 and wanted >= 0 and expand <> 2 then
+  if wanted = BarracksKind or (opHold >= 1 and wanted <> FarmKind and wanted <> HallKind) or (opHold >= 2 and wanted = HallKind) then
+    wanted = -1
+  end if
+end if
 if wanted >= 0 then
   reserveGold = buildCostGold(wanted)
   reserveWood = buildCostWood(wanted)
+end if
+' Opening contract: the opening's next costs (opResG/W) are held back too.
+reserveGold = reserveGold + opResG
+reserveWood = reserveWood + opResW
+if teOn = 1 and (TeEco \ 128) mod 2 = 1 and wanted = HallKind and expand = 1 and wNow < reserveWood then
+  ' TeEco 128: while wood binds the 2nd hall, hold back gold only in step
+  ' with the wood banked (units keep training meanwhile).
+  reserveGold = (reserveGold * wNow) \ reserveWood
+end if
+if teOn = 1 and (TeEco \ 32) mod 2 = 1 and worldTick mod 48 = 7 and nHallDone < 2 then
+  print "TES want "; wanted; " go "; teGo; " busy "; busySites; " g "; gNow; " w "; wNow; " ff "; foodFree; " sav "; saving; " rd "; rdOn; " thr "; homeThr
 end if
 
 ' Gold lanes: for each own completed hall, the box spanning the hall and
@@ -4946,6 +7217,12 @@ elseif builderPeon <> 0 and wanted >= 0 and flB = 0 and gNow >= reserveGold and 
               okm = 0
             end if
           end if
+          if okm = 1 and TvHall >= 1 then
+            call tvPath(mnX(q) + 1, mnY(q) + 1)
+            if tvP = 1 then
+              okm = 0
+            end if
+          end if
           if okm = 1 and dm < bestD and dm >= 6 then
             bestD = dm
             bestMine = q
@@ -4998,7 +7275,7 @@ elseif builderPeon <> 0 and wanted >= 0 and flB = 0 and gNow >= reserveGold and 
               wi = wpI(qw)
               dw = distance(obsX(wi), obsY(wi), trX, trY)
               ' Not one mid-chop (state 9): it would lose the chop.
-              if obsState(wi) <> 9 and dw < wbD then
+              if obsState(wi) <> 9 and dw < wbD and (RaEmpty = 0 or obsCarrying(wi) = 0) then
                 wbD = dw
                 builderPeon = obsId(wi)
               end if
@@ -5034,7 +7311,12 @@ if Opening = 3 and guardPaid = 0 and rushState >= 2 and rushState <= 4 then
   reserveGold = reserveGold + 500
   reserveWood = reserveWood + 150
 end if
-if homeThr > 0 and resumed = 1 then
+teKeep = 0
+if teGo = 1 and (TeEco \ 256) mod 2 = 1 and wanted = HallKind and homeThr < 3 then
+  ' TeEco 256: a small home threat doesn't release the hall's gold.
+  teKeep = 1
+end if
+if homeThr > 0 and resumed = 1 and teKeep = 0 then
   reserveGold = 0
   reserveWood = 0
 end if
@@ -5046,6 +7328,12 @@ end if
 if wanted = HallKind and expand = 1 and nHall >= 2 and emWant = 0 then
   reserveGold = reserveGold \ 2
 end if
+if reserveGold < opResG then
+  reserveGold = opResG
+end if
+if reserveWood < opResW then
+  reserveWood = opResW
+end if
 spendGold = gNow - reserveGold
 ' Healers: hold a Cleric's gold back from the Barracks while one is due.
 hlRsv = 0
@@ -5056,7 +7344,7 @@ if Healers >= 1 and myChurch <> 0 then
       hlWant = HealMax
     end if
     call flBusy(myChurch)
-    if nCler < hlWant and trainingCount(myChurch) = 0 and flB = 0 and gNow >= HealBank then
+    if nCler < hlWant and trainingCount(myChurch) = 0 and flB = 0 and (gNow >= HealBank or HealRsv = 1) then
       ' Clerics go ahead of the Barracks and building reservations.
       if foodFree >= 1 and gNow >= unitCostGold(ClericKind) and canTrain(myChurch, ClericKind) <> 0 then
         discardResult = train(myChurch, ClericKind)
@@ -5068,6 +7356,12 @@ if Healers >= 1 and myChurch <> 0 then
         spendGold = spendGold - hlRsv
       end if
     end if
+  end if
+end if
+' HealRsv: hold Flesh Bind's gold back from the Barracks until it is started.
+if HealRsv = 1 and Healers >= 1 and myChurch <> 0 then
+  if researchLevel(FleshBindRes) = 0 and researchTicks(myChurch) = 0 then
+    spendGold = spendGold - 750
   end if
 end if
 spendWood = wNow - reserveWood
@@ -5115,8 +7409,15 @@ peonAllow = peonGoal
 if resumed = 0 then
   peonAllow = 5 + PeonsBeforeSave
 end if
+'@slot peons
+' ==== part open_v10: peons
 if rdOn = 1 and peonAllow > RdPeons then
   peonAllow = RdPeons
+end if
+' ==== end part open_v10: peons
+' Opening contract: Peon cap.
+if opPeonCap > 0 and peonAllow > opPeonCap then
+  peonAllow = opPeonCap
 end if
 ' Soldier wave (Probe): workers wait at RdPeons until the wave has left.
 if Probe = 1 and pbState = 0 and homeMode = 1 and peonAllow > RdPeons then
@@ -5182,8 +7483,20 @@ if Mages >= 1 and myChurch <> 0 and minute >= LateMin then
   end if
 end if
 
-' Opening 5: Keenflight Arrows first (gold reserved for it).
-if Opening = 5 and myMill <> 0 then
+' Opening 5: Keenflight Arrows first (gold reserved for it). TeEco 8: not
+' while the team-game 2nd hall is wanted and unplaced.
+teHold = 0
+if teOn = 1 and (TeEco \ 8) mod 2 = 1 and teGo = 1 then
+  teHold = 1
+end if
+' KeenArch N: no Keenflight until we own N archers (N < 0: only in team
+' games, i.e. 2+ enemy start halls); wave 1 then doesn't wait for it.
+if KeenArch > 0 and keenStarted = 0 and nArch < KeenArch then
+  teHold = 1
+elseif KeenArch < 0 and keenStarted = 0 and nStart0 >= 2 and nArch < 0 - KeenArch then
+  teHold = 1
+end if
+if Opening = 5 and myMill <> 0 and teHold = 0 then
   call flBusy(myMill)
   if researchTicks(myMill) = 0 and researchLevel(0) < KeenLevel and flB = 0 then
     if canResearch(myMill, 0) <> 0 then
@@ -5199,6 +7512,7 @@ if Opening = 5 and myMill <> 0 then
 end if
 
 ' Home troops: soldiers, knights once the tech is up and food is tight.
+'@slot train
 catNeed = 0
 if CatOn = 1 and mySmith <> 0 and millDone = 1 and nCat < CatMax and (nEtLive > 0 or nCat < CatPre) then
   catNeed = 1
@@ -5212,10 +7526,11 @@ knightsOk = 0
 if myStables <> 0 and mySmith <> 0 then
   knightsOk = 1
 end if
+call r2Sol()
 for q = 0 to nBar - 1
   b = barId(q)
   call flBusy(b)
-  if trainingCount(b) = 0 and flB = 0 then
+  if trainingCount(b) = 0 and flB = 0 and opOn = 0 then
     kind = SoldierKind
     if knightsOk = 1 and (foodUsed >= 36 or spendGold >= 1700) then
       kind = KnightKind
@@ -5228,7 +7543,7 @@ for q = 0 to nBar - 1
         ' One scout Soldier per EsPeriod at most, never while under attack.
         kind = SoldierKind
         rsTrainT = worldTick
-      elseif homeSold < HomeSoldiers and (swState <> 2 or aSw = 1 or pxId <> 0 or (Probe = 1 and pbState = 0)) then
+      elseif homeSold < HomeSoldiers and r2SolOk = 1 and (swState <> 2 or aSw = 1 or pxId <> 0 or (Probe = 1 and pbState = 0)) then
         kind = SoldierKind
       elseif catNeed = 1 and worldTick - catT > CatGap * tickRate then
         kind = CatapultKind
@@ -5272,7 +7587,7 @@ for q = 0 to nBar - 1
 next
 
 ' Research: archer arrows first, then weapons/armour at the smith.
-if myMill <> 0 and spendGold >= 900 and nArchers >= 4 then
+if myMill <> 0 and spendGold >= 900 and nArchers >= 4 and (KeenArch = 0 or teHold = 0) then
   call flBusy(myMill)
   if researchTicks(myMill) = 0 and flB = 0 and canResearch(myMill, 0) <> 0 then
     discardResult = research(myMill, 0)
@@ -5419,6 +7734,17 @@ if worldTick mod 24 = 3 then
     end if
   end if
 end if
+' MmComms 2: his Mid's focus lane is our rush target while its hall stands.
+if (MmComms \ 2) mod 2 = 1 and mcN > 0 and mcFoc >= 0 and (mcLane <> 1 or MmMid >= 1) and worldTick mod 24 = 3 then
+  mcQ = mcSt(40 + mcFoc)
+  if mcQ >= 0 then
+    if ehAlive(mcQ) = 1 and distance(ehX(mcQ) + 2, ehY(mcQ) + 1, rTX, rTY) > 3 then
+      rTX = ehX(mcQ) + 2
+      rTY = ehY(mcQ) + 1
+      print "TEAM mc target lane "; mcFoc; " "; rTX; " "; rTY
+    end if
+  end if
+end if
 ' TeamLT 1/3 join: while our wave is out (and not on a tower), a fresh
 ' allied S/E/H message (w >= 500) or an M heavier than us about a known live
 ' enemy hall within reach (no more than 60 farther than our target) makes
@@ -5511,6 +7837,16 @@ if wsOn = 1 then
     waveOk = 0
   end if
 end if
+' MmComms 8: with a v40 Mid ally, no wave of ours before his first GO (or 5:00).
+if TvSiege >= 1 and nCat >= 1 and nEtLive > 0 and waveOk = 0 then
+  call tvNearT()
+  if tvNT = 1 then
+    waveOk = 1
+  end if
+end if
+if (MmComms \ 8) mod 2 = 1 and mcN > 0 and mcMid = 1 and mcSt(19) = 0 and mcLane <> 1 and worldTick < 300 * tickRate then
+  waveOk = 0
+end if
 ' Wave gate: archers wait at the forward Barracks until RushWave are ready.
 if homeMode = 1 then
   if archGo = 1 and nArch < 2 then
@@ -5521,10 +7857,18 @@ if homeMode = 1 then
     print "RUSH regroup "; nArch; " vs seen "; eArmyMax
   end if
   if archGo = 0 and nArch >= HomeWave and waveOk = 1 then
-    if Opening <> 5 or (KeenGo = 1 and keenStarted >= 1) or researchLevel(0) >= 1 then
+    if Opening <> 5 or (KeenGo = 1 and keenStarted >= 1) or researchLevel(0) >= 1 or (KeenArch <> 0 and teHold = 1) then
       archGo = 1
       waves = waves + 1
       print "RUSH wave "; waves; " archers "; nArch; " keen "; researchLevel(0); " seen "; eArmyMax
+      if MmComms >= 1 and MmMid = 2 and mcLane = 1 and mcN > 0 then
+        call mcTgLane()
+        if mcTL >= 0 then
+          mcM$ = "H2 GO" + trim$(str$(mcTL))
+          call mcTx(27)
+          print "TEAM mc sent GO "; mcTL
+        end if
+      end if
       call tcPing(rTX, rTY, 1)
     end if
   end if
@@ -5535,11 +7879,140 @@ if archGo = 0 and homeMode = 0 then
     print "RUSH archers go "; nArch
   end if
 end if
+' MmComms 4: his Mid's GO launches our waiting archers with his push.
+if mcGo = 1 then
+  if (MmComms \ 4) mod 2 = 1 and homeMode = 1 and archGo = 0 and nArch >= 2 and defendHome = 0 and (mcLane <> 1 or MmMid >= 1) then
+    archGo = 1
+    waves = waves + 1
+    mcSt(35) = mcSt(35) + 1
+    print "RUSH wave "; waves; " archers "; nArch; " on GO"
+  end if
+  mcGo = 0
+end if
 gx = rTX
 gy = rTY
 if archGo = 0 then
   gx = fwdX
   gy = fwdY
+end if
+' MmComms 8: before his first GO, wait at his river staging point and vote
+' R<our lane> there (his rule: 5+ within 14 and half of ours or 8+).
+if (MmComms \ 8) mod 2 = 1 and mcN > 0 and mcMid = 1 and mcSt(19) = 0 and archGo = 0 and homeMode = 1 and worldTick < 300 * tickRate and mcLane <> 1 then
+  mcB = mcFoc
+  if mcB < 0 then
+    mcB = 1
+  end if
+  mcQ = mcSt(40 + mcB)
+  if mcQ >= 0 then
+    mcSX = mapSize \ 2 - 16 * side
+    mcSY = ehY(mcQ) + 1 + 4 * (mcLane - 1)
+    if mcB = 1 then
+      mcSY = 89 + 4 * (mcLane - 1)
+    end if
+    gx = mcSX
+    gy = mcSY
+    if worldTick - mcSt(33) >= 48 then
+      mcA = 0
+      for mcI = 0 to nArch - 1
+        if distance(obsX(acI(mcI)), obsY(acI(mcI)), mcSX, mcSY) <= 14 then
+          mcA = mcA + 1
+        end if
+      next
+      if mcA >= 5 and (mcA * 2 >= nArch or mcA >= 8) then
+        mcSt(33) = worldTick
+        mcM$ = "H2 R" + trim$(str$(mcLane))
+        call mcTx(26)
+      end if
+    end if
+  end if
+end if
+' CoOp 4: while our wave is out, it walks with the v40 Mid ally's field army
+' (CoMinN+ of his fighters in the field; it stays his army down to CoMinN-2
+' while we follow): their centre is our goal, so we
+' attack where he attacks and come back when he comes back. CoOp 8: while
+' he has no such army, the wave holds at our forward point (up to CoHoldT s
+' per absence; then it goes on alone). Wings only (a v40 Mid ally said HI).
+' Home threats, forward Barracks, ally help and team defence still win.
+coGo = 0
+if CoOp >= 4 and mcMid = 1 and mcLane <> 1 and archGo = 1 and homeMode = 1 then
+  coA = coFX
+  if side = -1 then
+    coA = mapSize - coA
+  end if
+  if (coFN >= CoMinN or (coSt = 1 and coFN >= CoMinN - 2)) and coA >= CoFwd then
+    coHT = 0
+    if (CoOp \ 4) mod 2 = 1 then
+      coGo = 1
+      gx = coFX
+      gy = coFY
+    end if
+  elseif (CoOp \ 8) mod 2 = 1 then
+    if coHT = 0 then
+      coHT = worldTick
+    end if
+    if worldTick - coHT < CoHoldT * tickRate then
+      coGo = 2
+      gx = fwdX
+      gy = fwdY
+    end if
+  end if
+end if
+if coGo <> coSt then
+  print "COOP state "; coGo; " was "; coSt; " his "; coFN; " at "; coFX; " "; coFY; " arch "; nArch
+  coSt = coGo
+end if
+' MmComms log: our archers and allied fighters near them just after his
+' first GO and 60 s later (does his push include our army?).
+if MmComms >= 1 and mcSt(36) > 0 and mcSt(37) < 2 then
+  if (mcSt(37) = 0 and worldTick > mcSt(36)) or (mcSt(37) = 1 and worldTick >= mcSt(36) + 60 * tickRate) then
+    mcSt(37) = mcSt(37) + 1
+    mcX = 0
+    mcY = 0
+    if nArch > 0 then
+      for mcI = 0 to nArch - 1
+        mcX = mcX + obsX(acI(mcI))
+        mcY = mcY + obsY(acI(mcI))
+      next
+      mcX = mcX \ nArch
+      mcY = mcY \ nArch
+    end if
+    mcA = 0
+    mcB = 0
+    for mcI = 0 to obsCount - 1
+      if obsKind(mcI) = 2 and obsOwner(mcI) >= 0 and obsOwner(mcI) <> selfPlayer and obsSub(mcI) <> PeonKind then
+        if relation(obsOwner(mcI)) = 3 then
+          mcB = mcB + 1
+          if nArch > 0 and distance(obsX(mcI), obsY(mcI), mcX, mcY) <= 12 then
+            mcA = mcA + 1
+          end if
+        end if
+      end if
+    next
+    print "TEAM mcjoin "; mcSt(37); " arch "; nArch; " go "; archGo; " at "; mcX; " "; mcY; " to target "; distance(mcX, mcY, rTX, rTY); " allies near "; mcA; " of "; mcB
+    if mcJn = 1 then
+      mcA = 0
+      mcB = 0
+      for mcI = 0 to nArmy - 1
+        if amSub(mcI) = SoldierKind then
+          mcA = mcA + 1
+          mcB = mcB + distance(amX(mcI), amY(mcI), mcJX, mcJY)
+        end if
+      next
+      mcX = 0
+      mcY = 0
+      for mcI = 0 to obsCount - 1
+        if obsKind(mcI) = 2 and obsOwner(mcI) >= 0 and obsOwner(mcI) <> selfPlayer and obsSub(mcI) <> PeonKind then
+          if relation(obsOwner(mcI)) = 3 then
+            mcX = mcX + 1
+            mcY = mcY + distance(obsX(mcI), obsY(mcI), mcJX, mcJY)
+          end if
+        end if
+      next
+      if mcA > 0 and mcX > 0 then
+        print "TEAM mcjoin soldiers "; mcA; " mean dist "; mcB \ mcA; " allied fighters "; mcX; " mean dist "; mcY \ mcX
+      end if
+    end if
+  end if
 end if
 if homeMode = 1 and homeThr > 0 and archGo = 0 then
   gx = homeThrX
@@ -5549,6 +8022,9 @@ end if
 if fwdThr > 0 and fwdBar <> 0 then
   gx = fwdThrX
   gy = fwdThrY
+end if
+if SplitDef >= 1 then
+  call r2Split()
 end if
 ' Home first: with a single hall, an attack on it can eliminate us, so the
 ' archers come home until the threat is gone (HomeDefendThr 0 = never).
@@ -5669,6 +8145,9 @@ if TeamFix = 1 and defendHome = 0 and homeThr = 0 then
   end if
 end if
 allyHelpOn = allyGo
+if r2Sd = 1 then
+  call r2SplitEnd()
+end if
 ' TeamDef: early team defence (see the knob notes). Alert state every 12
 ' ticks; tdfGo 1 = our army defends an ally's hall, 2 = our own hall.
 tdfGo = 0
@@ -5853,7 +8332,11 @@ if AntiTower = 1 then
   if tTi < 0 then
     if tMode > 0 then
       print "RUSH tower clear"
+      if SgLog = 1 and sgHP = 1 then
+        print "RUSH siege wait end: tower clear"
+      end if
     end if
+    sgHP = 0
     tMode = 0
     spT = -99999
     spN = 0
@@ -5893,7 +8376,7 @@ if AntiTower = 1 then
           cy2 = tCY + ddy * sd \ ld
           sOk = tilePassable(cx2, cy2)
           for qt = 0 to nEt - 1
-            if etAlive(qt) = 1 and distance(etX(qt), etY(qt), cx2, cy2) <= dgInfo(2048 + qt) + SgStageM then
+            if etAlive(qt) = 1 and distance(etX(qt), etY(qt), cx2, cy2) <= etR(qt) + SgStageM then
               sOk = 0
             end if
           next
@@ -5910,7 +8393,7 @@ if AntiTower = 1 then
         cy2 = tCY + ddy * sd \ ld
         sOk = tilePassable(cx2, cy2)
         for qt = 0 to nEt - 1
-          if etAlive(qt) = 1 and distance(etX(qt), etY(qt), cx2, cy2) <= 8 then
+          if etAlive(qt) = 1 and (distance(etX(qt), etY(qt), cx2, cy2) <= 8 or ((TwSafe \ 16) mod 2 = 1 and distance(etX(qt), etY(qt), cx2, cy2) <= etR(qt) + 3)) then
             sOk = 0
           end if
         next
@@ -5930,6 +8413,27 @@ if AntiTower = 1 then
       sgBack = 0
       sgEnd = 0
       sgPrevA = nArch
+      sgA0 = nArch
+      sgS0 = tSX * 256 + tSY
+      if SgLog = 1 then
+        if sgHP = 1 then
+          print "RUSH siege wait end: target tower gone"
+        end if
+        sgHP = 0
+        ' Nearest armed tower to the staging point, by distance minus reach.
+        sgMr = 99
+        sgRx = 0
+        for qt = 0 to nEt - 1
+          if etAlive(qt) = 1 then
+            dq = distance(etX(qt), etY(qt), tSX, tSY) - etR(qt)
+            if dq < sgMr then
+              sgMr = dq
+              sgRx = etR(qt)
+            end if
+          end if
+        next
+        print "RUSH siege stage "; tSX; " "; tSY; " tower "; tCX; " "; tCY; " dist "; distance(tSX, tSY, tCX, tCY); " reach "; sgRx; " margin "; sgMr; " want "; SgStageM; " archers "; nArch
+      end if
     end if
     tId = etId(tTi)
     tVis = etSeen(tTi)
@@ -6002,8 +8506,18 @@ if AntiTower = 1 then
         if nArch < sgPrevA then
           sgLost = sgLost + sgPrevA - nArch
         end if
-        if sgLost >= SgBleedN then
-          if SgBleed = 2 and nS >= TowerWave then
+        sgBt = SgBleedN
+        if SgBleedP > 0 then
+          dq = sgA0 * SgBleedP \ 100
+          if dq < 3 then
+            dq = 3
+          end if
+          if dq < sgBt then
+            sgBt = dq
+          end if
+        end if
+        if sgLost >= sgBt then
+          if SgBleed >= 2 and nS >= TowerWave then
             sgEnd = 1
             catHold = 0
             print "RUSH siege end wait lost "; sgLost; " stage "; nS
@@ -6041,8 +8555,31 @@ if AntiTower = 1 then
             sgSX = tSX
             sgSY = tSY
             print "RUSH siege back "; sgBack; " lost "; sgLost; " stage "; tSX; " "; tSY
+          elseif SgBleed = 3 and sgBack = 2 then
+            ' Still bleeding, too few to assault: fall back 12 tiles further
+            ' toward the forward rally (the hold side) and wait there.
+            sgBack = 3
+            dq = distance(tSX, tSY, fwdX, fwdY)
+            sOk = 0
+            sd = 12
+            while sOk = 0 and sd < dq
+              cx2 = tSX + (fwdX - tSX) * sd \ dq
+              cy2 = tSY + (fwdY - tSY) * sd \ dq
+              sOk = tilePassable(cx2, cy2)
+              sd = sd + 2
+            wend
+            if sOk = 0 then
+              cx2 = fwdX
+              cy2 = fwdY
+            end if
+            tSX = cx2
+            tSY = cy2
+            sgSX = tSX
+            sgSY = tSY
+            print "RUSH siege fall back lost "; sgLost; " stage "; nS; " hold "; tSX; " "; tSY
           end if
           sgLost = 0
+          sgA0 = nArch
         end if
       end if
       if catHold = 1 and SgEta > 0 and nCat > 0 and nS >= TowerWave then
@@ -6059,6 +8596,32 @@ if AntiTower = 1 then
           print "RUSH siege end wait cat "; sgDc; " stage "; nS
         end if
       end if
+      if catHold = 0 and sgBack = 3 then
+        ' The wait is over: stage at the first point again.
+        sgBack = 4
+        tSX = sgS0 \ 256
+        tSY = sgS0 mod 256
+        sgSX = tSX
+        sgSY = tSY
+        dTS = distance(tSX, tSY, tCX, tCY)
+        print "RUSH siege restage "; tSX; " "; tSY
+      end if
+      if SgLog = 1 then
+        if catHold = 0 and sgHP = 1 then
+          if sgEnd = 1 then
+            print "RUSH siege wait end: SgBleed/SgEta, stage "; nS
+          elseif nCat = 0 and worldTick - tGatherT >= 180 * tickRate then
+            print "RUSH siege wait end: no catapults after 180 s, stage "; nS
+          elseif worldTick - tGatherT >= 2 * 180 * tickRate then
+            print "RUSH siege wait end: 360 s timeout, stage "; nS; " cats "; nCat
+          elseif CatAngle = 1 and angOk = 1 then
+            print "RUSH siege wait end: safe angle, stage "; nS
+          else
+            print "RUSH siege wait end: fewer than CatHoldMin towers cover, stage "; nS
+          end if
+        end if
+        sgHP = catHold
+      end if
       sgPrevA = nArch
       if catHold = 1 then
         ' Catapults deal with the tower: hold the staging point.
@@ -6073,6 +8636,7 @@ if AntiTower = 1 then
       print "RUSH tower regroup "; nS + nT
       sgPrevA = nArch
       sgLost = 0
+      sgA0 = nArch
     end if
     nAs = nS + nT
     angRun = 0
@@ -6090,7 +8654,7 @@ if AntiTower = 1 then
     if tMode = 2 and TowerSpots = 1 then
       spRun = 1
     end if
-    if (spRun = 1 or angRun = 1) and worldTick - spT >= 20 * tickRate then
+    if (spRun = 1 or angRun = 1) and (worldTick - spT >= 20 * tickRate or spPh = 2) then
       twOx = tCX - 1
       twOy = tCY - 1
       spWx = twOx - 12
@@ -6163,12 +8727,22 @@ if AntiTower = 1 then
           end if
         wend
         spPh = 1
+      elseif spPh = 2 then
+        ' SpCheap 2, tick 3: sort + spacing of the tiles found on tick 2.
+        spN = spNk
+        spT = worldTick
+        spPh = 0
+        call spSort()
       else
         ' Tick 2: reachable tiles 3-4 from the footprint; the nearest walkable
         ' one to the archers is the direct spot.
         spPh = 0
         spT = worldTick
         spEp = (spEp + 1) mod 8000
+        spNq = 0
+        if SpCheap mod 2 = 1 then
+          call spList()
+        end if
         spN = 0
         nSafe = 0
         bestDs = 9999
@@ -6201,7 +8775,11 @@ if AntiTower = 1 then
                   dsY = y
                 end if
                 if dgInfo(2336 + c) = 1 then
-                  call twUnsafe(x, y)
+                  if SpCheap mod 2 = 1 then
+                    call twUnsL(x, y)
+                  else
+                    call twUnsafe(x, y)
+                  end if
                   dgInfo(2080 + spN) = x
                   dgInfo(2208 + spN) = y
                   dgInfo(5736 + spN) = 1 - twUns
@@ -6228,50 +8806,58 @@ if AntiTower = 1 then
           next
           spN = n2
         end if
-        ' Nearest first; then tiles at least 2 apart to the front (spNs of them).
-        for q = 0 to spN - 1
-          dgInfo(5736 + q) = distance(dgInfo(2080 + q), dgInfo(2208 + q), cxs, cys)
-        next
-        for q = 0 to spN - 2
-          bq = q
-          for q2 = q + 1 to spN - 1
-            if dgInfo(5736 + q2) < dgInfo(5736 + bq) then
-              bq = q2
+        if (SpCheap \ 2) mod 2 = 1 then
+          spNk = spN
+          spN = 0
+          spPh = 2
+        elseif SsCheap = 1 then
+          call spSortC()
+        else
+          ' Nearest first; then tiles at least 2 apart to the front (spNs of them).
+          for q = 0 to spN - 1
+            dgInfo(5736 + q) = distance(dgInfo(2080 + q), dgInfo(2208 + q), cxs, cys)
+          next
+          for q = 0 to spN - 2
+            bq = q
+            for q2 = q + 1 to spN - 1
+              if dgInfo(5736 + q2) < dgInfo(5736 + bq) then
+                bq = q2
+              end if
+            next
+            t1 = dgInfo(2080 + q)
+            dgInfo(2080 + q) = dgInfo(2080 + bq)
+            dgInfo(2080 + bq) = t1
+            t1 = dgInfo(2208 + q)
+            dgInfo(2208 + q) = dgInfo(2208 + bq)
+            dgInfo(2208 + bq) = t1
+            t1 = dgInfo(5736 + q)
+            dgInfo(5736 + q) = dgInfo(5736 + bq)
+            dgInfo(5736 + bq) = t1
+          next
+          spNs = 0
+          for q = 0 to spN - 1
+            okq = 1
+            for q2 = 0 to spNs - 1
+              if okq = 1 and distance(dgInfo(2080 + q), dgInfo(2208 + q), dgInfo(2080 + q2), dgInfo(2208 + q2)) < 2 then
+                okq = 0
+              end if
+            next
+            if okq = 1 then
+              t1 = dgInfo(2080 + spNs)
+              dgInfo(2080 + spNs) = dgInfo(2080 + q)
+              dgInfo(2080 + q) = t1
+              t1 = dgInfo(2208 + spNs)
+              dgInfo(2208 + spNs) = dgInfo(2208 + q)
+              dgInfo(2208 + q) = t1
+              spNs = spNs + 1
             end if
           next
-          t1 = dgInfo(2080 + q)
-          dgInfo(2080 + q) = dgInfo(2080 + bq)
-          dgInfo(2080 + bq) = t1
-          t1 = dgInfo(2208 + q)
-          dgInfo(2208 + q) = dgInfo(2208 + bq)
-          dgInfo(2208 + bq) = t1
-          t1 = dgInfo(5736 + q)
-          dgInfo(5736 + q) = dgInfo(5736 + bq)
-          dgInfo(5736 + bq) = t1
-        next
-        spNs = 0
-        for q = 0 to spN - 1
-          okq = 1
-          for q2 = 0 to spNs - 1
-            if okq = 1 and distance(dgInfo(2080 + q), dgInfo(2208 + q), dgInfo(2080 + q2), dgInfo(2208 + q2)) < 2 then
-              okq = 0
-            end if
-          next
-          if okq = 1 then
-            t1 = dgInfo(2080 + spNs)
-            dgInfo(2080 + spNs) = dgInfo(2080 + q)
-            dgInfo(2080 + q) = t1
-            t1 = dgInfo(2208 + spNs)
-            dgInfo(2208 + spNs) = dgInfo(2208 + q)
-            dgInfo(2208 + q) = t1
-            spNs = spNs + 1
+          angOk = 0
+          if nSafe >= CatAngMin then
+            angOk = 1
           end if
-        next
-        angOk = 0
-        if nSafe >= CatAngMin then
-          angOk = 1
+          print "RUSH tower spots "; spN; " spaced "; spNs; " angle "; spAng; " safe "; nSafe
         end if
-        print "RUSH tower spots "; spN; " spaced "; spNs; " angle "; spAng; " safe "; nSafe
       end if
     end if
     if tMode = 2 and spN > 0 and (spT = worldTick or worldTick mod 24 = 7) then
@@ -6342,6 +8928,20 @@ if AntiTower = 1 then
     end if
     gx = tSX
     gy = tSY
+    sgAsR = 16
+    if SgStage = 1 or sgBack > 0 then
+      ' The assault takes in the archers staged further out.
+      if dTS + 10 > 16 then
+        sgAsR = dTS + 10
+      end if
+    end if
+    if SgLog = 1 and tMode = 1 and worldTick - sgIgT >= 5 * tickRate then
+      if sgIgn > 0 then
+        print "RUSH siege ignored "; sgIgn; " archer-ticks in 5 s, last enemy "; sgIgP \ 256; " "; sgIgP mod 256; " stage "; tSX; " "; tSY; " hold "; catHold
+      end if
+      sgIgn = 0
+      sgIgT = worldTick
+    end if
     sgNt = 0
     if SgCalm = 1 and tMode = 1 then
       for qt = 0 to nEt - 1
@@ -6349,7 +8949,7 @@ if AntiTower = 1 then
           if distance(etX(qt), etY(qt), tCX, tCY) <= 24 then
             sgTw(sgNt * 3) = etX(qt)
             sgTw(sgNt * 3 + 1) = etY(qt)
-            sgTw(sgNt * 3 + 2) = dgInfo(2048 + qt)
+            sgTw(sgNt * 3 + 2) = etR(qt)
             sgNt = sgNt + 1
           end if
         end if
@@ -6422,7 +9022,13 @@ if Engage = 1 and worldTick mod 12 = 5 then
   nEa = 0
   for qe = 0 to nLe - 1
     li = leI(qe)
-    if obsSub(li) <> PeonKind and nEa < 64 then
+    if capLg(21) = 0 then
+      if obsSub(li) <> PeonKind and nEa >= 64 and (EngCap = 0 or nEa >= 128) then
+        capLg(21) = 1
+        print "CAP Engage enemy fighter list full (nEa) t "; worldTick
+      end if
+    end if
+    if obsSub(li) <> PeonKind and (nEa < 64 or (EngCap = 1 and nEa < 128)) then
       eaI(nEa) = li
       nEa = nEa + 1
     end if
@@ -6449,12 +9055,21 @@ if Engage = 1 and worldTick mod 12 = 5 then
     gcQ = -1
     gcI = 99
     emC = 0
+    if EcCheap = 1 then
+      call ebBoxes()
+    end if
     for q = 0 to nArch - 1
      engOur = 0
      if (WkGrid = 2 or WkGrid = 4) and wkHv = 1 then
       ' WkGrid 2: only archers with an enemy within 12 at their last check
       ' (hot, in the last 12 ticks), at most 8 of them.
-      if emC < 8 then
+      if capLg(22) = 0 then
+        if emC >= 8 and (EngCap = 0 or emC >= 32) and dgInfo(19904 + acId(q) mod 1024) mod 2 = 1 and worldTick - dgInfo(19904 + acId(q) mod 1024) \ 2 <= 12 then
+          capLg(22) = 1
+          print "CAP Engage hot-archer candidates full (emC) t "; worldTick
+        end if
+      end if
+      if emC < 8 or (EngCap = 1 and emC < 32) then
        gcD = dgInfo(19904 + acId(q) mod 1024)
        if gcD mod 2 = 1 and worldTick - gcD \ 2 <= 12 then
         engOur = 1
@@ -6468,6 +9083,69 @@ if Engage = 1 and worldTick mod 12 = 5 then
       ai = acI(q)
       ex = obsX(ai)
       ey = obsY(ai)
+      ebGo = 1
+      if EcCheap = 1 and (RgGrid \ 4) mod 2 = 1 then
+        ' EcCheap: no listed fighter nearer than bestC -> nothing to walk.
+        ebGo = 0
+        if ebN > 0 then
+          call ebLow(ebGx0, ebGx1, ebGy0, ebGy1)
+          if ebLb < bestC then
+            ebGo = 1
+          end if
+        end if
+      end if
+      if ebGo = 0 then
+        ebGo = 0
+      elseif EcCheap = 1 and (RgGrid \ 4) mod 2 = 1 then
+        call ebArch()
+      elseif (RgGrid \ 4) mod 2 = 1 then
+       ' RgGrid 4: skip neighbour cells whose nearest tile is beyond bestC
+       ' (Chebyshev; the pair and its ties are the same).
+       gcCx = ex \ 12
+       gcCy = ey \ 12
+       for gcK = 0 to 9
+        gcA = gcCx - 1 + (gcK - 1) mod 3
+        gcB = gcCy - 1 + (gcK - 1) \ 3
+        if gcK = 0 then
+          gcA = gcCx
+          gcB = gcCy
+        end if
+        gcM = 0
+        if gcA < gcCx then
+          gcM = ex - gcA * 12 - 11
+        elseif gcA > gcCx then
+          gcM = gcA * 12 - ex
+        end if
+        if gcB < gcCy then
+          gcD = ey - gcB * 12 - 11
+        elseif gcB > gcCy then
+          gcD = gcB * 12 - ey
+        else
+          gcD = 0
+        end if
+        if gcD > gcM then
+          gcM = gcD
+        end if
+        if gcK <> 5 and gcM <= bestC and gcA >= 0 and gcB >= 0 and gcA < gcN and gcB < gcN then
+            gcS = dgInfo(17856 + gcB * gcN + gcA) - gcT - 1
+            while gcS >= 0
+              gcD = dgInfo(19648 + gcS)
+              if gcD >= 0 then
+                dq = distance(ex, ey, dgInfo(19136 + gcS), dgInfo(19392 + gcS))
+                if dq < bestC then
+                  bestC = dq
+                  fq = ai
+                  gcQ = q
+                  gcI = gcD
+                elseif dq = bestC and q = gcQ and gcD < gcI then
+                  gcI = gcD
+                end if
+              end if
+              gcS = dgInfo(18880 + gcS)
+            wend
+        end if
+       next
+      else
       for gcB = ey \ 12 - 1 to ey \ 12 + 1
         for gcA = ex \ 12 - 1 to ex \ 12 + 1
           if gcA >= 0 and gcB >= 0 and gcA < gcN and gcB < gcN then
@@ -6490,6 +9168,7 @@ if Engage = 1 and worldTick mod 12 = 5 then
           end if
         next
       next
+      end if
      end if
     next
     if gcQ >= 0 then
@@ -6573,6 +9252,9 @@ if Engage = 1 and worldTick mod 12 = 5 then
       emFar = 1
     end if
   end if
+  if EngCat1 >= 1 then
+    call rfEcOk()
+  end if
   if fq >= 0 and bestC <= 12 and emFar = 0 then
     fxp = obsX(fq)
     fyp = obsY(fq)
@@ -6609,12 +9291,16 @@ if Engage = 1 and worldTick mod 12 = 5 then
         engEn = engEn + uv
       end if
     next
+    if EngCat1 >= 1 then
+      call rfEcTw()
+    else
     for qt = 0 to nEt - 1
-      ' With 2+ Catapults along, towers are theirs to handle: units only.
-      if etAlive(qt) = 1 and nCat < 2 and distance(etX(qt), etY(qt), engEX, engEY) <= EngR + 3 then
+      ' With EngCatMin+ Catapults along, towers are theirs to handle: units only.
+      if etAlive(qt) = 1 and nCat < EngCatMin and distance(etX(qt), etY(qt), engEX, engEY) <= EngR + 3 then
         engEn = engEn + TowerEngV * engU
       end if
     next
+    end if
   end if
   ' Enemy estimate: the largest recent count (held while we wait at the
   ' hold point, else forgotten after 8 s without a larger sighting).
@@ -6635,6 +9321,9 @@ if Engage = 1 and worldTick mod 12 = 5 then
       engMem = engEn
     end if
     engMemT = worldTick
+  end if
+  if EngCat1 >= 1 then
+    call rfEcMem()
   end if
   engCut = engMem * EngRatio
   engAgain = engMem * (EngRatio + EngHyst)
@@ -6663,7 +9352,14 @@ if Engage = 1 and worldTick mod 12 = 5 then
       if RetCoh = 1 then
         print "RETFB arch "; nArch; " le "; nLe
       end if
-      call tcPing(engHX, engHY, 4)
+      if (CoOp \ 32) mod 2 = 1 and coFN >= 3 and distance(coFX, coFY, engEX, engEY) <= 25 then
+        ' CoOp 32: his field army is in this fight too: ping Fallback at its
+        ' centre (Wave13 regroups on an allied Fallback near its formation).
+        call tcPing(coFX, coFY, 4)
+        print "COOP fallback ping his "; coFN; " at "; coFX; " "; coFY
+      else
+        call tcPing(engHX, engHY, 4)
+      end if
     end if
   else
     nG = 0
@@ -6963,7 +9659,7 @@ if (TeamLT = 1 or TeamLT = 2) and archGo = 1 and nArch >= 2 and defendHome = 0 a
 end if
 
 ' TeamDef: the defence point wins over tower mode and marching goals.
-if tdfGo > 0 then
+if tdfGo > 0 and (tMode < 1 or (TwSafe \ 4) mod 2 = 0) then
   gx = tdfGX
   gy = tdfGY
 end if
@@ -7014,6 +9710,12 @@ if rgOn = 1 and worldTick mod 3 = 0 then
   nMlR = 0
   for qe = 0 to nLe - 1
     li = leI(qe)
+    if capLg(12) = 0 then
+      if obsKind(li) = 2 and nMlR >= 64 and (obsSub(li) = 1 or obsSub(li) = 4 or obsSub(li) >= 7) then
+        capLg(12) = 1
+        print "CAP Regroup melee list full (nMlR 64) t "; worldTick
+      end if
+    end if
     if obsKind(li) = 2 and nMlR < 64 then
       rgM = obsSub(li)
       if rgM = 1 or rgM = 4 or rgM = 7 or rgM = 8 or rgM = 9 then
@@ -7023,13 +9725,118 @@ if rgOn = 1 and worldTick mod 3 = 0 then
       end if
     end if
   next
-  if nMlR > 0 then
+  ' RgGrid: bucket the fighters into 8-tile cells (a fighter within 8 of an
+  ' archer lies in the 3 x 3 cells round it).
+  rgGt = 2000000000
+  if (RgGrid mod 2) = 1 and nMlR > 0 and mapSize <= 247 then
+    rgGn = mapSize \ 8 + 1
+    rgGt = worldTick * 64
+    for rgM = 0 to nMlR - 1
+      rgGs = (dgInfo(5873 + 2 * rgM) \ 8) * rgGn + dgInfo(5872 + 2 * rgM) \ 8
+      rgNx(rgM) = rgHd(rgGs) - rgGt - 1
+      rgHd(rgGs) = rgGt + rgM + 1
+      if RgCheap = 1 then
+        rgEx = dgInfo(5872 + 2 * rgM)
+        rgEy = dgInfo(5873 + 2 * rgM)
+        if rgNx(rgM) < 0 then
+          rgLoX(rgGs) = rgEx
+          rgHiX(rgGs) = rgEx
+          rgLoY(rgGs) = rgEy
+          rgHiY(rgGs) = rgEy
+        else
+          if rgEx < rgLoX(rgGs) then
+            rgLoX(rgGs) = rgEx
+          end if
+          if rgEx > rgHiX(rgGs) then
+            rgHiX(rgGs) = rgEx
+          end if
+          if rgEy < rgLoY(rgGs) then
+            rgLoY(rgGs) = rgEy
+          end if
+          if rgEy > rgHiY(rgGs) then
+            rgHiY(rgGs) = rgEy
+          end if
+        end if
+      end if
+    next
+  end if
+  ' RgCheap 1: the same anchor (nearest our hall, first in archer order on a
+  ' tie): archers no nearer than the best so far are not searched, and cells
+  ' are tested on their fighters' box first.
+  if nMlR > 0 and RgCheap = 1 and rgGt < 2000000000 then
+    rgBd = 99999
+    for rgQ = 0 to nArch - 1
+      rgN = acI(rgQ)
+      if obsSub(rgN) = ArcherKind then
+        rgEx = obsX(rgN)
+        rgEy = obsY(rgN)
+        rgD = distance(rgEx, rgEy, mainX, mainY)
+        if rgD < rgBd then
+          rgF = 0
+          rgGb = rgEy \ 8 - 1
+          while rgF = 0 and rgGb <= rgEy \ 8 + 1
+            rgGa = rgEx \ 8 - 1
+            while rgF = 0 and rgGa <= rgEx \ 8 + 1
+              if rgGa >= 0 and rgGb >= 0 and rgGa < rgGn and rgGb < rgGn then
+                rgGs = rgGb * rgGn + rgGa
+                rgM = rgHd(rgGs) - rgGt - 1
+                if rgM >= 0 then
+                  if rgHiX(rgGs) >= rgEx - 8 and rgLoX(rgGs) <= rgEx + 8 and rgHiY(rgGs) >= rgEy - 8 and rgLoY(rgGs) <= rgEy + 8 then
+                    ' Not a corner cell: the box edge that reaches the square is a fighter in reach.
+                    if rgGa = rgEx \ 8 or rgGb = rgEy \ 8 then
+                      rgF = 1
+                    end if
+                    while rgF = 0 and rgM >= 0
+                      if distance(rgEx, rgEy, dgInfo(5872 + 2 * rgM), dgInfo(5873 + 2 * rgM)) <= 8 then
+                        rgF = 1
+                      end if
+                      rgM = rgNx(rgM)
+                    wend
+                  end if
+                end if
+              end if
+              rgGa = rgGa + 1
+            wend
+            rgGb = rgGb + 1
+          wend
+          if rgF = 1 then
+            rgBd = rgD
+            rgAx = rgEx
+            rgAy = rgEy
+            rgOk = 1
+          end if
+        end if
+      end if
+    next
+  elseif nMlR > 0 then
     rgBd = 99999
     for rgQ = 0 to nArch - 1
       rgN = acI(rgQ)
       if obsSub(rgN) = ArcherKind then
         rgF = 0
         rgM = 0
+        if rgGt < 2000000000 then
+          rgEx = obsX(rgN)
+          rgEy = obsY(rgN)
+          rgGb = rgEy \ 8 - 1
+          while rgF = 0 and rgGb <= rgEy \ 8 + 1
+            rgGa = rgEx \ 8 - 1
+            while rgF = 0 and rgGa <= rgEx \ 8 + 1
+              if rgGa >= 0 and rgGb >= 0 and rgGa < rgGn and rgGb < rgGn then
+                rgM = rgHd(rgGb * rgGn + rgGa) - rgGt - 1
+                while rgF = 0 and rgM >= 0
+                  if distance(rgEx, rgEy, dgInfo(5872 + 2 * rgM), dgInfo(5873 + 2 * rgM)) <= 8 then
+                    rgF = 1
+                  end if
+                  rgM = rgNx(rgM)
+                wend
+              end if
+              rgGa = rgGa + 1
+            wend
+            rgGb = rgGb + 1
+          wend
+          rgM = nMlR
+        end if
         while rgF = 0 and rgM < nMlR
           if distance(obsX(rgN), obsY(rgN), dgInfo(5872 + 2 * rgM), dgInfo(5873 + 2 * rgM)) <= 8 then
             rgF = 1
@@ -7097,6 +9904,12 @@ for gcQ = 0 to nArch - 1
  wsDo = 0
  if (WkGrid = 2 or WkGrid = 3) and wkHv = 1 then
   q = (gcQ + wsOff) mod nArch
+  if capLg(13) = 0 then
+    if wsN >= AlBudget then
+      capLg(13) = 1
+      print "CAP archer schedule budget used up (AlBudget), archers deferred t "; worldTick
+    end if
+  end if
   if wsN < AlBudget then
    gcD = dgInfo(19904 + acId(q) mod 1024)
    if (worldTick - gcD \ 2) >= 8 or (gcD mod 2 = 1 and (worldTick - gcD \ 2) >= 2) then
@@ -7110,22 +9923,54 @@ for gcQ = 0 to nArch - 1
  elseif (q + worldTick) mod rrMod = 0 then
   wsDo = 1
  end if
+ ' IdSlot 1: the micro slot belongs to another live archer: no order for this one now.
+ if IdSlot = 1 and wsDo = 1 then
+   if fireId(acId(q) mod 1024) <> acId(q) and fireId(acId(q) mod 1024) <> 0 then
+     if obsIndexOf(fireId(acId(q) mod 1024)) >= 0 then
+       wsDo = 0
+     end if
+   end if
+ end if
  if wsDo = 1 then
   id = acId(q)
   ai = acI(q)
   sl = id mod 1024
   if fireId(sl) <> id then
+    if capLg(15) = 0 then
+      if fireId(sl) <> 0 and obsIndexOf(fireId(sl)) >= 0 then
+        capLg(15) = 1
+        print "CAP archer slot (id mod 1024) taken from a live unit t "; worldTick
+      end if
+    end if
     fireId(sl) = id
-    drawTick(sl) = -10000
+    fireTick(sl) = -10000
     kMode(sl) = 0
     dgInfo(sl) = 0
     dgInfo(3688 + sl) = 0
     dgInfo(4712 + sl) = 0
   end if
-  ready = worldTick - drawTick(sl) >= Cooldown
+  ready = worldTick - fireTick(sl) >= Cooldown
   if ready and obsState(ai) = 3 then
-    drawTick(sl) = worldTick - 1
+    fireTick(sl) = worldTick - 1
     ready = 0
+  end if
+  ' RaWind: inside the wind-up of the swing first seen at fireTick + 1?
+  kWu = 0
+  if RaWind > 0 and obsState(ai) = 3 and worldTick - fireTick(sl) < RaKiteW then
+    kWu = 1
+  end if
+  ' RaWind 256: bits 2 and 4 still let an archer inside reach + 1 of a known armed tower move.
+  kWr = kWu
+  if kWu = 1 and RaWind >= 256 then
+    if (RaWind \ 256) mod 2 = 1 and nEtLive > 0 then
+      for kTq = 0 to nEt - 1
+        if etAlive(kTq) = 1 then
+          if distance(obsX(ai), obsY(ai), etX(kTq), etY(kTq)) <= etR(kTq) + 1 then
+            kWr = 0
+          end if
+        end if
+      next
+    end if
   end if
   ' Rush Soldiers never kite: always attack-move.
   if obsSub(ai) = SoldierKind or obsSub(ai) >= 7 then
@@ -7140,7 +9985,53 @@ for gcQ = 0 to nArch - 1
     ' scan to 12 for the schedule's hot flag; the micro still sees only 8
     bestE = 13
   end if
-  if WkGrid >= 1 and gcT < 2000000000 then
+  if WkGrid >= 1 and gcT < 2000000000 and (RgGrid \ 2) mod 2 = 1 then
+    ' RgGrid 2: the archer's own cell first, then only the neighbour cells
+    ' whose nearest tile is within bestE (Chebyshev; same enemy and ties).
+    gcI = 9999
+    gcCx = ux \ 12
+    gcCy = uy \ 12
+    for gcK = 0 to 9
+      gcA = gcCx - 1 + (gcK - 1) mod 3
+      gcB = gcCy - 1 + (gcK - 1) \ 3
+      if gcK = 0 then
+        gcA = gcCx
+        gcB = gcCy
+      end if
+      gcM = 0
+      if gcA < gcCx then
+        gcM = ux - gcA * 12 - 11
+      elseif gcA > gcCx then
+        gcM = gcA * 12 - ux
+      end if
+      if gcB < gcCy then
+        gcD = uy - gcB * 12 - 11
+      elseif gcB > gcCy then
+        gcD = gcB * 12 - uy
+      else
+        gcD = 0
+      end if
+      if gcD > gcM then
+        gcM = gcD
+      end if
+      if gcK <> 5 and gcM <= bestE and gcA >= 0 and gcB >= 0 and gcA < gcN and gcB < gcN then
+        gcS = dgInfo(17856 + gcB * gcN + gcA) - gcT - 1
+        while gcS >= 0
+          de = distance(ux, uy, dgInfo(19136 + gcS), dgInfo(19392 + gcS))
+          if de < bestE then
+            bestE = de
+            gcI = gcS
+          elseif de = bestE and gcS < gcI and gcI < 9999 then
+            gcI = gcS
+          end if
+          gcS = dgInfo(18880 + gcS)
+        wend
+      end if
+    next
+    if gcI < 9999 then
+      ei = leI(gcI)
+    end if
+  elseif WkGrid >= 1 and gcT < 2000000000 then
     ' Same enemy as the scan below (ties: the first in leI order).
     gcI = 9999
     for gcB = uy \ 12 - 1 to uy \ 12 + 1
@@ -7185,10 +10076,11 @@ for gcQ = 0 to nArch - 1
     end if
   end if
   tDone = 0
-  if obsSub(ai) = ArcherKind and obsState(ai) = 3 and worldTick - drawTick(sl) <= ArcherWindup then
-    tDone = 1
-  end if
   rfGo = 1
+  r2Dt = 0
+  if r2Sd = 1 then
+    call r2Det(id)
+  end if
   if engRet = 1 and RetFight = 1 and ei >= 0 and rfN < 10 then
     ' RetFight: a fighter on our heels (within 2) or standing between us
     ' and the hold point (within 6): turn and fight (normal micro) when the
@@ -7245,7 +10137,7 @@ for gcQ = 0 to nArch - 1
       end if
     end if
   end if
-  if engRet = 1 and rfGo = 1 then
+  if engRet = 1 and rfGo = 1 and r2Dt = 0 then
     ' Falling back: walk (no attack-move) to the hold point; at it, the
     ' normal micro below fights whatever follows.
     ' ThrRet: this archer's cluster may have a flee point instead (rtPlanB).
@@ -7298,7 +10190,7 @@ for gcQ = 0 to nArch - 1
       end if
     end if
   end if
-  if rgOk = 1 and tDone = 0 and obsSub(ai) = ArcherKind then
+  if rgOk = 1 and tDone = 0 and obsSub(ai) = ArcherKind and r2Dt = 0 then
     rgD = distance(ux, uy, rgAx, rgAy)
     if rgD > RegroupR and rgD <= 12 then
       rgF = 0
@@ -7311,7 +10203,7 @@ for gcQ = 0 to nArch - 1
         end if
       end if
       if rgF = 0 then
-        if kMode(sl) <> 8 or obsIdle(ai) = 1 or worldTick mod 12 = 0 then
+        if (kMode(sl) <> 8 or obsIdle(ai) = 1 or worldTick mod 12 = 0) and (kWr = 0 or (RaWind \ 2) mod 2 = 0) then
           discardResult = moveUnit(id, rgAx, rgAy)
           kMode(sl) = 8
         end if
@@ -7324,7 +10216,7 @@ for gcQ = 0 to nArch - 1
     dgTk = dgInfo(sl) \ 1024
     dgHp = dgInfo(sl) mod 1024
     hpNow = obsHp(ai)
-    if ArchDodge = 1 and tDone = 0 and ei >= 0 and dgHp > 0 and hpNow < dgHp then
+    if ArchDodge = 1 and tDone = 0 and ei >= 0 and dgHp > 0 and hpNow < dgHp and (kWr = 0 or (RaWind \ 4) mod 2 = 0) then
       if obsKind(ei) = 2 and obsSub(ei) = ArcherKind and worldTick - dgTk >= 12 + 48 and hpNow * 100 <= obsMaxHp(ai) * 70 then
         dgTk = worldTick
         ddx = ux - obsX(ei)
@@ -7353,7 +10245,7 @@ for gcQ = 0 to nArch - 1
       kMode(sl) = 0
     end if
   end if
-  if tMode >= 1 and tDone = 0 then
+  if tMode >= 1 and tDone = 0 and r2Dt = 0 then
     dT = distance(ux, uy, tCX, tCY)
     kite = 0
     ufight = 0
@@ -7402,7 +10294,7 @@ for gcQ = 0 to nArch - 1
           kMode(sl) = 5
         end if
         tDone = 1
-      elseif tMode = 2 and dT <= 16 and ufight = 0 then
+      elseif tMode = 2 and (dT <= 16 or dT <= sgAsR) and ufight = 0 then
         ' Assault: the whole group focus-fires the tower (enemy troops
         ' within 5 are fought first by the normal micro below).
         tgt = tId
@@ -7440,6 +10332,10 @@ for gcQ = 0 to nArch - 1
         tDone = 1
       elseif ei >= 0 and tMode = 1 then
         ' Gathering: ignore enemies standing under the tower.
+        if SgLog = 1 then
+          sgEx = obsX(ei)
+          sgEy = obsY(ei)
+        end if
         if SgCalm = 1 then
           ' ... under any tower near the target, unless already in our range.
           if distance(ux, uy, obsX(ei), obsY(ei)) > 4 then
@@ -7454,6 +10350,10 @@ for gcQ = 0 to nArch - 1
         elseif distance(obsX(ei), obsY(ei), tCX, tCY) <= 8 then
           ei = -1
         end if
+        if SgLog = 1 and ei < 0 then
+          sgIgn = sgIgn + 1
+          sgIgP = sgEx * 256 + sgEy
+        end if
       end if
     end if
   end if
@@ -7462,13 +10362,17 @@ for gcQ = 0 to nArch - 1
   elseif ei < 0 or archGo = 0 then
     rpx2 = gx
     rpy2 = gy
+    if r2Dt = 1 then
+      rpx2 = r2Hx
+      rpy2 = r2Hy
+    end if
     if rfbGo = 1 then
       if dgInfo(16768 + sl) <> id then
         rpx2 = fwdX
         rpy2 = fwdY
       end if
     end if
-    if kMode(sl) <> 3 or obsIdle(ai) = 1 then
+    if (kMode(sl) <> 3 or obsIdle(ai) = 1) and (obsState(ai) <> 3 or (RaWind \ 128) mod 2 = 0) then
       if distance(ux, uy, rpx2, rpy2) <= 3 then
         kMode(sl) = 3
       else
@@ -7484,7 +10388,7 @@ for gcQ = 0 to nArch - 1
     if tgDo = 1 then
       ' TgtPri: explicit order (re-issued only when the target changes).
       tgId = obsId(tgTi)
-      if kMode(sl) <> 13 or obsIdle(ai) = 1 or dgInfo(4712 + sl) <> tgId then
+      if (kMode(sl) <> 13 or obsIdle(ai) = 1 or dgInfo(4712 + sl) <> tgId) and (kWu = 0 or (RaWind \ 512) mod 2 = 0) and (obsState(ai) <> 3 or (RaWind \ 1024) mod 2 = 0) then
         discardResult = attackUnit(id, tgId)
         if tgD = 1 then
           print "TGT "; id; " at "; ux; " "; uy; " -> sub "; obsSub(tgTi); " at "; obsX(tgTi); " "; obsY(tgTi); " d "; distance(ux, uy, obsX(tgTi), obsY(tgTi)); " was "; kMode(sl)
@@ -7503,13 +10407,23 @@ for gcQ = 0 to nArch - 1
         melee = 1
       end if
     end if
-    if ready = 0 and melee = 1 and d <= KiteGap then
-      if kMode(sl) <> 2 or obsIdle(ai) = 1 then
+    moved = 0
+    if TgStep = 1 then
+      call rfTgStep()
+    end if
+    if moved = 1 then
+      discardResult = moveUnit(id, ddx, ddy)
+      kMode(sl) = 15
+    elseif ready = 0 and melee = 1 and d <= KiteGap then
+      if (kMode(sl) <> 2 or obsIdle(ai) = 1) and (kWu = 0 or RaWind mod 2 = 0) then
         call stepAway(id, ux, uy, ex, ey)
         kMode(sl) = 2
       end if
     elseif ready then
-      if kMode(sl) <> 1 or obsIdle(ai) = 1 then
+      if moved = 2 then
+        ' TgStep: still walking into reach (attack-move now would take the
+        ' building again).
+      elseif kMode(sl) <> 1 or obsIdle(ai) = 1 then
         discardResult = attackMove(id, ex, ey)
         kMode(sl) = 1
       end if
@@ -7517,7 +10431,7 @@ for gcQ = 0 to nArch - 1
       if kMode(sl) = 2 and obsIdle(ai) = 1 then
         kMode(sl) = 0
       end if
-      if kMode(sl) = 0 or kMode(sl) = 3 or kMode(sl) = 8 or kMode(sl) = 13 then
+      if (kMode(sl) = 0 or kMode(sl) = 3 or kMode(sl) = 8 or kMode(sl) = 13) and (kWu = 0 or (RaWind \ 32) mod 2 = 0) and (obsState(ai) <> 3 or (RaWind \ 64) mod 2 = 0) then
         discardResult = attackMove(id, ex, ey)
         kMode(sl) = 1
       end if
@@ -7584,7 +10498,7 @@ if nCat > 0 and worldTick mod 12 = 7 then
       next
       for qt = 0 to nEt - 1
         if etAlive(qt) = 1 and tq < 0 then
-          if distance(etX(qt), etY(qt), ccx, ccy) <= dgInfo(2048 + qt) + 2 then
+          if distance(etX(qt), etY(qt), ccx, ccy) <= etR(qt) + 2 then
             sgThr = 1
           end if
         end if
@@ -7735,6 +10649,9 @@ if nCat > 0 and worldTick mod 12 = 7 then
       catPT = 0
       ' Small drift: follow it (keeps the point with a slowly moving army).
       if distance(catRX, catRY, catGX, catGY) > 2 then
+        if CatHomeFix = 1 then
+          call rfCatHome()
+        end if
         catGX = catRX
         catGY = catRY
       end if
@@ -7742,6 +10659,9 @@ if nCat > 0 and worldTick mod 12 = 7 then
     if DebugOn = 1 and catNew = 1 then
       print "CAT rally "; catGX; " "; catGY; " home "; catHome; " engRet "; engRet
     end if
+  end if
+  if CatFirst + CatNoLead > 0 then
+    call r2CatPrep()
   end if
   for q = 0 to nCat - 1
     ci = catI(q)
@@ -7753,8 +10673,15 @@ if nCat > 0 and worldTick mod 12 = 7 then
     end if
     tgCid = 0
     tgCs = catId(q) mod 1024
+    sx = 1
+    if CatHomeFix = 1 then
+      call rfCatWU(ci)
+    end if
     if tgC = 1 and tq < 0 and bmSkip = 0 and engRet = 0 and catHome = 0 and sgCr = 0 then
       call tgCatPick(ci)
+    end if
+    if CatFirst + CatNoLead > 0 then
+      call r2CatQ(ci)
     end if
     if bmSkip = 1 then
       ' In a volley (CatBomb): the bombard controller below moves it.
@@ -7768,7 +10695,7 @@ if nCat > 0 and worldTick mod 12 = 7 then
       tgCt(tgCs) = 1
     elseif tgCid <> 0 then
       ' TgtPri 4: a building in reach and no fighter close: shoot it.
-      if tgCt(tgCs) <> tgCid or obsIdle(ci) = 1 then
+      if (tgCt(tgCs) <> tgCid or obsIdle(ci) = 1) and sx = 1 then
         discardResult = attackUnit(catId(q), tgCid)
         if tgD = 1 then
           print "TGT cat "; catId(q); " at "; obsX(ci); " "; obsY(ci); " -> bldg "; tgCid; " d "; tgBd
@@ -7776,7 +10703,11 @@ if nCat > 0 and worldTick mod 12 = 7 then
         tgCt(tgCs) = tgCid
       end if
     elseif tq >= 0 then
-      if obsIdle(ci) = 1 or worldTick mod 48 = 7 then
+      sy = 0
+      if CatHomeFix = 1 then
+        call rfCatTw(ci)
+      end if
+      if obsIdle(ci) = 1 or worldTick mod 48 = 7 or sy = 1 then
         dm = distance(obsX(ci), obsY(ci), etX(tq), etY(tq))
         if etSeen(tq) = 1 and dm <= 10 then
           discardResult = attackUnit(catId(q), etId(tq))
@@ -7787,17 +10718,27 @@ if nCat > 0 and worldTick mod 12 = 7 then
             dm = 1
           end if
           moved = 0
-          call tryStep(catId(q), etX(tq) + (obsX(ci) - etX(tq)) * 7 \ dm, etY(tq) + (obsY(ci) - etY(tq)) * 7 \ dm)
-          if moved = 0 then
-            call tryStep(catId(q), etX(tq) + (obsX(ci) - etX(tq)) * 6 \ dm, etY(tq) + (obsY(ci) - etY(tq)) * 6 \ dm)
-          end if
-          if moved = 0 then
-            discardResult = moveUnit(catId(q), etX(tq), etY(tq))
+          if (TwSafe \ 8) mod 2 = 1 then
+            call tryStep(catId(q), etX(tq) + (obsX(ci) - etX(tq)) * 8 \ dm, etY(tq) + (obsY(ci) - etY(tq)) * 8 \ dm)
+            if moved = 0 then
+              call tryStep(catId(q), etX(tq) + (obsX(ci) - etX(tq)) * 7 \ dm, etY(tq) + (obsY(ci) - etY(tq)) * 7 \ dm)
+            end if
+          else
+            call tryStep(catId(q), etX(tq) + (obsX(ci) - etX(tq)) * 7 \ dm, etY(tq) + (obsY(ci) - etY(tq)) * 7 \ dm)
+            if moved = 0 then
+              call tryStep(catId(q), etX(tq) + (obsX(ci) - etX(tq)) * 6 \ dm, etY(tq) + (obsY(ci) - etY(tq)) * 6 \ dm)
+            end if
+            if moved = 0 then
+              discardResult = moveUnit(catId(q), etX(tq), etY(tq))
+            end if
           end if
         else
           discardResult = moveUnit(catId(q), tSX, tSY)
         end if
       end if
+    elseif r2Bk = 1 then
+      ' CatNoLead: ahead of the archers with nothing to shoot: back behind them.
+      call r2CatBack(q, ci)
     elseif CatRally = 1 then
       if tgCt(tgCs) <> 0 then
         ' TgtPri 4 order ended (threat, or nothing in reach): back to the rally.
@@ -8383,6 +11324,9 @@ if tdfGo = 1 and (TeamDef \ 4) mod 2 = 1 and homeThr = 0 and btId = 0 then
   px = tdfGX
   py = tdfGY
 end if
+if SolJob >= 1 then
+  call r2SolJob()
+end if
 
 changed = 0
 if mode <> lastMode or distance(px, py, lastPx, lastPy) > 6 then
@@ -8400,6 +11344,8 @@ if mode = 1 and tgt >= 0 then
 end if
 topUp = worldTick mod 12 = 0
 scQ = -1
+'@slot scout
+' ==== part open_v10: scout
 if swState = 1 or aSw = 1 then
   for q = 0 to nArmy - 1
     if scId = 0 and amSub(q) = SoldierKind then
@@ -8423,6 +11369,25 @@ if swState = 1 or aSw = 1 then
     if dq <= 2 or (amIdle(scQ) = 1 and swMv = 1 and dq <= 6) or worldTick - swT > 25 * tickRate then
       swWp = swWp + 1
       swMv = 0
+    end if
+    if ScoutNat = 1 and snDone = 0 and swWp >= nSw and swState = 1 and aSw = 0 then
+      ' ScoutNat: one more point, our natural mine, before the clear.
+      snDone = 1
+      snB = -1
+      snD = 9999
+      for q = 0 to nMine - 1
+        d = distance(mnX(q) + 1, mnY(q) + 1, homeX + 2, homeY + 1)
+        if d > 12 and d < snD then
+          snD = d
+          snB = q
+        end if
+      next
+      if snB >= 0 then
+        snX = mnX(snB) + 1
+        snY = mnY(snB) + 1
+        call addScoutPoint(snX, snY)
+        print "SCOUT natural "; snX; " "; snY; " dist "; snD
+      end if
     end if
     if swWp >= nSw and swState = 1 and TeamFix = 1 and allySeen = 1 and allyGone = 0 and aSw = 0 then
       ' Our side is clear: the Mill goes; the scout sweeps the ally's side.
@@ -8490,6 +11455,7 @@ if swState = 4 then
     swState = 5
   end if
 end if
+' ==== end part open_v10: scout
 ' Healers: Clerics follow the archers' centre, 2 tiles back toward home.
 ' Mages (Mages knob) follow the same point; CastLead 1: the main group.
 if (Healers >= 1 and nCler > 0) or nMage > 0 then
@@ -8521,7 +11487,7 @@ if (Healers >= 1 and nCler > 0) or nMage > 0 then
   for q = 0 to nCler - 1
     hci = obsIndexOf(dgInfo(8200 + q))
     if hci >= 0 then
-      if distance(obsX(hci), obsY(hci), hcx, hcy) > 2 and (obsIdle(hci) = 1 or worldTick mod 12 = q mod 12) then
+      if distance(obsX(hci), obsY(hci), hcx, hcy) > 2 and (obsIdle(hci) = 1 or worldTick mod 12 = q mod 12) and (obsState(hci) <> 3 or (RaWind \ 8) mod 2 = 0) then
         discardResult = moveUnit(dgInfo(8200 + q), hcx, hcy)
       end if
     end if
@@ -8544,7 +11510,7 @@ if (Healers >= 1 and nCler > 0) or nMage > 0 then
         discardResult = castSpell(dgInfo(8216 + q), 5, 0, 0)
         dgInfo(8228 + q) = worldTick
         print "MAGE cast daemon "; obsX(hci); " "; obsY(hci)
-      elseif worldTick - dgInfo(8228 + q) > SpellWindup and distance(obsX(hci), obsY(hci), hcx, hcy) > 2 and (obsIdle(hci) = 1 or worldTick mod 12 = q mod 12) then
+      elseif distance(obsX(hci), obsY(hci), hcx, hcy) > 2 and (obsIdle(hci) = 1 or worldTick mod 12 = q mod 12) and (obsState(hci) <> 3 or (RaWind \ 8) mod 2 = 0) then
         discardResult = moveUnit(dgInfo(8216 + q), hcx, hcy)
       end if
     end if
@@ -9033,6 +11999,11 @@ end if
 for q = 0 to nArmy - 1
   if q = scQ or q = ptQ or q = esQ then
     ' the scouts are ordered above
+  elseif mcJn = 1 and amSub(q) = SoldierKind then
+    ' MmComms 64: our Soldiers attack-move with his push (see mcRx GO).
+    if amIdle(q) = 1 or worldTick mod 48 = 0 then
+      call orderUnit(q, mcJX, mcJY)
+    end if
   elseif pbOn = 1 and amSub(q) = SoldierKind then
     if pbState = 1 then
       if distance(amX(q), amY(q), pbX, pbY) > 3 and (pbNew = 1 or amIdle(q) = 1 or worldTick mod 48 = 0) then
@@ -9080,7 +12051,7 @@ for q = 0 to nArmy - 1
       end if
     next
     if sgE >= 0 and sgD <= 3 then
-      if changed = 1 or amIdle(q) = 1 or worldTick mod 24 = 0 then
+      if changed = 1 or amIdle(q) = 1 or (worldTick mod 24 = 0 and ((RaWind \ 16) mod 2 = 0 or obsState(obsIndexOf(amId(q))) <> 3)) then
         call orderUnit(q, obsX(sgE), obsY(sgE))
       end if
     elseif distance(amX(q), amY(q), sgX, sgY) > 3 then
@@ -9137,6 +12108,9 @@ for q = 0 to nArmy - 1
         end if
       end if
     end if
+  elseif r2Sj = 1 and amSub(q) = SoldierKind then
+    ' SolJob: with the archers' main group.
+    call r2SolOrd(q)
   else
     if changed = 1 or (amIdle(q) = 1 and topUp) then
       if distance(amX(q), amY(q), rpX, rpY) > 5 then
@@ -9145,6 +12119,9 @@ for q = 0 to nArmy - 1
     end if
   end if
 next
+if TvCover >= 2 and mode <> 1 and mode <> 6 and pbOn = 0 and nEtLive > 0 and worldTick mod 12 = 0 then
+  call tvPull()
+end if
 if mode = 1 and topUp then
   reinforce = 0
   for q = 0 to nArmy - 1
@@ -9159,7 +12136,7 @@ if mode = 1 and focusHall <> 0 and worldTick mod 24 = 6 then
   if fi >= 0 then
     if fieldEnemy <= 2 then
       for q = 0 to nArmy - 1
-        if distance(amX(q), amY(q), px, py) <= 9 then
+        if distance(amX(q), amY(q), px, py) <= 9 and ((RaWind \ 16) mod 2 = 0 or obsState(obsIndexOf(amId(q))) <> 3) then
           discardResult = attackUnit(amId(q), focusHall)
           issued = issued + 1
         end if
@@ -9188,7 +12165,24 @@ if Unstick >= 1 and ownUnits > 0 then
     dgTk = obsX(kk)
     dgHp = obsY(kk)
     hpNow = obsState(kk)
-    if dgInfo(21192 + rq) <> obsId(kk) then
+    ' IdSlot 1: the slot belongs to another live unit: leave this one alone.
+    rqSk = 0
+    if IdSlot = 1 then
+      if dgInfo(21192 + rq) <> obsId(kk) and dgInfo(21192 + rq) <> 0 then
+        if obsIndexOf(dgInfo(21192 + rq)) >= 0 then
+          rqSk = 1
+        end if
+      end if
+    end if
+    if rqSk = 1 then
+      rqSk = 0
+    elseif dgInfo(21192 + rq) <> obsId(kk) then
+      if capLg(16) = 0 then
+        if dgInfo(21192 + rq) <> 0 and obsIndexOf(dgInfo(21192 + rq)) >= 0 then
+          capLg(16) = 1
+          print "CAP Unstick slot (id mod 1024) taken from a live unit t "; worldTick
+        end if
+      end if
       dgInfo(21192 + rq) = obsId(kk)
       dgInfo(22216 + rq) = (dgTk * 1024 + dgHp) * 16 + 4
       dgInfo(23240 + rq) = worldTick
@@ -9402,6 +12396,9 @@ end if
 
 if worldTick mod 1440 = 0 and worldTick > 0 then
   print "RUSH m "; minute; " g "; gNow; " w "; wNow; " peon "; peonCount; " gN "; goldN; " wN "; woodN; " arch "; nArch; " army "; nArmy; " food "; foodUsed; "/"; foodCap; " state "; rushState; " halls "; nHall; " dodges "; nDodge; " cat "; nCat; " cler "; nCler; " mage "; nMage
+  if TgStep = 1 then
+    print "RUSH tgstep "; dgInfo(29995)
+  end if
 end if
 if DebugOn = 1 and worldTick mod 48 = 0 and rb <> 0 and rushState >= 1 and rushState <= 3 then
   ri = obsIndexOf(rb)

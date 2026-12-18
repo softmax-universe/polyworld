@@ -247,6 +247,10 @@ proc cliffPoint*(map: MapData, point: Vec2): Vec2 {.raises: [].} =
 
 proc flat(map: MapData, point: Vec2): bool {.raises: [].} =
   ## Reserves a level tower footprint clear of water, ramps, and walls.
+  # Reserve the maximum bank envelope, so seeded coves cannot move a tower
+  # to the other side of a ramp. Both bank profiles stay below 0.60 * width.
+  if length(map.lake.nearest(point) - point) < map.config.lakeWidth * 0.62'f + 24:
+    return false
   let height = map.groundHeight(point)
   if height == 0:
     return false
@@ -1099,7 +1103,9 @@ proc generateMap*(config: MapConfig): MapData {.raises: [MapgenError].} =
       vec2(425, 320), vec2(320, 430), vec2(250, high),
       vec2(120, high - 5), vec2(0, high)
     ])
-  var borders = initRand(config.seed xor 0x51D3)
+  # Keep lane platforms stable: seed variation belongs in the jungle and banks,
+  # rather than moving objectives across a different cliff or ramp.
+  var borders = initRand(54 xor 0x51D3)
   let
     phase = borders.rand(0.0 .. PI * 2).float32
     amplitude = borders.rand(12.0 .. 17.0).float32
@@ -1123,21 +1129,24 @@ proc generateMap*(config: MapConfig): MapData {.raises: [MapgenError].} =
   result.spawns[1] = result.spawns[0].mirrored
   result.forts = [vec2(94, 906), vec2(906, 94)]
 
+  var lanes = initRand(54)
   let
-    westBow = rng.rand(-0.5 .. 1.0).float32 * config.roadWobble
-    northBow = rng.rand(-0.5 .. 1.0).float32 * config.roadWobble
+    westBow = lanes.rand(-0.5 .. 1.0).float32 * config.roadWobble
+    northBow = lanes.rand(-0.5 .. 1.0).float32 * config.roadWobble
     gate = MapSize - config.castleSize - 20
+    # Detached camp rings need more interior space than roadside clearings.
+    outerInset = if config.campsTouchRoads: 110'f else: 82'f
   var outer = @[vec2(112, 888), vec2(64, gate)]
   for point in [
-    vec2(82 + westBow * 0.7'f, 670), vec2(82 + westBow, 450),
-    vec2(82 + westBow * 0.5'f, 250)
+    vec2(outerInset + westBow * 0.7'f, 670), vec2(outerInset + westBow, 450),
+    vec2(outerInset + westBow * 0.5'f, 250)
   ]:
     if point.y < gate - 24:
       outer.add(point)
-  outer.add(vec2(105, 105))
+  outer.add(vec2(outerInset + 18, outerInset + 18))
   for point in [
-    vec2(250, 82 + northBow * 0.5'f), vec2(450, 82 + northBow),
-    vec2(670, 82 + northBow * 0.7'f)
+    vec2(250, outerInset + northBow * 0.5'f), vec2(450, outerInset + northBow),
+    vec2(670, outerInset + northBow * 0.7'f)
   ]:
     if point.x < gate - 24:
       outer.add(point)
@@ -1150,7 +1159,7 @@ proc generateMap*(config: MapConfig): MapData {.raises: [MapgenError].} =
     point.x = clamp(point.x, roadMargin, MapSize - roadMargin)
     point.y = clamp(point.y, roadMargin, MapSize - roadMargin)
   result.roads[1] = result.roads[0].mirrored
-  let roadPhase = rng.rand(0.75 .. 1.0).float32
+  let roadPhase = lanes.rand(0.75 .. 1.0).float32
   for i in 0 .. 64:
     let
       t = i.float32 / 128
@@ -1159,23 +1168,42 @@ proc generateMap*(config: MapConfig): MapData {.raises: [MapgenError].} =
     result.roads[2].add(vec2(112 + 776 * t + wave, 888 - 776 * t + wave))
   for i in countdown(63, 0):
     result.roads[2].add(result.roads[2][i].opposite)
-  let lakePhase = rng.rand(0.75 .. 1.0).float32
+  var banks = initRand(config.seed xor 0x73A1)
+  let bankPhase = banks.rand(-0.35 .. 0.35).float32
   var
-    widths: seq[float32]
+    leftWidths, rightWidths: seq[float32]
     leftBank, rightBank: seq[Vec2]
+  # A broad end basin feeds a winding channel. Independent bank profiles make
+  # coves and pinches instead of a repeating chain of circular ponds. Keep the
+  # existing 161 samples so trail crossings retain their progression anchors.
   for i in 0 .. 80:
     let
-      t = i.float32 / 160
-      wave = (
-        sin(t * PI.float32 * 4) + sin(t * PI.float32 * 8) * 0.3'f
-      ) * config.lakeWobble * lakePhase
+      u = i.float32 / 80
+      t = u / 2
+      wave = config.lakeWobble * (
+        sin(u * PI.float32 * 2) * 1.15'f +
+        sin(u * PI.float32) * 0.45'f
+      )
+      variation = sin(u * PI.float32) ^ 2
+      left = clamp(0.39'f + 0.16'f * cos(u * PI.float32 * 2.4'f) +
+        0.055'f * sin(u * PI.float32 * 6 + bankPhase) * variation,
+        0.22'f, 0.60'f)
+      right = clamp(0.37'f + 0.17'f * cos(u * PI.float32 * 3.2'f) -
+        0.055'f * sin(u * PI.float32 * 5 - bankPhase) * variation,
+        0.22'f, 0.60'f)
     result.lake.add(vec2(266 + 468 * t + wave, 266 + 468 * t - wave))
-    widths.add(config.lakeWidth / 2 * (
-      1 + 0.13'f * cos(t * PI.float32 * 8)
-    ))
+    leftWidths.add(config.lakeWidth * left)
+    rightWidths.add(config.lakeWidth * right)
+  # Match both banks at the center before rotating their counterparts.
+  let centerWidth = (leftWidths[^1] + rightWidths[^1]) / 2
+  for i in 72 .. 80:
+    let blend = (i.float32 - 72) / 8
+    leftWidths[i] = leftWidths[i] * (1 - blend) + centerWidth * blend
+    rightWidths[i] = rightWidths[i] * (1 - blend) + centerWidth * blend
   for i in countdown(79, 0):
     result.lake.add(result.lake[i].opposite)
-    widths.add(widths[i])
+    leftWidths.add(rightWidths[i])
+    rightWidths.add(leftWidths[i])
   for i, point in result.lake:
     let
       tangent = normalize(
@@ -1184,9 +1212,9 @@ proc generateMap*(config: MapConfig): MapData {.raises: [MapgenError].} =
       )
       normal = vec2(-tangent.y, tangent.x)
       endTaper = min(1'f, min(i, result.lake.high - i).float32 / 7)
-      width = widths[i] * sqrt(max(0'f, endTaper * (2 - endTaper)))
-    leftBank.add(point + normal * width)
-    rightBank.add(point - normal * width)
+      taper = sqrt(max(0'f, endTaper * (2 - endTaper)))
+    leftBank.add(point + normal * leftWidths[i] * taper)
+    rightBank.add(point - normal * rightWidths[i] * taper)
   result.lakeBanks = leftBank
   for i in countdown(rightBank.high, 0):
     result.lakeBanks.add(rightBank[i])
@@ -1227,7 +1255,7 @@ proc generateMap*(config: MapConfig): MapData {.raises: [MapgenError].} =
 
   # West towers defend close to home; north towers spread toward the enemy.
   # Their rotated counterparts give east and south the same lane balance.
-  for i, fraction in [0.1375'f, 0.30'f, 0.54'f, 0.81'f]:
+  for i, fraction in [0.18'f, 0.32'f, 0.55'f, 0.72'f]:
     let
       team = (if i < 2: Southwest else: Northeast)
       position = result.towerPosition(result.roads[0], fraction, team)
@@ -1236,7 +1264,7 @@ proc generateMap*(config: MapConfig): MapData {.raises: [MapgenError].} =
       position: position.opposite,
       team: Team(1 - team.ord)
     ))
-  for fraction in [0.21'f, 0.37'f]:
+  for fraction in [0.26'f, 0.41'f]:
     let position = result.towerPosition(result.roads[2], fraction, Southwest)
     result.towers.add(Tower(position: position, team: Southwest))
     result.towers.add(Tower(position: position.opposite, team: Northeast))

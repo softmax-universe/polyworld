@@ -8,7 +8,7 @@ const Size = editorTiles.TileCount
 
 echo "Checking the saved editor preset in the game."
 doAssert editorMaps.defaultConfig().mapSize == 128
-doAssert editorMaps.defaultConfig().roadWidth == 52.7'f
+doAssert editorMaps.defaultConfig().roadWidth == 46'f
 doAssert editorMaps.defaultConfig().campRadius == 36
 doAssert editorMaps.defaultConfig().jungleRoads == 32
 doAssert editorMaps.defaultConfig().campsTouchRoads

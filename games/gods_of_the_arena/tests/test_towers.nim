@@ -96,7 +96,7 @@ block:
   replacement.hp = 1000
   replacement.state = Marching
   replacement.place(WorldPoint(x: 5 * WorldScale))
-  world.advance(4)
+  world.advance(TowerAttackTicks.int - 20)
   doAssert world.towerShots.len == 1
   doAssert world.towerShots[0].targetId == replacement.id
   replacement.place(WorldPoint(x: 20 * WorldScale))

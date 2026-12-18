@@ -331,6 +331,61 @@ proc plantForest(grid: var TileGrid, map: MapData) {.raises: [].} =
             lengthSq(delta) < radius * radius:
               grid.cells[index].shade = shade
 
+proc carveForestPockets(grid: var TileGrid, map: MapData) =
+  ## Small seeded dead ends start at existing clear ground, never as islands.
+  ## assignSides later rotates the authoritative half to keep teams symmetric.
+  var originalOpen = newSeq[bool](grid.cells.len)
+  for i, tile in grid.cells:
+    originalOpen[i] = tile.passable and tile.terrain in {LowGround, HighGround} and
+      tile.surface in {NaturalSurface, TrailSurface}
+  var rng = initRand(map.config.seed xor 0x61B9)
+  let size = grid.resolution
+  for y in 2 ..< size - 2:
+    for x in 2 ..< size - 2:
+      let index = y * size + x
+      if grid.cells[index].surface != TreeSurface or
+        grid.cells[index].terrain notin {LowGround, HighGround}:
+          continue
+      if rng.rand(0 .. 11) != 0:
+        continue
+      let level = grid.cells[index].height
+      var dx, dy: int
+      for direction in [ivec2(1, 0), ivec2(0, 1), ivec2(-1, 0), ivec2(0, -1)]:
+        let source = (y - direction.y) * size + x - direction.x
+        if originalOpen[source] and grid.cells[source].height == level:
+          dx = direction.x
+          dy = direction.y
+          break
+      if dx == 0 and dy == 0:
+        continue
+      let depth = rng.rand(1 .. 3)
+      var cx = x
+      var cy = y
+      for step in 0 ..< depth:
+        if cx < 2 or cy < 2 or cx >= size - 2 or cy >= size - 2:
+          break
+        let target = cy * size + cx
+        let point = vec2(cx.float32 + 0.5'f, cy.float32 + 0.5'f) * grid.tileSize
+        if grid.cells[target].surface != TreeSurface or
+          grid.cells[target].height != level:
+            break
+        var protected = false
+        for camp in map.camps:
+          if lengthSq(point - camp.position) <
+            (map.config.campRadius + CampPadding + CampForest + grid.tileSize) ^ 2:
+              protected = true
+              break
+        if protected:
+          break
+        grid.cells[target].surface = NaturalSurface
+        if step == 0 and rng.rand(0 .. 2) == 0:
+          let previousDx = dx
+          dx = -dy
+          dy = previousDx
+        cx += dx
+        cy += dy
+
+
 proc buildTiles*(map: MapData): TileGrid =
   ## Generates the terrain tile grid with exact rotational symmetry.
   let resolution = map.config.mapSize
@@ -374,6 +429,7 @@ proc buildTiles*(map: MapData): TileGrid =
       continue
     result.stamp(face, tile, surfaceOnly)
   result.plantForest(map)
+  result.carveForestPockets(map)
   for y in 0 ..< resolution:
     for x in 0 ..< resolution:
       if x notin [0, resolution - 1] and y notin [0, resolution - 1]:

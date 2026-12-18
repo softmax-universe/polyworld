@@ -13,8 +13,8 @@ type
     lakeCrossings*: int = 4
     jungleRoads*: int = 32
     highSize*: float32 = 511
-    castleSize*: float32 = 295
-    roadWidth*: float32 = 52.7'f
+    castleSize*: float32 = 287
+    roadWidth*: float32 = 46'f
     roadWobble*: float32 = 73
     lakeWidth*: float32 = 80
     lakeWobble*: float32 = 30

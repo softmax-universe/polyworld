@@ -82,6 +82,24 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of HealingBloom:
+    result.subtitle = rankLabel & " / Selected ally / Pure burst"
+    result.description = "Heals only the selected ally and deals the same amount of pure damage to enemies within 250 reference units of that ally. Full-health allies can still trigger the burst. Cannot target spell-immune units."
+  of KindredWisps:
+    result.subtitle = rankLabel & " / Selected unit / Spell immunity"
+    result.description = "Grants temporary spell immunity and removes ordinary positive and negative buffs. Can target allies, enemies or yourself. Apply Sanctuary Canopy afterward if you need both protections."
+    result.rows.add ("Duration",seconds(spec.durationTicks))
+  of NatureTalisman:
+    result.subtitle = rankLabel & " / Passive / Nearby enemies"
+    result.description = "Slows nearby enemies' movement and attacks, including unseen or spell-immune units. The aura briefly lingers after leaving range."
+    result.rows.add ("Movement and attack slow",$spec.slowPercent & "%")
+    result.rows.add ("Radius",tiles(spec.range))
+  of GolemSeed:
+    result.subtitle = rankLabel & " / Self cast / Nearby allied units"
+    result.description = "Grants nearby allied units 1000 armor and 25 health per second. Physical attacks still deal small amounts of damage; pure and magical damage remain dangerous."
+    result.rows.add ("Bonus armor","1000")
+    result.rows.add ("Regeneration","25 HP/s")
+    result.rows.add ("Duration",seconds(spec.durationTicks))
   of FrostLance:
     result.subtitle = rankLabel & " / Piercing fire wave"
     result.description = "Launches a travelling wave that damages each enemy unit once. It starts ahead of you, continues through enemies, narrows as it travels, and does not damage buildings. Aiming nearby still sends it its full distance."
@@ -194,7 +212,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
   else: discard
   if spec.damage > 0:
     result.rows.add ("Enemy damage", $spec.damage)
-  if spec.heal > 0:
+  if spec.heal > 0 and ability != GolemSeed:
     result.rows.add ("Healing", $spec.heal & " HP")
     if spec.casting != SelfCast:
       result.description.add " Heals allied heroes."

@@ -1,0 +1,155 @@
+# Grove Sentinel: normal 6.78c protection support
+
+The approved Druid Warden → Omniknight mapping now appears as **Grove
+Sentinel**, keeping its stable enum ordinal and its own existing model and
+portrait. Basic attacks are now melee. Player-facing spell names are Renewing
+Burst, Runic Shelter, Withering Presence and Sanctuary Canopy.
+Gameplay version is 99; the replay container format remains 9.
+
+## Authoritative records and stats
+
+Use the local archive and SHA-256 in `AGENTS.md`. Inspected records: Harf unit
+balance, weapons, data, abilities and function metadata; A08N, A08V, A06A,
+A0ER; the Purification_RawCode / EX3 / EY3 / EJ3 / EK3 normal script path;
+MQI's damage-type dispatcher; and MHI's immunity predicate. Binary ability
+modifications contain no further overrides for these four abilities.
+No downloaded source, raw reference exports or reference artwork is tracked.
+
+| Property | Source-derived value |
+| --- | --- |
+| Strength, primary | 20 + 2.65 per level |
+| Agility | 15 + 1.75 per level |
+| Intelligence | 17 + 1.8 per level |
+| HP, levels 1 / 25 | 530 / 1727 |
+| Mana, levels 1 / 25 | 221 / 780 |
+| Level-one ordinary attack | 29 + 2d6 + 20 = 51–61, average 56 |
+| Level-25 average ordinary attack | 119 |
+| Base armor / level-one derived armor | 3 / 4.1 |
+| Movement / melee attack range | 305 / 128 Warcraft units |
+| Base attack time / attack point | 1.7 / 0.433 seconds, modified by agility |
+| Cast point / turn rate | 0.5 seconds / 0.6 |
+| Day / night sight | 1800 / 800 Warcraft units |
+| Collision | 24 Warcraft units |
+| Base HP / mana regeneration | Shared reference 0.25 / 0.01 per second, plus attributes |
+
+Q/W/E ranks require hero levels **1/3/5/7**, R **6/11/16**. Players spend skill
+points under the shared level-25 cap and XP table. Ability effects depend on
+learned rank; hero levels do not automatically amplify spells.
+
+## Four distinct abilities
+
+| Slot / GotA name | DotA reference | Normal rank rules |
+| --- | --- | --- |
+| Q / Renewing Burst | Purification | Heals only one selected ally for 90/180/270/360; deals equal pure damage to enemies within 250 of that ally; 700 cast range; 100/120/140/160 mana; 10s cooldown |
+| W / Runic Shelter | Repel | Grants spell immunity for 6/8/10/12s; 500 range; 50 mana; 14s cooldown; can target an ally, enemy or self; removes ordinary positive and negative buffs |
+| E / Withering Presence | Degen Aura | Passive 7/14/21/28% movement and attack-speed reduction to enemies within 315, including unseen and spell-immune units |
+| R / Sanctuary Canopy | Guardian Angel | Allied units within 600 gain 1000 armor and 25 HP/s regeneration for 5/6/7s; 125/175/250 mana; 150s cooldown |
+
+All three active abilities use the 0.5-second unit cast point. Interruption
+before release spends no mana and starts no cooldown. Costs and cooldowns
+start when the spell releases, with timers continuing through death/buyback.
+
+### The heal is not an area heal
+
+A08N's Frost Armor object is a carrier. The script computes `90 * rank`,
+sets only the selected patient's life, then enumerates enemies within 250.
+The source deliberately heals only if the patient's life is greater than one;
+that condition is preserved. A full-health patient can still trigger the
+burst. The area filter excludes structures and does not require vision.
+Allied creeps can be patients. Other allies in the area are not healed.
+
+The script calls MQI mode 3: hero attack type with DAMAGE_TYPE_MAGIC. In this
+context it bypasses armor and ordinary hero magic resistance, but spell
+immunity still blocks it. GotA therefore tags the burst as pure damage and
+separately checks immunity. It does not confuse pure damage with immunity
+piercing. The carrier's tiny temporary armor/duration is not reproduced as a
+separate player-facing buff.
+
+### Immunity and dispelling
+
+A08V is native Aams with no authored DataC absorption pool. Its first custom
+buff B014 is explicitly recognized by the map's MHI immunity helper. This is
+an immunity ward rather than an expendable magic-damage shield. Supporting
+native inheritance is described in
+[the Anti-Magic Shell engine notes](https://corepunch.github.io/open-realm/games/warcraft-3/anti-magic-shell/).
+
+The implementation rejects ordinary unit-targeted spells against a warded
+unit and rechecks at release. Area spells can be aimed at the ground, but
+the ward prevents their damage and control on the protected unit. Ordinary
+physical attacks continue to work. Physical cleave/bash, the universal slow
+aura, self ultimates and the protection ultimate use explicit exceptions.
+A ward can be put on an enemy; that enemy also receives immunity.
+
+The initial dispel clears the modeled ordinary negative effects, frost armor,
+rally buff, winter attack-speed boon, Cinderweaver's haste, and the guardian
+armor/regeneration buff. Removing an absorption shield uses its existing
+removal/explosion path. Persistent ability toggles and universal aura-derived
+stats remain. Recasting onto an already immune unit is rejected.
+
+A separate AnyUnitSpellTarget category now permits self, ally or enemy targets;
+Grave Coil's existing OtherUnitSpellTarget still excludes its caster.
+
+### Protection is armor and regeneration
+
+A0ER's ANbr object gives **1000 armor** and **25 HP/s**. It is not a zero-damage
+physical-invulnerability flag. On a target with no other armor, 61 physical
+damage becomes one HP before other effects; smaller hits retain fractional
+damage instead of being artificially forced to one HP per hit. Pure and
+magical damage bypass this armor bonus.
+
+The regeneration uses a fixed millisecond remainder so sub-HP tick amounts
+accumulate correctly. Heroes and allied creeps receive independent durations;
+leaving the caster or the caster dying does not remove an already applied
+buff. Applying Runic Shelter removes the protection buff. Applying the
+protection afterward works on the already warded unit, so both can coexist.
+There is no direct 25-HP burst heal at cast time.
+
+## Explicit native-engine limits and adapters
+
+A06A delegates aura timing to Warcraft's native AOae machinery; the map does
+not contain a scripted polling schedule. GotA uses a deterministic adapter:
+an initial sample, then two-second tick-derived samples, with four-second
+recipient retention after the last positive sample. This gives roughly two
+to four seconds of linger after leaving a living provider. The phase and
+exact historical acquisition/removal timing are **not verified** against the
+original Warcraft runtime. Supporting evidence for native linger, rather than
+a balance override, is in
+[this contemporary aura discussion](https://www.hiveworkshop.com/threads/remove-aura-now.252394/).
+Rank/radius/slow values come directly from the map. Multiple providers use the
+strongest sampled rank. Universal slowing is not removed by the immunity ward.
+
+The initial spell-immunity model covers the currently ported direct spells,
+area damage/control and named exceptions. It is not an exhaustive Warcraft
+classification of every passive, item effect, dispel, spell-block interaction,
+invulnerability state, summon or later hero. Purgeability and interactions
+outside the modeled buff list remain unverified. Historical native aura edge
+geometry and cross-buff stacking also remain unverified. The reference item /
+Scepter paths, attribute training and full damage-type/armor-type matrix are
+separate migrations. Existing GotA creep health/armor outside the guardian
+buff is unchanged. Timers quantize upward to the existing 30ms tick.
+
+## Art, policies and validation
+
+Four original colorful paintings and matching descriptions, CC0 provenance
+and catalog entries are in art commit **6715648**. No reference artwork was
+provided to generation. Ability color/size validation, file hashes and LFS
+integrity checks pass. Broader art checks retain existing unrelated catalog
+gaps, ignored oversized GLBs and missing Pillow for character verification.
+
+The base and puller policies now use the selected-target heal, protective
+ward, passive aura and self-cast team protection. Both published policy
+mirrors match their game sources. Tooltips explain immunity, fixed regeneration
+and the importance of protection order. Old generic area-heal/root fixtures
+were updated because those behaviors are no longer this hero's abilities.
+
+`test_grove_sentinel.nim` covers source stats, ranks, unlocks, selected-only
+healing, the one-life condition, pure damage, immunity and dispels, self/enemy/
+creep wards, area damage and control, physical pass-through, universal aura
+slowing and linger, armor mitigation, regeneration, protection order, real
+tick publication, expiry, clone state and replay hashes.
+
+Validation passed: dedicated Grove Sentinel checks plus content, spells, base,
+controls, progression, Frost Regent, Stormbound Knight, Duskwarden, Rime
+Huntress, Ironbolt, Cinderweaver, replays, tooltips, leveling, drafts, abilities,
+structures, observations, attacks, targets, host, effects and audio (24 modules
+total). The native GotA executable also compiled successfully.

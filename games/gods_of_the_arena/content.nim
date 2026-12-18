@@ -101,7 +101,7 @@ type
   DamageKind* = enum LegacyDamage, PhysicalDamage, MagicDamage, PureDamage
   SpellTargetKind* = enum
     LegacySpellTarget, EnemyUnitSpellTarget, AlliedUnitSpellTarget,
-    AlliedCreepSpellTarget, SelfSpellTarget, OtherUnitSpellTarget, PointSpellTarget
+    AlliedCreepSpellTarget, SelfSpellTarget, OtherUnitSpellTarget, PointSpellTarget, AnyUnitSpellTarget
   AbilitySpec* = object
     slot*: HeroAbilitySlot
     targetKind*: SpellTargetKind
@@ -262,22 +262,23 @@ const
       abilities: [FrostLance, MeteorStrike, ManaCrystal, ArcaneMeteor]
     ),
     HeroSpec(
-      name: "Druid Warden",
-      role: "Durable support",
-      attackStyle: MagicAttack,
-      baseHitPoints: 350,
-      hitPointsPerLevel: 40,
-      baseMana: 167,
-      maxLevelMana: 687,
-      baseDamage: 24,
-      damagePerLevel: 4,
-      baseMovePerTick: legacyStep(8_306),
-      movePerLevel: legacyStep(72),
-      attackRange: 240_000,
-      attackTicks: legacyTicks(30),
-      abilities: [
-        HealingBloom, KindredWisps, NatureTalisman, GolemSeed
-      ]
+      name: "Grove Sentinel",
+      reference: ReferenceAttributes(
+        enabled: true, primary: StrengthAttribute, daySight: 1800, nightSight: 800,
+        strength: 2000, agility: 1500, intelligence: 1700,
+        strengthGrowth: 265, agilityGrowth: 175, intelligenceGrowth: 180,
+        baseDamage: 29, damageSides: 6, damageDice: 2, baseArmorHundredths: 300,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 433,
+        turnRateHundredths: 60
+      ),
+      role: "Melee protection support",
+      attackStyle: MeleeAttack,
+      baseHitPoints: 530, hitPointsPerLevel: 50,
+      baseMana: 221, maxLevelMana: 780,
+      baseDamage: 56, damagePerLevel: 3,
+      baseMovePerTick: referenceStep(305),
+      attackRange: referenceDistance(128), attackTicks: millisecondsToTicks(1700),
+      abilities: [HealingBloom, KindredWisps, NatureTalisman, GolemSeed]
     ),
     HeroSpec(
       name: "Demon Hunter",
@@ -476,26 +477,28 @@ const
       range: referenceDistance(600), damage: 450
     ),
     NatureTalisman: AbilitySpec(
-      slot: PassiveAbility,
-      name: "Nature Talisman", icon: "nature_talisman",
-      kind: Heal, cooldownTicks: legacyTicks(192), heal: 22
+      slot: PassiveAbility, passive: true, targetKind: SelfSpellTarget,
+      name: "Withering Presence", icon: "withering_presence", kind: Strike,
+      casting: SelfCast, slowPercent: 7, bonusPercent: 7,
+      range: referenceDistance(315)
     ),
     HealingBloom: AbilitySpec(
-      slot: PrimaryAbility,
-      name: "Thorn Bloom", icon: "healing_bloom",
-      kind: Heal, cooldownTicks: legacyTicks(168), manaCost: 30, heal: 150, damage: 37
+      slot: PrimaryAbility, targetKind: AlliedUnitSpellTarget, damageKind: PureDamage,
+      name: "Renewing Burst", icon: "renewing_burst", kind: Heal, casting: MeleeCast,
+      castTicks: millisecondsToTicks(500), cooldownTicks: ticks(10), manaCost: 100,
+      range: referenceDistance(700), heal: 90, damage: 90
     ),
     KindredWisps: AbilitySpec(
-      slot: SecondaryAbility,
-      name: "Kindred Renewal", icon: "kindred_wisps",
-      kind: Heal, cooldownTicks: legacyTicks(288), manaCost: 45, heal: 160, damage: 88
+      slot: SecondaryAbility, targetKind: AnyUnitSpellTarget,
+      name: "Runic Shelter", icon: "runic_shelter", kind: Strike, casting: MeleeCast,
+      castTicks: millisecondsToTicks(500), cooldownTicks: ticks(14), manaCost: 50,
+      range: referenceDistance(500), durationTicks: ticks(6)
     ),
     GolemSeed: AbilitySpec(
-      slot: UltimateAbility,
-      name: "Golem Seed", icon: "golem_seed",
-      kind: Strike, cooldownTicks: legacyTicks(528), manaCost: 75,
-      range: 200_000, damage: 49,
-      control: RootControl, controlTicks: ticks(2)
+      slot: UltimateAbility, targetKind: SelfSpellTarget,
+      name: "Sanctuary Canopy", icon: "sanctuary_canopy", kind: Strike, casting: SelfCast,
+      castTicks: millisecondsToTicks(500), cooldownTicks: ticks(150), manaCost: 125,
+      range: referenceDistance(600), armorBonus: 1000, heal: 25, durationTicks: ticks(5)
     ),
     ShadowCloak: AbilitySpec(
       slot: PassiveAbility,
@@ -790,6 +793,13 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {NatureTalisman, HealingBloom, KindredWisps, GolemSeed}:
+    result.charges = if result.passive: 0 else: 1
+    result.rechargeTicks = result.cooldownTicks
+    result.area = FxArea(shape: CircleFootprint,
+      radius: referenceDistance(if ability == HealingBloom: 250 else: 600),height:120000)
+    result.effect = AoeCircleShape
+    return
   if ability in {ManaCrystal, FrostLance, MeteorStrike, ArcaneMeteor}:
     result.charges = if result.passive: 0 else: 1
     result.rechargeTicks = result.cooldownTicks
@@ -952,7 +962,7 @@ proc heroAbility*(class: HeroClass, slot: HeroAbilitySlot): Ability =
 
 proc canTarget*(spec: AbilitySpec, allied: bool): bool {.raises: [].} =
   ## Returns whether a spell can affect an ally or an enemy.
-  if spec.targetKind == OtherUnitSpellTarget: return true
+  if spec.targetKind in {OtherUnitSpellTarget,AnyUnitSpellTarget}: return true
   if spec.targetKind != LegacySpellTarget:
     return allied == (spec.targetKind in {AlliedUnitSpellTarget, AlliedCreepSpellTarget, SelfSpellTarget})
   if allied:
@@ -976,6 +986,28 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {NatureTalisman, HealingBloom, KindredWisps, GolemSeed}:
+    let r = clamp(rank,1'i32,result.slot.abilityMaxLevel) - 1
+    case ability
+    of NatureTalisman:
+      result.slowPercent = 7 * (r + 1)
+      result.bonusPercent = result.slowPercent
+    of HealingBloom:
+      result.heal = 90 * (r + 1)
+      result.damage = result.heal
+      result.manaCost = 100 + 20 * r
+    of KindredWisps: result.durationTicks = ticks(6 + 2 * r)
+    of GolemSeed:
+      result.durationTicks = ticks(5 + r)
+      result.manaCost = [125'i32,175,250][r]
+    else: discard
+    if rank <= 0:
+      result.charges = 0
+      result.heal = 0
+      result.damage = 0
+      result.slowPercent = 0
+      result.bonusPercent = 0
+    return
   if ability in {ManaCrystal, FrostLance, MeteorStrike, ArcaneMeteor}:
     let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
     case ability

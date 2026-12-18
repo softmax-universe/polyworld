@@ -171,7 +171,7 @@ for class in HeroClass:
 
 echo "Testing support spells heal allies and damage enemies on both teams"
 for team in Team:
-  for class in [DruidWarden, Warlock]:
+  for class in [Warlock]:
     for slot in [PrimaryAbility, SecondaryAbility]:
       for rank in [1'i32, 4'i32]:
         for aimedAtAlly in [false, true]:
@@ -191,11 +191,7 @@ for team in Team:
           game.step()
           doAssert world.applyCastTarget(caster.id, slot.ord.int32, targetId)
           game.step(int(world.casts[^1].impact - world.tick))
-          if class == DruidWarden:
-            doAssert ally.hp == 10_000 + spec.heal
-            doAssert neighbor.hp == 10_000 + spec.heal
-            doAssert enemy.hp == 10_000 - spec.damage
-          elif aimedAtAlly:
+          if aimedAtAlly:
             doAssert ally.hp == 10_000 + spec.heal
             doAssert neighbor.hp == 10_000
             doAssert enemy.hp == 10_000
@@ -427,49 +423,6 @@ block:
   game.step(int(MeteorStrike.abilitySpec.castTicks))
   doAssert game.world.buildings[inner].hp == hp
 
-echo "Testing Druid spells heal allies and damage enemies in one area"
-for slot in [PrimaryAbility, SecondaryAbility]:
-  for rank in [1'i32, 4'i32]:
-    for aim in 0 .. 2:
-      let
-        game = spellGame(DruidWarden)
-        hero = game.world.heroes[0]
-        ally = game.target(1, WorldScale, true)
-        enemy = game.target(5, WorldScale)
-        outside = game.target(6, 5 * WorldScale)
-        spec = heroAbility(DruidWarden, slot).abilitySpec(rank)
-      hero.abilityLevels[slot] = rank
-      hero.hp -= 100
-      var creep = Footman(id: 1000, team: enemy.team, hp: 1000)
-      creep.controls[StunControl].ends = 100_000
-      creep.place(enemy.position)
-      game.world.footmen.add creep
-      game.step()
-      let
-        hp = hero.hp
-        allyHp = ally.hp
-        enemyHp = enemy.hp
-        mana = hero.mana
-      if aim == 0:
-        doAssert activatePlayerAbility(
-          game.world, hero.id, slot.ord.int32
-        )
-        queueCastTarget(hero.id, slot.ord.int32, enemy.id)
-        flushPlayerCommands(game)
-      elif aim == 1:
-        doAssert game.world.applyCastTarget(hero.id, slot.ord.int32, ally.id)
-      else:
-        doAssert game.ground(slot, 1)
-      doAssert hero.mana == mana - spec.manaCost
-      game.step(spec.castTicks.int)
-      doAssert hero.hp == min(hero.maxHp, hp + spec.heal)
-      doAssert ally.hp == allyHp + spec.heal
-      doAssert enemy.hp == enemyHp - spec.damage
-      doAssert game.world.footmen[0].hp == 1000 - spec.damage
-      doAssert outside.hp == 10_000
-      game.step()
-      doAssert enemy.hp == enemyHp - spec.damage
-      doAssert ally.hp == allyHp + spec.heal
 
 echo "Testing explicit target commands release delayed map casts"
 block:
@@ -492,8 +445,7 @@ block:
 
 echo "Testing explicit healing stops walking without needing a combat target"
 for (class, slot) in [
-  (DruidWarden, PrimaryAbility),
-  (DruidWarden, SecondaryAbility)
+  (DruidWarden, PrimaryAbility)
 ]:
   for healAlly in [false, true]:
     let
@@ -519,12 +471,14 @@ for (class, slot) in [
     doAssert not hero.hasMoveTarget and hero.attackObjectId == 0
     doAssert game.world.casts.len == 1, $ability
     doAssert game.world.casts[0].ability == ability
-    doAssert hero.charges[slot] == spec.charges - 1
-    doAssert hero.mana == mana - spec.manaCost
+    doAssert hero.charges[slot] == spec.charges
+    doAssert hero.mana == mana
     doAssert patient.hp == hp
     for tick in 0 ..< int(spec.castTicks):
       game.tickWorld(nil)
     doAssert patient.hp == min(patient.maxHp, hp + spec.heal), $ability
+    doAssert hero.charges[slot] == spec.charges - 1
+    doAssert hero.mana <= mana - spec.manaCost + 1
 
 echo "Testing heroes never use abilities or items without an explicit command"
 for class in HeroClass:

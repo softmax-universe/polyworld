@@ -605,6 +605,18 @@ sub castAbilities()
           elseif spellSlot = 3 and self.hp < self.maxHp * .55 then
             castId = self.id
           end if
+        elseif self.class = DruidWarden then
+          if spellSlot = 0 then
+            if healMissing >= healing / 2 then
+              castId = healId
+            elseif bestId <> 0 and bestDistance <= 4 then
+              castId = self.id
+            end if
+          elseif spellSlot = 1 and bestId <> 0 and self.hp < self.maxHp * .8 then
+            castId = self.id
+          elseif spellSlot = 3 and bestId <> 0 then
+            castId = self.id
+          end if
         elseif healing > 0 and healMissing >= healing \ 2 then
           if (self.class = DruidWarden or self.class = Warlock) and spellSlot < 2 then
             castId = healId
@@ -751,7 +763,9 @@ if initialized = 0 then
     castDelay(1) = 32
     castGround(3) = 0
   elseif self.class = DruidWarden then
-    castDelay(1) = 17
+    castGround(0) = 0
+    castGround(1) = 0
+    castGround(3) = 0
   elseif self.class = DemonHunter then
     castDelay(1) = 8
     castGround(3) = 0

@@ -220,13 +220,13 @@ block:
     world = game.world
     caster = world.heroes[0]
   world.heroTurnTicks = 1
-  caster.class = DruidWarden
+  caster.class = Warlock
   caster.abilityLevels = [1'i32, 1, 1, 1]
   caster.spellsReady = false
   caster.state = Marching
   caster.refreshHeroStats()
   caster.hp = caster.maxHp - 100
-  caster.mana = 10_000
+  caster.mana = 0
   var audio: ArenaAudio
   audio.syncAudio(world)
   game.tickWorld(proc() =

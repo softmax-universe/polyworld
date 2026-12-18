@@ -17,7 +17,8 @@ for ability in Ability:
     if spec.damage > 0:
       doAssert ("Enemy damage", $spec.damage) in card.rows
     if spec.heal > 0:
-      doAssert ("Healing", $spec.heal & " HP") in card.rows
+      if ability == GolemSeed: doAssert ("Regeneration","25 HP/s") in card.rows
+      else: doAssert ("Healing", $spec.heal & " HP") in card.rows
 
 echo "Hero levels and ability upgrades show the actual spell strength."
 for ability in Ability:
@@ -33,7 +34,8 @@ for ability in Ability:
         if heroLevel > 1:
           doAssert spec.damage == firstLevel.damage
       if spec.heal > 0:
-        doAssert ("Healing", $spec.heal & " HP") in card.rows
+        if ability == GolemSeed: doAssert ("Regeneration","25 HP/s") in card.rows
+        else: doAssert ("Healing", $spec.heal & " HP") in card.rows
         if heroLevel > 1:
           doAssert spec.heal == firstLevel.heal
       if spec.restore > 0:
@@ -51,8 +53,13 @@ for ability in Ability:
     doAssert ("Enemy damage", $spec.damage) in upgrade.rows
     doAssert ("Enemy damage", $spec.damage) notin current.rows
   if spec.heal > 0:
-    doAssert ("Healing", $spec.heal & " HP") in upgrade.rows
-    doAssert ("Healing", $spec.heal & " HP") notin current.rows
+    if ability == GolemSeed:
+      doAssert ("Regeneration","25 HP/s") in current.rows
+      doAssert ("Regeneration","25 HP/s") in upgrade.rows
+      doAssert current.rows != upgrade.rows # Duration and cost change, rate stays fixed.
+    else:
+      doAssert ("Healing", $spec.heal & " HP") in upgrade.rows
+      doAssert ("Healing", $spec.heal & " HP") notin current.rows
 
 echo "Reference melee spell cards distinguish passive and timed effects."
 doAssert "Passive" in abilityDetails(LionGuard, 4).subtitle
@@ -79,7 +86,7 @@ doAssert "takes damage" in itemDetails(HealthPotion).description
 doAssert "current attack target" in itemDetails(PoisonPotion).description
 doAssert "Stuns and roots" in itemDetails(PortalScroll).description
 doAssert ("Stun", "2.01s") in abilityDetails(FirebrandSword, 4).rows
-doAssert ("Healing", "375 HP") in abilityDetails(HealingBloom, 4).rows
+doAssert ("Healing", "360 HP") in abilityDetails(HealingBloom, 4).rows
 
 for item in [BattleAxe, RuneCrossbow, SunsteelLongsword, RangerBow]:
   let card = itemDetails(item)

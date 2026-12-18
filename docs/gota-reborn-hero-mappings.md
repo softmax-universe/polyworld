@@ -16,7 +16,7 @@ and pushing. Preserve existing hero enum ordinals where possible.
 | Ironbolt (formerly Crossbowman) | Sniper | Core kit ported; native RNG parity unverified | Long attacks, persistent ground damage, cast-time finishing shot |
 | Cinderweaver (formerly Arcanist) | Lina | Core kit ported; native edge parity unverified | Line damage, delayed area stun, targeted nuke, temporary attack/movement bonuses |
 | Frost Regent (formerly Lich) | Lich | Core kit ported | Burst, defensive armor, creep sacrifice, bouncing ultimate |
-| Druid Warden | Omniknight | Pending | Melee attacks, healing, spell immunity, physical protection |
+| Grove Sentinel (formerly Druid Warden) | Omniknight | Core kit ported; native aura timing adapter | Melee attacks, healing, spell immunity, physical protection |
 | Warlock (rename during port) | Dazzle | Pending | Healing, damage over time, death prevention, armor manipulation |
 | Demon Hunter | Phantom Assassin | Pending | Dagger, blink strike, evasion, critical hits |
 | Berserker | Ursa | Pending | Repeated attacks stack damage on each victim, health-based old ultimate |
@@ -53,3 +53,5 @@ Rime Huntress source traces, controls and remaining engine limits are in
 Ironbolt details and remaining native-engine differences: [port notes](gota-reborn-ironbolt.md).
 
 Cinderweaver details and remaining engine differences: [port notes](gota-reborn-cinderweaver.md).
+
+Grove Sentinel details, immunity model and native aura limits: [port notes](gota-reborn-grove-sentinel.md).

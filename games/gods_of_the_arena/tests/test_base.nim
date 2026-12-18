@@ -124,6 +124,8 @@ for team in Team:
       if spec.passive or spec.toggle or spec.autocast: continue # Automatic effects are covered by the hero tests.
       hero.hp = hero.maxHp
       if class == Ranger: hero.ranger.arrowsAuto = true
+      if class == DruidWarden and slot == SecondaryAbility:
+        hero.hp = hero.maxHp div 2
       if class == DeathKnight and slot == UltimateAbility:
         hero.hp = hero.maxHp div 2
       hero.mana = hero.maxMana
@@ -162,7 +164,8 @@ for team in Team:
       else:
         let target =
           if spec.targetKind == AlliedCreepSpellTarget: 9000'i32
-          elif spec.casting == SelfCast or spec.targetKind == AlliedUnitSpellTarget: hero.id
+          elif spec.casting == SelfCast or spec.targetKind == AlliedUnitSpellTarget or
+              (class == DruidWarden and slot == SecondaryAbility): hero.id
           elif spec.kind == Strike: enemy.id
           else: hero.id
         doAssert spell.targetId == target, $team & " " & $ability
@@ -240,7 +243,7 @@ block:
   doAssert not game.decide().hasAction(ActionAttackTarget)
 
 echo "Testing explicit allied healing and led area casts"
-for class in [DruidWarden, Warlock]:
+for class in [Warlock]:
   for distance in [1'i32, 4'i32, 5'i32, 6'i32, 7'i32]:
     let
       game = policyGame()

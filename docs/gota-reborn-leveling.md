@@ -1,0 +1,84 @@
+# Normal 6.78c leveling rules
+
+The local map is authoritative. This change uses its `war3mapMisc.txt` level cap,
+XP thresholds, attribute conversion constants and normal ability rank metadata.
+It removes GotA's automatic five-percent-per-hero-level spell amplification.
+
+## Two separate kinds of progression
+
+A hero level grants one skill point and the hero's authored attribute growth.
+It does not directly multiply every spell's damage, healing or mana restoration.
+A learned spell rank selects that spell's own numbers. An ability that explicitly
+uses attack damage, remaining mana, health or another changing quantity follows
+its specific formula; that is not a general spell amplification rule.
+
+The map's ordinary conversion constants are:
+
+| Stat | Benefit per whole attribute point |
+| --- | --- |
+| Strength | 19 maximum HP and 0.03 HP/s regeneration |
+| Agility | 0.14 armor and 1% increased attack speed |
+| Intelligence | 13 maximum mana and 0.04 mana/s regeneration |
+| Primary attribute | 1 normal attack damage |
+
+`AgiMoveBonus=0`: ordinary levels and agility do not raise movement speed.
+Attribute fractions accumulate, while the engine uses whole attribute points
+for derived stats. An Intelligence hero gains normal attack damage from
+Intelligence; Intelligence does not inherently amplify its spell damage.
+
+For Frost Regent, level 1→2 accumulates strength 18→19.55, agility 15→17 and
+intelligence 18→21.25. The resulting whole-stat changes are +19 HP, +39 mana,
++3 attack damage, +0.28 armor and +2 attack-speed percentage points. Winterburst
+rank one still deals 125 primary damage at hero level 25; learning rank four
+changes that damage to 350.
+
+## XP and skill points
+
+All heroes can reach level 25. The local `NeedHeroXP` table contains cumulative
+thresholds, including 200 for level 2, 500 for level 3, 2000 for level 6, 3200 for
+level 8 and 32400 for level 25. Preserve the authored 600-XP level-10→11 interval
+and 2200-XP level-11→12 interval. They must not be smoothed or replaced by a
+later patch's progression.
+
+`progression.nim` contains the independently transcribed functional numbers.
+`xpForNextLevel` converts consecutive cumulative thresholds into the interval
+used by GotA's within-level XP bank. Rewards can cross multiple levels. At the
+cap, excess XP is discarded and the bank is zero; gold still pays normally.
+Capped heroes still participate in the existing nearby XP split, matching the
+map's `MaxLevelHeroesDrainExp=1` setting. The HUD shows a full XP bar at the cap.
+
+A hero begins with one available skill point and gains one per level. Unspent
+points remain banked. Normal four-rank skills unlock at 1/3/5/7; normal three-rank
+ultimates unlock at 6/11/16. Costs and effects remain ability-specific.
+
+## Scope and unresolved reference data
+
+The shared XP, cap, skill gates, movement rule and lack of generic spell
+amplification now apply across the roster. Frost Regent already has traced
+reference attributes and rolled normal attacks. The other nine heroes still
+have GotA's own stat/rank tables until their individual counterpart adaptations;
+this commit does not invent their missing Strength/Agility/Intelligence values.
+Their existing level-20 stat anchors are preserved, with their existing linear
+rates continuing through level 25; the old carry HP curve remains through 20
+and then continues using the declared HP-per-level rate. Those are temporary
+GotA catalog values, not asserted 6.78c hero numbers.
+
+Attribute Bonus is a separate learnable skill in the map, not an automatic extra
+bonus on leveling. Binary ability overrides were decoded for inspection but
+training is not exposed in GotA yet. The preliminary SLK only contains four
+ranks while the skill declares ten; the override record omits a sixth-rank
+numeric change. Resolve the inherited extended-rank values and gates before
+shipping a training table. All inspected reference files and raw exports stay
+under ignored `tmp/`.
+
+Kill/creep XP bounties, deny sharing, item stats and damage-type interactions are
+separate migrations and are not made equivalent by replacing the XP thresholds.
+Gameplay replay version is 93; the container format remains 9.
+
+Validation covers all 25 XP boundaries, actual kill rewards crossing every
+level, maximum-level overflow, skill-point gains, stat refreshes, all ability
+ranks remaining invariant across hero levels, and progression/replay integration.
+For inherited XP-table interpretation, the contemporary
+[World Editor XP guide](https://world-editor-tutorials.thehelper.net/tutorials/forum/68382/)
+describes cumulative requirements. It supplies interpretation, not substitute
+balance values; every implemented XP value comes from the local map.

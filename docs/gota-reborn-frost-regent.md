@@ -3,8 +3,9 @@
 Frost Regent replaces the player-facing Lich identity and preserves its numeric
 roster ordinal. The four original GotA icon files and the existing model preset
 remain asset identifiers; neither the public hero name nor the new spell names
-reuse their reference counterparts' names. Only this hero is migrated in this
-commit. The other nine heroes retain their existing tuning and level-20 caps.
+reuse their reference counterparts' names. Only this hero's individual kit was migrated in its hero-port commit. The
+subsequent [shared leveling change](gota-reborn-leveling.md) raises all heroes to
+level 25; the other nine retain their own existing stat tables.
 
 ## Verified reference inputs
 
@@ -84,8 +85,8 @@ Replay gameplay version is 92; the replay container format remains 9.
 This is the normal core kit, not complete Warcraft engine equivalence. Attribute
 Bonus training, upgrade-item variants, autocast armor, dispels, spell immunity,
 high-ground misses, illusion/ward exceptions and full attack-type interactions
-await their shared systems. Global XP, economy, creeps and items still use GotA's
-current rules; porting this hero does not establish overall match balance.
+await their shared systems. Global XP rewards, economy, creeps and items still use GotA's
+current rules (shared XP thresholds now follow the map); porting this hero does not establish overall match balance.
 
 Engine inheritance was cross-checked against
 [Warcraft attack/armor contracts](https://saschb2b.github.io/open-work-work/docs/games/warcraft-3/attack-damage/)

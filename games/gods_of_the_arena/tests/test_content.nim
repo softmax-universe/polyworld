@@ -97,12 +97,10 @@ block:
     doAssert heroMaxHp(class, 2) > heroMaxHp(class, 1)
     doAssert heroMaxMana(class, 2) >= heroMaxMana(class, 1)
     doAssert heroMaxMana(class, 1) == class.heroSpec.baseMana
-    doAssert heroMaxMana(class, HeroMaxLevel) == class.heroSpec.maxLevelMana
+    let manaAnchor = if class.heroSpec.reference.enabled: HeroMaxLevel else: 20
+    doAssert heroMaxMana(class, manaAnchor) == class.heroSpec.maxLevelMana
     doAssert heroDamage(class, 2) > heroDamage(class, 1)
-    if class.heroSpec.reference.enabled:
-      doAssert heroMovePerTick(class, 2) == heroMovePerTick(class, 1)
-    else:
-      doAssert heroMovePerTick(class, 2) > heroMovePerTick(class, 1)
+    doAssert heroMovePerTick(class, 25) == heroMovePerTick(class, 1)
     doAssert heroAttackRange(class) == class.heroSpec.attackRange
     doAssert heroAttackTicks(class) == class.heroSpec.attackTicks
     doAssert heroAbility(class, PrimaryAbility) ==
@@ -117,9 +115,9 @@ block:
     doAssert class.heroMaxHp(10) < 1400
     doAssert class.heroMaxHp(20) in 3600 .. 3900
     doAssert class.heroMaxHp(0) == class.heroMaxHp(1)
-    doAssert class.heroMaxHp(21) == class.heroMaxHp(20)
+    doAssert class.heroMaxHp(21) == class.heroMaxHp(20) + class.heroSpec.hitPointsPerLevel
     var previousGain = 0'i32
-    for level in 2 .. class.heroLevelCap:
+    for level in 2 .. 20:
       let gain = class.heroMaxHp(level) - class.heroMaxHp(level - 1)
       doAssert gain > previousGain
       previousGain = gain

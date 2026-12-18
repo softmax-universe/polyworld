@@ -2,14 +2,14 @@
 ## Graphics attach models and portraits to these identities separately.
 
 import polyworld/fxshapes
-import timing, referenceunits
-export timing, referenceunits
+import timing, referenceunits, progression
+export timing, referenceunits, progression
 
 export fxshapes
 
 const
   InventorySlots* = 6
-  HeroMaxLevel* = 25
+  HeroMaxLevel* = ProgressionLevelCap
   LegacyHeroMaxLevel = 20
   MeleeCreepsPerBarracks* = 3
   CreepsPerBarracks* = MeleeCreepsPerBarracks + 1
@@ -918,17 +918,13 @@ proc abilityRequiredLevel*(slot: HeroAbilitySlot, rank: int32): int32 =
   ## Returns the hero level needed to learn a rank, or zero for invalid ranks.
   if rank < 1 or rank > slot.abilityMaxLevel:
     return 0
-  if slot == UltimateAbility: rank * 6 else: rank * 2 - 1
+  if slot == UltimateAbility: 6 + (rank - 1) * 5 else: rank * 2 - 1
 
 proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
-  let slot = ability.abilitySpec.slot
-  if ability in {IceSpear, FrostSigil, BoneMarionette, BoundVoid} and
-    slot == UltimateAbility and rank in 1'i32 .. 3'i32:
-      return 6 + (rank - 1) * 5
-  slot.abilityRequiredLevel(rank)
+  ability.abilitySpec.slot.abilityRequiredLevel(rank)
 
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
-  ## Scales ranked effects by hero level, preserving costs, timing and geometry.
+  ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
   if ability in {IceSpear, FrostSigil, BoneMarionette, BoundVoid}:
     let r = clamp(rank, 1'i32, result.slot.abilityMaxLevel) - 1
@@ -961,10 +957,9 @@ proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
     result.damage = result.damage * scale div 2
   result.heal = result.heal * scale div 2
   result.restore = result.restore * scale div 2
-  let potency = int64(100 + 5 * (clamp(heroLevel, 1, LegacyHeroMaxLevel) - 1))
-  result.damage = int32(int64(result.damage) * potency div 100)
-  result.heal = int32(int64(result.heal) * potency div 100)
-  result.restore = int32(int64(result.restore) * potency div 100)
+  # Normal spell output depends on learned rank. Hero level supplies skill
+  # points and attributes, not a blanket spell/heal/mana amplification factor.
+  discard heroLevel
   if level == 0:
     result.charges = 0
     result.controlTicks = legacyTicks(0)
@@ -1002,7 +997,8 @@ proc itemIconKey*(item: Item): string =
   ItemIconKeys[item]
 
 proc heroLevelCap*(class: HeroClass): int =
-  if class.heroSpec.reference.enabled: HeroMaxLevel else: LegacyHeroMaxLevel
+  discard class
+  HeroMaxLevel
 
 proc referenceAttribute*(base, growth: int32, level: int): int32 =
   base + growth * int32(clamp(level, 1, HeroMaxLevel) - 1)
@@ -1035,8 +1031,10 @@ proc heroMaxHp*(class: HeroClass, level: int): int32 =
   of SteadyGrowth:
     spec.baseHitPoints + int32(level - 1) * spec.hitPointsPerLevel
   of DelayedGrowth:
+    let anchorLevel = min(level, LegacyHeroMaxLevel)
     spec.baseHitPoints + int32(LegacyHeroMaxLevel - 1) *
-      spec.hitPointsPerLevel * CarryHealthGrowth[level - 1] div 10_000
+      spec.hitPointsPerLevel * CarryHealthGrowth[anchorLevel - 1] div 10_000 +
+      int32(max(0, level - LegacyHeroMaxLevel)) * spec.hitPointsPerLevel
 
 proc heroMaxMana*(class: HeroClass, level: int): int32 =
   ## Interpolates maximum mana between the first and final hero levels.
@@ -1044,7 +1042,7 @@ proc heroMaxMana*(class: HeroClass, level: int): int32 =
   if spec.reference.enabled:
     return referenceAttribute(spec.reference.intelligence,
       spec.reference.intelligenceGrowth, level) div 100 * 13
-  spec.baseMana + int32(clamp(level, 1, LegacyHeroMaxLevel) - 1) *
+  spec.baseMana + int32(clamp(level, 1, HeroMaxLevel) - 1) *
     (spec.maxLevelMana - spec.baseMana) div int32(LegacyHeroMaxLevel - 1)
 
 proc heroDamage*(class: HeroClass, level: int): int32 =
@@ -1053,12 +1051,12 @@ proc heroDamage*(class: HeroClass, level: int): int32 =
   if spec.reference.enabled:
     return spec.reference.baseDamage + (spec.reference.damageSides + 1) div 2 +
       class.heroPrimaryAttribute(level)
-  spec.baseDamage + int32(clamp(level, 1, LegacyHeroMaxLevel) - 1) * spec.damagePerLevel
+  spec.baseDamage + int32(clamp(level, 1, HeroMaxLevel) - 1) * spec.damagePerLevel
 
 proc heroMovePerTick*(class: HeroClass, level: int): int32 =
-  ## Returns class movement distance for one authoritative tick.
-  let spec = class.heroSpec
-  spec.baseMovePerTick + int32(level - 1) * spec.movePerLevel
+  ## The map has AgiMoveBonus=0: ordinary levels do not raise movement speed.
+  discard level
+  class.heroSpec.baseMovePerTick
 
 proc heroAttackCasting*(class: HeroClass): CastKind =
   ## Classifies basic attacks as melee or ranged, including magic bolts.

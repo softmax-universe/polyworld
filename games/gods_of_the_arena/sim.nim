@@ -13,11 +13,11 @@ import
   bassy, fixxy,
   polyworld/[bodies, hashes, metrics, noises, pathing, profiles, rngs, tapes,
     visions, mailboxes],
-  chats, content, events, motions, targets,
+  chats, content, events, motions, progression, targets,
   maps,
   replays
 
-export events, HeroMaxLevel
+export events, HeroMaxLevel, progression
 
 ## Deterministic animation slots shared by every backend.
 
@@ -1336,10 +1336,6 @@ proc damageFort(
       world.damageEvent(source, world.forts[index].id, damage,
         before, world.forts[index].hp, cause, detail)
 
-proc xpForNextLevel*(level: int): int =
-  ## Returns the XP needed to advance from the given hero level.
-  100 + (level - 1) * 75
-
 proc recordHeroKill(world: World, team: Team, victimTeam: Team) =
   ## Records one hero kill and the opposing hero's death.
   inc world.teamHeroKills[team.ord]
@@ -1505,15 +1501,19 @@ proc gainRewards(
     cause = KillReward
 ) =
   ## Grants rewards and links them to their lethal event.
-  world.addRewardEffect(hero.id, victim, position, xp, gold)
+  let grantedXp = if hero.level in 1 ..< HeroMaxLevel:
+    min(max(0, xp), max(0, xpToReachLevel(HeroMaxLevel) -
+      xpToReachLevel(hero.level) - hero.xp))
+  else: 0
+  world.addRewardEffect(hero.id, victim, position, grantedXp, gold)
   when defined(replayEvents):
     let related = world.deathEvent(victim)
     world.valueEvent(XpGained, victim, hero.id, cause, 0,
-      hero.totalXp, hero.totalXp + xp, xp, related)
+      hero.totalXp, hero.totalXp + grantedXp, grantedXp, related)
     world.valueEvent(GoldGained, victim, hero.id, cause, 0,
       hero.gold, hero.gold + gold, gold, related)
-  hero.xp += xp
-  hero.totalXp += xp
+  hero.xp += grantedXp
+  hero.totalXp += grantedXp
   hero.gold += gold
   while hero.level < hero.class.heroLevelCap and
       hero.xp >= xpForNextLevel(hero.level):
@@ -1525,6 +1525,10 @@ proc gainRewards(
       world.valueEvent(LevelChanged, hero.id, hero.id, LevelUp, 0,
         beforeLevel, hero.level, 1)
     hero.refreshHeroStats(world, LevelUp)
+
+  if hero.level == HeroMaxLevel:
+    hero.xp = 0
+    hero.creepXpRemainder = 0
 
 proc gainCreepRewards(world: World, creep: Footman, source: int32) =
   ## Shares one XP pool, reserving 15 percent for an eligible last hitter.

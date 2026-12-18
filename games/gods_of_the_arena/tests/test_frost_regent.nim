@@ -35,7 +35,7 @@ doAssert FrostRegent.heroMaxMana(1) == 234
 doAssert FrostRegent.heroMaxMana(25) == 1248
 doAssert FrostRegent.heroMovePerTick(1) == FrostRegent.heroMovePerTick(25)
 doAssert FrostRegent.heroLevelCap == 25
-doAssert Ranger.heroLevelCap == 20
+doAssert Ranger.heroLevelCap == 25
 block:
   let w = fixture()
   doAssert w.heroSightRange(w.heroes[0]) == referenceDistance(1800)

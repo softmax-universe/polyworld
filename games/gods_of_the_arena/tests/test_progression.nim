@@ -117,13 +117,13 @@ block:
   for slot in HeroAbilitySlot:
     world.reject(slot.ord.int32, ActionAbilityMaxLevel)
 
-echo "Testing ultimate gates at levels six, twelve and eighteen"
+echo "Testing ultimate gates at levels six, eleven and sixteen"
 block:
   let
     game = quietGame()
     hero = game.world.heroes[0]
   for rank in 1'i32 .. 3'i32:
-    hero.level = int(rank * 6 - 1)
+    hero.level = int(6 + (rank - 1) * 5 - 1)
     game.world.reject(3, ActionHeroLevelRequired)
     inc hero.level
     doAssert game.world.applyLevelAbility(hero.id, 3)
@@ -210,7 +210,7 @@ for class in HeroClass:
       of Restore:
         doAssert hero.mana >= mana + spec.restore, $ability
 
-echo "Testing every level strengthens ranked effects without changing cast costs"
+echo "Testing hero level never amplifies ranked spell effects"
 for ability in Ability:
   for rank in 0'i32 .. ability.abilitySpec.slot.abilityMaxLevel:
     let base = ability.abilitySpec(rank)
@@ -220,14 +220,6 @@ for ability in Ability:
       ability.abilitySpec(rank, HeroMaxLevel)
     for level in 2 .. HeroMaxLevel:
       var scaled = ability.abilitySpec(rank, level)
-      let potency = if base.targetKind == LegacySpellTarget:
-        100 + 5 * (min(level, 20) - 1) else: 100
-      doAssert scaled.damage == base.damage * potency div 100
-      doAssert scaled.heal == base.heal * potency div 100
-      doAssert scaled.restore == base.restore * potency div 100
-      scaled.damage = base.damage
-      scaled.heal = base.heal
-      scaled.restore = base.restore
       doAssert scaled == base
 
 echo "Testing pending casts keep rank and caster level across upgrades and restore"

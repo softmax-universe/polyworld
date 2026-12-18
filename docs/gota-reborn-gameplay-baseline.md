@@ -18,6 +18,10 @@ an unresolved value without map/engine verification. Any discrepancy remains
 explicitly unresolved until traced. Proposed GotA choices, such as a diagnostic
 match limit, remain separate from reference rules.
 
+Subsequent implementation notes: [Frost Regent](gota-reborn-frost-regent.md) and
+[shared leveling](gota-reborn-leveling.md). The table below records the audit at
+the revision named above.
+
 ## Highest-impact differences
 
 | System | Current GotA | 6.78c baseline / proposed direction | Why it matters |

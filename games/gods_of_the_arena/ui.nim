@@ -504,12 +504,12 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
         maxHp: hero.maxHp.float32,
         mana: hero.mana.float32,
         maxMana: hero.maxMana.float32,
-        xp: hero.xp,
+        xp: (if hero.level == HeroMaxLevel: xpToReachLevel(HeroMaxLevel) else: hero.xp),
         nextXp:
           if hero.level < HeroMaxLevel:
             xpForNextLevel(hero.level)
           else:
-            hero.xp,
+            xpToReachLevel(HeroMaxLevel),
         gold: hero.gold,
         level: hero.level,
         damage: hero.heroAttackDamage,

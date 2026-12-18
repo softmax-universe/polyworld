@@ -84,8 +84,9 @@ already-started airborne pause.
 
 GotA adapts that pause as an independent airborne action/movement disable,
 reported through existing stun observation fields, followed by a normal stun.
-Ordinary dispels cannot free the airborne phase. The separate phases round up
-to existing 30ms ticks. The visual-lift follow-up below adds the scripted height
+Ordinary dispels cannot free the airborne phase. The wave-contact plus airborne deadline now rounds once to the existing 30ms
+clock; the following stun duration retains its own quantization. See the
+gameplay-160 phase follow-up below. The visual-lift follow-up below adds the scripted height
 curve. Native PauseUnit freezing of other buff timers, exact landing-helper
 missile priority, overlapping native pauses, special invulnerability/group-preseed
 rules and ancient categories are not fully reproduced. The status model does not pretend that every stun is a
@@ -283,8 +284,9 @@ uses 20ms callbacks. The peak is 375 reference units. This is the local
 map's authored curve, not a replacement physics trajectory.
 
 GotA now renders that lift for living hero and creep victims during the
-existing airborne phase. A pure query derives the phase from the retained
-landing deadline, using the established 30ms simulation quantization. Models,
+existing airborne phase. A pure query originally derived the phase from the retained landing deadline.
+The gameplay-160 follow-up below retains the scheduled contact phase directly,
+using the established 30ms simulation quantization. Models,
 health/name labels, selection and picking volumes, attached effects and action
 camera subjects share the lifted render point. Previous/current visual poses
 include lift so the existing interpolation also smooths vertical motion.
@@ -362,3 +364,51 @@ observations, controls and tooltips (seven modules), plus the native GotA build.
 Archive SHA-256 and A0MN’s normal-rank `npng` entries were verified; embedded
 guide matches its Markdown source. The exported GLB and preview remain ignored
 local review artifacts; no downloaded map or extracted source is tracked.
+
+
+## Wave-contact and landing phase — gameplay 160
+
+O11 schedules wave samples at 0.0625-second intervals. EP4 passes 0.52 seconds
+to the airborne helper, and IK1's `0.02 / 0.52 × duration` callback reaches
+IY1's landing branch on callback 26. For normal ranks, a victim first contacted
+by sample N therefore has a scheduled landing at `N × 62.5ms + 520ms` after
+wave release.
+
+The earlier adapter rounded the contact to a simulation step, then added a
+separately rounded 520ms flight. It scheduled the first landing at release +
+630ms instead of rounding the combined 582.5ms deadline to release + 600ms.
+The same extra 30ms affected all seven normal wave samples.
+
+Each impact now retains its scheduled contact tick and sub-tick phase in half-
+milliseconds. The landing deadline rounds the combined source intervals once.
+The airborne lock lasts only until that deadline. The visible IY1 curve uses
+the same contact phase, rather than reconstructing a fresh start by subtracting
+an already-rounded duration from the landing deadline. Damage, visible landing
+and post-landing stun thus share the corrected clock. For the first sample,
+the peak is observed 330ms after release instead of 360ms.
+
+An overdue wave callback uses the current published actor positions as before.
+If its landing deadline is already due, it resolves the landing immediately
+instead of inventing a fresh 520ms pause. This does not reconstruct historical
+positions, native callback priority, nested pauses or historical floating-point
+timer drift. The source-authored intervals are represented on GotA's 30ms
+clock; exact Warcraft runtime event ordering remains an adapter.
+
+New phase fields participate in existing impact hashing and snapshot copies.
+Gameplay version 160 excludes older-rule replays; tape container remains 9.
+Hero stats, damage, radius, distance, costs, cooldowns, rank gates, original
+names, colorful icons and the procedural critter form are unchanged.
+
+The new deadline regression fails before the fix and passes for every rank and
+all seven samples. It checks no early damage, exact landing damage, contact
+phase fields, phase-sensitive hashes, independent restore/replay and overdue
+landing idempotence. Existing curve tests now sample the same authored formula
+from the retained contact phase. The synthetic overlapping-flight fixture
+explicitly supplies its contact time; corpse/revival and overlap tests retain
+their original lifetime rules.
+
+Phase validation passed: Hexcaster, critter forms, Frost Regent, Veilbinder,
+content, base, spells, abilities, replays, host, controls, tooltips, observations
+and attacks (14 modules), plus the native GotA build. Archive SHA-256 and the
+O11/EP4/IK1/IY1 timing chain were rechecked; embedded guide matches Markdown.
+The downloaded archive and extracted source remain ignored and untracked.

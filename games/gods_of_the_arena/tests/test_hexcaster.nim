@@ -85,7 +85,7 @@ for rank in 1'i32 .. 4:
   w.advance(2)
   doAssert w.heroes[1].hexState.airTicks==0
   w.advance(1)
-  doAssert w.heroes[1].hexState.airTicks==millisecondsToTicks(520)
+  doAssert w.heroes[1].hexState.airTicks==w.spikeImpacts[0].lands-w.tick
   doAssert w.heroes[1].hp==10000 and w.spikeImpacts.len==1
   let land=w.spikeImpacts[0].lands
   w.advance(land-w.tick-1)
@@ -492,10 +492,10 @@ for rank in 1'i32 .. 4:
   w.advance(3)
   let impact=w.spikeImpacts[0]
   let origin=w.heroes[1].position
-  doAssert w.riftspikeLift(101)==0
+  doAssert w.riftspikeLift(101)==referenceDistance(231)
   let pending=w.clone()
   # IY1's authored 20ms curve sampled on the existing 30ms display clock.
-  let heights=[231'i32,275,294,326,339,359,366,374,375,371,366,350,339,311,294,254,231]
+  let heights=[254'i32,294,311,339,350,366,371,375,374,366,359,339,326,294,275,231]
   for height in heights:
     w.advance(1)
     doAssert w.riftspikeLift(101)==referenceDistance(height)
@@ -506,7 +506,7 @@ for rank in 1'i32 .. 4:
   doAssert w.heroes[1].position==origin
   let hash=Game(world:w).stateHash()
   w.restore(pending)
-  w.advance(millisecondsToTicks(520))
+  w.advance(impact.lands-w.tick)
   doAssert Game(world:w).stateHash()==hash and w.riftspikeLift(101)==0
 
 block:
@@ -514,21 +514,68 @@ block:
   w.footmen[0].position=w.heroes[1].position
   w.release(Riftspikes,1)
   w.advance(3+9)
-  doAssert w.riftspikeLift(1000)==referenceDistance(375)
-  doAssert w.riftspikeLift(101)==referenceDistance(375)
+  doAssert w.riftspikeLift(1000)==referenceDistance(374)
+  doAssert w.riftspikeLift(101)==referenceDistance(374)
   let pending=w.clone()
   w.heroes[1].hp=0;w.heroes[1].state=Dying
   doAssert w.riftspikeLift(101)==0
   w.advance(1)
   w.heroes[1].hp=10000;w.heroes[1].state=Marching
-  doAssert w.riftspikeLift(101)==referenceDistance(371) # Same original phase.
+  doAssert w.riftspikeLift(101)==referenceDistance(366) # Same original phase.
   w.restore(pending)
-  doAssert w.riftspikeLift(101)==referenceDistance(375)
+  doAssert w.riftspikeLift(101)==referenceDistance(374)
   # Overlap uses the latest flight's pose; damage clocks stay independent.
-  w.spikeImpacts.add SpikeImpact(source:100,target:101,rank:1,
+  w.spikeImpacts.add SpikeImpact(source:100,target:101,rank:1,liftStarted:w.tick,
     lands:w.tick+millisecondsToTicks(520))
   doAssert w.riftspikeLift(101)==0
   w.advance(1)
   doAssert w.riftspikeLift(101)==referenceDistance(231)
+
+echo "Checking lift landing clocks retain the authored 62.5ms contact phase"
+for rank in 1'i32 .. 4:
+  for sample in 1'i32 .. 7:
+    let w=fixture()
+    w.heroes[1].position=WorldPoint(z:referenceDistance(sample*100+149))
+    # Keep other actors out of the sampled circles.
+    w.footmen.setLen(0)
+    let released=w.tick
+    w.release(Riftspikes,rank)
+    w.advance((sample*125+59) div 60)
+    doAssert w.spikeImpacts.len==1
+    let impact=w.spikeImpacts[0]
+    let expected=released+(sample*125+1040+59) div 60
+    doAssert impact.lands==expected
+    doAssert impact.liftStarted==released+sample*125 div 60
+    doAssert impact.liftSubtick==sample*125 mod 60
+    let pending=w.clone()
+    let before=Game(world:w).stateHash()
+    inc w.spikeImpacts[0].liftSubtick
+    doAssert Game(world:w).stateHash()!=before
+    w.restore(pending)
+    doAssert Game(world:w).stateHash()==before
+    w.advance(expected-w.tick-1)
+    doAssert w.heroes[1].hp==10000
+    w.advance(1)
+    doAssert w.heroes[1].hp==10000-Riftspikes.abilitySpec(rank).damage*75 div 100
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    w.advance(expected-w.tick)
+    doAssert Game(world:w).stateHash()==hash
+
+block:
+  let w=fixture()
+  w.footmen.setLen(0)
+  w.release(Riftspikes,4)
+  w.tick+=ticks(2) # Every scheduled contact and landing is already due.
+  let pending=w.clone()
+  w.advanceSpells()
+  doAssert w.heroes[1].hp==10000-Riftspikes.abilitySpec(4).damage*75 div 100
+  doAssert w.spikeImpacts.len==0 and w.heroes[1].hexState.airTicks==0
+  let hash=Game(world:w).stateHash()
+  w.restore(pending);w.advanceSpells()
+  doAssert Game(world:w).stateHash()==hash
+  let hp=w.heroes[1].hp
+  w.advanceSpells()
+  doAssert w.heroes[1].hp==hp # No repeated landing on another same-step update.
 
 echo "Hexcaster tests passed"

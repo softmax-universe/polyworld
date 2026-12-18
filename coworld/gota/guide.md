@@ -1027,7 +1027,8 @@ victims hit farther along the wave; later upgrades do not change them. A victim
 revived before landing still receives the pending damage and stun; revival after
 that deadline does not. The airborne victim is visibly lifted along the map’s
 scripted curve, peaking at 375 reference units; its simulation coordinates stay
-on the ground and its existing landing damage/stun timing is unchanged.
+on the ground. Wave contacts follow the 62.5ms schedule; each landing and
+visible lift share that scheduled contact phase, avoiding an extra rounded tick.
 W Critter Curse disables attacks, spells, items and evasion,
 replacing base movement speed with 100 while preserving supported auras and
 resistances. Living transformed heroes and creeps appear as an original purple

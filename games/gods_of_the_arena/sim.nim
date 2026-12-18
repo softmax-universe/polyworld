@@ -92,6 +92,7 @@ type
     excessMana*: bool
   SpikeImpact* = object
     source*, target*, rank*, lands*: int32
+    liftStarted*, liftSubtick*: int32 # Contact tick plus half-milliseconds within it.
   WinterStatus* = object
     novaTicks*, fieldTicks*, bindTicks*, auraRank*, auraTicks*: int32
     selfMilliseconds*, selfRemainder*, channelEnds*: int32
@@ -7266,6 +7267,11 @@ proc applyCritterCurse*(world:World,target,source,rank:int32) =
     world.interruptPortal(hero)
   elif c>=0:curse(world.footmen[c])
 
+proc landRiftspikes(world:World,impact:SpikeImpact) =
+  let spec=Riftspikes.abilitySpec(impact.rank)
+  world.hitTarget(UnitHit,impact.target,spec.damage,impact.source,AbilityEffect,Riftspikes.ord.int32)
+  world.applyControl(impact.target,StunControl,spec.controlTicks,impact.source,Riftspikes.ord.int32)
+
 proc updateHexMechanics*(world:World) =
   template state(unit:untyped) =
     unit.hexState.airTicks=0
@@ -7301,10 +7307,7 @@ proc updateHexMechanics*(world:World) =
     world.spikeImpacts[write]=impact
     inc write
   world.spikeImpacts.setLen(write)
-  for impact in landings:
-    let spec=Riftspikes.abilitySpec(impact.rank)
-    world.hitTarget(UnitHit,impact.target,spec.damage,impact.source,AbilityEffect,Riftspikes.ord.int32)
-    world.applyControl(impact.target,StunControl,spec.controlTicks,impact.source,Riftspikes.ord.int32)
+  for impact in landings:world.landRiftspikes(impact)
 
 proc riftspikeLift*(world:World,id:int32):int32 =
   ## Presentation offset only: IY1 sets 375-(callback-13)^2 reference units.
@@ -7312,8 +7315,8 @@ proc riftspikeLift*(world:World,id:int32):int32 =
   if world.spikeImpacts.len==0:return
   for impact in world.spikeImpacts:
     if impact.target==id and world.tick<impact.lands:
-      let started=impact.lands-millisecondsToTicks(520)
-      let callback=(world.tick-started)*TickMilliseconds div 20
+      let elapsedHalfMs=(world.tick-impact.liftStarted)*TickMilliseconds*2-impact.liftSubtick
+      let callback=max(0'i32,elapsedHalfMs) div 40
       if callback>0 and callback<26:
         let offset=callback-13
         result=referenceDistance(375-offset*offset)
@@ -7346,10 +7349,20 @@ proc advanceRiftspikes(world:World,spell:var SpellCast) =
       if enemy and unit.hp>0 and unit.state!=Dying and unit.id notin spell.hitIds and
           not world.spellBlocked(unit.id,Riftspikes) and within(point,unit.position,referenceDistance(150)):
         spell.hitIds.add unit.id
-        world.spikeImpacts.add SpikeImpact(source:spell.heroId,target:unit.id,rank:spell.level,
-          lands:world.tick+millisecondsToTicks(520))
-        unit.hexState.airTicks=millisecondsToTicks(520)
-        world.applyControl(unit.id,StunControl,millisecondsToTicks(520),spell.heroId,Riftspikes.ord.int32)
+        # O11 contact is step * 62.5ms; IK1's flight ends 520ms later.
+        # Keep half-millisecond phase instead of rounding both intervals.
+        const HalfMsPerTick=TickMilliseconds*2
+        let contact=spell.effectStep*125
+        let impact=SpikeImpact(source:spell.heroId,target:unit.id,rank:spell.level,
+          liftStarted:spell.effectStarted+contact div HalfMsPerTick,
+          liftSubtick:contact mod HalfMsPerTick,
+          lands:spell.effectStarted+(contact+1040+HalfMsPerTick-1) div HalfMsPerTick)
+        if impact.lands<=world.tick:
+          world.landRiftspikes(impact)
+        else:
+          world.spikeImpacts.add impact
+          unit.hexState.airTicks=impact.lands-world.tick
+          world.applyControl(unit.id,StunControl,unit.hexState.airTicks,spell.heroId,Riftspikes.ord.int32)
         when typeof(unit) is Hero:
           unit.castPoseUntil=0
           unit.hasQueuedCast=false

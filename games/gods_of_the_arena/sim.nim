@@ -477,6 +477,13 @@ type
     tick, source, target: int32
   DeathReward = object
     target, source: int32
+  NeutralWave* = object
+    source*, started*, travelled*, remaining*: int32
+    spell*: NeutralSpell
+    origin*, previous*, position*: WorldPoint
+    direction*: Heading
+    hitIds*: seq[int32]
+
   CollisionUnit = object
     body: Body
     index: int
@@ -492,6 +499,7 @@ type
       eventTick: int32
     heroSpawns*: array[2, WorldPoint]
     casts*: seq[SpellCast]
+    neutralWaves*: seq[NeutralWave]
     scars*: seq[ScarStack]
     grudges*: seq[GrudgeTimer]
     guardianStarts*: seq[AttackStart]
@@ -5769,6 +5777,17 @@ proc updateNeutralSpells*(world: World) =
           world.valueEvent(Healing,caster.id,world.footmen[patient].id,NeutralAbility,spell.ord.int32,
             before,world.footmen[patient].hp,spec.restoreHp)
         continue
+      if spec.waveDistance > 0:
+        var delta = WorldPoint(x:caster.neutralCast.aimX-caster.position.x,
+          z:caster.neutralCast.aimZ-caster.position.z)
+        if delta.x == 0 and delta.z == 0:
+          delta = WorldPoint(x:caster.facing.x,z:caster.facing.z)
+        if delta.x == 0 and delta.z == 0: delta.z = WorldScale
+        let direction = scaledPlanar(delta,WorldScale)
+        world.neutralWaves.add NeutralWave(source:caster.id,spell:spell,started:world.tick,
+          origin:caster.position,previous:caster.position,position:caster.position,
+          direction:heading(direction.x,direction.z),remaining:spec.maxDamage)
+        continue
       template impact(target:untyped,heroTarget:static bool) =
         let organic = when heroTarget: true else: not target.siege
         if (spell != SeismicCrash or organic) and target.hp > 0 and target.state != Dying and target.hexState.airTicks == 0 and
@@ -5804,20 +5823,96 @@ proc updateNeutralSpells*(world: World) =
         world.footmen[i].swingTicks = -1
       continue
     var nearby = false
+    var aim: WorldPoint
+    var aimId = 0'i32
+    var closest = int64.high
+    let castRange = if spec.castRange > 0: spec.castRange else: spec.radius
     template consider(target:untyped,heroTarget:static bool) =
       let organic = when heroTarget: true else: not target.siege
       if (spell != SeismicCrash or organic) and target.hp > 0 and target.state != Dying and target.hexState.airTicks == 0 and
           not world.untargetable(target.id) and not world.spellImmune(target.id) and
-          within(caster.position,target.position,referenceDistance(spec.radius)) and
-          caster.campCanSee(target.position,(spec.radius+127) div 128): nearby = true
+          within(caster.position,target.position,referenceDistance(castRange)) and
+          caster.campCanSee(target.position,(castRange+127) div 128):
+        nearby = true
+        let distance = distanceSquared(caster.position,target.position)
+        if distance < closest or (distance == closest and (aimId == 0 or target.id < aimId)):
+          closest = distance
+          aim = target.position
+          aimId = target.id
     for hero in world.heroes:
       if not hero.effects.invisible(world.tick) and not hero.hasRuneBuff(Concealment): consider(hero,true)
     for target in world.footmen:
       if target.camp == 0 and not target.ward and not target.effects.invisible(world.tick): consider(target,false)
     if nearby:
+      if spec.waveDistance > 0 and aim.x == caster.position.x and aim.z == caster.position.z:
+        var direction = WorldPoint(x:caster.facing.x,z:caster.facing.z)
+        if direction.x == 0 and direction.z == 0: direction.z = WorldScale
+        aim = caster.position + scaledPlanar(direction,WorldScale)
+      world.footmen[i].neutralCast.aimX = aim.x
+      world.footmen[i].neutralCast.aimZ = aim.z
       world.footmen[i].neutralCast.started = world.tick
       world.footmen[i].neutralCast.release = world.tick + millisecondsToTicks(spec.castPointMs)
       world.footmen[i].swingTicks = -1
+
+proc waveRadius*(wave: NeutralWave, distance: int32): int32 =
+  let spec = wave.spell.spellSpec
+  referenceDistance(spec.radius) + int32(int64(referenceDistance(spec.finalRadius-spec.radius)) *
+    distance div referenceDistance(spec.waveDistance))
+
+proc waveContact*(wave: NeutralWave, first, last: int32, point: WorldPoint): bool =
+  ## Swept planar center test: do not skip thin targets between tick samples.
+  let a = wave.origin + scaledPlanar(WorldPoint(x:wave.direction.x,z:wave.direction.z),first)
+  let b = wave.origin + scaledPlanar(WorldPoint(x:wave.direction.x,z:wave.direction.z),last)
+  let dx = int64(b.x)-a.x
+  let dz = int64(b.z)-a.z
+  let lengthSquared = dx*dx+dz*dz
+  let projection = if lengthSquared > 0:
+      clamp((int64(point.x)-a.x)*dx+(int64(point.z)-a.z)*dz,0'i64,lengthSquared)
+    else: 0'i64
+  var closest = a
+  var distance = first
+  if lengthSquared > 0:
+    closest.x += int32(dx*projection div lengthSquared)
+    closest.z += int32(dz*projection div lengthSquared)
+    distance += int32(int64(last-first)*projection div lengthSquared)
+  within(closest,point,wave.waveRadius(distance))
+
+proc advanceNeutralWaves*(world: World) =
+  var write = 0
+  for old in world.neutralWaves:
+    var wave = old
+    let spec = wave.spell.spellSpec
+    if world.tick <= wave.started:
+      world.neutralWaves[write] = wave
+      inc write
+      continue
+    let first = wave.travelled
+    let last = min(referenceDistance(spec.waveDistance),first+referenceStep(spec.waveSpeed))
+    wave.previous = wave.position
+    wave.position = wave.origin + scaledPlanar(WorldPoint(x:wave.direction.x,z:wave.direction.z),last)
+    var contacts: seq[tuple[id:int32,along:int64]]
+    template consider(target:untyped) =
+      if target.hp > 0 and target.state != Dying and target.hexState.airTicks == 0 and
+          target.id notin wave.hitIds and not world.untargetable(target.id) and
+          not world.spellImmune(target.id) and wave.waveContact(first,last,target.position):
+        contacts.add (target.id,(int64(target.position.x)-wave.origin.x)*wave.direction.x +
+          (int64(target.position.z)-wave.origin.z)*wave.direction.z)
+    for hero in world.heroes: consider(hero)
+    for target in world.footmen:
+      if target.camp == 0 and not target.ward: consider(target)
+    contacts.sort(proc(a,b:tuple[id:int32,along:int64]):int =
+      if a.along != b.along: cmp(a.along,b.along) else: cmp(a.id,b.id))
+    for contact in contacts:
+      if wave.remaining <= 0: break
+      let damage = min(spec.damage,wave.remaining)
+      wave.remaining -= damage
+      wave.hitIds.add contact.id
+      world.hitTarget(UnitHit,contact.id,damage,wave.source,NeutralAbility,wave.spell.ord.int32)
+    wave.travelled = last
+    if last < referenceDistance(spec.waveDistance) and wave.remaining > 0:
+      world.neutralWaves[write] = wave
+      inc write
+  world.neutralWaves.setLen(write)
 
 proc updateNeutral(world: World, unit: var Footman,
     targets: TargetSpace) {.measure.} =
@@ -10689,6 +10784,9 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(shot.position)
     hash.addHashy(shot.started)
     hash.addHashy(shot.impact)
+  hash.addHashy(world.neutralWaves.len)
+  for wave in world.neutralWaves: hash.addHashy(wave)
+
   hash.addHashy(world.stats)
   uint64(hash)
 
@@ -10923,6 +11021,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   for started in world.guardianStarts:world.guardianAttackStart(started.source,started.target)
   world.guardianStarts.setLen(0)
   world.advanceTowerShots()
+  world.advanceNeutralWaves()
   world.resolveCombat()
   world.updateWards()
   # Movement changed the indexed positions before the second camp update.

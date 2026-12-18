@@ -24,7 +24,7 @@ type
     glow: SpellMesh
     trail: SpellMesh
     fireball: SpellMesh
-    portalRing, portalTube, neutralRing: SpellMesh
+    portalRing, portalTube, neutralRing, neutralLine, neutralWaveRing: SpellMesh
 
 proc initSpellRenderer*(): SpellRenderer =
   ## Creates the shared spell mesh shader and reusable geometry buffer.
@@ -368,6 +368,24 @@ proc drawNeutralCasts(effects: var SpellRenderer, world: World,
     var point = unit.position.spellPoint()
     if not world.effectVisible(viewMode,point): continue
     point.y = mapHeight(point) + 0.08
+    let spec = spell.spellSpec
+    if spec.waveDistance > 0:
+      var line = ring
+      line.shape = AoeCapsuleShape
+      line.pivot = CenterPivot
+      line.width = referenceDistance(spec.finalRadius*2).float32 / WorldScale.float32
+      line.length = referenceDistance(spec.waveDistance).float32 / WorldScale.float32
+      line.startColor = vec4(0.65,0.25,1,0.3)
+      line.endColor = line.startColor
+      if effects.neutralLine.vertices.len == 0: effects.neutralLine = buildFxMesh(line)
+      effects.renderer.uploadFxMesh(effects.neutralLine)
+      let angle = arctan2((casting.aimX-unit.position.x).float32,(casting.aimZ-unit.position.z).float32)
+      var center = point + vec3(sin(angle),0,cos(angle)) *
+        (referenceDistance(spec.waveDistance).float32/WorldScale.float32/2)
+      center.y = mapHeight(center)+0.08
+      effects.renderer.drawFxMesh(line,viewProjection,translate(center)*rotateY(angle),
+        (world.tick.float32+alpha)/TickRate.float32,0.5)
+      continue
     let flashing = casting.flashUntil > world.tick
     let opacity = if flashing: 0.95'f else: 0.45'f
     ring.startColor = if spell == GroundRupture: vec4(1,0.65,0.1,opacity)
@@ -379,6 +397,32 @@ proc drawNeutralCasts(effects: var SpellRenderer, world: World,
     effects.renderer.drawFxMesh(ring,viewProjection,translate(point),
       (world.tick.float32+alpha)/TickRate.float32,0.5,
       sizeScale=referenceDistance(spell.spellSpec.radius).float32/WorldScale.float32)
+
+proc drawNeutralWaves(effects: var SpellRenderer, world: World,
+    viewProjection: Mat4, alpha: float32, viewMode: int32) =
+  var ring = defaultFxSettings()
+  ring.shape = RingShape
+  ring.radius = 1
+  ring.innerRadius = 0.6
+  ring.radialSegments = 48
+  ring.texture = StreakTexture
+  ring.blendMode = AdditiveBlend
+  ring.startColor = vec4(0.7,0.25,1,0.9)
+  ring.endColor = vec4(0.2,0.6,1,0.1)
+  ring.waveAmp = 0.08
+  ring.waveFreq = 8
+  ring.waveSpeed = 4
+  for wave in world.neutralWaves:
+    var point = mix(wave.previous.spellPoint(),wave.position.spellPoint(),alpha)
+    if not world.effectVisible(viewMode,point): continue
+    point.y = mapHeight(point)+0.1
+    if effects.neutralWaveRing.vertices.len == 0: effects.neutralWaveRing = buildFxMesh(ring)
+    effects.renderer.uploadFxMesh(effects.neutralWaveRing)
+    effects.renderer.drawFxMesh(ring,viewProjection,translate(point),
+      (world.tick.float32+alpha)/TickRate.float32,0.5,
+      sizeScale=wave.waveRadius(wave.travelled).float32/WorldScale.float32)
+    effects.drawGlow(viewProjection,translate(point+vec3(0,0.15,0)),vec3(0.65,0.2,1),
+      (world.tick.float32+alpha)/TickRate.float32,0.8)
 
 proc drawSpells*(
     effects: var SpellRenderer,
@@ -393,6 +437,7 @@ proc drawSpells*(
     seconds = time / TickRate.float32
   effects.drawTowerShots(world, viewProjection, alpha, viewMode)
   effects.drawNeutralCasts(world, viewProjection, alpha, viewMode)
+  effects.drawNeutralWaves(world, viewProjection, alpha, viewMode)
   var write = 0
   for area in effects.areas:
     for spell in world.casts:
@@ -925,3 +970,5 @@ proc closeSpellRenderer*(effects: var SpellRenderer) =
   effects.portalRing = default(SpellMesh)
   effects.portalTube = default(SpellMesh)
   effects.neutralRing = default(SpellMesh)
+  effects.neutralLine = default(SpellMesh)
+  effects.neutralWaveRing = default(SpellMesh)

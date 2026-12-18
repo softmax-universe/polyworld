@@ -1,5 +1,8 @@
 # Close-range neutral spellcasting — gameplay 189
 
+Update: [gameplay 191](gota-reborn-neutral-waves.md) adds Briar Overseer
+travelling wave attacks and its 600-mana resource pool.
+
 Update: [gameplay 190](gota-reborn-neutral-healing.md) adds the small-camp
 healer, its authored mana regeneration and a friendly mana aura.
 

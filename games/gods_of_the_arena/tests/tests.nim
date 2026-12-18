@@ -20,6 +20,7 @@ import
   test_neutral_passives,
   test_neutral_spells,
   test_neutral_healing,
+  test_neutral_waves,
   test_neutral_guards,
   test_boss_progression,
   test_boss_combat,

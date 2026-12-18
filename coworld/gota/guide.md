@@ -901,7 +901,9 @@ W Searing Grudge deals 15/21/27/33 magical damage each second for
 deny. The caster gains 8% movement per affected enemy, up to 48%. Its last
 callback removes the slow helper before dealing the final damage pulse. If
 opposing casters curse one neutral target, an earlier expiry removes their
-shared slow helper while the other damage timer continues.
+shared slow helper while the other damage timer continues. The movement bonus
+is sampled every 0.1s; its clock keeps running through death, buyback and normal
+respawn. Revival does not restart the sampling phase.
 Passive E Reprisal Whirl has a uniform 17% chance on an enemy attack start to
 deal 100/135/170/205 physical damage within 300 units, with a 0.55/0.5/0.45/0.4s
 internal cooldown. R Severing Verdict executes at or below 300/450/625 HP,

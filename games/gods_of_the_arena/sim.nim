@@ -5061,6 +5061,11 @@ proc updateFootman(world: World, footman: var Footman,
       goal = buildingAim(objective, footman.position)
   world.followCreepPath(footman, goal)
 
+proc clearGuardianLifeState(hero: Hero) =
+  # N73's repeating aura trigger survives death and revival. Clear temporary
+  # combat buffs without restarting that independent 0.1-second clock.
+  hero.guardian=GuardianStatus(auraMilliseconds:hero.guardian.auraMilliseconds)
+
 proc respawn(world: World, hero: Hero) =
   ## Restores a fallen hero and records the new life's resource adjustments.
   when defined(replayEvents):
@@ -5102,7 +5107,7 @@ proc respawn(world: World, hero: Hero) =
   hero.veil.clearVeilBuffs()
   hero.clearNightLife()
   hero.ember=EmberStatus()
-  hero.guardian=GuardianStatus()
+  hero.clearGuardianLifeState()
   hero.hexState=HexState()
   hero.venom=VenomStatus()
   world.clearVenomTarget(hero.id,keepPosthumous=true)
@@ -5764,7 +5769,7 @@ proc die(world: World, hero: Hero) =
   hero.veil.clearVeilBuffs()
   hero.clearNightLife()
   hero.ember=EmberStatus()
-  hero.guardian=GuardianStatus()
+  hero.clearGuardianLifeState()
   hero.hexState=HexState()
   hero.venom=VenomStatus()
   world.clearVenomTarget(hero.id)

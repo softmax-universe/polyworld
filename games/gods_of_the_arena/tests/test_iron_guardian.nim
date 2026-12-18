@@ -414,4 +414,56 @@ for rank in 2'i32 .. 3:
     w.advance(spec.effectDelayTicks)
     doAssert Game(world:w).stateHash()==hash
 
+echo "Checking the Grudge aura clock survives death, corpse sampling and both revival paths"
+for rank in 1'i32 .. 4:
+  for initialPhase in [0'i32,20,50,80,90]:
+    let g=newGame(arena,100000,MatchPlayerCount,false,ReplayData(),drafting=false)
+    let w=g.world
+    w.camps.setLen(0);w.spawnTimerTicks=100000;w.heroTurnTicks=100000
+    w.preparationTicks=PreparationTicks
+    for hero in w.heroes:
+      hero.hp=0;hero.state=Dying;hero.deathTicks= -100000
+    for building in w.buildings.mitems:building.hp=0
+    let h=w.heroes[0]
+    h.class=IronGuardian;h.level=25;h.abilityLevels=[0'i32,rank,0,0]
+    h.maxHp=10000;h.hp=0;h.state=Marching;h.gold=100000
+    h.guardian=GuardianStatus(auraMilliseconds:initialPhase,callTicks:10,
+      spinTicks:10,victoryTicks:10,hungerTicks:10,hungerMovePercent:48)
+    g.tickWorld(nil)
+    var expected=(initialPhase+TickMilliseconds) mod 100
+    doAssert h.state==Dying and h.guardian.auraMilliseconds==expected
+    doAssert h.guardian.callTicks==0 and h.guardian.spinTicks==0 and
+      h.guardian.victoryTicks==0 and h.guardian.hungerTicks==0
+    # N53 has no life guard on its caster: a marked living enemy is counted
+    # on the continuing clock even while the provider is a corpse.
+    let enemy=w.heroes[5]
+    enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
+    enemy.place(WorldPoint(x:referenceDistance(2000)))
+    enemy.guardian.hungerTicks=ticks(100)
+    for step in 1 .. 4:
+      g.tickWorld(nil)
+      expected=(expected+TickMilliseconds) mod 100
+      doAssert h.guardian.auraMilliseconds==expected
+    doAssert h.guardian.hungerMovePercent==8
+    let corpse=w.clone()
+    doAssert w.applyBuyback(h.id)
+    doAssert h.guardian.auraMilliseconds==expected
+    doAssert h.guardian.hungerMovePercent==0 # Ordinary life-state cleanup remains.
+    let revived=g.stateHash()
+    w.restore(corpse)
+    doAssert w.applyBuyback(h.id)
+    doAssert g.stateHash()==revived
+    # Timer-based respawn passes through the same cleanup, with the due
+    # sample phase carried through the actor planning/publication buffers.
+    w.restore(corpse)
+    w.heroes[0].deathTicks=100000
+    let pending=w.clone()
+    g.tickWorld(nil)
+    doAssert w.heroes[0].state!=Dying and w.heroes[0].hp>0
+    doAssert w.heroes[0].guardian.auraMilliseconds==(expected+TickMilliseconds) mod 100
+    let respawned=g.stateHash()
+    w.restore(pending)
+    g.tickWorld(nil)
+    doAssert g.stateHash()==respawned
+
 echo "Iron Guardian tests passed"

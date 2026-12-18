@@ -227,3 +227,42 @@ Release-rank validation passed: Iron Guardian, content, base, spells, abilities,
 replays, host, controls, tooltips, observations, attacks and Stormbound Knight
 (12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
 synchronization were verified. No reference archive or extracted source is tracked.
+
+
+## Movement-aura clock through revival — gameplay 156
+
+N83 creates N73's trigger when the first ordinary A0S1 rank is learned.
+N73 registers N53 on a repeating 0.1-second timer. That trigger has no death
+listener, and N53 has neither a caster-life guard nor trigger destruction.
+Its living-enemy cohort filter applies to potential marked enemies, not to
+the caster. Thus the clock and marked-enemy sampling continue while its
+provider is dead; revival does not create a fresh timer.
+
+GotA already ran that sampler while dead, but its general hero death and
+respawn resets erased `guardian.auraMilliseconds`. Death could therefore
+restart the phase, and buyback or automatic respawn restarted it again.
+The lifecycle cleanup now retains just that elapsed timer phase while clearing
+the other temporary Guardian combat state as before. A due sample keeps its
+existing modulo-100 carry across the 30ms simulation steps. Actor publication,
+snapshots and hashes already preserve the field, so no additional persistent
+state is required.
+
+The six movement-helper amounts (+8 through +48%), origin-centered 9999-unit
+search, marked-target rules, damage pulses, hero attributes, spell ranks,
+unlock levels, original names and colorful ability paintings are unchanged.
+This establishes the scripted timer lifetime, not identical native helper
+buff acquisition/linger or historical death/revival event priority. The
+existing movement-buff cleanup and native aura adapters remain unchanged.
+Gameplay version 156 excludes older-rule replays; the tape container remains 9.
+
+The new regression fails with the old unconditional reset. At every W rank
+and five initial timer phases it checks real death cleanup, continued corpse
+sampling of a living marked enemy, exact phase on every step, buyback and
+automatic respawn, clearing of other temporary combat statuses, and exact
+snapshot/hash reproduction of both revival paths.
+
+Lifecycle validation passed: Iron Guardian, buybacks, progression, content, base,
+spells, abilities, replays, host, controls, tooltips, observations, attacks and
+Rime Huntress (14 modules), plus the native GotA build. The archive SHA-256,
+N73/N53/N83 timer lifetime and embedded guide mirror were verified. The map
+archive and extracted source remain ignored and untracked.

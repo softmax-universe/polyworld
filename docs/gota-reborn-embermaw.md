@@ -44,7 +44,7 @@ speed; hero levels do not automatically amplify spell damage. E is passive.
 | Slot / GotA name | DotA reference | Normal ranks |
 | --- | --- | --- |
 | Q / Faultbreaker | Earthshock | Self-centered 385-radius magical burst, 90/140/190/240 damage; 25/35/45/55% movement slow for 4s; 75 mana; 6s cooldown; 0.3s cast point |
-| W / Ravager's Tempo | Overpower | +400 attack speed; 3/4/5/6 attack-start budget, captured at cast; maximum 15s; 45/55/65/75 mana; 10s cooldown; 0.3s cast point |
+| W / Ravager's Tempo | Overpower | +400 attack speed; 3/4/5/6 attack-start budget, captured at release; maximum 15s; 45/55/65/75 mana; 10s cooldown; 0.3s cast point |
 | E / Rending Scars | Fury Swipes | Landed attacks add 15/20/25/30 physical damage per accumulated stack on that victim; each hit refreshes the 15s expiry |
 | R / Vital Furnace | Enrage | Adds floor(5/6/7% of current health) as flat attack damage, polled every 0.25s; 15s duration; 25s cooldown; zero mana; instant Berserk carrier |
 
@@ -172,3 +172,35 @@ attacks and Grove Sentinel passed (13 modules total), as did the native GotA
 build. The final distance check passed a dedicated rerun. Archive hash, JG3's
 global registration, Huth attributes, original icon paths, displayed names and
 embedded guide synchronization were verified. Reference inputs remain untracked.
+
+
+## Tempo release-rank follow-up — gameplay 135
+
+JC3 runs at EVENT_PLAYER_UNIT_SPELL_EFFECT and reads the caster's learned A1P9
+rank into the trigger. JB3 reads that saved rank and removes the speed helpers
+after `2 + rank` attack-start events. The old port captured rank at the beginning
+of the 0.3s windup, losing a charge after a legal mid-windup upgrade.
+
+Ravager's Tempo now captures its budget at release: 3/4/5/6 attack starts.
+Learning a rank during windup improves that cast; training afterward cannot add
+charges. The +400 attack speed, fifteen-second lifetime, canceled/missed-start
+counting, final-swing speed adapter, recast replacement and speed cap are
+unchanged. Stats, normal rank values and level gates are retained, with the
+existing colorful original icon.
+
+This establishes the scripted budget rank. Mana payment still uses the shared
+cast-start specification; native cost selection after mid-windup training is
+not runtime-verified. Gameplay version 135 excludes older-rule replays; the tape
+container remains 9. Existing native attack-event ordering limits still apply.
+
+The regression casts the actual ability, trains into ranks 2/3/4 during windup,
+then trains again after release when possible. Real combat ticks consume every
+attack start, with canceled swings still counting, and verify boosted timing
+through the final charge and exact budget exhaustion. Pending-cast restore
+reproduces the full combat hash. The budget regression fails on the old snapshot
+and passes with release-time capture.
+
+Release-budget validation passed: Embermaw, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks and Stormcaller
+(12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
+synchronization were verified. No reference archive or extracted source is tracked.

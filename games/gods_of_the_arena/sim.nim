@@ -7576,6 +7576,9 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   if hero.class == Ranger:
     hero.refreshRangerAuraValue()
     world.rebuildRangerAuraRecipients()
+  if spell.ability==WingedBoot:
+    # JC3 stores the learned rank at spell effect for JB3's attack budget.
+    spell.level=hero.abilityLevels[SecondaryAbility]
   if spell.ability in {CircuitSurge,SkyfireBolt,TempestReckoning}:
     # MZ3/MG3/M73 assign helper rank at spell effect, before chain limits.
     spell.level=hero.abilityLevels[slot]

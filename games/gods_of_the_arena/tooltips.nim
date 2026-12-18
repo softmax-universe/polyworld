@@ -172,7 +172,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Radius",tiles(spec.range))
   of WingedBoot:
     result.subtitle = rankLabel & " / Self cast / Attack speed"
-    result.description = "Grants 400 attack speed for up to fifteen seconds. Counts attack starts, including cancelled or missed attacks. Recasting refreshes the effect. Total speed is capped at five times base speed."
+    result.description = "Grants 400 attack speed for up to fifteen seconds. Counts attack starts, including cancelled or missed attacks. The attack-start budget captures the rank learned when casting finishes; later training does not add charges. Recasting refreshes the effect. Total speed is capped at five times base speed."
     result.rows.add ("Attack-start limit",$spec.extraTargets)
   of RageCrucible:
     result.subtitle = rankLabel & " / Passive / Stacking physical attacks"

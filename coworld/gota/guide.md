@@ -847,7 +847,9 @@ as flat attack damage for fifteen seconds, updated every quarter second and
 on supported hero spell-effect releases, including allied and enemy casts).
 Q costs 75 mana with a 6s cooldown; W costs 45/55/65/75 with a 10s cooldown;
 R costs no mana with a 25s cooldown. Q/W/E rank gates are 1/3/5/7, R 6/11/16.
-E is passive. The stable BASIC enum token remains `Berserker` (ID 9).
+E is passive. Ravager’s Tempo captures its attack-start budget from the rank
+learned when casting finishes; later training does not add charges to that cast.
+The stable BASIC enum token remains `Berserker` (ID 9).
 Spell-effect refreshes do not reset the quarter-second phase or extend the
 ultimate. Changing arrow-autocast mode and cancelled windups do not refresh it.
 Native item/manual-arrow event semantics and same-event ordering remain adapters.

@@ -282,4 +282,40 @@ block:
   doAssert h.ember.furnaceDamage==105 # Actual aura-toggle spell effect is global.
   doAssert h.ember.furnaceMilliseconds==phase
 
+echo "Checking Tempo captures the trained attack-start budget at release"
+for rank in 2'i32 .. 4:
+  let g=battle()
+  let w=g.world
+  let h=w.heroes[0]
+  let e=w.heroes[5]
+  h.level=7;h.abilityLevels=[0'i32,rank-1,0,0]
+  h.refreshHeroStats();h.hp=h.maxHp;h.mana=1000;h.maxMana=1000
+  h.spellsReady=false # Reinitialize charges after selecting the test kit.
+  doAssert w.applyCastTarget(h.id,SecondaryAbility.ord.int32,h.id)
+  w.advance(millisecondsToTicks(150))
+  doAssert h.ember.tempoTicks==0
+  let pending=w.clone()
+  doAssert w.applyLevelAbility(h.id,SecondaryAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  doAssert h.ember.tempoLimit==2+rank and h.ember.tempoStarts==0
+  doAssert h.ember.tempoTicks==ticks(15)
+  if rank<4:doAssert w.applyLevelAbility(h.id,SecondaryAbility.ord.int32)
+  doAssert w.applyAttackTarget(h.id,e.id)
+  for start in 1'i32 .. 2+rank:
+    h.swingTicks= -1;h.damageLanded=false
+    g.tickWorld(nil)
+    doAssert h.ember.tempoStarts==start
+    doAssert w.heroHitTicks(h)==millisecondsToTicks(60)
+    doAssert (h.ember.tempoTicks>0)==(start<2+rank)
+  let hash=g.stateHash()
+  w.restore(pending)
+  doAssert w.applyLevelAbility(h.id,SecondaryAbility.ord.int32)
+  w.advance(millisecondsToTicks(150))
+  if rank<4:doAssert w.applyLevelAbility(h.id,SecondaryAbility.ord.int32)
+  doAssert w.applyAttackTarget(h.id,e.id)
+  for start in 1'i32 .. 2+rank:
+    w.heroes[0].swingTicks= -1;w.heroes[0].damageLanded=false
+    g.tickWorld(nil)
+  doAssert g.stateHash()==hash
+
 echo "Embermaw tests passed"

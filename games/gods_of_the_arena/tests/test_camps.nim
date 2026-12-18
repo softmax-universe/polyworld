@@ -53,12 +53,13 @@ for size in [defaultConfig().mapSize]:
   let
     game = campGame(size)
     world = game.world
-  doAssert world.camps.len == 14
+  doAssert world.camps.len == 15 and world.camps[^1].boss
   var
     tiers: array[3, int]
     ids: HashSet[int32]
   for index, camp in world.camps:
     doAssert camp.started, "Camp did not fit: " & $size & " " & $index
+    if camp.boss: continue
     inc tiers[camp.tier - 1]
     doAssert camp.count in camp.tier .. (if camp.tier == 3: 5 else: camp.tier + 1)
     let pair = world.camps[index xor 1]
@@ -499,7 +500,7 @@ next i
   game.runBotDecisions()
   let vm = game.heroVms[0]
   doAssert not vm.failed, vm.lastError
-  doAssert vm.runtime.getGlobal("camps") == 14
+  doAssert vm.runtime.getGlobal("camps") == 15
   doAssert vm.runtime.getGlobal("tier") == world.camps[0].tier
   doAssert vm.runtime.getGlobal("x") ==
     mapCoordinate(world.camps[0].center.x, hero.team)

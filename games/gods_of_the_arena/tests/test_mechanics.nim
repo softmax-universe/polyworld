@@ -51,3 +51,38 @@ block detection:
   w.wards.add Ward(team: Team(1 - h.team.ord), position: h.position, expires: 100)
   g.tickWorld(nil)
   doAssert w.wards.len == 1 and w.wards[0].detecting
+
+block revival:
+  let g = arena()
+  let w = g.world
+  doAssert w.camps[^1].boss
+  let h = w.heroes[0]
+  w.relicDrop = h.position
+  w.relicExpires = ticks(360)
+  g.tickWorld(nil)
+  doAssert h.relicUntil > 0
+  h.hp = 0
+  g.tickWorld(nil)
+  doAssert h.reviving and not w.applyBuyback(h.id)
+  for i in 1..ticks(5): g.tickWorld(nil)
+  doAssert h.hp == h.maxHp and not h.reviving and h.deaths == 0
+
+block guardian:
+  let g = arena()
+  let w = g.world
+  g.tickWorld(nil)
+  let h = w.heroes[0]
+  var found = false
+  for mob in w.footmen.mitems:
+    if mob.boss:
+      doAssert mob.hp == 7500
+      found = true
+      mob.hp = 1
+      h.place(mob.position)
+      h.attackObjectId = mob.id
+  doAssert found
+  h.inventory[0] = PoisonPotion
+  h.itemCounts[0] = 1
+  w.rebuildVision()
+  doAssert w.applyUseItem(h.id, 0)
+  doAssert w.relicExpires > 0 and w.heroes[1].reliableGold == 200

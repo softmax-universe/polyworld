@@ -65,6 +65,7 @@ type
     detecting*: bool
     expires*: int32
   Camp* = object
+    boss*: bool
     center*: WorldPoint
     tier*, count*, appearance*: int
     state*: CampState
@@ -116,6 +117,7 @@ type
     armorRank*, armorTicks*, slowTicks*: int32
   Footman* = object
     id*: int32
+    boss*: bool
     empowered*, mega*: bool
     kind*: CreepKind
     camp*: int
@@ -187,6 +189,8 @@ type
     creepXpRemainder*: int
       ## Carries fractional shared creep XP between deaths.
     gold*: int
+    relicUntil*: int32
+    reviving*: bool
     buybackReady*: int32
     reliableGold*: int
     equipmentReady*: array[Item, int32]
@@ -415,6 +419,8 @@ type
     heroTurnStart*: int
     teamHeroKills*: array[2, int]
     teamHeroDeaths*: array[2, int]
+    relicDrop*: WorldPoint
+    relicExpires*: int32
     wards*: seq[Ward]
     teamVisible*: array[2, seq[uint8]]
     teamExplored*: array[2, seq[uint8]]
@@ -677,6 +683,7 @@ proc unitMaxHp*(unit: Footman): int32 =
     if unit.mega: return if unit.kind == MeleeCreep: 1270 else: 1015
     if unit.empowered: return if unit.kind == MeleeCreep: 700 else: 475
     return if unit.kind == MeleeCreep: FootmanHp else: 300
+  if unit.boss: return 7500
   NeutralHealth[unit.campTier - 1] * (if unit.leader: 2 else: 1)
 
 proc unitDamage*(unit: Footman): int32 =
@@ -685,6 +692,7 @@ proc unitDamage*(unit: Footman): int32 =
     if unit.mega: return if unit.kind == MeleeCreep: 96 else: 131
     if unit.empowered: return if unit.kind == MeleeCreep: 36 else: 41
     return if unit.kind == MeleeCreep: FootmanDamage else: 21
+  if unit.boss: return 65
   NeutralDamage[unit.campTier - 1] * (if unit.leader: 3 else: 2) div 2
 
 proc returning*(world: World, unit: Footman): bool =
@@ -1474,6 +1482,7 @@ proc applyDamage[T: Hero | Footman](
     when T is Hero:
       armor = target.class.heroArmorHundredths(target.level) + target.ranger.bonusAgility * 14
     when T is Footman:
+      if target.boss: armor = 300
       if target.camp == 0:
         armor = (if target.kind == MeleeCreep: 200'i32 else: 0'i32)
         if target.empowered: armor += 100
@@ -3834,7 +3843,7 @@ proc purchaseReason*(world: World, heroId, itemId: int32): string =
 proc respawnTicks*(hero: Hero): int32 =
   ## Time dead includes the death animation.
   if hero.state != Dying: return 0
-  let duration = ticks(4 * max(1, hero.level))
+  let duration = if hero.reviving: ticks(5) else: ticks(4 * max(1, hero.level))
   int32(clamp(duration.int64 - hero.deathTicks, 0'i64, int32.high.int64))
 
 proc buybackPrice*(world: World, heroId: int32): int32 =
@@ -3845,7 +3854,7 @@ proc buybackPrice*(world: World, heroId: int32): int32 =
   if index < 0 or world.heroes[index].state != Dying or world.gameOver:
     return 0
   let hero = world.heroes[index]
-  if hero.buybackReady > world.tick: return 0
+  if hero.reviving or hero.buybackReady > world.tick: return 0
   let minutes = max(0'i32, world.battleTick) div ticks(60)
   let nominal = 100 + 3 * hero.level * hero.level div 2 + 15 * minutes
   min(3000, (nominal div 50 + 1) * 50).int32
@@ -3861,7 +3870,7 @@ proc buybackError(world: World, heroId: int32): ActionError =
     return ActionMatchEnded
   if world.heroes[index].state != Dying:
     return ActionNotDead
-  if world.heroes[index].buybackReady > world.tick: return ActionCooldown
+  if world.heroes[index].reviving or world.heroes[index].buybackReady > world.tick: return ActionCooldown
   if world.heroes[index].gold < world.buybackPrice(heroId):
     return ActionInsufficientGold
   NoActionError
@@ -3998,7 +4007,7 @@ proc footmanAttackRange*(kind: CreepKind): int32 =
     FootmanRangedRange
 
 proc footmanAttackTicks(unit: Footman): int32 =
-  let base = if unit.camp == 0: ticks(1) else: footmanAttackTicks(unit.swingClip)
+  let base = if unit.camp == 0 or unit.boss: ticks(1) else: footmanAttackTicks(unit.swingClip)
   let speed = max(2000'i32, 10000 + unit.dusk.duskAttackSpeed - unit.grove.groveSlow * 100 -
     (if unit.frost.slowTicks > 0: 2000'i32 else: 0'i32))
   (base * 10000 + speed - 1) div speed
@@ -4234,6 +4243,12 @@ proc initCamps(world: World, map: MapData) =
       world.camps[index].count = count
       world.camps[index].appearance = appearance
 
+  # A separate neutral objective on walkable ground off the middle lane.
+  var pit: NavTile
+  if nearestNavTile(mapTiles() div 2 + 9, mapTiles() div 2 + 9, 0, pit, @[], false):
+    world.camps.add Camp(boss: true, tier: 3, count: 1, appearance: 5,
+      center: worldPoint(pathPoint(pit.layer, pit.x, pit.z)))
+
 proc spawnCamp(world: World, index: int, targets: TargetSpace) =
   ## Places a mirrored group on open camp tiles with fresh lifetime IDs.
   let
@@ -4272,10 +4287,10 @@ proc spawnCamp(world: World, index: int, targets: TargetSpace) =
       return
     occupied.add PathTile(layer: tile.layer.int32,
       x: tile.x.int32, z: tile.z.int32)
-    let leader = slot == 0 and camp.count > 1
+    let leader = slot == 0 and (camp.boss or camp.count > 1)
     var unit = Footman(
       id: world.nextFootmanId + slot.int32,
-      camp: index + 1, campTier: camp.tier, appearance: camp.appearance,
+      boss: camp.boss, camp: index + 1, campTier: camp.tier, appearance: camp.appearance,
       leader: leader, team: team, kind: MeleeCreep,
       position: point, home: point, navLayer: tile.layer.int32,
       surfaceHint: point.y, state: Marching, animClip: idleClip,
@@ -4413,7 +4428,7 @@ proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
       if camp.state != EmptyCamp:
         world.camps[index].state = EmptyCamp
         world.camps[index].targetId = 0
-        world.camps[index].respawnTick = world.tick + CampRespawnTicks
+        world.camps[index].respawnTick = world.tick + (if camp.boss: ticks(600) else: CampRespawnTicks)
       elif world.tick >= camp.respawnTick:
         var blocked = false
         for hero in world.heroes:
@@ -5108,6 +5123,16 @@ proc rewardDeath(world: World, target, source: int32) =
     return
   let creep = world.footmanIndex(target)
   if creep >= 0:
+    if world.footmen[creep].boss:
+      world.relicDrop = world.footmen[creep].position
+      world.relicExpires = world.tick + ticks(360)
+      let slayer = world.heroIndex(source)
+      if slayer >= 0:
+        for i, ally in world.heroes:
+          if ally.team == world.heroes[slayer].team:
+            ally.gold += 200
+            ally.reliableGold += 200
+            world.stats.add(i, GoldMetric, 200)
     world.gainCreepRewards(world.footmen[creep], source)
     return
   let killer = world.heroIndex(source)
@@ -5219,7 +5244,7 @@ proc hitTarget(
       world.applyControl(target, spec.control, spec.controlTicks, source, detail)
     let killed = world.heroes[victim].hp <= 0
     world.stats.hitHero(killer, victim, world.tick, TickRateNumerator, killed, TickRateDenominator)
-    if killed:
+    if killed and recipient.relicUntil <= world.tick:
       # Every accepted hit is hostile, including tower and creep hits.
       let victimTeam = world.heroes[victim].team
       let sourceCreep = world.footmanIndex(source)
@@ -5363,8 +5388,11 @@ proc die(world: World, hero: Hero) =
   hero.grove = GroveStatus()
   hero.veil = VeilStatus()
   hero.controls = default(typeof(hero.controls))
-  hero.gold -= min(max(0, hero.gold - hero.reliableGold), 30 * hero.level.int)
-  inc hero.deaths
+  hero.reviving = hero.relicUntil > world.tick
+  hero.relicUntil = 0
+  if not hero.reviving:
+    hero.gold -= min(max(0, hero.gold - hero.reliableGold), 30 * hero.level.int)
+    inc hero.deaths
   hero.deathTicks = 0
   hero.targetFootmanId = 0
   hero.targetHeroId = 0
@@ -7196,7 +7224,11 @@ proc updateHero(world: World, hero: Hero) =
     hero.animClip = heroDeathClip
     hero.animTicks = min(hero.deathTicks, HeroDeathTicks)
     if hero.respawnTicks() == 0:
+      let point = hero.position
       world.respawn(hero)
+      if hero.reviving:
+        hero.reviving = false
+        hero.place(point)
     return
 
   if hero.hp <= 0:
@@ -7569,6 +7601,8 @@ proc stateHash*(game: Game): uint64 =
   for index in world.draftOrder:
     hash.addHashy(index)
   for ward in world.wards: hash.addHashy(ward)
+  hash.addHashy(world.relicExpires)
+  hash.addHashy(world.relicDrop)
   hash.addHashy(world.spawnTimerTicks)
   hash.addHashy(world.heroTurnTicks)
   hash.addHashy(world.heroTurnStart)
@@ -7638,6 +7672,8 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.totalXp)
     hash.addHashy(hero.creepXpRemainder)
     hash.addHashy(hero.gold)
+    hash.addHashy(hero.reviving)
+    hash.addHashy(hero.relicUntil)
     hash.addHashy(hero.buybackReady)
     hash.addHashy(hero.reliableGold)
     for ready in hero.equipmentReady: hash.addHashy(ready)
@@ -7724,11 +7760,13 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(camp.targetId)
     hash.addHashy(camp.respawnTick)
     hash.addHashy(camp.lastSeenTick)
+    hash.addHashy(camp.boss)
     hash.addHashy(camp.started)
   hash.addHashy(world.footmen.len)
   for footmanSlot in 0 ..< world.footmen.len:
     let footman {.cursor.} = world.footmen[footmanSlot]
     hash.addHashy(footman.empowered)
+    hash.addHashy(footman.boss)
     hash.addHashy(footman.mega)
     hash.addHashy(footman.id)
     hash.addHashy(footman.kind.ord)
@@ -7905,6 +7943,12 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
           spawnWave(world)
 
   world.tick = world.tick +% 1
+  if world.relicExpires > world.tick:
+    for hero in world.heroes:
+      if hero.hp > 0 and within(hero.position, world.relicDrop, WorldScale):
+        hero.relicUntil = world.relicExpires
+        world.relicExpires = 0
+        break
   world.updateWards()
   let elapsedMs = world.battleTick.int64 * TickMilliseconds
   if elapsedMs > 0 and elapsedMs mod 1000 < TickMilliseconds:
@@ -7916,6 +7960,8 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
       world.stats.add(i, GoldMetric, 1)
   world.collectingHits = true
   for footman in world.footmen.mitems:
+    if footman.boss and footman.hp > 0 and elapsedMs mod 1000 < TickMilliseconds:
+      footman.hp = min(footman.unitMaxHp, footman.hp + 20)
     if footman.camp == 0 and footman.hp > 0:
       let period = if footman.kind == MeleeCreep: 2000 else: 500
       if (world.battleTick mod period) * TickMilliseconds mod period < TickMilliseconds:

@@ -391,3 +391,46 @@ buybacks, replays, base policies, BASIC host, controls, observations, attacks,
 content and spells (14 modules), plus the native client build. The source audit
 authenticated the archive hash and passed all 482 roster/stat/name/unlock checks.
 The archive and raw reference extracts remain ignored and untracked.
+
+
+## Repeatable object, script and cast-boundary audit
+
+Run `python3 games/gods_of_the_arena/tools/audit_iron_guardian_spells.py`.
+The authoring tool verifies the reference archive SHA-256, compiles current
+GotA content and isolated real casts, and performs **172 checks across
+15 normal ranks**. It compares A0I6/A0S1/A0C6/A0E2 costs, cooldowns, cast points,
+rank gates and passive flags. Unsupported normal-rank binary overrides on
+those carriers, A0I5 or A1W2 fail for investigation.
+
+Selected script expressions supply ND3/NF3's taunt callback count, quarter-
+second interval and cohort radius; N23's four damage/duration pairs; NH3/NZ3's
+physical spin damage, radius and internal cooldown; NV3's uniform chance; and
+NY3's inclusive execution thresholds. The armor bonus comes from A0I5 and the
+curse slow from A1W2, rather than obsolete descriptive records. Ordinary
+above-threshold ultimate damage/range comes from A0E2.
+
+Real casts verify the caller's buff and victim's taunt duration at every Q
+rank, and the stored curse rank and pulse limit at every W rank. All three
+ultimate ranks receive six boundary casts each: threshold minus one, exact
+threshold and threshold plus one, each with zero or 0.0001 HP fractional
+damage. The probe checks immediate execution at release; above-threshold
+victims remain alive while the existing delayed ordinary hit is pending.
+These **18 live boundary samples** do not claim native execution arithmetic
+or establish the separate inherited Chain Lightning delay.
+
+Fixtures advance only spell release, excluding ordinary attacks, status expiry
+and unrelated regeneration. Uniform chance is a field/expression check, not
+a statistical proof of historical random sequences. Curse damage scheduling,
+full forced-order behavior, native event reentrancy, haste helpers and the
+complete damage matrix remain covered by separate tests and the limitations
+above. The tool matches selected script expressions rather than executing the
+reference script; it does not authenticate every extracted record against the
+archive or resolve arbitrary binary overrides.
+
+Validation passed: 172 audit checks, the Iron Guardian functional module and
+the shared 482-check hero/stat/name/unlock audit. In-memory mutations exercised
+40 mismatch rejections covering compiled fields, cast outcomes, script values,
+helpers, gates, missing spells and unsupported overrides. Reference files were
+not modified. No gameplay rules, original colorful icons or replay versions
+changed. The downloaded map, extracts and generated audit artifacts remain
+ignored and untracked.

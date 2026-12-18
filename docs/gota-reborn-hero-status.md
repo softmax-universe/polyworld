@@ -128,6 +128,11 @@ scar bonuses and nine damage helpers, including 54 live fractional-health
 ultimate samples. Native Incinerate, full event/timer parity and extraction
 provenance remain outside scope.
 
+The [Iron Guardian object/script/cast-boundary audit](gota-reborn-iron-guardian.md#repeatable-object-script-and-cast-boundary-audit)
+adds 172 checks of normal spell fields, gates, armor/slow helpers, taunt and
+curse records, spin values and 18 live execution boundaries. Native RNG,
+full event/timing parity and extraction provenance remain outside scope.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

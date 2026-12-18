@@ -48,6 +48,10 @@ when not defined(headless):
       check readPreferences(app).server == production
       setConfig(app, "settings.json", """{"server":"ws://127.0.0.1:8090/ws"}""")
       check readPreferences(app).server == production
+      setConfig(app, "settings.json", """{"server":"","customServer":true}""")
+      check readPreferences(app).server == production
+      setConfig(app, "settings.json", """{"server":"  "}""")
+      check readPreferences(app).server == production
       setConfig(app, "settings.json", """{"server":"ws://localhost:9911/ws"}""")
       check readPreferences(app).server == "ws://localhost:9911/ws"
       Preferences(server: local).savePreferences(app)

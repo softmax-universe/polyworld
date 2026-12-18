@@ -208,6 +208,9 @@ proc readPreferences*(app: string): Preferences =
           result.mainVolume = 0
       except JsonError as error:
         raise newException(MenusError, "Cannot read settings: " & error.msg)
+    # A cleared server field means no server was chosen: use the default.
+    if result.server.strip.len == 0:
+      result.server = DefaultMultiplayerServer
     if result.windowMode == BorderlessWindow:
       result.windowMode = Fullscreen
     result.fps = clamp(result.fps, 0, 240)

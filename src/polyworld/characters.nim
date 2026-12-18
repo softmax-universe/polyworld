@@ -33,6 +33,7 @@ type
     unlitParts*: seq[string]    # modular only: eyes, mouth, brows
     mergedMeshes*: seq[Node]
     mergedMesh*: int
+    bindBounds*: ToonBindBoundsCache
 
   CharacterScene* = ref object
     when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
@@ -422,6 +423,12 @@ proc setInstance(
   pose.animTime = animTime
   pose.sizeFactor = sizeFactor
 
+proc ensureBindBounds*(model: CharacterModel): ToonBindBoundsCache =
+  ## Lazily initializes per-model bind-pose bounds cache shared across poses.
+  if model.bindBounds == nil:
+    model.bindBounds = ToonBindBoundsCache()
+  model.bindBounds
+
 proc prepareCharacter*(
   scene: CharacterScene,
   pose: var CharacterPose,
@@ -443,7 +450,8 @@ proc prepareCharacter*(
       (if model.mergedMeshes.len > 0:
         model.mergedMeshes[model.mergedMesh]
       else:
-        nil)
+        nil),
+      model.ensureBindBounds()
     )
   else:
     model.file.root.updateTransforms(
@@ -475,7 +483,9 @@ proc prepareCharacter*(
   do:
     model.setCharacterPose(clip, animTime)
     let root = model.file.root.trs
-    poses[index].toon.sampleMergedPose(model.file.root, merged, transform * root)
+    poses[index].toon.sampleMergedPose(
+      model.file.root, merged, transform * root, model.ensureBindBounds()
+    )
     samples.entries[key] = (index, root)
 
 proc drawCharacter*(

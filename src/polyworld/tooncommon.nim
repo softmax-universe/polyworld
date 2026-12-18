@@ -1,7 +1,7 @@
 ## Shared toon shaders, palette settings, and prepared CPU geometry.
 
 import
-  std/[math, sets],
+  std/[math, sets, tables],
   vmath, chroma, pixie, shady, gltf,
   frustums
 
@@ -405,6 +405,21 @@ type
   ToonLighting* = enum
     BandedLighting, SmoothLighting, UnlitLighting, NormalLighting
 
+  ToonBindBounds* = ref object
+    node: Node
+    mesh: Mesh
+    primitives: seq[Primitive]
+    geometryVersions: seq[uint64]
+    bindBounds: seq[AABounds]
+    jointCount: int
+    boundsValid: bool
+    weightScale: float32
+    weightMinimum: float32
+
+  ToonBindBoundsCache* = ref object
+    entries: Table[pointer, ToonBindBounds]
+    rebuilds*: int
+
   ToonMeshPose* = object
     node*: Node
     unlit*: bool
@@ -412,12 +427,7 @@ type
     transform*: Mat4
     normal*: Mat3
     joints*: seq[Mat4]
-    boundsNode: Node
-    boundsMesh: Mesh
-    boundsPrimitives: seq[Primitive]
-    geometryVersions: seq[uint64]
-    bindBounds: seq[AABounds]
-    boundsJointCount: int
+    cachedBind: ToonBindBounds
     boundsValid: bool
     localBounds: AABounds
     weightScale: float32
@@ -458,46 +468,53 @@ proc setPalette*(ctx: auto, palette: ToonPalette) =
   ctx.groundColor.a = 1
   ctx.horizonHeight = 0.42
 
-proc prepareBindBounds(mesh: var ToonMeshPose, node: Node) =
+proc prepareBindBounds(
+  entry: ToonBindBounds,
+  node: Node,
+  jointCount: int,
+  cache: ToonBindBoundsCache = nil
+) =
   ## Caches geometry boxes per joint, including only its weighted vertices.
-  var changed = mesh.boundsNode != node or mesh.boundsMesh != node.mesh or
-    mesh.geometryVersions.len != node.mesh.primitives.len or
-    mesh.boundsJointCount != mesh.joints.len
+  var changed = entry.node != node or entry.mesh != node.mesh or
+    entry.geometryVersions.len != node.mesh.primitives.len or
+    entry.jointCount != jointCount
   if not changed:
     for i, primitive in node.mesh.primitives:
-      if mesh.boundsPrimitives[i] != primitive or
-        mesh.geometryVersions[i] != primitive.geometryVersion:
+      if entry.primitives[i] != primitive or
+        entry.geometryVersions[i] != primitive.geometryVersion:
         changed = true
         break
   if not changed:
     return
-  mesh.boundsNode = node
-  mesh.boundsMesh = node.mesh
-  mesh.boundsJointCount = mesh.joints.len
-  mesh.geometryVersions.setLen(node.mesh.primitives.len)
-  mesh.boundsPrimitives.setLen(node.mesh.primitives.len)
+  if cache != nil:
+    inc cache.rebuilds
+  entry.node = node
+  entry.mesh = node.mesh
+  entry.jointCount = jointCount
+  entry.geometryVersions.setLen(node.mesh.primitives.len)
+  entry.primitives.setLen(node.mesh.primitives.len)
   for i, primitive in node.mesh.primitives:
-    mesh.geometryVersions[i] = primitive.geometryVersion
-    mesh.boundsPrimitives[i] = primitive
-  mesh.bindBounds.setLen(max(mesh.joints.len, 1))
-  for bounds in mesh.bindBounds.mitems:
+    entry.geometryVersions[i] = primitive.geometryVersion
+    entry.primitives[i] = primitive
+  entry.bindBounds.setLen(max(jointCount, 1))
+  for bounds in entry.bindBounds.mitems:
     bounds = emptyBounds()
-  mesh.boundsValid = true
-  mesh.weightScale = 1
-  mesh.weightMinimum = 1
+  entry.boundsValid = true
+  entry.weightScale = 1
+  entry.weightMinimum = 1
   for primitive in node.mesh.primitives:
-    if mesh.joints.len > 0 and
+    if jointCount > 0 and
       (primitive.jointIds.len != primitive.points.len or
       primitive.jointWeights.len != primitive.points.len):
-        mesh.boundsValid = false
+        entry.boundsValid = false
         return
     for i, point in primitive.points:
       for axis in 0 ..< 3:
         if classify(point[axis]) in {fcNan, fcInf, fcNegInf}:
-          mesh.boundsValid = false
+          entry.boundsValid = false
           return
-      if mesh.joints.len == 0:
-        mesh.bindBounds[0].extend(point)
+      if jointCount == 0:
+        entry.bindBounds[0].extend(point)
         continue
       var sum = 0.0'f
       for j in 0 ..< 4:
@@ -505,17 +522,35 @@ proc prepareBindBounds(mesh: var ToonMeshPose, node: Node) =
           weight = primitive.jointWeights[i][j]
           joint = primitive.jointIds[i][j].int
         if weight < 0 or classify(weight) in {fcNan, fcInf, fcNegInf}:
-          mesh.boundsValid = false
+          entry.boundsValid = false
           return
         sum += weight
         if weight == 0:
           continue
-        if joint >= mesh.joints.len:
-          mesh.boundsValid = false
+        if joint >= jointCount:
+          entry.boundsValid = false
           return
-        mesh.bindBounds[joint].extend(point)
-      mesh.weightScale = max(mesh.weightScale, sum)
-      mesh.weightMinimum = min(mesh.weightMinimum, sum)
+        entry.bindBounds[joint].extend(point)
+      entry.weightScale = max(entry.weightScale, sum)
+      entry.weightMinimum = min(entry.weightMinimum, sum)
+
+proc resolveBindBounds(
+  mesh: var ToonMeshPose,
+  node: Node,
+  bindCache: ToonBindBoundsCache
+): ToonBindBounds =
+  if bindCache != nil:
+    let key = cast[pointer](node)
+    bindCache.entries.withValue(key, existing):
+      result = existing[]
+    do:
+      result = ToonBindBounds()
+      bindCache.entries[key] = result
+  else:
+    if mesh.cachedBind == nil:
+      mesh.cachedBind = ToonBindBounds()
+    result = mesh.cachedBind
+  prepareBindBounds(result, node, mesh.joints.len, bindCache)
 
 proc worldBoundsFor(mesh: ToonMeshPose, transform: Mat4): AABounds =
   if not mesh.boundsValid:
@@ -532,16 +567,23 @@ proc worldBoundsFor(mesh: ToonMeshPose, transform: Mat4): AABounds =
   result.min -= vec3(0.001'f)
   result.max += vec3(0.001'f)
 
-proc posedBounds(mesh: var ToonMeshPose, node: Node): AABounds =
+proc posedBounds(
+  mesh: var ToonMeshPose,
+  node: Node,
+  bindCache: ToonBindBoundsCache = nil
+): AABounds =
   ## Bounds the convex combination of joint-transformed vertex positions.
-  mesh.prepareBindBounds(node)
+  let entry = mesh.resolveBindBounds(node, bindCache)
+  mesh.boundsValid = entry.boundsValid
+  mesh.weightScale = entry.weightScale
+  mesh.weightMinimum = entry.weightMinimum
   if not mesh.boundsValid:
     return emptyBounds()
   if mesh.joints.len == 0:
-    mesh.localBounds = mesh.bindBounds[0]
+    mesh.localBounds = entry.bindBounds[0]
   else:
     var local = emptyBounds()
-    for i, bounds in mesh.bindBounds:
+    for i, bounds in entry.bindBounds:
       local.extend(bounds.transformed(mesh.joints[i]))
     # Include zero and expand for weights whose sum is not exactly one.
     local.extend(vec3(0))
@@ -552,7 +594,8 @@ proc posedBounds(mesh: var ToonMeshPose, node: Node): AABounds =
 proc prepareMeshPoses(
   node, root: Node,
   pose: var ToonPose,
-  unlitParts: openArray[string]
+  unlitParts: openArray[string],
+  bindCache: ToonBindBoundsCache = nil
 ) =
   ## Reuses mesh slots even when visibility temporarily hides some nodes.
   if not node.visible:
@@ -569,17 +612,18 @@ proc prepareMeshPoses(
     mesh.transform = node.mat
     mesh.normal = node.mat.normalMatrix
     root.skinMatricesInto(node, mesh.joints)
-    pose.bounds.extend(mesh[].posedBounds(node))
+    pose.bounds.extend(mesh[].posedBounds(node, bindCache))
     pose.boundsValid = pose.boundsValid and mesh.boundsValid
   for child in node.nodes:
-    prepareMeshPoses(child, root, pose, unlitParts)
+    prepareMeshPoses(child, root, pose, unlitParts, bindCache)
 
 proc prepareToonPose*(
   pose: var ToonPose,
   root: Node,
   transform: Mat4,
   unlitParts: openArray[string] = [],
-  merged: Node = nil
+  merged: Node = nil,
+  bindCache: ToonBindBoundsCache = nil
 ) =
   ## Captures active meshes in retained storage for all drawing passes.
   root.updateTransforms(transform)
@@ -587,10 +631,10 @@ proc prepareToonPose*(
   pose.boundsValid = true
   pose.meshCount = 0
   if merged == nil:
-    prepareMeshPoses(root, root, pose, unlitParts)
+    prepareMeshPoses(root, root, pose, unlitParts, bindCache)
   else:
     merged.mat = root.mat
-    prepareMeshPoses(merged, root, pose, [])
+    prepareMeshPoses(merged, root, pose, [], bindCache)
     pose.meshes[0].packedParts = true
 
 proc mergedSlot(pose: var ToonPose, node: Node, transform: Mat4): ptr ToonMeshPose =
@@ -604,14 +648,19 @@ proc mergedSlot(pose: var ToonPose, node: Node, transform: Mat4): ptr ToonMeshPo
   result.transform = transform
   result.normal = transform.normalMatrix
 
-proc sampleMergedPose*(pose: var ToonPose, root, merged: Node, transform: Mat4) =
+proc sampleMergedPose*(
+  pose: var ToonPose,
+  root, merged: Node,
+  transform: Mat4,
+  bindCache: ToonBindBoundsCache = nil
+) =
   ## Compute joints relative to the root. The first unit's world position
   ## and scale must not affect the palette shared with later units.
   root.updateTransforms(applyTrs = false)
   merged.mat = mat4()
   let mesh = pose.mergedSlot(merged, transform)
   root.skinMatricesInto(merged, mesh.joints)
-  pose.bounds = mesh[].posedBounds(merged)
+  pose.bounds = mesh[].posedBounds(merged, bindCache)
   pose.boundsValid = mesh.boundsValid
 
 proc placeMergedPose*(pose: var ToonPose, source: ToonPose, transform: Mat4) =

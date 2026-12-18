@@ -40,4 +40,5 @@ proc prepareMountedCharacter*(scene: CharacterScene, pose: var CharacterPose,
       (if model.mergedMeshes.len > 0:
         model.mergedMeshes[model.mergedMesh]
       else:
-        nil))
+        nil),
+      model.ensureBindBounds())

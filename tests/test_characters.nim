@@ -328,4 +328,59 @@ block:
   doAssert combined.indices16.len == 0
   doAssert combined.indices32 == @[0'u32, 1, 2, 65_536, 65_537, 65_538]
 
+echo "Per-model bind-bounds cache avoids rescanning vertices across pose slots"
+block:
+  proc makeSkinnedModel(xOffset: float32): tuple[model: CharacterModel, primitive: Primitive] =
+    let
+      root = node()
+      joint = node("joint", vec3(0))
+      body = node("body", vec3(0))
+      primitive = Primitive(
+        points: @[vec3(xOffset, 0, 0), vec3(xOffset + 1, 2, 1)],
+        jointIds: @[[0'u16, 0, 0, 0], [0'u16, 0, 0, 0]],
+        jointWeights: @[vec4(1, 0, 0, 0), vec4(1, 0, 0, 0)]
+      )
+    root.nodes = @[joint, body]
+    body.mesh = Mesh(primitives: @[primitive])
+    body.skin = Skin(joints: @[joint], inverseBindMatrices: @[mat4()])
+    root.animations = @[
+      AnimationClip(name: "walk", duration: 1, channels: @[
+        AnimationChannel(target: joint, path: AnimTranslation,
+          interpolation: aiLinear, times: @[0.0'f, 1],
+          valuesVec3: @[vec3(0), vec3(0, 1, 0)])
+      ])
+    ]
+    let merged = Node(
+      name: "merged", mesh: body.mesh, skin: body.skin,
+      visible: true, baseVisible: true, rot: quat(), baseRot: quat(),
+      scale: vec3(1), baseScale: vec3(1)
+    )
+    (CharacterModel(file: GltfFile(root: root), baseTransform: mat4(),
+      mergedMeshes: @[merged]), primitive)
+  let
+    (modelA, primA) = makeSkinnedModel(0)
+    (modelB, _) = makeSkinnedModel(5)
+    scene = CharacterScene(shading: ToonCharacters)
+  var
+    poses = newSeq[CharacterPose](3)
+    samples: CharacterSamples
+  # Alternate models in slot 0 and prepare distinct times across multiple slots.
+  for round in 0 ..< 4:
+    samples.clear()
+    let t = float32(round) * 0.2'f
+    scene.prepareCharacter(poses, 0, samples, modelA, vec3(0), 0, 0, t)
+    scene.prepareCharacter(poses, 1, samples, modelA, vec3(2, 0, 0), 0, 0, t + 0.05'f)
+    scene.prepareCharacter(poses, 2, samples, modelB, vec3(4, 0, 0), 0, 0, t)
+    scene.prepareCharacter(poses, 0, samples, modelB, vec3(6, 0, 0), 0, 0, t + 0.1'f)
+  doAssert modelA.bindBounds != nil and modelA.bindBounds.rebuilds == 1
+  doAssert modelB.bindBounds != nil and modelB.bindBounds.rebuilds == 1
+  # Mutating geometry invalidates only that model's cached bind bounds.
+  primA.points[1] = vec3(50, 2, 1)
+  inc primA.geometryVersion
+  samples.clear()
+  scene.prepareCharacter(poses, 0, samples, modelA, vec3(0), 0, 0, 0.3'f)
+  doAssert modelA.bindBounds.rebuilds == 2
+  doAssert modelB.bindBounds.rebuilds == 1
+  doAssert poses[0].toon.bounds.max.x >= 50.0'f
+
 echo "Character tests passed"

@@ -356,6 +356,10 @@ its divisor follows the tower projectile in
 
 ### Construction plans
 
+When an enemy damages an unfinished building, the worker steps outside.
+The assigned worker resumes automatically 60 ticks (2.5 seconds) after the
+last damaging hit. Reissuing `build` or switching workers cannot shorten the wait.
+
 `buildQueueCount(peon)` counts a worker's active construction ghost and
 later construction plans. The active ghost appears first when present, followed
 by pending build orders in execution order. Other kinds of worker orders are

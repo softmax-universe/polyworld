@@ -80,6 +80,8 @@ import
   test_move_priority,
   test_idle_combat,
   test_cancel_site,
+  test_construction_interrupt,
+  test_construction_presentation,
   test_hall_defeat,
   test_defeat_contacts,
   test_idle_combat_network,

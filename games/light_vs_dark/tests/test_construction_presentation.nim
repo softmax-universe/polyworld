@@ -1,9 +1,9 @@
 ## Render-only builder placement, exercised through actual queued construction.
 import std/unittest
-import fixxy, vmath
-import ../[content, maps, sim, controls, constructionpresentation]
+import vmath, trafficfixture
+import ../[controls, constructionpresentation]
 
-let arenaMap = generateMap(DefaultSeed)
+let arenaMap = openTrafficMap()
 proc arena(x, y: int32): Tile2 =
   tile2(arenaMap.side div 2 + x, arenaMap.side div 2 + y)
 proc fixture(): Game =
@@ -20,12 +20,13 @@ proc startSite(game: Game, origin = arena(-4, 0)): int32 =
   queueBuild(0, worker.id, FarmBuilding.ord.int32,
     origin.x.int32, origin.y.int32)
   game.step(DecisionTicks)
-  result = game.world.buildingIndex(worker.targetId)
-  doAssert result >= 0
+  # A travelling worker has a plan until it reaches the footprint.
   for _ in 0 ..< TickRate * 30:
     if worker.state == UnitBuilding: break
     game.step()
   doAssert worker.state == UnitBuilding
+  result = game.world.buildingIndex(worker.targetId)
+  doAssert result >= 0 and game.world.buildings[result].origin == origin
 
 suite "construction presentation":
   test "real active builder works inside its site without moving its body":
@@ -111,8 +112,12 @@ suite "construction presentation":
       game.step()
     check not w.constructionPresentation(worker).active
     check worker.state == UnitIdle
-    discard game.startSite(arena(6, 0))
+    let next = game.startSite(arena(6, 0))
     check w.constructionPresentation(worker).active
+    game.step(TickRate)
+    w.damageEntity(w.buildings[next].id, 1, attacker = 1)
+    check w.buildings[next].state == BuildingUnderConstruction
+    check not w.constructionPresentation(worker).active
     var mineId = NoEntity
     for structure in w.buildings:
       if structure.kind == GoldMineBuilding:
@@ -129,6 +134,8 @@ suite "construction presentation":
     let w = game.world
     let worker = w.units[0]
     let first = game.startSite()
+    queueCancel(0, worker.id)
+    game.step(DecisionTicks)
     let second = game.startSite(arena(6, 0))
     check w.constructionPresentation(worker).siteId == w.buildings[second].id
     w.damageEntity(w.buildings[first].id, w.buildings[first].hp)

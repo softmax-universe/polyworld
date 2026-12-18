@@ -97,6 +97,10 @@ block constructionDamagePersists:
       let hit = maxHp div 4
       w.damageEntity(id, hit, 1)
       damage += hit
+      # Compare the buildings at equal construction progress.
+      for _ in 1 ..< ConstructionInterruptTicks:
+        w.tickWorld(nil)
+        doAssert w.buildings[index].buildTicks == undamaged.buildings[index].buildTicks
     w.tickWorld(nil)
     undamaged.tickWorld(nil)
     doAssert w.buildings[index].hp == undamaged.buildings[index].hp - damage

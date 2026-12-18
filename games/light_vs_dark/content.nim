@@ -338,6 +338,8 @@ const
     ## Original WC1 repairs restore up to eight HP for one of each resource.
   WorkerRepairTicks* = TickRate
     ## LvD cadence; original WC1's animation-gated interval is unverified.
+  ConstructionInterruptTicks* = 5 * TickRate div 2
+    ## Each damaging enemy hit buys 2.5 seconds without construction.
 
 const CombatStatScale* = 10'i32
   ## Unit armor and damage use tenths. Resources and health use whole points.
@@ -796,7 +798,7 @@ proc contentHash*(): uint64 =
     OccupiedTilePenalty,
     AttackMissPercent, WorkerMoveRating, WorkerLoadedMoveRating,
     InfantryMoveRating, WorkerArmorLevels, WorkerRepairHp,
-    WorkerRepairGold, WorkerRepairWood, WorkerRepairTicks,
+    WorkerRepairGold, WorkerRepairWood, WorkerRepairTicks, ConstructionInterruptTicks,
     CasterMaxMana, CasterStartingMana, CasterManaRegenTicks, WarlockManaRegenTicks,
     CasterAttackManaCost, SpellWindupTicks, CasterMoveRating, SummonDecayTicks, SummonDecayDamage,
     SkeletonMoveRating, SpiderMoveRating, RaiseDeadManaPerCorpse,

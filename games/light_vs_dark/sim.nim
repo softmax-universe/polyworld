@@ -268,6 +268,8 @@ type
     hp*, maxHp*: int32
     state*: BuildingState
     buildTicks*, buildTotal*, builderId*: int32
+    constructionResumeTick*: int32
+      ## Earliest tick any worker can resume after enemy damage to this site.
     queue*: array[QueueSlots, uint8]
       ## `UnitKind.ord + 1`, or zero for an empty slot.
     queueTickets*: array[QueueSlots, int32]
@@ -493,8 +495,7 @@ proc isInsideBuilding*(unit: Unit): bool {.inline.} =
   unit.state.isInsideBuilding
 
 proc isConstructionLocked*(unit: Unit): bool {.inline.} =
-  ## Workers actively building a foundation stay locked in build mode until
-  ## released via Cancel Build (`applyCancel`) or completion.
+  ## An interrupted worker waiting outside can receive new orders.
   unit.state == UnitBuilding
 
 proc hasBuildPlan*(unit: Unit): bool =
@@ -2537,6 +2538,16 @@ proc overlappingBuildings(w: World, unit: Unit): seq[int32] =
       if index >= 0 and w.buildings[index].state != BuildingDying and
           id notin result:
         result.add id
+
+proc activeBuilderFor*(w: World, structure: Building): int32 =
+  ## A remembered identifier alone does not own a site: the live assignment does.
+  let index = w.unitIndex(structure.builderId)
+  if index < 0: return -1
+  let unit = w.units[index]
+  if unit.hp <= 0 or unit.owner != structure.owner or unit.kind != PeonUnit or
+      unit.targetId != structure.id or unit.state notin {UnitToBuild, UnitBuilding}:
+    return -1
+  index
 
 proc workingConstructionOccupant(w: World, unit: Unit): bool =
   ## Only the active assigned builder may deliberately remain inside a site.
@@ -5198,6 +5209,17 @@ proc combineHits(w: World, hits: openArray[CombatHit]): CombatHit =
         result.origin = origin
   result.amount = int32(clamp(total, int32.low.int64, int32.high.int64))
 
+proc interruptConstruction(w: World, site: var Building) =
+  ## Keep the paid site and the worker's orders. A replacement must wait too.
+  site.constructionResumeTick = w.tick + ConstructionInterruptTicks
+  let index = w.activeBuilderFor(site)
+  if index < 0 or w.units[index].state != UnitBuilding: return
+  let worker = w.units[index]
+  worker.state = UnitToBuild
+  worker.animation = IdleAnimation
+  # If the perimeter is sealed, normal occupant recovery retries each tick.
+  discard w.releaseConstructionOccupant(worker, site.id)
+
 proc resolveCombatPhase(w: World) =
   ## Commit all HP changes before processing casualties. Only survivors
   ## react to hits, once per target, after every death has freed its space.
@@ -5249,7 +5271,12 @@ proc resolveCombatPhase(w: World) =
       w.fairRank(position.x.int32, position.y.int32)
     w.hits.sort(proc(a, b: CombatHit): int = cmp(reactionRank(a), reactionRank(b)))
   for hit in w.hits:
-    if not hit.target.isUnitId: continue
+    if not hit.target.isUnitId:
+      let site = addr w.buildings[w.buildingIndex(hit.target)]
+      if site.state == BuildingUnderConstruction and hit.amount > 0 and
+          hit.attacker >= 0 and w.atWar(hit.attacker, site.owner):
+        w.interruptConstruction(site[])
+      continue
     let i = w.unitIndex(hit.target)
     if w.units[i].hp <= 0: continue
     if hit.amount > 0 and hit.attacker >= 0:
@@ -6083,6 +6110,22 @@ proc advanceSpellWindup(w: World, unit: Unit): bool {.inline.} =
   unit.animationTicks = SpellWindupTicks - (unit.spellReleaseTick - w.tick)
   true
 
+proc approachConstruction(w: World, index: int32, site: Building) =
+  ## New orders and arriving builders observe the same site cooldown.
+  let worker = w.units[index]
+  if not site.constructionInRange(worker):
+    if not worker.hasGoal:
+      discard w.footprintGoal(index, site.origin, site.footprint)
+    return
+  worker.hasGoal = false
+  worker.clearPath()
+  if w.tick < site.constructionResumeTick:
+    worker.animation = IdleAnimation
+    return
+  worker.state = UnitBuilding
+  if covers(site.origin, site.footprint, worker.tile.x.int32, worker.tile.y.int32):
+    worker.constructionSiteId = site.id
+
 proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning],
     claims: var ResourceClaims) =
   ## Runs one unit for one tick.
@@ -6233,10 +6276,8 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning],
       if site < 0 or w.buildings[site].state != BuildingUnderConstruction or
           w.buildings[site].builderId != unit.id:
         w.clearOrder(unit, true)
-      elif constructionInRange(w.buildings[site], unit):
-        unit.state = UnitBuilding
-        unit.hasGoal = false
-        unit.clearPath()
+      else:
+        w.approachConstruction(index, w.buildings[site])
     if unit.state != UnitToBuild or not unit.hasGoal:
       return
   of UnitToRepair:
@@ -6276,16 +6317,6 @@ proc unitCount*(w: World, player: int32): int32 =
   for unit in w.units:
     if unit.owner == player and unit.state != UnitDying:
       inc result
-
-proc activeBuilderFor*(w: World, structure: Building): int32 =
-  ## A remembered identifier alone does not own a site: the live assignment does.
-  let index = w.unitIndex(structure.builderId)
-  if index < 0: return -1
-  let unit = w.units[index]
-  if unit.hp <= 0 or unit.owner != structure.owner or unit.kind != PeonUnit or
-      unit.targetId != structure.id or unit.state notin {UnitToBuild, UnitBuilding}:
-    return -1
-  index
 
 proc towerAttackCircle*(tower: Building): tuple[center: FixedVec2, radius: Fixed] =
   ## Measure from the tower's center, preserving straight-line reach past its walls.
@@ -7788,7 +7819,6 @@ proc beginBuildOrder(w: World, index: int32, kind: BuildingKind, origin: Tile2,
   let
     worker = w.units[index]
     site = w.resumableSite(worker, kind, origin)
-    size = BuildingTable[kind].footprint
   w.clearOrder(worker, false)
   worker.orderFailed = false
   let valid = w.canPlanBuild(worker.owner, kind) and
@@ -7814,12 +7844,7 @@ proc beginBuildOrder(w: World, index: int32, kind: BuildingKind, origin: Tile2,
   else:
     worker.targetId = w.buildings[site].id
     w.buildings[site].builderId = worker.id
-    if constructionInRange(w.buildings[site], worker):
-      worker.state = UnitBuilding
-      if covers(origin, size, worker.tile.x.int32, worker.tile.y.int32):
-        worker.constructionSiteId = worker.targetId
-    else:
-      discard w.footprintGoal(index, origin, size)
+    w.approachConstruction(index, w.buildings[site])
 
 proc startNextOrder(w: World, index: int32) =
   ## Revalidates queued work and skips orders whose targets no longer exist.
@@ -8767,6 +8792,7 @@ proc hashWorld(w: World): uint64 =
     mix4(hash, hashWord(structure.maxHp), hashWord(int32(structure.state.ord)),
       hashWord(structure.buildTicks), hashWord(structure.buildTotal))
     hash.addHashy(structure.builderId)
+    hash.addHashy(structure.constructionResumeTick)
     hash.mixTraining(structure[])
     hash.mixResearchQueue(structure[])
     mix4(hash, hashWord(structure.researchKind.ord.int32),

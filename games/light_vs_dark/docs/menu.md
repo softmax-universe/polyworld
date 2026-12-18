@@ -171,6 +171,8 @@ Each Worker and each production building has its own queue. Funding takes turns 
 
 Once the site is paid for and the Worker is beside or inside its clear footprint, the foundation appears. The Worker provides sight throughout construction. The building starts providing its own sight when complete.
 
+Even 1 HP of enemy damage to a foundation forces the Worker outside. Construction pauses for **2.5 seconds** after the last damaging hit. The Worker resumes automatically unless you give it another order. A replacement Worker has to wait out the same pause.
+
 You can place or queue a ghost in fog. If you or an ally with shared vision spots an enemy unit or building overlapping the site, that ghost disappears and the Worker keeps its other orders. An enemy that passes through unseen leaves the plan in place.
 
 Stop the Worker to discard its plans. Dropping a paid plan before the foundation appears returns its full cost. Once there is a foundation, interrupting the Worker pauses construction. Right-click the unfinished building with another Worker to resume it. A Worker inside the footprint exits onto free perimeter ground when construction finishes or is interrupted.

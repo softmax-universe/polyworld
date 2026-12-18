@@ -36,6 +36,11 @@ payment is due and either resource is short, the full cost is deducted as
 soon as both are available. The worker lays the foundation on arrival once the
 site is clear and paid for. Discarding a plan before the foundation appears
 refunds any payment in full. The building grants vision once complete.
+
+Enemy damage to a foundation forces the worker outside. The assigned worker
+resumes automatically 60 ticks (2.5 seconds) after the last damaging hit.
+Changing workers or repeating the order cannot shorten the wait.
+
 You can plan in fog. If you spot an enemy unit or building on a
 planned site, the worker drops that site and keeps the rest of its orders.
 

@@ -229,6 +229,48 @@ proc main() =
     doAssert not heldRightMove, "Minimap orders must remain single clicks"
     pending.setLen(0)
     echo "PASS production right-click ownhero, retained inspection, A-move red / move green minimap routes"
+    block unavailableAim:
+      let hero=run.world.heroes[0]
+      let saved=hero[]
+      hero.class=Arcanist
+      hero.level=1
+      hero.abilityLevels=[1'i32,1,1,1]
+      hero.charges=[1'i32,1,1,1]
+      hero.mana=0
+      armedAbility=3
+      aimError=ActionInsufficientMana
+      minimapHit=false
+      pickedId=0
+      updatePlayerOrder(mat4(),true)
+      doAssert armedAbility == -1 and pending.len == 1 and pending[0].kind == CommandWalk,
+        "Mana lost while aiming must not swallow a right-click movement order"
+      pending.setLen(0)
+      hero.mana=1000
+      armedAbility=0
+      aimError=ActionTargetUnavailable
+      updatePlayerOrder(mat4(),true)
+      doAssert armedAbility == -1 and pending.len == 1 and pending[0].kind == CommandWalk,
+        "Right-click must recover ordinary movement from rejected targeting"
+      pending.setLen(0)
+      armedAbility=0
+      selectionStarted=true
+      window.state.perFrame=PerFrame(buttonReleased:{MouseLeft})
+      updatePlayerOrder(mat4(),true)
+      doAssert armedAbility == 0 and pending.len == 0,
+        "An invalid left-click may retain aim for another target"
+      window.state.perFrame=PerFrame(buttonPressed:{MouseRight})
+      aimError=NoActionError
+      pickedId=202
+      updatePlayerOrder(mat4(),true)
+      doAssert pending.len == 1 and pending[0].kind == CommandCastTarget,
+        "A valid right-click must preserve the existing cast confirmation"
+      pending.setLen(0)
+      armedAbility= -1
+      hero[]=saved
+      pickedId=0
+      heldRightMove=false
+    echo "PASS unavailable aim releases movement; valid cast confirmation stays available"
+
 
     for shift in [KeyLeftShift, KeyRightShift]:
       window.state.buttonDown = {MouseRight, shift}
@@ -719,6 +761,19 @@ proc main() =
         hero.cooldowns[slot] = 0
         doAssert hero.abilityLevelError(slot) == NoActionError,
           "The learning overlay must be available during this input test"
+        let ranked=heroAbility(hero.class,slot).abilitySpec(hero.abilityLevels[slot],hero.level)
+        if ranked.manaCost>0:
+          hero.mana=ranked.manaCost-1
+          armedAbility=2
+          doAssert not activatePlayerAbility(run.world,hero.id,slot.ord.int32)
+          doAssert armedAbility == -1 and pending.len == 0,
+            "An unaffordable hotkey must not trap later movement in aim mode"
+          hero.mana=10000
+        if not ranked.toggle and not ranked.autocast:
+          hero.charges[slot]=0
+          doAssert not activatePlayerAbility(run.world,hero.id,slot.ord.int32)
+          doAssert armedAbility == -1 and pending.len == 0
+          hero.charges[slot]=1
         let points = hero.abilityPoints
         doAssert activatePlayerAbility(run.world, hero.id, slot.ord.int32),
           "A ready ability must report successful activation"
@@ -746,7 +801,24 @@ proc main() =
           "Shift plus an ability key must still request an upgrade"
         pending.setLen(0)
         window.state.buttonDown = {}
+    hero.class=Arcanist
+    hero.abilityLevels[UltimateAbility]=3
+    hero.charges[UltimateAbility]=1
+    hero.cooldowns[UltimateAbility]=0
+    let lowCost=ArcaneMeteor.abilitySpec(1).manaCost
+    let highCost=ArcaneMeteor.abilitySpec(3).manaCost
+    doAssert highCost>lowCost
+    hero.mana=lowCost
+    doAssert not activatePlayerAbility(run.world,hero.id,UltimateAbility.ord.int32)
+    doAssert armedAbility == -1 and pending.len == 0
+    hero.mana=highCost
+    doAssert activatePlayerAbility(run.world,hero.id,UltimateAbility.ord.int32)
+    doAssert armedAbility == UltimateAbility.ord
+    hero.mana=0
+    doAssert not refreshPlayerAbilityAim(run.world,hero.id)
+    doAssert armedAbility == -1 and pending.len == 0 and hero.mana == 0
     overUi = false
+    echo "PASS ranked mana costs and resource loss retire stale targeting"
     echo "PASS every class/slot cooldown, upgrade-overlay activation and explicit learning keys"
   window.close()
 

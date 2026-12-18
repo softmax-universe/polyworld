@@ -179,6 +179,28 @@ proc queueLevelAbility*(heroId, slot: int32) =
     kind: CommandLevelAbility, heroId: heroId, slot: slot
   )
 
+
+proc playerAbilityReady(hero: Hero, slotId: int32): bool =
+  ## Resource readiness must use the learned rank, including ranked mana costs.
+  if hero.id == 0 or hero.hp <= 0 or hero.state == Dying or
+      slotId < 0 or slotId > HeroAbilitySlot.high.ord: return false
+  let slot = HeroAbilitySlot(slotId)
+  let spec = heroAbility(hero.class,slot).abilitySpec(hero.abilityLevels[slot],hero.level)
+  if spec.passive or hero.abilityLevels[slot] <= 0 or hero.cooldowns[slot] > 0:
+    return false
+  if not spec.toggle and not spec.autocast and hero.charges[slot] <= 0:
+    return false
+  if hero.mana < spec.manaCost and not defined(gotaTestRoom): return false
+  true
+
+proc refreshPlayerAbilityAim*(world: World, heroId: int32): bool =
+  ## Retire aim when its spell becomes unusable instead of trapping right-click.
+  if armedAbility < 0: return false
+  if not playerAbilityReady(world.heroById(heroId),armedAbility):
+    armedAbility = -1
+    return false
+  true
+
 proc activatePlayerAbility*(
     world: World,
     heroId, slotId: int32
@@ -192,11 +214,10 @@ proc activatePlayerAbility*(
   armedAbility = -1
   armedItem = -1
   if spec.passive: return false
-  if hero.cooldowns[HeroAbilitySlot(slotId)] > 0:
-    return false
   if hero.abilityLevels[HeroAbilitySlot(slotId)] == 0:
     queueCastTarget(heroId, slotId, heroId)
     return true
+  if not playerAbilityReady(hero,slotId): return false
   if spec.casting == SelfCast:
     queueCastTarget(heroId, slotId, heroId)
     return true

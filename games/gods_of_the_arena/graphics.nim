@@ -2348,6 +2348,13 @@ proc runGraphics*(
       not playerMode() or matchMenu != HiddenMatchMenu or shopOpen or
       run.world.phase == Drafting:
         return
+    discard refreshPlayerAbilityAim(run.world,playerHeroId())
+    if window.mousePressed(MouseRight) and armedAbility >= 0 and
+        aimError notin {NoActionError,ActionOutOfRange}:
+      # A rejected aim must not swallow every movement click. Left-click can
+      # keep aiming; right-click recovers the ordinary contextual order.
+      armedAbility = -1
+      selectionStarted = false
     var minimapPoint: Vec2
     let minimapAction = minimapOrder(
       window.mousePressed(MouseRight), window.mousePressed(MouseLeft),
@@ -2517,6 +2524,7 @@ proc runGraphics*(
     if playerMode() and matchMenu == HiddenMatchMenu and not shopOpen and
       run.world.phase != Drafting:
         let hero = run.world.heroById(playerHeroId())
+        discard refreshPlayerAbilityAim(run.world,hero.id)
         if hero.hp <= 0 or hero.state == Dying:
           armedAbility = -1
           armedItem = -1

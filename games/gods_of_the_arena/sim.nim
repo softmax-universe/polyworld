@@ -4413,7 +4413,8 @@ proc applyControl*(
     effect: ControlEffect,
     duration: int32,
     source = 0'i32,
-    ability = -1'i32
+    ability = -1'i32,
+    cause = AbilityEffect
 ) =
   ## Applies control to living units, keeping the later expiration on refresh.
   if world.untargetable(targetId): return
@@ -4422,7 +4423,7 @@ proc applyControl*(
   template affect(unit: untyped) =
     ## Applies the same timer and event rules to either unit representation.
     if unit.hp <= 0 or unit.state == Dying: return
-    if ability in 0'i32 .. Ability.high.ord.int32 and
+    if cause == AbilityEffect and ability in 0'i32 .. Ability.high.ord.int32 and
         world.spellBlocked(unit.id,Ability(ability)): return
     let before = unit.controls[effect].ends
     if world.tick + duration <= before:
@@ -4439,7 +4440,7 @@ proc applyControl*(
         of NoControl: Stunned
       world.emit GameEvent(
         kind: kind, actor: world.eventEntity(source),
-        target: world.eventEntity(targetId), cause: AbilityEffect,
+        target: world.eventEntity(targetId), cause: cause,
         detail: ability, requested: duration, amount: duration,
         before: before, after: unit.controls[effect].ends, related: -1
       )
@@ -6813,6 +6814,33 @@ proc winterImpact[T: Hero | Footman](world: World, target: var T, source: int32,
   target.dusk.winterMarkTicks = millisecondsToTicks(2500)
   target.dusk.winterMarkSource = source
 
+proc applyBossBash[T: Hero | Footman](world: World, target: var T, source: int32,
+    cause: EventCause) =
+  ## A14B is a passive attack rider, admitted only after the evasion check.
+  if cause != BasicAttack or target.hp <= 0 or target.state == Dying or
+      target.hexState.airTicks > 0 or target.effects.untargetable(world.tick) or
+      target.effects[SleepEffect].protectedUntil > world.tick or
+      target.effects.active(PhysicalImmunityEffect,world.tick) or
+      target.effects.active(EtherealEffect,world.tick): return
+  when T is Footman:
+    if target.ward or target.camp > 0: return
+  let attacker = world.footmanIndex(source)
+  if attacker < 0 or not world.footmen[attacker].boss: return
+  let spec = TitanImpact.spellSpec
+  # Independent rolls follow the existing neutral critical adapter. Native PRD
+  # coefficients and initialization have not been recovered from the map.
+  if world.rng.below(100) >= spec.chancePercent: return
+  when defined(replayEvents):
+    world.emit GameEvent(kind:SpellReleased,actor:world.eventEntity(source),
+      target:world.eventEntity(target.id),cause:NeutralAbility,
+      detail:TitanImpact.ord.int32,related: -1)
+  # Native melee bash can stun through spell immunity; the magical bonus cannot.
+  if not world.spellImmune(target.id):
+    world.applyDamage(target,spec.damage,source,NeutralAbility,TitanImpact.ord.int32)
+  let duration = when T is Hero: spec.heroStunMs else: spec.unitStunMs
+  world.applyControl(target.id,StunControl,millisecondsToTicks(duration),source,
+    ability=TitanImpact.ord.int32,cause=NeutralAbility)
+
 proc hitTarget(
     world: World, kind: HitKind, target, damage, source: int32,
     cause = BasicAttack, detail = 0'i32, fraction = 0'i32, rimeRank = 0'i32, vitalStun = 0'i32,
@@ -6916,6 +6944,7 @@ proc hitTarget(
         world.winterImpact(world.footmen[creep], source, cause)
         let bonus=if cause==BasicAttack:world.scarDamage(source,target) else:0
         world.applyDamage(world.footmen[creep], damage+bonus, source, cause, detail, fraction, weaponOverride, attackWeapon)
+        world.applyBossBash(world.footmen[creep],source,cause)
         if world.footmen[creep].hp<=0:world.clearGrudgesFor(source)
         if deny and world.footmen[creep].hp <= 0:
           world.denyEffects.add DenyEffect(
@@ -6939,6 +6968,7 @@ proc hitTarget(
     world.winterImpact(recipient, source, cause)
     let bonus=if cause==BasicAttack:world.scarDamage(source,target) else:0
     world.applyDamage(world.heroes[victim], damage+bonus, source, cause, detail, fraction, weaponOverride, attackWeapon)
+    world.applyBossBash(world.heroes[victim],source,cause)
     if cause == AbilityEffect:
       let spec = BaseAbilitySpecs[Ability(detail)]
       world.applyControl(target, spec.control, spec.controlTicks, source, detail)

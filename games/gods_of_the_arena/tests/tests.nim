@@ -26,6 +26,7 @@ import
   test_boss_progression,
   test_boss_combat,
   test_boss_slam,
+  test_boss_bash,
   test_backdoor,
   test_content,
   test_cli,

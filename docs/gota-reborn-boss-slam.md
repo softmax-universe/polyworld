@@ -1,5 +1,8 @@
 # Boss area slam — gameplay 193
 
+Follow-up: [gameplay 194](gota-reborn-boss-bash.md) adds passive bash. The
+remaining-kit statements below describe the original gameplay 193 slice.
+
 The boss previously had its authored physical profile, regeneration and timed
 growth but no active area attack. It now casts Arena Tremor, applying the
 reference boss's area damage and movement/attack slowing. This does not finish

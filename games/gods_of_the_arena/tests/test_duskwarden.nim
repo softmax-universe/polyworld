@@ -392,4 +392,60 @@ block:
   doAssert patient.hp==1 and patient.damageRemainder==0 # Grave prevents damage, not a heal.
   doAssert w.heroes[0].hp==2875 and w.heroes[0].mana==4925
 
+echo "Checking coil and shell capture learned rank at release"
+for rank in 2'i32 .. 4:
+  for target in [101'i32,105'i32]:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.level=7;h.abilityLevels=[rank-1,0,0,0]
+    let windup=AfterlightSickle.abilitySpec(rank).castTicks
+    doAssert w.invoke(PrimaryAbility,target)
+    w.advance(windup div 2)
+    let pending=w.clone()
+    doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    w.advance(windup-windup div 2-1)
+    doAssert h.hp==3000 and w.heroes[1].hp==10000 and w.heroes[2].hp==3000
+    w.advance(1)
+    let spec=AfterlightSickle.abilitySpec(rank)
+    doAssert h.hp==3000-spec.selfDamage
+    if target==101:
+      doAssert w.heroes[2].hp==3000+spec.heal
+      doAssert w.heroes[1].hp==10000
+    else:
+      doAssert w.heroes[1].hp==10000-spec.damage*75 div 100
+      doAssert w.heroes[2].hp==3000
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    w.advance(windup-windup div 2)
+    doAssert Game(world:w).stateHash()==hash
+  block:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.level=7;h.abilityLevels=[0'i32,rank-1,0,0]
+    let windup=WitheringIdol.abilitySpec(rank).castTicks
+    doAssert w.invoke(SecondaryAbility,101)
+    w.advance(windup div 2)
+    let pending=w.clone()
+    doAssert w.applyLevelAbility(h.id,SecondaryAbility.ord.int32)
+    w.advance(windup-windup div 2)
+    let spec=WitheringIdol.abilitySpec(rank)
+    doAssert w.heroes[2].dusk.shellRank==rank
+    doAssert w.heroes[2].dusk.shellRemaining==int64(spec.damage)*10000
+    if rank<4:doAssert w.applyLevelAbility(h.id,SecondaryAbility.ord.int32)
+    w.advance(spec.durationTicks-1)
+    doAssert w.heroes[2].dusk.shellRemaining==int64(spec.damage)*10000
+    doAssert w.heroes[1].hp==10000
+    w.advance(1)
+    doAssert w.heroes[2].dusk.shellCaster==0
+    doAssert w.heroes[1].hp==10000-spec.damage*75 div 100
+    doAssert w.heroes[3].hp==10000-spec.damage*75 div 100
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    doAssert w.applyLevelAbility(h.id,SecondaryAbility.ord.int32)
+    w.advance(windup-windup div 2)
+    if rank<4:doAssert w.applyLevelAbility(h.id,SecondaryAbility.ord.int32)
+    w.advance(spec.durationTicks)
+    doAssert Game(world:w).stateHash()==hash
+
 echo "Duskwarden checks passed"

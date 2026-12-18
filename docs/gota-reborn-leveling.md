@@ -116,7 +116,8 @@ follow-up used version 108;
 [Frost Warden’s release-rank snapshots](gota-reborn-frost-warden.md) used version 129;
 [Stormbound Knight’s release-state snapshot](gota-reborn-stormbound-knight.md) used version 130;
 [Iron Guardian’s release-rank snapshots](gota-reborn-iron-guardian.md) used version 131;
-[Grove Sentinel’s release-rank heal](gota-reborn-grove-sentinel.md) advances gameplay version to 132;
+[Grove Sentinel’s release-rank heal](gota-reborn-grove-sentinel.md) used version 132;
+[Duskwarden’s coil/shell release ranks](gota-reborn-duskwarden.md) advances gameplay version to 133;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

@@ -782,7 +782,9 @@ mitigation, bursting for the full original capacity on overflow, expiry or
 replacement. Exact exhaustion waits for the next positive hit or expiry.
 Its explosion searches visible enemy units within 700, excluding structures.
 Mana is 100/105/110/115, cooldown 12/10/8/6s, range 500, lifetime 15s.
-Q/W use a 0.452s cast point. E Winterbrand is passive: hits mark enemies for
+Q/W use a 0.452s cast point. Coil healing, damage and self-hit, plus Shell
+capacity and explosion damage, capture the learned rank when casting finishes.
+Later training cannot strengthen an existing shell. E Winterbrand is passive: hits mark enemies for
 2.5s, slowing attacks and movement by 5/10/15/20%. Attack starts against a
 marked enemy grant the attacker 10/20/30/40% attack speed and 15% movement
 for 4.5s. R Reclaimed Time instantly cleanses modeled negative effects and

@@ -7577,6 +7577,9 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     hero.refreshRangerAuraValue()
     world.rebuildRangerAuraRecipients()
   world.releaseStormSpell(spell)
+  if spell.ability in {AfterlightSickle,WitheringIdol}:
+    # MY3/MN3 compute coil amounts and shield capacity at spell effect.
+    spell.level=hero.abilityLevels[slot]
   if spell.ability==HealingBloom:
     # EK3 computes healing and pure burst from learned rank at spell effect.
     spell.level=hero.abilityLevels[PrimaryAbility]

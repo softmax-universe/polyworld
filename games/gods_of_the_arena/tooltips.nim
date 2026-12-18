@@ -293,11 +293,11 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Enemy radius", tiles(referenceDistance(400)))
   of AfterlightSickle:
     result.subtitle = rankLabel & " / Selected ally or enemy; not yourself"
-    result.description = "Heals an ally above one health; otherwise damages the selected unit, including an ally at one health or less. Then damages you. The health cost ignores armor and resistance, can be shielded, and can kill you."
+    result.description = "Heals an ally above one health; otherwise damages the selected unit, including an ally at one health or less. Then damages you. All amounts use the rank learned when casting finishes. The health cost ignores armor and resistance, can be shielded, and can kill you."
     result.rows.add ("Self damage", $spec.selfDamage)
   of WitheringIdol:
     result.subtitle = rankLabel & " / Selected ally"
-    result.description = "Dispels negative effects and absorbs incoming damage for fifteen seconds. Bursts for its full capacity on overflow, expiry or replacement, damaging nearby visible enemies."
+    result.description = "Dispels negative effects and absorbs incoming damage for fifteen seconds. Bursts for its full capacity on overflow, expiry or replacement, damaging nearby visible enemies. Capacity captures the learned rank when casting finishes; later training does not change that shell."
     result.rows.add ("Damage absorbed", $spec.damage)
     result.rows.add ("Burst radius", tiles(referenceDistance(700)))
   of SanguineChalice:

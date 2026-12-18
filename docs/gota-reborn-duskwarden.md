@@ -221,3 +221,39 @@ targets, progression, Venom Archer, Veilbinder, Grove Sentinel and Iron Guardian
 passed (17 modules total), plus the native GotA build. Archive hash, MY3's
 ally/life branch, source Udea attributes, original icon paths and embedded guide
 synchronization were verified. No reference archive or raw extracts are tracked.
+
+
+## Coil/shell release-rank follow-up — gameplay 133
+
+MY3 runs at spell effect and calculates `25 + 25 × learned A0I3 rank` for the
+self hit, with twice that amount for the selected target's healing or damage.
+MN3 likewise reads A0MF rank at spell effect, selects 110/140/170/200 capacity,
+and stores both capacity and rank on the shield trigger. Its later explosion
+uses the stored rank through the MK3/MJ3 helper path. The old adapter froze
+these effect ranks when the 0.452s windup began.
+
+Grave Coil and Umbral Shell now capture learned effect rank at release. A legal
+upgrade during windup improves Coil's healing/damage and its self-cost together,
+or increases Shell's capacity and eventual explosion. Later training cannot
+strengthen the existing shield. Coil's ally-life branch, separate self-damage
+adapter, healing caps, shell lifetime, strict overflow check, dispel and visible
+enemy burst rules remain unchanged. Stats, normal rank values and unlock gates
+are retained; the existing colorful original icons are reused.
+
+Coil's mana and cooldown are rank-independent. Shell's mana payment and cooldown
+still use the shared cast-start specification; the native carrier's resource
+selection after training mid-windup is not runtime-verified. This establishes
+the scripted effect ranks, not that separate engine behavior. Gameplay version
+133 excludes older-rule replays; the tape container remains 9.
+
+Regressions train into ranks 2/3/4 during casting. Coil checks ally healing,
+enemy damage, the matching self-cost, no early effects, and untouched alternate
+recipients. Shell checks release capacity/rank, a later upgrade, unchanged
+capacity through fifteen seconds, and full-capacity damage on expiry against
+two enemies. Every scenario reproduces exact hashes after pending-cast restore.
+The new self-cost regression fails on the old snapshot and passes afterward.
+
+Release-rank validation passed: Duskwarden, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks and Grove Sentinel
+(12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
+synchronization were verified. No reference archive or extracted source is tracked.

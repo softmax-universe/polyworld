@@ -187,3 +187,40 @@ replays, host, controls, tooltips, observations and attacks passed (11 modules
 total), as did the native GotA build. Archive hash, J25's event registration,
 source unit attributes, original icon paths and embedded guide synchronization
 were verified. The downloaded map and extracts remain ignored and untracked.
+
+
+## Proximity helper through death — gameplay 142
+
+YU5 registers YQ5 on its 0.1s repeating clock without a death listener. YQ5
+checks nearby enemy heroes even while its caster is dead; it has no R0I check
+on that caster. It adds A2NX through TQI, which calls UnitAddAbility and
+UnitMakeAbilityPermanent, and removes it only when an eligible enemy is near.
+The old adapter forced the agility bonus to zero during death and cleared it
+again on respawn.
+
+Solitary Aim now keeps sampling the neighborhood around the corpse and retains
+its last sampled 40/60/80 agility state through death and buyback. A nearby
+enemy can suppress the corpse's helper, and leaving range allows the next
+sample to restore it. Buyback preserves that sampled result until the next
+check instead of unconditionally waiting with zero agility.
+
+Sureflight Chorus retains its distinct JI5 life check: dead providers give no
+aura output. Its existing phase survives death and its own next refresh restores
+the aura after revival. Arrow/slows and other temporary combat state are still
+cleared normally. Stats, ordinary rank values, skill gates and colorful original
+icons are unchanged. Gameplay version 142 excludes older-rule replays; the tape
+container remains 9. Native corpse attribute presentation, exact revival/event
+priority and aura refresh/linger remain engine adapters rather than verified
+historical-client behavior.
+
+Regressions cover every ultimate rank, enemies entering/leaving the 400-unit
+radius while the caster is dead, inactive aura output and recipients, exact
+timer phases, a real death and buyback, immediate retained attack damage,
+separate aura recovery and snapshot/hash reproduction. The corpse-sampling
+regression fails with the old forced-zero bonus and passes after this correction.
+
+Lifecycle validation passed: Rime Huntress, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks, Venom Archer,
+Nightveil and buybacks (14 modules), plus the native GotA build. Archive SHA-256
+and embedded guide synchronization were verified. No reference archive or
+extracted source is tracked.

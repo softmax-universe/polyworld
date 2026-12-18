@@ -125,7 +125,8 @@ follow-up used version 108;
 [Veilbinder’s healing/armor release ranks](gota-reborn-veilbinder.md) used version 138;
 [Stormbound Knight’s timed buff ranks](gota-reborn-stormbound-knight.md) used version 139;
 [Venom Archer’s manual bonus callbacks](gota-reborn-venom-archer.md) used version 140;
-[Venom Archer’s posthumous retaliation](gota-reborn-venom-archer.md) advances gameplay version to 141;
+[Venom Archer’s posthumous retaliation](gota-reborn-venom-archer.md) used version 141;
+[Rime Huntress’s persistent proximity helper](gota-reborn-rime-huntress.md) advances gameplay version to 142;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

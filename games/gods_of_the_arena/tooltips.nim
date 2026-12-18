@@ -288,7 +288,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Creep radius", tiles(referenceDistance(900)))
   of StormEagle:
     result.subtitle = rankLabel & " / Passive / Enemy proximity"
-    result.description = "Grants agility while no enemy hero is within range. Unseen enemy heroes also suppress the bonus. Checks occur every tenth of a second."
+    result.description = "Grants agility while no enemy hero is within range. Unseen enemy heroes also suppress the bonus. Checks occur every tenth of a second, including while dead. Buyback preserves the last sampled agility bonus."
     result.rows.add ("Bonus agility", $spec.agilityBonus)
     result.rows.add ("Enemy radius", tiles(referenceDistance(400)))
   of AfterlightSickle:

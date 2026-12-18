@@ -1332,11 +1332,10 @@ proc clearVenomTarget(world:World,id:int32,keepPosthumous=false) =
   world.venomPoisons.setLen(write)
 
 proc clearRangerLifeState(hero: Hero) =
-  ## Toggles and periodic phases survive death; temporary combat state does not.
+  ## Toggles, the permanent proximity helper and timer phases survive death.
   hero.ranger.manualArrowTarget = 0
   hero.ranger.slowTicks = 0
   hero.ranger.splinterTicks = 0
-  hero.ranger.bonusAgility = 0
   hero.ranger.auraDamage = 0
   hero.ranger.auraOutput = 0
 
@@ -1381,7 +1380,8 @@ proc updateRangerMechanics*(world: World) =
       hero.ranger.markMilliseconds += TickMilliseconds
       if hero.ranger.markMilliseconds >= 100:
         hero.ranger.markMilliseconds -= 100
-        var clear = alive
+        # YQ5 samples the neighborhood even while its caster is dead.
+        var clear = true
         for other in world.heroes:
           if other.team != hero.team and other.hp > 0 and other.state != Dying and
               within(hero.position,other.position,referenceDistance(400)):
@@ -1399,7 +1399,6 @@ proc updateRangerMechanics*(world: World) =
         hero.refreshRangerAuraValue()
     else: hero.ranger.auraOutput = 0
     if not alive:
-      hero.ranger.bonusAgility = 0
       hero.ranger.auraOutput = 0
   world.rebuildRangerAuraRecipients()
 

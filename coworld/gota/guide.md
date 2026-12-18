@@ -645,7 +645,9 @@ Self-target E toggles creep support without removing hero support. Hushfield
 release and E toggles recalculate the aura immediately, preserving its 0.1s
 periodic phase. Changing arrow-autocast mode does not refresh the aura.
 R Solitary Aim passively grants 40/60/80 agility while no living enemy hero
-is within 400, checking every 0.1s even for unseen enemies. The extra agility
+is within 400, checking every 0.1s even for unseen enemies and while dead.
+Buyback preserves the last sampled agility bonus until the next check.
+Sureflight Chorus stops while dead and resumes on its own timer. The extra agility
 also improves armor, attack speed and Chorus output, without movement or spell
 damage amplification. Q/W/E gates are 1/3/5/7; R 6/11/16. Timings resolve on
 the 30ms simulation clock.

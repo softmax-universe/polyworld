@@ -322,4 +322,59 @@ block:
   doAssert w.applyStop(100)
   doAssert hero.ranger.auraOutput==24 # Cancelled windup does not release a spell.
 
+echo "Checking proximity sampling and permanent agility survive death and buyback"
+for rank in 1'i32 .. 3:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.abilityLevels[UltimateAbility]=rank
+  h.hp=0;h.state=Dying
+  w.advance(4)
+  let bonus=StormEagle.abilitySpec(rank).agilityBonus
+  doAssert h.ranger.bonusAgility==bonus
+  doAssert h.ranger.auraOutput==0 and w.heroes[2].ranger.auraDamage==0
+  let snapshot=w.clone()
+  w.heroes[1].position.x=referenceDistance(400)
+  w.advance(3)
+  doAssert h.ranger.bonusAgility==0
+  w.heroes[1].position.x=referenceDistance(401)
+  w.advance(3)
+  doAssert h.ranger.bonusAgility==bonus and h.ranger.auraOutput==0
+  let hash=Game(world:w).stateHash()
+  w.restore(snapshot)
+  w.heroes[1].position.x=referenceDistance(400)
+  w.advance(3)
+  w.heroes[1].position.x=referenceDistance(401)
+  w.advance(3)
+  doAssert Game(world:w).stateHash()==hash
+for rank in 1'i32 .. 3:
+  let g=gameFixture()
+  let w=g.world
+  let h=w.heroes[0]
+  h.level=16;h.abilityLevels=[0'i32,0,4,rank]
+  h.refreshHeroStats();h.hp=h.maxHp;h.gold=100000
+  var far=h.position;far.z+=referenceDistance(2000)
+  w.heroes[5].place(far)
+  let ally=w.heroes[1]
+  ally.class=FrostRegent;ally.hp=5000;ally.maxHp=5000;ally.state=Marching
+  ally.abilityLevels=[0'i32,0,0,0]
+  w.advance(4)
+  let bonus=StormEagle.abilitySpec(rank).agilityBonus
+  doAssert h.ranger.bonusAgility==bonus and ally.ranger.auraDamage>0
+  h.hp= -1000
+  g.tickWorld(nil)
+  doAssert h.state==Dying and h.ranger.bonusAgility==bonus
+  doAssert h.ranger.auraOutput==0 and ally.ranger.auraDamage==0
+  let phase=h.ranger.markMilliseconds
+  let pending=w.clone()
+  doAssert w.applyBuyback(h.id)
+  doAssert h.ranger.bonusAgility==bonus and h.ranger.markMilliseconds==phase
+  doAssert h.heroAttackDamage==Ranger.heroDamage(h.level)+bonus
+  doAssert h.ranger.auraOutput==0 # The separate aura timer has not fired yet.
+  let hash=g.stateHash()
+  w.restore(pending)
+  doAssert w.applyBuyback(h.id)
+  doAssert g.stateHash()==hash
+  w.advance(2)
+  doAssert w.heroes[0].ranger.auraOutput>0 and w.heroes[1].ranger.auraDamage>0
+
 echo "Rime Huntress checks passed"

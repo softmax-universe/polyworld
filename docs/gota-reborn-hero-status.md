@@ -143,6 +143,11 @@ adds 168 checks of normal spell fields, gates, effective helper damage/target
 counts, carrier stun and 48 live fractional-health passive samples. Native
 chain timing/selection and extraction provenance remain outside scope.
 
+The [Frost Warden object/helper/script/binding/mana audit](gota-reborn-frost-warden.md#repeatable-object-helper-script-binding-and-mana-audit)
+adds 170 checks of normal spell fields, gates, nova/channel values, real
+hero/creep binding lifetimes and 16 live mana samples. Native root timing,
+channel RNG/endcast priority and extraction provenance remain outside scope.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

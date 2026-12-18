@@ -317,3 +317,45 @@ policies, BASIC host, controls, observations, structures, progression and conten
 (11 test modules), plus the native client build. The source audit passed all
 482 checks for the 15 heroes / 60 abilities and authenticated the archive hash.
 The archive and raw reference extracts remain ignored and untracked.
+
+
+## Repeatable object, helper, script, binding and mana audit
+
+Run `python3 games/gods_of_the_arena/tools/audit_frost_warden_spells.py`.
+The authoring tool verifies the archive SHA-256, compiles current GotA content,
+real binding casts and isolated mana updates, and performs **170 checks across
+15 normal ranks**. It compares A1E9/A04C/AHab/A03R costs, cooldowns, cast points,
+rank gates and passive flags; Q/W ranges; A01D nova damage, radius and duration;
+root damage and hero duration; global aura magnitude/radius; and normal channel
+duration. Unsupported normal-rank binary overrides on those carriers and helpers
+fail for investigation. A10T uses only its one authored level; higher columns
+and the unused fourth channel rank are excluded.
+
+T52 supplies normal explosion damage and T72 the slow-refresh radius. A10T
+supplies the channel's movement slow. TD2/TE2 supply the extra self-mana formula
+and repeating interval. The channel carrier's 0.98 art field is not substituted
+for its seven-second duration, nor its order range for its 710 slow radius.
+
+Real Rime Prison casts at every rank verify stored binding lifetimes for heroes
+and ordinary creeps against HeroDur and Dur respectively. Creep fixtures use
+synthetic 1000 HP to survive the initial hit; that is not a balance change.
+Isolated Winterwell updates record whole mana and fractional credit at 240,
+270, 510 and 3000ms at every rank: **16 live mana samples**. They exclude ordinary
+regeneration and test the preconfigured-fixture clock adapter. Actual learning-
+event phase, death, cap and revival behavior retain their dedicated functional
+tests rather than being newly proved by this probe.
+
+This audit does not establish the inherited root damage cadence, native frost
+stacking, aura acquisition/linger, channel random distribution, explosion radius,
+endcast priority or complete target eligibility. It matches selected script
+expressions, not complete script execution. It also does not authenticate every
+extracted record against the archive or resolve arbitrary binary overrides.
+Existing adapters and limits described above remain unchanged.
+
+Validation passed: 170 checks, the Frost Warden functional module and the shared
+482-check hero/stat/name/unlock audit. In-memory mutations exercised 31 mismatch
+rejections covering compiled fields, real bindings, mana samples, script values,
+helper records, gates, missing spells and unsupported overrides. A changed unused
+fourth-rank channel field was excluded. Reference files were not modified.
+No gameplay rules, original colorful icons or replay versions changed; the map,
+extracts and generated audit artifacts remain ignored and untracked.

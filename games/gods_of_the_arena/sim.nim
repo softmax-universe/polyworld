@@ -7205,6 +7205,27 @@ proc updateHexMechanics*(world:World) =
     world.hitTarget(UnitHit,impact.target,spec.damage,impact.source,AbilityEffect,Riftspikes.ord.int32)
     world.applyControl(impact.target,StunControl,spec.controlTicks,impact.source,Riftspikes.ord.int32)
 
+proc riftspikeLift*(world:World,id:int32):int32 =
+  ## Presentation offset only: IY1 sets 375-(callback-13)^2 reference units.
+  ## Derive the phase from retained landings so seeks need no extra state.
+  if world.spikeImpacts.len==0:return
+  for impact in world.spikeImpacts:
+    if impact.target==id and world.tick<impact.lands:
+      let started=impact.lands-millisecondsToTicks(520)
+      let callback=(world.tick-started)*TickMilliseconds div 20
+      if callback>0 and callback<26:
+        let offset=callback-13
+        result=referenceDistance(375-offset*offset)
+      else:result=0
+      # Later registered flights own the visual pose when lifts overlap.
+  if result==0:return
+  let h=world.heroIndex(id)
+  if h>=0:
+    if world.heroes[h].hp<=0 or world.heroes[h].state==Dying:result=0
+  else:
+    let c=world.footmanIndex(id)
+    if c<0 or world.footmen[c].hp<=0 or world.footmen[c].state==Dying:result=0
+
 proc resolveHexSpell(world:World,spell:var SpellCast):bool =
   if spell.ability!=CritterCurse:return false
   world.applyCritterCurse(spell.targetId,spell.heroId,spell.level)

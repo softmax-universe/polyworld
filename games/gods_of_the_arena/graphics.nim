@@ -844,20 +844,25 @@ proc runGraphics*(
     terrainEdgeWorld: World
     terrainEdgeRevision = -1'i32
 
+  proc unitPosePoint(id: int32, position: WorldPoint): Vec3 =
+    ## Share the scripted visual lift across models, bars, picking and effects.
+    result = renderPoint(position)
+    result.y += run.world.riftspikeLift(id).float32 / WorldScale.float32
+
   proc captureUnitPositions() =
     ## Remembers all mobile poses before one authoritative tick.
     previousUnitPositions.clear()
     previousUnitFacings.clear()
     for hero in run.world.heroes:
-      previousUnitPositions[hero.id] = renderPoint(hero.position)
+      previousUnitPositions[hero.id] = unitPosePoint(hero.id, hero.position)
       previousUnitFacings[hero.id] = renderFacing(hero.facing)
     for footman in run.world.footmen:
-      previousUnitPositions[footman.id] = renderPoint(footman.position)
+      previousUnitPositions[footman.id] = unitPosePoint(footman.id, footman.position)
       previousUnitFacings[footman.id] = renderFacing(footman.facing)
 
   proc unitRenderPoint(id: int32, position: WorldPoint): Vec3 =
     ## Interpolates one mobile unit between the latest simulation snapshots.
-    let current = renderPoint(position)
+    let current = unitPosePoint(id, position)
     if not interpolateVisuals:
       return current
     mix(
@@ -2677,7 +2682,7 @@ proc runGraphics*(
             for point in [departure, arrival]:
               if run.world.effectVisible(viewMode, point):
                 particles.emitParticleBurst(PortalBurst, point + vec3(0, 0.8, 0))
-        previousUnitPositions[hero.id] = renderPoint(hero.position)
+        previousUnitPositions[hero.id] = unitPosePoint(hero.id, hero.position)
     feedGotaActions(observeTick = true)
     emitTickParticles()
     let rewardHero = if playerMode(): playerHeroId() else: 0'i32

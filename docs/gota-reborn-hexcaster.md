@@ -85,10 +85,10 @@ already-started airborne pause.
 GotA adapts that pause as an independent airborne action/movement disable,
 reported through existing stun observation fields, followed by a normal stun.
 Ordinary dispels cannot free the airborne phase. The separate phases round up
-to existing 30ms ticks. Full vertical flight rendering, native PauseUnit freezing
-of other buff timers, exact landing-helper missile priority, overlapping native
-pauses, special invulnerability/group-preseed rules and ancient categories are
-not fully reproduced. The status model does not pretend that every stun is a
+to existing 30ms ticks. The visual-lift follow-up below adds the scripted height
+curve. Native PauseUnit freezing of other buff timers, exact landing-helper
+missile priority, overlapping native pauses, special invulnerability/group-preseed
+rules and ancient categories are not fully reproduced. The status model does not pretend that every stun is a
 native unit pause.
 
 ## Critter Curse — Voodoo, A0MN / AOhx
@@ -272,3 +272,43 @@ Release-rank validation passed: Hexcaster, content, base, spells, abilities,
 replays, host, controls, tooltips, observations, attacks and Nightveil
 (12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
 synchronization were verified. No downloaded map or extracted source is tracked.
+
+
+## Riftspikes visual lift follow-up
+
+IY1 writes fly height `375 - (callback - 13)^2` for callbacks 1–25, then
+restores the default height on callback 26. IK1 schedules those callbacks
+at `0.02 / 0.52 × airborne duration`; the ordinary 0.52s path therefore
+uses 20ms callbacks. The peak is 375 reference units. This is the local
+map's authored curve, not a replacement physics trajectory.
+
+GotA now renders that lift for living hero and creep victims during the
+existing airborne phase. A pure query derives the phase from the retained
+landing deadline, using the established 30ms simulation quantization. Models,
+health/name labels, selection and picking volumes, attached effects and action
+camera subjects share the lifted render point. Previous/current visual poses
+include lift so the existing interpolation also smooths vertical motion.
+Simulation positions, navigation, collision, target coordinates, vision, pause
+length, landing damage and stun are unchanged. No new simulation state or
+replay rule version is needed; gameplay remains 149 and the tape container 9.
+
+Dead victims render without lift. An early revival resumes the retained flight
+phase until its existing landing deadline. Overlapping visual flights use the
+latest registered flight's pose; this is a deterministic presentation adapter,
+not a reproduction of native overlapping PauseUnit/fly-height event priority.
+GotA uses its own grounded models and restores their baseline render height;
+the source's MWI-excluded proxy forms, native default hover offsets and exact
+substep/render timing remain outside the current actor model.
+
+All authored stats, spell names, learning gates, normal-rank damage and original
+colorful ability paintings remain unchanged. Tests sample the authored curve
+at each 30ms step for all four Q ranks, verify unchanged simulation positions
+and landing damage timing, and cover ordinary creeps, death, early revival,
+landing reset, overlapping presentation and snapshot reproduction.
+
+Visual-lift validation passed: Hexcaster, content, base, spells, abilities,
+replays, host, controls, tooltips, observations and attacks (11 modules), plus
+the native GotA build including the renderer changes. Archive SHA-256,
+IY1's curve/reset and IK1's timer were checked against the download; embedded
+guide text matches its manifest mirror. No reference archive or extracted
+content is tracked. Native screen rendering has not been manually inspected.

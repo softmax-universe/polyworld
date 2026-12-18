@@ -485,4 +485,50 @@ for lost in 0 .. 1:
   doAssert h.charges[PrimaryAbility]==1 and h.castPoseUntil==0
   doAssert w.spikeImpacts.len==0
 
+echo "Checking scripted Riftspikes visual lift without moving simulation bodies"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  w.release(Riftspikes,rank)
+  w.advance(3)
+  let impact=w.spikeImpacts[0]
+  let origin=w.heroes[1].position
+  doAssert w.riftspikeLift(101)==0
+  let pending=w.clone()
+  # IY1's authored 20ms curve sampled on the existing 30ms display clock.
+  let heights=[231'i32,275,294,326,339,359,366,374,375,371,366,350,339,311,294,254,231]
+  for height in heights:
+    w.advance(1)
+    doAssert w.riftspikeLift(101)==referenceDistance(height)
+    doAssert w.heroes[1].position==origin and w.heroes[1].hp==10000
+    doAssert w.riftspikeLift(100)==0 and w.riftspikeLift(-1)==0
+  w.advance(1)
+  doAssert w.tick==impact.lands and w.riftspikeLift(101)==0
+  doAssert w.heroes[1].position==origin
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  w.advance(millisecondsToTicks(520))
+  doAssert Game(world:w).stateHash()==hash and w.riftspikeLift(101)==0
+
+block:
+  let w=fixture()
+  w.footmen[0].position=w.heroes[1].position
+  w.release(Riftspikes,1)
+  w.advance(3+9)
+  doAssert w.riftspikeLift(1000)==referenceDistance(375)
+  doAssert w.riftspikeLift(101)==referenceDistance(375)
+  let pending=w.clone()
+  w.heroes[1].hp=0;w.heroes[1].state=Dying
+  doAssert w.riftspikeLift(101)==0
+  w.advance(1)
+  w.heroes[1].hp=10000;w.heroes[1].state=Marching
+  doAssert w.riftspikeLift(101)==referenceDistance(371) # Same original phase.
+  w.restore(pending)
+  doAssert w.riftspikeLift(101)==referenceDistance(375)
+  # Overlap uses the latest flight's pose; damage clocks stay independent.
+  w.spikeImpacts.add SpikeImpact(source:100,target:101,rank:1,
+    lands:w.tick+millisecondsToTicks(520))
+  doAssert w.riftspikeLift(101)==0
+  w.advance(1)
+  doAssert w.riftspikeLift(101)==referenceDistance(231)
+
 echo "Hexcaster tests passed"

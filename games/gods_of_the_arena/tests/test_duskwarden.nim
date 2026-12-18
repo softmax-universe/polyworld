@@ -1,4 +1,5 @@
 ## Functional checks against the normal, unupgraded local 6.78c script paths.
+import std/tables
 import polyworld/[metrics, pathing, rngs]
 import ../[content, maps, replays, sim, controls]
 
@@ -220,6 +221,7 @@ echo "Checking Winterbrand mark, ally attack-start boon, fractions, clone and re
 block:
   let w=fixture()
   let hero=w.heroes[0]
+  w.winterAttackBoon(hero.id,105) # The native attack-start event saves slot 203.
   w.heroes[1].dusk.winterMarkRank=4
   w.heroes[1].dusk.winterMarkTicks=millisecondsToTicks(2500)
   w.heroes[1].dusk.winterMarkSource=hero.id
@@ -532,5 +534,152 @@ block:
   w.forts[0]=Fort(id:12,team:BlueTeam,hp:0)
   for target in [10'i32,12]:w.winterAttackBoon(100,target)
   doAssert w.heroes[0].dusk.winterBoonTicks==0
+
+echo "Checking attack-start support rank changes independently of the victim poison rank"
+for rank in 2'i32 .. 4:
+  for target in [105'i32,1000]:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.abilityLevels[PassiveAbility]=1
+    w.footmen= @[Footman(id:1000,team:BlueTeam,hp:10000)]
+    w.winterAttackBoon(h.id,target)
+    if target==105:
+      w.heroes[1].dusk.winterMarkTicks=millisecondsToTicks(2500)
+      w.heroes[1].dusk.winterMarkRank=1
+    else:
+      w.footmen[0].dusk.winterMarkTicks=millisecondsToTicks(2500)
+      w.footmen[0].dusk.winterMarkRank=1
+    w.winterAttackBoon(101,target)
+    doAssert w.heroes[2].dusk.winterBoonRank==1
+    h.abilityLevels[PassiveAbility]=rank
+    let pending=w.clone()
+    w.winterAttackBoon(h.id,target) # A cancelled attack still updates NO3's stored rank.
+    w.winterAttackBoon(101,target)
+    doAssert w.heroes[2].dusk.winterBoonRank==rank
+    if target==105:doAssert w.heroes[1].dusk.winterMarkRank==1
+    else:doAssert w.footmen[0].dusk.winterMarkRank==1
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    w.winterAttackBoon(100,target)
+    w.winterAttackBoon(101,target)
+    doAssert Game(world:w).stateHash()==hash
+
+block:
+  let w=fixture()
+  w.footmen= @[Footman(id:1000,team:RedTeam,hp:10)]
+  w.heroes[1].class=DeathKnight
+  w.heroes[1].abilityLevels[PassiveAbility]=1
+  w.winterAttackBoon(105,1000)
+  w.footmen[0].dusk.winterMarkTicks=millisecondsToTicks(2500)
+  w.footmen[0].dusk.winterMarkRank=1
+  w.heroes[0].dusk.winterBoonTicks=0
+  w.winterAttackBoon(100,1000) # Friendly deny: saves rank before the enemy check.
+  doAssert w.heroes[0].dusk.winterBoonTicks==0
+  w.winterAttackBoon(106,1000)
+  doAssert w.heroes[3].dusk.winterBoonRank==4
+  doAssert w.footmen[0].dusk.winterMarkRank==1
+
+proc rankBattle():Game =
+  result=newGame(generateMap(54),100000,10,false,ReplayData(),drafting=false)
+  let w=result.world
+  w.camps.setLen(0);w.spawnTimerTicks=100000;w.heroTurnTicks=100000;w.preparationTicks=PreparationTicks
+  for hero in w.heroes:
+    hero.hp=0;hero.state=Dying;hero.deathTicks= -100000
+  for building in w.buildings.mitems:building.hp=0
+  let h=w.heroes[0]
+  h.class=DeathKnight;h.level=7;h.hp=5000;h.maxHp=5000;h.state=Marching
+  h.abilityLevels=[0'i32,0,1,0]
+  let middle=lanePathPoints[1][lanePathPoints[1].len div 2]
+  const Unit=WorldScale div PathUnitsPerTile
+  h.place(WorldPoint(x:middle.x*Unit,y:middle.y*Unit,z:middle.z*Unit))
+  let enemy=w.heroes[5]
+  enemy.class=FrostRegent;enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
+  var point=h.position;point.z+=referenceDistance(100);enemy.place(point)
+  w.applyControl(enemy.id,StunControl,ticks(100))
+  for team in Team:
+    for cell in w.teamVisible[team.ord].mitems:cell=255
+
+block:
+  let g=rankBattle()
+  let w=g.world
+  let h=w.heroes[0]
+  let enemy=w.heroes[5]
+  doAssert w.applyAttackTarget(h.id,enemy.id)
+  var steps=0
+  while enemy.dusk.winterMarkTicks==0 and steps<50:
+    g.tickWorld(nil);inc steps
+  doAssert enemy.dusk.winterMarkRank==1 and enemy.dusk.winterMarkTicks>0
+  doAssert w.applyStop(h.id)
+  doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  doAssert w.applyAttackTarget(h.id,enemy.id)
+  steps=0
+  while w.winterAttackRanks.getOrDefault(enemy.id)!=2 and steps<50:
+    g.tickWorld(nil);inc steps
+  doAssert w.winterAttackRanks.getOrDefault(enemy.id)==2
+  doAssert enemy.dusk.winterMarkRank==1 and enemy.dusk.winterMarkTicks>0
+  doAssert w.applyStop(h.id)
+  let ally=w.heroes[1]
+  ally.class=Berserker;ally.hp=5000;ally.maxHp=5000;ally.state=Marching
+  var point=enemy.position;point.z+=referenceDistance(100);ally.place(point)
+  doAssert w.applyAttackTarget(ally.id,enemy.id)
+  let pending=w.clone()
+  g.tickWorld(nil)
+  doAssert ally.dusk.winterBoonRank==2 and ally.dusk.winterBoonTicks>0
+  doAssert enemy.dusk.winterMarkRank==1
+  let hash=g.stateHash()
+  w.restore(pending)
+  g.tickWorld(nil)
+  doAssert g.stateHash()==hash
+
+block:
+  let w=fixture()
+  w.winterAttackBoon(100,105)
+  w.winterAttackBoon(100,106)
+  let hash=Game(world:w).stateHash()
+  let reordered=w.clone()
+  reordered.winterAttackRanks.clear()
+  reordered.winterAttackRanks[106]=4
+  reordered.winterAttackRanks[105]=4
+  doAssert Game(world:reordered).stateHash()==hash
+  let saved=w.clone()
+  w.winterAttackRanks[105]=1
+  doAssert saved.winterAttackRanks[105]==4 and Game(world:w).stateHash()!=hash
+  w.restore(saved)
+  doAssert Game(world:w).stateHash()==hash
+  w.heroes[1].dusk.winterMarkTicks=0
+  w.winterAttackBoon(101,105)
+  doAssert w.heroes[2].dusk.winterBoonTicks==0 # A stored rank alone is not a mark.
+
+block:
+  let g=rankBattle()
+  let w=g.world
+  let enemy=w.heroes[5]
+  w.winterAttackBoon(100,enemy.id)
+  enemy.gold=100000;enemy.hp=0
+  g.tickWorld(nil)
+  doAssert enemy.state==Dying and w.winterAttackRanks[enemy.id]==1
+  let corpse=w.clone()
+  doAssert w.applyBuyback(enemy.id)
+  doAssert w.winterAttackRanks[enemy.id]==1 and w.heroes[5].dusk.winterMarkTicks==0
+  let hash=g.stateHash()
+  w.restore(corpse)
+  doAssert w.applyBuyback(w.heroes[5].id)
+  doAssert g.stateHash()==hash
+
+block:
+  let g=rankBattle()
+  let w=g.world
+  w.footmen= @[
+    Footman(id:1000,team:BlueTeam,hp:10000),
+    Footman(id:1001,team:BlueTeam,hp:10000)]
+  for target in [1000'i32,1001]:w.winterAttackBoon(100,target)
+  w.footmen[0].hp=0;w.footmen[0].state=Dying;w.footmen[0].deathTicks=100000
+  let pending=w.clone()
+  g.tickWorld(nil)
+  doAssert not w.winterAttackRanks.hasKey(1000) and w.winterAttackRanks[1001]==1
+  let hash=g.stateHash()
+  w.restore(pending)
+  g.tickWorld(nil)
+  doAssert g.stateHash()==hash
 
 echo "Duskwarden checks passed"

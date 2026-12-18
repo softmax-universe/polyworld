@@ -298,3 +298,50 @@ range/reload/projectile assertions remain independent of reference mitigation.
 No tower damage or hero armor rule changed. Archive SHA-256, N13/NO3/WP1,
 A0MH's normal-rank boon fields and embedded guide synchronization were verified.
 No reference archive or extracted content is tracked.
+
+
+## Independent attack-start support rank — gameplay 154
+
+N13 admits an attack-start event when its victim has B066 or its attacker has
+learned A0MG. NO3 reads the attacker's learned rank. If positive, it saves that
+rank in the **victim's slot 203**, before testing whether the victim is an enemy.
+Otherwise it loads slot 203 for the A0MH support buff. This saved integer is
+separate from A0MG's native poison/slow rank and duration.
+
+GotA previously borrowed the poison rank for allied support. It now keeps a
+per-target rank ledger updated by Duskwarden's attack starts. For example, an
+existing rank-one mark can still slow at rank one after Duskwarden trains rank
+two, starts another attack and cancels it; allies attacking that marked unit
+receive the saved rank-two support buff. A friendly deny start can also update
+the ledger, but grants Duskwarden no boon. A saved rank alone grants no buff:
+an attacker without A0MG still needs an enemy victim with a current mark.
+The existing structure attack-start support remains intact.
+
+The ledger lives outside published actor buffers, preserving attack events
+through the plan/publish pipeline. It follows stable GotA planning order rather
+than claiming historical Warcraft simultaneous-event priority. Native slot 203
+is tied to the unit handle: ordinary mark expiry, death and hero revival do not
+clear it. GotA retains records across those states and discards a creep's record
+when that actor is actually removed. The map's NTI removal wrapper likewise
+flushes unit bookkeeping before RemoveUnit. This does not add new resurrection
+or target-category mechanics.
+
+Snapshot/restore explicitly copies the ledger. Hashes include sorted target IDs
+and values, independent of table insertion order. Poison damage/slow, support
+values and duration, other spells, stats, rank gates, original names and colorful
+icons are unchanged. Existing Bloodlust ordering/immunity/priority adapters
+remain. Gameplay version 154 rejects older-rule replays; tape container remains 9.
+
+The new cancelled-start regression fails on the old poison-rank substitution.
+It covers hero/creep victims, rank upgrades into 2/3/4, unchanged poison rank,
+friendly-deny writes, actual skill training and allied attack starts, no support
+from an unmarked stored rank, canonical hashes, independent copies, death/buyback,
+creep-record removal and snapshot reproduction through real simulation ticks.
+The original synthetic mark fixture now includes its preceding attack-start
+record, matching the source event sequence.
+
+Validation: all 15 relevant headless/replay-event modules passed (Duskwarden,
+content, base, spells, abilities, replays, host, controls, tooltips, observations,
+attacks, creeps, camps, Rime Huntress and buybacks). The native GotA client
+compiled successfully. The reference archive SHA-256 was rechecked, and the
+archive/readable extracts remain ignored and untracked.

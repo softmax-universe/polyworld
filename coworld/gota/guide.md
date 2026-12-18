@@ -808,7 +808,10 @@ Later training cannot strengthen an existing shell. E Winterbrand is passive: hi
 10/20/30/40% attack speed and 15% movement for 4.5s when starting an enemy
 attack, including against structures. Allies receive the boon when attacking
 marked units. Cancelling the swing preserves the boon; friendly denies do not
-refresh it. R Reclaimed Time instantly cleanses modeled negative effects and
+refresh it. The support rank is saved on Duskwarden’s attack start against that victim, separately
+from the victim’s poison rank. Training E and cancelling a new attack can
+improve allies’ support buff without refreshing or strengthening the old slow.
+R Reclaimed Time instantly cleanses modeled negative effects and
 converts later damage into healing for 3/4/5s. It costs no mana and has a
 60/50/40s cooldown. Off cooldown, a damage event auto-activates it strictly
 below 400 pre-hit HP, including fractions; the triggering hit still lands.

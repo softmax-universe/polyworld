@@ -432,6 +432,7 @@ type
     winterBinds*: seq[WinterBind]
     stormSights*: seq[StormSight]
     loomRemovals*: seq[LoomRemoval]
+    winterAttackRanks*: Table[int32,int32]
     stormVisionActive: bool
     itemUses*: seq[ItemUse]
     attackEffects*: seq[AttackEffect]
@@ -780,6 +781,10 @@ proc cloneHeroes(heroes: seq[Hero]): seq[Hero] =
     result[i] = Hero()
     result[i][] = hero[]
 
+proc copyWinterRanks(ranks:Table[int32,int32]):Table[int32,int32] =
+  result=initTable[int32,int32]()
+  for target,rank in ranks:result[target]=rank
+
 proc clone*(w: World): World =
   ## Deep copy. Heroes are refs and must be cloned one by one.
   result = World()
@@ -788,6 +793,7 @@ proc clone*(w: World): World =
   result.visionCache = default(array[2, ref VisionCache])
   result.stats = w.stats.clone()
   result.heroes = cloneHeroes(w.heroes)
+  result.winterAttackRanks=copyWinterRanks(w.winterAttackRanks)
   result.rewardEffects = @[]
   result.denyEffects = @[]
   when defined(replayEvents):
@@ -799,6 +805,7 @@ proc restore*(w: World, snapshot: World) =
   w.visionCache = default(array[2, ref VisionCache])
   w.stats = snapshot.stats.clone()
   w.heroes = cloneHeroes(snapshot.heroes)
+  w.winterAttackRanks=copyWinterRanks(snapshot.winterAttackRanks)
   w.rewardEffects = @[]
   w.denyEffects = @[]
   when defined(replayEvents):
@@ -4247,35 +4254,42 @@ proc footmanHitTicks*(clip: int): int32 =
   footmanAttackTicks(clip) * 45 div 100
 
 proc winterAttackRank(world: World, attackerId, targetId: int32): int32 =
-  let attackerHero = world.heroIndex(attackerId)
-  let attackerCreep = world.footmanIndex(attackerId)
-  let victimHero = world.heroIndex(targetId)
-  let victimCreep = world.footmanIndex(targetId)
-  if attackerHero < 0 and attackerCreep < 0: return
-  let faction = if attackerHero >= 0: world.heroes[attackerHero].team.ord.int32
-    else: world.footmen[attackerCreep].faction
-  var rank = 0'i32
-  if attackerHero >= 0 and world.heroes[attackerHero].class == DeathKnight:
-    rank = world.heroes[attackerHero].abilityLevels[PassiveAbility]
-  if victimHero >= 0:
-    if world.heroes[victimHero].team.ord.int32 == faction: return
-    if rank == 0 and world.heroes[victimHero].dusk.winterMarkTicks > 0:
-      rank = world.heroes[victimHero].dusk.winterMarkRank
-  elif victimCreep >= 0:
-    if world.footmen[victimCreep].faction == faction: return
-    if rank == 0 and world.footmen[victimCreep].dusk.winterMarkTicks > 0:
-      rank = world.footmen[victimCreep].dusk.winterMarkRank
+  let attackerHero=world.heroIndex(attackerId)
+  let attackerCreep=world.footmanIndex(attackerId)
+  let victimHero=world.heroIndex(targetId)
+  let victimCreep=world.footmanIndex(targetId)
+  if (attackerHero<0 and attackerCreep<0) or targetId==0:return
+  let faction=if attackerHero>=0:world.heroes[attackerHero].team.ord.int32
+    else:world.footmen[attackerCreep].faction
+  var rank=0'i32
+  if attackerHero>=0 and world.heroes[attackerHero].class==DeathKnight:
+    rank=world.heroes[attackerHero].abilityLevels[PassiveAbility]
+  var targetFaction = -1'i32
+  var marked=false
+  if victimHero>=0:
+    let victim=world.heroes[victimHero]
+    if victim.hp<=0 or victim.state==Dying:return
+    targetFaction=victim.team.ord.int32
+    marked=victim.dusk.winterMarkTicks>0
+  elif victimCreep>=0:
+    let victim {.cursor.}=world.footmen[victimCreep]
+    if victim.hp<=0 or victim.state==Dying:return
+    targetFaction=victim.faction
+    marked=victim.dusk.winterMarkTicks>0
   else:
-    # N13/NO3 also grant the learned passive's attacker buff on enemy
-    # structure attack starts. No poison mark is required or applied there.
-    if rank<=0 or targetId==0:return
     let building=world.buildingIndex(targetId)
     if building>=0:
-      if world.buildings[building].team.ord.int32==faction or world.buildings[building].hp<=0:return
+      if world.buildings[building].hp<=0:return
+      targetFaction=world.buildings[building].team.ord.int32
     else:
       for fort in world.forts:
-        if fort.id==targetId and fort.team.ord.int32!=faction and fort.hp>0:return rank
-      return
+        if fort.id==targetId and fort.hp>0:targetFaction=fort.team.ord.int32
+  if targetFaction<0:return
+  # NO3 writes slot 203 on attack start, before its enemy check. Keep this
+  # ledger outside actor buffers so publication cannot discard that event.
+  if rank>0:world.winterAttackRanks[targetId]=rank
+  elif marked:rank=world.winterAttackRanks.getOrDefault(targetId)
+  if targetFaction==faction:return
   rank
 
 proc winterBoon(status: var DuskStatus, rank: int32) =
@@ -8979,6 +8993,13 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.heroTurnStart)
   hash.addHashy(world.rng)
   hash.addHashy(world.matchSeed)
+  var winterTargets:seq[int32]
+  for target in world.winterAttackRanks.keys:winterTargets.add target
+  winterTargets.sort()
+  hash.addHashy(winterTargets.len)
+  for target in winterTargets:
+    hash.addHashy(target)
+    hash.addHashy(world.winterAttackRanks[target])
   hash.addHashy(world.loomRemovals.len)
   for removal in world.loomRemovals:hash.addHashy(removal)
   hash.addHashy(world.spikeImpacts.len)
@@ -9442,6 +9463,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
         world.footmen[write] = world.footmen[read]
       inc write
     else:
+      world.winterAttackRanks.del(world.footmen[read].id)
       when defined(replayEvents):
         world.lifecycleEvent(EntityRemoved, 0, world.footmen[read].id,
           CorpseExpired)

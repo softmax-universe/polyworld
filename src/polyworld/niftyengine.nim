@@ -9,7 +9,7 @@ import
   std/[math, monotimes, os, strformat, strutils, tables, times],
   chroma, gltf, pixie, vmath, windy,
   characters, common, modelresources, niftypack, niftyvm, renderer,
-  screenshots, shadows, toon, viewers
+  screenocclusions, screenshots, shadows, toon, viewers
 
 type
   EngineOptions* = object
@@ -29,39 +29,134 @@ type
     model: Node
     scale: float32
 
+proc makeStudioGridImage(): Image =
+  ## Builds a crisp 256x256 tileable prototype studio grid texture.
+  const Size = 256
+  result = newImage(Size, Size)
+  let
+    fill = rgbx(232, 234, 238, 255)
+    majorLine = rgbx(156, 160, 168, 255)
+    minorLine = rgbx(216, 219, 224, 255)
+  for y in 0 ..< Size:
+    for x in 0 ..< Size:
+      let onMajor = x < 3 or x >= Size - 3 or y < 3 or y >= Size - 3
+      let onMinor = (x >= Size div 2 - 1 and x <= Size div 2) or
+                    (y >= Size div 2 - 1 and y <= Size div 2)
+      let px =
+        if onMajor: majorLine
+        elif onMinor: minorLine
+        else: fill
+      result.data[y * Size + x] = px
+
+proc makeGridGround(): Node =
+  ## Single world-space quad at y = 0 with a crisp repeating studio grid texture.
+  const Tiles = 32.0'f32
+  let
+    points = @[
+      vec3(-0.5'f32, 0.0'f32, -0.5'f32),
+      vec3(-0.5'f32, 0.0'f32,  0.5'f32),
+      vec3( 0.5'f32, 0.0'f32,  0.5'f32),
+      vec3( 0.5'f32, 0.0'f32, -0.5'f32)
+    ]
+    normals = @[
+      vec3(0, 1, 0), vec3(0, 1, 0), vec3(0, 1, 0), vec3(0, 1, 0)
+    ]
+    uvs = @[
+      vec2(0, 0), vec2(0, Tiles), vec2(Tiles, Tiles), vec2(Tiles, 0)
+    ]
+    indices = @[0'u16, 1'u16, 2'u16, 0'u16, 2'u16, 3'u16]
+    mat = Material(
+      name: "studio_grid_mat",
+      baseColor: makeStudioGridImage(),
+      baseColorSampler: defaultTextureSampler(),
+      baseColorFactor: color(1, 1, 1, 1),
+      roughnessFactor: 0.92'f32,
+      metallicFactor: 0.0'f32
+    )
+    prim = Primitive(
+      points: points,
+      normals: normals,
+      uvs: uvs,
+      indices16: indices,
+      material: mat,
+      mode: TrianglesMode
+    )
+  result = Node(
+    name: "studio_grid_ground",
+    visible: true,
+    scale: vec3(1, 1, 1),
+    rot: quat(0, 0, 0, 1),
+    mat: mat4(),
+    mesh: Mesh(name: "studio_grid_mesh", primitives: @[prim])
+  )
+
 proc makeUnitCube(): Node =
-  ## Builds a 1x1x1 cube centered at origin with outward normals for toon shading.
+  ## Builds a lightly beveled 1x1x1 studio cube centered at origin so edges catch soft light.
   var
     points: seq[Vec3]
     normals: seq[Vec3]
     uvs: seq[Vec2]
     indices: seq[uint16]
 
-  proc addFace(n, a, b, c, d: Vec3) =
+  proc addQuad(n, a, b, c, d: Vec3) =
     let base = points.len.uint16
     points.add([a, b, c, d])
     normals.add([n, n, n, n])
     uvs.add([vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 1)])
     indices.add([base, base + 1, base + 2, base, base + 2, base + 3])
 
-  let h = 0.5'f32
-  # +Y top
-  addFace(vec3(0, 1, 0), vec3(-h, h, -h), vec3(-h, h, h), vec3(h, h, h), vec3(h, h, -h))
-  # -Y bottom
-  addFace(vec3(0, -1, 0), vec3(-h, -h, h), vec3(-h, -h, -h), vec3(h, -h, -h), vec3(h, -h, h))
-  # +Z front
-  addFace(vec3(0, 0, 1), vec3(-h, -h, h), vec3(h, -h, h), vec3(h, h, h), vec3(-h, h, h))
-  # -Z back
-  addFace(vec3(0, 0, -1), vec3(h, -h, -h), vec3(-h, -h, -h), vec3(-h, h, -h), vec3(h, h, -h))
-  # +X right
-  addFace(vec3(1, 0, 0), vec3(h, -h, h), vec3(h, -h, -h), vec3(h, h, -h), vec3(h, h, h))
-  # -X left
-  addFace(vec3(-1, 0, 0), vec3(-h, -h, -h), vec3(-h, -h, h), vec3(-h, h, h), vec3(-h, h, -h))
+  proc addTri(n, a, b, c: Vec3) =
+    let base = points.len.uint16
+    points.add([a, b, c])
+    normals.add([n, n, n])
+    uvs.add([vec2(0, 0), vec2(1, 0), vec2(0.5, 1)])
+    indices.add([base, base + 1, base + 2])
+
+  const
+    h = 0.5'f32
+    b = 0.035'f32
+    m = h - b
+
+  # 6 inset main faces
+  addQuad(vec3(0, 1, 0), vec3(-m, h, -m), vec3(-m, h, m), vec3(m, h, m), vec3(m, h, -m))
+  addQuad(vec3(0, -1, 0), vec3(-m, -h, m), vec3(-m, -h, -m), vec3(m, -h, -m), vec3(m, -h, m))
+  addQuad(vec3(0, 0, 1), vec3(-m, -m, h), vec3(m, -m, h), vec3(m, m, h), vec3(-m, m, h))
+  addQuad(vec3(0, 0, -1), vec3(m, -m, -h), vec3(-m, -m, -h), vec3(-m, m, -h), vec3(m, m, -h))
+  addQuad(vec3(1, 0, 0), vec3(h, -m, m), vec3(h, -m, -m), vec3(h, m, -m), vec3(h, m, m))
+  addQuad(vec3(-1, 0, 0), vec3(-h, -m, -m), vec3(-h, -m, m), vec3(-h, m, m), vec3(-h, m, -m))
+
+  # 4 top edge chamfers
+  addQuad(normalize(vec3(0, 1, 1)), vec3(-m, h, m), vec3(-m, m, h), vec3(m, m, h), vec3(m, h, m))
+  addQuad(normalize(vec3(0, 1, -1)), vec3(m, h, -m), vec3(m, m, -h), vec3(-m, m, -h), vec3(-m, h, -m))
+  addQuad(normalize(vec3(1, 1, 0)), vec3(m, h, m), vec3(h, m, m), vec3(h, m, -m), vec3(m, h, -m))
+  addQuad(normalize(vec3(-1, 1, 0)), vec3(-m, h, -m), vec3(-h, m, -m), vec3(-h, m, m), vec3(-m, h, m))
+
+  # 4 bottom edge chamfers
+  addQuad(normalize(vec3(0, -1, 1)), vec3(-m, -m, h), vec3(-m, -h, m), vec3(m, -h, m), vec3(m, -m, h))
+  addQuad(normalize(vec3(0, -1, -1)), vec3(m, -m, -h), vec3(m, -h, -m), vec3(-m, -h, -m), vec3(-m, -m, -h))
+  addQuad(normalize(vec3(1, -1, 0)), vec3(h, -m, m), vec3(m, -h, m), vec3(m, -h, -m), vec3(h, -m, -m))
+  addQuad(normalize(vec3(-1, -1, 0)), vec3(-h, -m, -m), vec3(-m, -h, -m), vec3(-m, -h, m), vec3(-h, -m, m))
+
+  # 4 vertical edge chamfers
+  addQuad(normalize(vec3(1, 0, 1)), vec3(m, -m, h), vec3(h, -m, m), vec3(h, m, m), vec3(m, m, h))
+  addQuad(normalize(vec3(-1, 0, 1)), vec3(-h, -m, m), vec3(-m, -m, h), vec3(-m, m, h), vec3(-h, m, m))
+  addQuad(normalize(vec3(1, 0, -1)), vec3(h, -m, -m), vec3(m, -m, -h), vec3(m, m, -h), vec3(h, m, -m))
+  addQuad(normalize(vec3(-1, 0, -1)), vec3(-m, -m, -h), vec3(-h, -m, -m), vec3(-h, m, -m), vec3(-m, m, -h))
+
+  # 8 corner bevel triangles
+  addTri(normalize(vec3(1, 1, 1)), vec3(m, h, m), vec3(m, m, h), vec3(h, m, m))
+  addTri(normalize(vec3(-1, 1, 1)), vec3(-m, h, m), vec3(-h, m, m), vec3(-m, m, h))
+  addTri(normalize(vec3(1, 1, -1)), vec3(m, h, -m), vec3(h, m, -m), vec3(m, m, -h))
+  addTri(normalize(vec3(-1, 1, -1)), vec3(-m, h, -m), vec3(-m, m, -h), vec3(-h, m, -m))
+  addTri(normalize(vec3(1, -1, 1)), vec3(m, -h, m), vec3(h, -m, m), vec3(m, -m, h))
+  addTri(normalize(vec3(-1, -1, 1)), vec3(-m, -h, m), vec3(-m, -m, h), vec3(-h, -m, m))
+  addTri(normalize(vec3(1, -1, -1)), vec3(m, -h, -m), vec3(m, -m, -h), vec3(h, -m, -m))
+  addTri(normalize(vec3(-1, -1, -1)), vec3(-m, -h, -m), vec3(-h, -m, -m), vec3(-m, -m, -h))
 
   let mat = Material(
     name: "unit_cube_mat",
     baseColorFactor: color(1, 1, 1, 1),
-    roughnessFactor: 0.9'f32,
+    roughnessFactor: 0.88'f32,
     metallicFactor: 0.0'f32
   )
   let prim = Primitive(
@@ -203,20 +298,43 @@ proc runEngine*(options: EngineOptions) =
   defer:
     window.close()
 
-  initUnshadowedShadows()
+  initSunShadows(lightRadius = 28.0'f32, lightDistance = 55.0'f32)
+  sunAzimuth = 32.0'f32
+  sunElevation = 66.0'f32
+  sunShadowStrength = 0.42'f32
+  sunShadowBias = 0.0008'f32
+  sunShadowSoftness = 3.2'f32
+  updateSunMatrix()
   defer:
-    closeUnshadowedShadows()
+    closeSunShadows()
+
+  var occlusionSettings = defaultScreenOcclusionSettings()
+  occlusionSettings.radius = 1.05'f32
+  occlusionSettings.intensity = 1.35'f32
+  occlusionSettings.bias = 0.015'f32
+  occlusionSettings.tint = vec3(0.42'f32, 0.44'f32, 0.48'f32)
+  occlusionSettings.bodyOcclusion = 0.45'f32
+  var occlusion = initScreenOcclusion(
+    screenOcclusionSettings("POLYWORLD_NIFTY_SSAO", occlusionSettings)
+  )
+  defer:
+    occlusion.closeScreenOcclusion()
 
   let scene = newCharacterScene(window)
   scene.useToonShading()
-  scene.toon.highlightColor = color(1.0, 0.99, 0.95, 1.0)
-  scene.toon.shadowColor = color(0.62, 0.69, 0.80, 1.0)
+  scene.toon.setRamp(rampImage(0.05'f32, 0.95'f32))
+  scene.toon.perPixelLighting = true
+  scene.toon.highlightColor = color(1.0, 1.0, 1.0, 1.0)
+  scene.toon.shadowColor = color(0.74, 0.76, 0.80, 1.0)
+  scene.toon.rimColor = color(1.0, 1.0, 1.0, 0.08)
   defer:
     scene.context.destroy()
 
   var unitCube = makeUnitCube()
+  var gridGround = makeGridGround()
   defer:
     unitCube.clearModelGpu()
+    gridGround.clearModelGpu()
 
   var gpuAssets = loadGpuAssets(vm)
   defer:
@@ -291,8 +409,48 @@ proc runEngine*(options: EngineOptions) =
       view = lookAt(eye, target, vec3(0, 1, 0))
       projection = perspective(55.0'f32, aspect, 0.1'f32, 250.0'f32)
 
-    scene.beginCharacters(window, view, projection, eye)
     discard captureTarget.beginScreenshotFrame(window)
+    if sunShadowsActive():
+      sunDepthPasses(window.size):
+        for cmd in vm.scene.commands:
+          case cmd.kind
+          of DrawBoxCmd:
+            scene.toon.transform =
+              translate(vec3(cmd.boxX, cmd.boxY, cmd.boxZ)) *
+              scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
+            scene.toon.drawSunDepth(unitCube)
+          of DrawModelCmd:
+            if cmd.modelAssetId >= 0 and cmd.modelAssetId < gpuAssets.len and
+                gpuAssets[cmd.modelAssetId].kind == ModelAsset:
+              let item = gpuAssets[cmd.modelAssetId]
+              let totalScale = item.scale * cmd.modelScale
+              scene.toon.transform =
+                translate(vec3(cmd.modelX, cmd.modelY, cmd.modelZ)) *
+                rotateY(cmd.modelYaw) *
+                scale(vec3(totalScale, totalScale, totalScale))
+              scene.toon.drawSunDepth(item.model)
+          else:
+            discard
+        scene.sunDepthPass = true
+        for cmd in vm.scene.commands:
+          if cmd.kind == DrawCharacterCmd:
+            if cmd.charAssetId >= 0 and cmd.charAssetId < gpuAssets.len and
+                gpuAssets[cmd.charAssetId].kind == CharacterAsset:
+              let model = gpuAssets[cmd.charAssetId].character
+              let clipIdx =
+                if model.clips.len > 0: cmd.charClip mod model.clips.len
+                else: 0
+              scene.drawCharacter(
+                model,
+                vec3(cmd.charX, cmd.charY, cmd.charZ),
+                cmd.charYaw,
+                clipIdx,
+                cmd.charAnimTime
+              )
+        scene.sunDepthPass = false
+
+    setRenderViewport(window.size)
+    scene.beginCharacters(window, view, projection, eye)
     clearFrame(color(
       vm.scene.skyR.float32 / 255.0'f32,
       vm.scene.skyG.float32 / 255.0'f32,
@@ -300,25 +458,19 @@ proc runEngine*(options: EngineOptions) =
       1.0'f32
     ))
 
-    # Draw ground, boxes, static models, and animated characters from the script.
+    # Pass 1: Static level scenery (ground, boxes, static models).
     for cmd in vm.scene.commands:
       case cmd.kind
       of DrawGroundCmd:
-        let tilesPerSide = max(1, min(32, int(round((cmd.halfSize * 2.0'f32) / cmd.tileSize))))
-        let step = (cmd.halfSize * 2.0'f32) / tilesPerSide.float32
-        let start = -cmd.halfSize + step * 0.5'f32
-        for ix in 0 ..< tilesPerSide:
-          for iz in 0 ..< tilesPerSide:
-            let even = ((ix + iz) and 1) == 0
-            scene.toon.tint =
-              if even:
-                color(cmd.r1.float32 / 255.0'f32, cmd.g1.float32 / 255.0'f32, cmd.b1.float32 / 255.0'f32, 1.0'f32)
-              else:
-                color(cmd.r2.float32 / 255.0'f32, cmd.g2.float32 / 255.0'f32, cmd.b2.float32 / 255.0'f32, 1.0'f32)
-            scene.toon.transform =
-              translate(vec3(start + ix.float32 * step, -0.1'f32, start + iz.float32 * step)) *
-              scale(vec3(step, 0.2'f32, step))
-            scene.toon.draw(unitCube)
+        let size = cmd.halfSize * 2.0'f32
+        scene.toon.tint = color(
+          cmd.r1.float32 / 255.0'f32,
+          cmd.g1.float32 / 255.0'f32,
+          cmd.b1.float32 / 255.0'f32,
+          1.0'f32
+        )
+        scene.toon.transform = scale(vec3(size, 1.0'f32, size))
+        scene.toon.draw(gridGround)
       of DrawBoxCmd:
         scene.toon.tint = color(
           cmd.boxR.float32 / 255.0'f32,
@@ -342,6 +494,14 @@ proc runEngine*(options: EngineOptions) =
             scale(vec3(totalScale, totalScale, totalScale))
           scene.toon.draw(item.model)
       of DrawCharacterCmd:
+        discard
+
+    # Capture scenery depth so characters cast contact AO while keeping their colors.
+    occlusion.captureGround(window.size, captureTarget.framebuffer)
+
+    # Pass 2: Animated characters.
+    for cmd in vm.scene.commands:
+      if cmd.kind == DrawCharacterCmd:
         if cmd.charAssetId >= 0 and cmd.charAssetId < gpuAssets.len and
             gpuAssets[cmd.charAssetId].kind == CharacterAsset:
           let model = gpuAssets[cmd.charAssetId].character
@@ -357,6 +517,7 @@ proc runEngine*(options: EngineOptions) =
           )
 
     scene.finishCharacters()
+    occlusion.applyScreenOcclusion(window.size, projection, captureTarget.framebuffer)
     inc renderedFrames
     if wantScreenshot and captureFrame(window, renderedFrames):
       break

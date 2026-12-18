@@ -45,16 +45,16 @@ proc initWorld() =
   playerYaw = 0
   animTimeMilli = 0
   camYaw = 0
-  camPitch = 360
-  camDist = 7200
+  camPitch = 330
+  camDist = 7600
   coinsCollected = 0
 
   coinX[0] = 0
-  coinZ[0] = 5500
-  coinX[1] = 6500
-  coinZ[1] = 4500
-  coinX[2] = -6500
-  coinZ[2] = 4500
+  coinZ[0] = 10800
+  coinX[1] = 8900
+  coinZ[1] = 10200
+  coinX[2] = -8900
+  coinZ[2] = 10200
   coinX[3] = 8500
   coinZ[3] = -5000
   coinX[4] = -8500
@@ -77,44 +77,47 @@ func groundHeightAt(x: -18000 .. 18000, z: -18000 .. 18000): 0 .. 2000 =
   return 0
 
 proc drawPillar(x: -18000 .. 18000, z: -18000 .. 18000, h: 1000 .. 10000, r: 0 .. 255, g: 0 .. 255, b: 0 .. 255) =
-  discard drawBox(x, h / 2, z, 1400, h, 1400, r, g, b)
-  discard drawBox(x, h + 200, z, 1800, 400, 1800, 232, 224, 206)
+  discard drawBox(x, h / 2, z, 1500, h, 1500, r, g, b)
+  discard drawBox(x, h + 200, z, 1950, 400, 1950, 240, 240, 238)
 
 proc drawLevel() =
-  ## Sunlit checkered grass courtyard, stone border, platforms, pillars, and coins.
-  discard clearScene(126, 186, 238)
-  discard drawGround(20000, 2500, 106, 174, 92, 94, 160, 82)
+  ## Clean white/grey studio testbed with grid floor, white platforms, red/blue pillars, and gold cubes.
+  discard clearScene(210, 213, 218)
+  discard drawGround(20000, 1250, 236, 238, 242, 168, 172, 180)
 
-  # Raised platforms matching groundHeightAt().
-  discard drawBox(0, 350, 5500, 6400, 700, 4600, 198, 192, 176)
-  discard drawBox(0, 700, 11500, 4400, 1400, 4200, 184, 176, 160)
-  discard drawBox(6500, 250, 4500, 3400, 500, 3400, 204, 196, 178)
-  discard drawBox(-6500, 250, 4500, 3400, 500, 3400, 204, 196, 178)
+  # Raised studio-white platforms matching groundHeightAt().
+  discard drawBox(0, 350, 5500, 6400, 700, 4600, 244, 244, 242)
+  discard drawBox(0, 700, 11500, 4400, 1400, 4200, 240, 240, 238)
+  discard drawBox(6500, 250, 4500, 3400, 500, 3400, 244, 244, 242)
+  discard drawBox(-6500, 250, 4500, 3400, 500, 3400, 244, 244, 242)
 
-  # Low courtyard perimeter walls.
-  discard drawBox(0, 600, 19500, 40000, 1200, 1000, 152, 156, 164)
-  discard drawBox(0, 600, -19500, 40000, 1200, 1000, 152, 156, 164)
-  discard drawBox(19500, 600, 0, 1000, 1200, 38000, 152, 156, 164)
-  discard drawBox(-19500, 600, 0, 1000, 1200, 38000, 152, 156, 164)
+  # Clean studio-white perimeter walls.
+  discard drawBox(0, 550, 19500, 40000, 1100, 1000, 236, 237, 239)
+  discard drawBox(0, 550, -19500, 40000, 1100, 1000, 236, 237, 239)
+  discard drawBox(19500, 550, 0, 1000, 1100, 38000, 236, 237, 239)
+  discard drawBox(-19500, 550, 0, 1000, 1100, 38000, 236, 237, 239)
 
-  # Landmark pillars in the four corners.
-  drawPillar(11000, 11000, 4600, 214, 122, 92)
-  drawPillar(-11000, 11000, 4600, 92, 154, 214)
-  drawPillar(11000, -11000, 4000, 218, 176, 84)
-  drawPillar(-11000, -11000, 4000, 134, 194, 128)
+  # Vibrant matte red & blue landmark pillars in front, warm grey in back.
+  drawPillar(11000, 11000, 4600, 224, 48, 44)
+  drawPillar(-11000, 11000, 4600, 42, 110, 220)
+  drawPillar(11000, -11000, 4000, 232, 232, 230)
+  drawPillar(-11000, -11000, 4000, 232, 232, 230)
 
-  # Decorative arch behind the upper platform.
-  discard drawBox(-2800, 2200, 14500, 1000, 4400, 1000, 214, 206, 188)
-  discard drawBox(2800, 2200, 14500, 1000, 4400, 1000, 214, 206, 188)
-  discard drawBox(0, 4600, 14500, 7200, 900, 1200, 224, 142, 86)
+  # Clean all-white arch behind the upper platform.
+  discard drawBox(-2800, 2200, 14500, 1000, 4400, 1000, 240, 240, 238)
+  discard drawBox(2800, 2200, 14500, 1000, 4400, 1000, 240, 240, 238)
+  discard drawBox(0, 4600, 14500, 7200, 900, 1200, 242, 242, 240)
 
-  # Bobbing golden coins.
+  # Golden cubes: ground/platform-resting plus one floating inside the arch.
   let tPhase = animTimeMilli % 6283
-  let bob = clampTrig(sinMilli(tPhase * 3)) / 6
+  let bob = clampTrig(sinMilli(tPhase * 3)) / 8
   for i in 0 ..< CoinCount:
     if not coinTaken[i]:
       let floorY = groundHeightAt(coinX[i], coinZ[i])
-      discard drawBox(coinX[i], floorY + 1000 + bob, coinZ[i], 520, 520, 520, 248, 204, 54)
+      if i == 5:
+        discard drawBox(coinX[i], floorY + 2100 + bob, coinZ[i], 520, 520, 520, 248, 194, 46)
+      else:
+        discard drawBox(coinX[i], floorY + 380, coinZ[i], 760, 760, 760, 248, 194, 46)
 
 proc updateControls() =
   let dt = clampDt(dtMilli)

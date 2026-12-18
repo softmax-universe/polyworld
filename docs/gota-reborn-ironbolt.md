@@ -1,8 +1,8 @@
 # Ironbolt: normal 6.78c marksman kit
 
 Crossbowman is now **Ironbolt**, using the approved Sniper mapping. Its enum
-ordinal, own character model and portrait remain stable. Gameplay version 97
-keeps tape format 9; incompatible older simulations are rejected.
+ordinal, own character model and portrait remain stable. The original port used
+gameplay 97; field staging uses 116. Tape format remains 9.
 
 ## Reference authority
 
@@ -99,3 +99,40 @@ the native game build. Four new art files passed ability color/size validation
 and LFS checks; catalog/provenance hashes match. Broader art checks retain
 existing unrelated catalog gaps, ignored oversized GLBs, and missing Pillow
 for character-source verification.
+
+## Field-staging follow-up — gameplay 116
+
+H33 starts a 0.4s repeating H23 trigger at release. The first callback draws
+ten decorative shell destinations: distance 0–450, then angle 0–360 for each.
+The second callback, at 0.8s, reads the current skill rank and starts HO3's
+one-second timer with an immediate first evaluation. HO3 stops after its ninth
+evaluation. Actual damage times are 0.8, 1.8, …, 8.8 seconds from release.
+
+The old adapter anchored later pulses to the first already-rounded simulation
+step, introducing another rounding delay. The follow-up derives every due
+pulse from release elapsed time and processes due pulses in order. It also
+runs the missing first-stage random sampling once at 0.4s, including when the
+caster has died after release. Damage rank is captured at 0.8s and stays fixed
+for that field. Costs, slow ranks, pulse counts and vision duration are unchanged.
+The stage marker, pulse count, rank and shared RNG clone/hash for replays.
+
+The scatter sampling adapter uses integer thousandths for distances/degrees
+and preserves distance-before-angle order. It consumes twenty GotA RNG draws;
+it does not claim to reproduce Warcraft's random sequence or floating-point
+samples. Decorative shell trajectories are not yet rendered. The existing
+field effect remains original Polyworld art. Source clock times resolve on
+30ms simulation steps; callbacks caught up together see the published state.
+
+The public card and BASIC guide now show Ironbolt's current stats, learned
+rank tables, passive slots, names and level gates, using existing colorful
+original icons. No reference imagery, extracted source or map is committed.
+
+Follow-up validation: the new timing regression failed on the previous pulse
+anchor and now passes at all four ranks. Checks cover first-stage RNG timing,
+distance/angle draw order, rank changes before and after field start, exactly
+one scatter stage, caster death before scatter, catch-up through all nine pulses,
+and snapshot/hash reproduction. Ironbolt, content, base, spells, abilities,
+replays, host, controls, tooltips, observations and Stormbound Knight passed
+(11 modules total), plus the native GotA build. The added death/catch-up
+regression passed a final dedicated rerun. Archive hash, source attributes,
+existing original icon paths and embedded guide synchronization were verified.

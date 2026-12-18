@@ -6426,34 +6426,41 @@ proc advanceSplinterRain(world: World, spell: var SpellCast) =
   if caster < 0:
     spell.resolved = true
     return
-  let first = spell.started + spell.ability.abilitySpec.castTicks + millisecondsToTicks(800)
-  if world.tick < first: return
+  let elapsed = max(0'i32,world.tick-spell.effectStarted)*TickMilliseconds
+  if elapsed < 400: return
+  if spell.effectStep == 0:
+    # H23's first callback samples ten decorative shell destinations.
+    # Preserve its distance-then-angle RNG ordering in fixed subunits.
+    for i in 0 ..< 10:
+      discard world.rng.below(450001) # 0..450 reference units, in thousandths.
+      discard world.rng.below(360001) # 0..360 degrees, in thousandths.
+    spell.effectStep = 1
+  if elapsed < 800: return
   if spell.bouncesLeft == 0:
     spell.level = world.heroes[caster].abilityLevels[PrimaryAbility]
-  let elapsed = (world.tick - first) * TickMilliseconds
-  if spell.bouncesLeft >= 9 or elapsed < spell.bouncesLeft * 1000: return
-  let spec = SiegeScarab.abilitySpec(spell.level)
-  let team = world.heroes[caster].team
-  template pulse(unit: untyped, enemy: bool) =
-    if enemy and unit.hp > 0 and unit.state != Dying and not world.spellBlocked(unit.id,SiegeScarab) and
-        within(spell.position,unit.position,referenceDistance(425)):
-      world.hitTarget(UnitHit,unit.id,spec.damage,spell.heroId,AbilityEffect,SiegeScarab.ord.int32)
-      unit.ranger.splinterRank = spell.level
-      unit.ranger.splinterTicks = ticks(2)
-  for hero in world.heroes:
-    pulse(hero, hero.team != team)
-  for creep in world.footmen.mitems:
-    if not world.returning(creep): pulse(creep, creep.faction != team.ord.int32)
-  for building in world.buildings:
-    if building.team != team and building.hp > 0 and world.buildingExposed(building) and
-        within(spell.position,building.position,referenceDistance(425)):
-      world.hitTarget(StructureHit,building.id,spec.damage div 3,spell.heroId,AbilityEffect,SiegeScarab.ord.int32)
-  for fort in world.forts:
-    if fort.team != team and fort.hp > 0 and world.fortExposed(fort.team) and
-        within(spell.position,fort.center,referenceDistance(425)):
-      world.hitTarget(GodHit,fort.id,spec.damage div 3,spell.heroId,AbilityEffect,SiegeScarab.ord.int32)
-  inc spell.bouncesLeft
-  if spell.bouncesLeft == 9: spell.resolved = true
+  while spell.bouncesLeft < 9 and elapsed >= 800+spell.bouncesLeft*1000:
+    let spec = SiegeScarab.abilitySpec(spell.level)
+    let team = world.heroes[caster].team
+    template pulse(unit: untyped, enemy: bool) =
+      if enemy and unit.hp > 0 and unit.state != Dying and not world.spellBlocked(unit.id,SiegeScarab) and
+          within(spell.position,unit.position,referenceDistance(425)):
+        world.hitTarget(UnitHit,unit.id,spec.damage,spell.heroId,AbilityEffect,SiegeScarab.ord.int32)
+        unit.ranger.splinterRank = spell.level
+        unit.ranger.splinterTicks = ticks(2)
+    for hero in world.heroes:
+      pulse(hero, hero.team != team)
+    for creep in world.footmen.mitems:
+      if not world.returning(creep): pulse(creep, creep.faction != team.ord.int32)
+    for building in world.buildings:
+      if building.team != team and building.hp > 0 and world.buildingExposed(building) and
+          within(spell.position,building.position,referenceDistance(425)):
+        world.hitTarget(StructureHit,building.id,spec.damage div 3,spell.heroId,AbilityEffect,SiegeScarab.ord.int32)
+    for fort in world.forts:
+      if fort.team != team and fort.hp > 0 and world.fortExposed(fort.team) and
+          within(spell.position,fort.center,referenceDistance(425)):
+        world.hitTarget(GodHit,fort.id,spec.damage div 3,spell.heroId,AbilityEffect,SiegeScarab.ord.int32)
+    inc spell.bouncesLeft
+    if spell.bouncesLeft == 9: spell.resolved = true
 
 proc advanceNumbingShard(world:World,spell:var SpellCast) =
   var target:WorldObject

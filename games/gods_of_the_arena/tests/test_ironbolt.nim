@@ -176,4 +176,58 @@ block:
   w.rebuildVision()
   doAssert not w.visible(RedTeam,e.position)
 
+echo "Checking release-anchored field pulses and rank snapshot"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PrimaryAbility]=rank
+  doAssert w.applyCastTarget(100,PrimaryAbility.ord.int32,105)
+  w.advance(millisecondsToTicks(300))
+  w.advance(millisecondsToTicks(800))
+  doAssert w.casts[0].bouncesLeft==1
+  w.advance(33) # 1800ms since release, not 1000ms after the rounded first pulse.
+  doAssert w.casts[0].bouncesLeft==2
+  doAssert w.heroes[1].hp==10000-2*12*rank*75 div 100
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PrimaryAbility]=1
+  doAssert w.applyCastTarget(100,PrimaryAbility.ord.int32,105)
+  w.advance(millisecondsToTicks(300))
+  let prediction=w.clone()
+  for i in 0 ..< 10:
+    discard prediction.rng.below(450001)
+    discard prediction.rng.below(360001)
+  w.advance(millisecondsToTicks(400)-1)
+  doAssert w.casts[0].effectStep==0 and w.heroes[1].hp==10000
+  w.heroes[0].abilityLevels[PrimaryAbility]=2
+  w.advance(1)
+  doAssert w.casts[0].effectStep==1 and w.heroes[1].hp==10000
+  doAssert w.rng==prediction.rng
+  let snapshot=w.clone()
+  w.heroes[0].abilityLevels[PrimaryAbility]=3
+  w.advance(13) # 810ms from release: first pulse snapshots rank three.
+  doAssert w.casts[0].level==3 and w.heroes[1].hp==10000-27
+  w.heroes[0].abilityLevels[PrimaryAbility]=4
+  w.advance(33)
+  doAssert w.casts[0].level==3 and w.heroes[1].hp==10000-54
+  doAssert w.rng==prediction.rng # Scatter runs once; damage does not draw again.
+  let hash=Game(world:w).stateHash()
+  w.restore(snapshot)
+  w.heroes[0].abilityLevels[PrimaryAbility]=3;w.advance(13)
+  w.heroes[0].abilityLevels[PrimaryAbility]=4;w.advance(33)
+  doAssert Game(world:w).stateHash()==hash
+
+block:
+  let w=fixture()
+  doAssert w.applyCastTarget(100,PrimaryAbility.ord.int32,105)
+  w.advance(millisecondsToTicks(300))
+  w.heroes[0].hp=0;w.heroes[0].state=Dying
+  w.advance(millisecondsToTicks(400))
+  doAssert w.casts[0].effectStep==1 and w.heroes[1].hp==10000
+  w.advance(13)
+  doAssert w.casts[0].bouncesLeft==1 and w.heroes[1].hp==9964
+  w.tick+=ticks(8)
+  w.advanceSpells() # All remaining scheduled pulses are now due.
+  doAssert w.casts[0].resolved and w.casts[0].bouncesLeft==9
+  doAssert w.heroes[1].hp==10000-9*36
+
 echo "Ironbolt checks passed"

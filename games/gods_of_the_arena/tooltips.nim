@@ -258,7 +258,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.description = "Strikes one enemy with concentrated lightning a quarter-second after release. It does not bounce, stun or damage structures."
   of SiegeScarab:
     result.subtitle = rankLabel & " / Ground bombardment"
-    result.description = "After a short delay, damages enemies nine times, once per second. Slows movement for two seconds on each pulse. Buildings take one third damage. Reveals the selected area."
+    result.description = "Starting 0.8 seconds after release, damages enemies nine times, once per second. Slows movement for two seconds on each pulse. Buildings take one third damage. Reveals the selected area."
     result.rows.add ("Movement slow", $spec.slowPercent & "%")
     result.rows.add ("Pulses", "9")
   of LodestoneSurge:

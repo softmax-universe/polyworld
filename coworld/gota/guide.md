@@ -595,6 +595,31 @@ if selfRespawnTicks > 0 then
 end if
 ```
 
+## Ironbolt marksman kit
+
+Ironbolt uses stable class token `Crossbowman` (ID 6). Strength is 16 + 1.7/level,
+primary agility 21 + 2.9 and intelligence 15 + 2.6. At levels 1/25, HP is
+454/1214, mana 195/1001 and average ordinary damage 39/108. Movement is
+290 reference units/s; base ordinary attack range is 550 before Farwatch.
+
+Q Splinter Rain costs 120 mana, with 15s cooldown and 1800 range. After the
+0.3s cast point, its scatter stage occurs at 0.4s and the damaging field starts
+at 0.8s. Nine one-second pulses deal 12/24/36/48 magical damage within 425,
+with one-third damage to buildings and 15/20/25/30% movement slow refreshed
+for two seconds. The point gains 360 vision for 9.4s after release. Damage rank
+is captured at field start; later learning does not change that cast's damage.
+W Vital Bolt is passive: a nominal 40% progressive chance adds 15/40/65/90
+physical attack damage and a 0.25s stun, delivered with the travelling attack.
+E Farwatch passively adds 75/150/225/300 attack range, for totals of
+625/700/775/850. Neither passive is a spell command.
+R Final Verdict deals 355/505/655 magical damage with a brief interrupt,
+175/275/375 mana, cooldown 20/15/10s and range 2000/2500/3000. Its aim
+lasts 2/1.95/1.8s including the unit cast point. Orders, stun, silence and death
+can cancel aim before release without spending resources. Released homing
+missiles survive caster death. Q/W/E rank gates are 1/3/5/7, R 6/11/16;
+spell damage follows learned rank without automatic hero-level amplification.
+See [port notes](../../docs/gota-reborn-ironbolt.md) for native RNG/vision limits.
+
 ## Frost Regent support kit
 
 Frost Regent is class ID 7. Strength is 18 + 1.55/level, agility 15 + 2 and

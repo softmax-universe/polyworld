@@ -186,3 +186,36 @@ content, base, spells, abilities, replays, host, controls, tooltips, observation
 attacks, Duskwarden, Veilbinder, Frost Regent and Frost Warden passed (15 modules
 total), plus the native GotA build. Archive hash, EK3's heal/guard, source unit
 attributes, original icon paths and embedded guide synchronization were verified.
+
+
+## Renewing Burst release-rank follow-up — gameplay 132
+
+GU1 dispatches EK3 on EVENT_PLAYER_UNIT_SPELL_EFFECT. EK3 calculates
+`90 * GetUnitAbilityLevel(caster, A08N)` at that moment, uses the amount for
+the selected patient's healing, then passes it to EJ3 for nearby pure damage.
+The old adapter froze that effect rank when the 0.5s windup began.
+
+Renewing Burst now captures the learned rank when casting finishes, so a legal
+upgrade during windup improves both healing and burst damage. The patient is
+still the only healed ally; hero/creep healing caps, the greater-than-one-life
+healing guard, 250-radius burst, pure-damage type and immunity checks remain
+unchanged. Stats, ordinary rank tables, costs, cooldowns and unlock gates are
+retained. The existing colorful original Renewing Burst icon is reused.
+
+The scripted healing/damage rank is source-established. Mana payment still uses
+GotA's shared cast-start specification; native carrier cost selection after
+training mid-windup has not been runtime-verified. This follow-up does not claim
+that separate engine behavior is reproduced. Gameplay version 132 excludes
+older-rule replays; the tape container remains 9.
+
+Regressions train into ranks 2/3/4 during windup with hero and creep patients.
+They verify no effect before release, the correct uncapped hero healing amount,
+capped creep healing, full pure damage against a magic-resistant enemy, exclusion
+of an enemy outside the radius, no healing of nearby allies, no retroactive
+damage after later training, and exact pending-cast restore/hash replay. The
+new hero-healing regression fails before the fix and passes afterward.
+
+Release-rank validation passed: Grove Sentinel, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks and Iron Guardian
+(12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
+synchronization were verified. No reference archive or extracted source is tracked.

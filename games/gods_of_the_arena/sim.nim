@@ -7577,6 +7577,9 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     hero.refreshRangerAuraValue()
     world.rebuildRangerAuraRecipients()
   world.releaseStormSpell(spell)
+  if spell.ability==HealingBloom:
+    # EK3 computes healing and pure burst from learned rank at spell effect.
+    spell.level=hero.abilityLevels[PrimaryAbility]
   if spell.ability in {IronChallenge,SearingGrudge,SeveringVerdict}:
     # NF3/N33/NY3 read learned rank at spell effect, not at order start.
     spell.level=hero.abilityLevels[slot]

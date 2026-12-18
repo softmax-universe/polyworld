@@ -603,7 +603,8 @@ is 20 + 2.65/level, agility 15 + 1.75 and intelligence 17 + 1.8. At levels
 Movement is 305 reference units/s and melee attack range 128 reference units.
 
 Q Renewing Burst heals only the selected ally for 90/180/270/360 and deals
-equal pure damage to enemies within 250 of that patient. Healing requires
+equal pure damage to enemies within 250 of that patient. Both amounts use the
+rank learned when the 0.5s cast finishes. Healing requires
 more than one current HP; the burst still occurs without healing, including
 on a full-health patient. Allied creeps can be selected. Range is 700, mana
 100/120/140/160 and cooldown 10s. Spell immunity blocks targeting and damage.

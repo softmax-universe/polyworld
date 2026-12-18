@@ -274,4 +274,41 @@ block:
   doAssert w.heroes[1].hp==1 and w.heroes[1].damageRemainder==5000
   doAssert w.heroes[2].hp==9640 # Guarded healing still emits the pure burst.
 
+echo "Checking Renewing Burst captures trained healing and damage rank at release"
+for rank in 2'i32 .. 4:
+  for creepPatient in [false,true]:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.level=7;h.abilityLevels=[rank-1,0,0,0]
+    if creepPatient:
+      w.footmen.add Footman(id:1000,team:RedTeam,hp:2,
+        position:w.heroes[1].position)
+    let patient=if creepPatient:1000'i32 else:101'i32
+    let windup=HealingBloom.abilitySpec(rank).castTicks
+    doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,patient)
+    w.advance(windup div 2)
+    let pending=w.clone()
+    doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    w.advance(windup-windup div 2-1)
+    doAssert w.heroes[2].hp==10000 and w.heroes[1].hp==200
+    if creepPatient:doAssert w.footmen[0].hp==2
+    w.advance(1)
+    if creepPatient:
+      doAssert w.footmen[0].hp==w.footmen[0].unitMaxHp
+      doAssert w.heroes[1].hp==200
+    else:doAssert w.heroes[1].hp==200+90*rank
+    doAssert w.heroes[2].hp==10000-90*rank # Pure: no hero magic reduction.
+    doAssert w.heroes[3].hp==10000 # Outside the patient's 250-radius burst.
+    doAssert w.heroes[4].hp==200 # No area healing.
+    if rank<4:doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    w.advance(1)
+    doAssert w.heroes[2].hp==10000-90*rank # No retroactive damage upgrade.
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    w.advance(windup-windup div 2)
+    if rank<4:doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    w.advance(1)
+    doAssert Game(world:w).stateHash()==hash
+
 echo "Grove Sentinel checks passed"

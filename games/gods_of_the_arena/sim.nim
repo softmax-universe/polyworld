@@ -7653,7 +7653,12 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     spell.level=hero.abilityLevels[PrimaryAbility]
     spell.origin=hero.position
     spell.position=hero.position
-  if spell.ability==MothHex:world.venomSlow(spell.targetId,33)
+  if spell.ability==MothHex:
+    # A0NQ's native homing carrier launches when the cast releases. NE4's
+    # independent poison clock still starts at this same spell-effect event.
+    spell.origin=hero.position
+    spell.position=hero.position
+    world.venomSlow(spell.targetId,33)
   if spell.ability in {FrostLance, MeteorStrike, ArcaneMeteor}: hero.kindle()
   if spell.ability == FrostLance:
     spell.origin = hero.position

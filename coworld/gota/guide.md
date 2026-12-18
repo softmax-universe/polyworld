@@ -722,7 +722,8 @@ is 305 reference units/s and ordinary attack range 500 reference units.
 Q Venom Thread starts a 33% movement slow. Rank two and above add 66% slow
 after one second; ranks three/four stun for one second after two seconds.
 Eight 8/16/24/32 physical poison pulses follow, starting at second 1/2/3/3.
-The visible bolt briefly interrupts on arrival, independently of poison timing.
+The 1300-speed homing bolt launches from the caster’s position when casting
+finishes and briefly interrupts on arrival, independently of poison timing.
 A bolt still travelling after the poison ends can arrive without adding poison pulses.
 Range is 600, mana 100/115/130/145, cooldown 15/13/11/7s. W Last Ember
 prevents damage from lowering an allied hero below one HP for five seconds;

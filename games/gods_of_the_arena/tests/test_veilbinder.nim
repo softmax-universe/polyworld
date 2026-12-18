@@ -451,4 +451,41 @@ for rank in 2'i32 .. 3:
   w.advance(duration)
   doAssert Game(world:w).stateHash()==hash
 
+echo "Checking Venom Thread launches from the displaced release position"
+for rank in 1'i32 .. 4:
+  for offset in [-100'i32,200]:
+    let w=fixture()
+    let h=w.heroes[0]
+    let enemy=w.heroes[3]
+    h.abilityLevels[PrimaryAbility]=rank
+    enemy.position=WorldPoint(x:referenceDistance(400))
+    doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,enemy.id)
+    w.advance(millisecondsToTicks(150))
+    h.position=WorldPoint(x:referenceDistance(offset))
+    let snapshot=w.clone()
+    let mana=h.mana
+    w.advance(millisecondsToTicks(300)-millisecondsToTicks(150)-1)
+    doAssert not w.casts[0].released and h.mana==mana
+    w.advance(1)
+    let released=w.tick
+    doAssert w.casts[0].released and w.casts[0].origin==h.position
+    doAssert w.casts[0].position.x==h.position.x+referenceStep(1300)
+    doAssert enemy.veil.slowPercent==33 and enemy.hp==10000
+    doAssert h.mana==mana-MothHex.abilitySpec(rank).manaCost
+    let distance=referenceDistance(400-offset)
+    let travel=(distance+referenceStep(1300)-1) div referenceStep(1300)
+    w.advance(travel-2)
+    doAssert not w.casts[0].carrierHit
+    w.advance(1)
+    doAssert w.casts[0].carrierHit and not w.casts[0].periodicDone
+    doAssert enemy.controls[StunControl].ends>w.tick
+    doAssert enemy.hp==10000 # No poison pulse before the release-based second.
+    let hash=Game(world:w).stateHash()
+    w.restore(snapshot)
+    w.advance(millisecondsToTicks(300)-millisecondsToTicks(150)+travel-1)
+    doAssert Game(world:w).stateHash()==hash
+    let restoredEnemy=w.heroes[3]
+    w.advance(released+millisecondsToTicks(1000)-w.tick)
+    doAssert restoredEnemy.hp==(if rank==1:9992'i32 else:10000'i32)
+
 echo "Veilbinder checks passed"

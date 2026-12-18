@@ -275,3 +275,38 @@ Release-rank validation passed: Veilbinder, content, base, spells, abilities,
 replays, host, controls, tooltips, observations, attacks and Frost Regent
 (12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
 synchronization were verified. No reference archive or extracted source is tracked.
+
+
+## Venom Thread release-position follow-up — gameplay 145
+
+A0NQ is the native AHtb carrier. Its HumanAbilityFunc entry authors
+`Missilespeed=1300` and `MissileHoming=1`; its normal object ranks specify
+0.01-second hero/nonhero stuns and no initial damage. NE4 separately starts
+the one-second poison timer and initial slow at spell effect, while ND4 reads
+current learned rank on later callbacks. Neither poison event waits for the
+native carrier to arrive.
+
+The existing planar homing adapter now initializes the carrier's origin and
+position from the caster when the windup successfully releases. Previously it
+retained the cast-start position, so displacement during the 0.3s windup could
+make the interrupt arrive too early or too late. The poison clock, staged slows,
+eight damage pulses and live periodic rank lookup are unchanged. Normal mana,
+cooldown, stats and learning gates retain the map's values. The distinct names
+and existing colorful original Venom Thread painting are reused.
+
+This fixes the adapter's launch position, not a newly measured native missile
+launch-height, animation offset or substep/event-order simulation. Its existing
+30ms movement and arrival quantization remain. Gameplay version 145 rejects
+older-rule replays; the tape container remains 9.
+
+The new regression fails on the old cast-start launch position. At all four Q
+ranks it displaces the caster toward/away from the target during windup, checks
+no early release or mana spending, verifies the release point and first travel
+step, then checks exact adapter arrival, the independent first poison callback,
+and pending-cast snapshot/hash reproduction.
+
+Release-position validation passed: Veilbinder, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks, Nightveil and Frost
+Regent (13 modules), plus the native GotA build. The archive SHA-256, A0NQ's
+AHtb/1300/homing/0.01s fields, NE4's independent poison timer and embedded guide
+synchronization were verified. No reference archive or extracted content is tracked.

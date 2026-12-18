@@ -147,7 +147,7 @@ block hiddenTarget:
   let h = w.heroes[0]
   let enemy = w.heroes[5]
   enemy.place(h.position)
-  enemy.river.active = Concealment
+  enemy.river.buffTicks[Concealment] = ticks(45)
   w.rebuildVision()
   doAssert not w.revealed(h.team, enemy)
   h.class = VanguardKnight

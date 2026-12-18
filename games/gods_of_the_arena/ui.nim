@@ -1787,16 +1787,22 @@ proc drawUi*(
         run.world.heroById(playerHeroId).lastActionError.actionErrorMessage)
   elif playerHero:
     let h = run.world.heroById(playerHeroId)
+    var riverInfo = false
     if h.river.stored != NoRune:
       hudScratch.add "Flask " & $h.river.stored
-    elif h.river.active != NoRune:
-      hudScratch.add $h.river.active & " " & $remainingSeconds(h.river.buffTicks) & "s"
-    elif h.relicUntil > run.world.tick:
-      hudScratch.add "Relic " & $remainingSeconds(h.relicUntil - run.world.tick) & "s"
-    else:
-      hudScratch.add "J  Fortify"
-      if run.world.glyphReady[h.team] > run.world.tick:
-        hudScratch.add " " & $remainingSeconds(run.world.glyphReady[h.team] - run.world.tick) & "s"
+      riverInfo = true
+    for rune in sim.Rune:
+      if h.hasRuneBuff(rune):
+        if riverInfo: hudScratch.add " | "
+        hudScratch.add $rune & " " & $remainingSeconds(h.river.buffTicks[rune]) & "s"
+        riverInfo = true
+    if not riverInfo:
+      if h.relicUntil > run.world.tick:
+        hudScratch.add "Relic " & $remainingSeconds(h.relicUntil - run.world.tick) & "s"
+      else:
+        hudScratch.add "J  Fortify"
+        if run.world.glyphReady[h.team] > run.world.tick:
+          hudScratch.add " " & $remainingSeconds(run.world.glyphReady[h.team] - run.world.tick) & "s"
   else:
     hudScratch.add "INVENTORY"
   sk.drawLabel(

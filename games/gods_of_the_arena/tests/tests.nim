@@ -30,6 +30,7 @@ import
   test_team_kill_gold,
   test_tower_economy,
   test_barracks_siege,
+  test_river_runes,
   test_human_chat,
   test_human_chat_network,
   test_human_chat_graphics,

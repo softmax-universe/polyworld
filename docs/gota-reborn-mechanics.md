@@ -76,6 +76,12 @@ Gameplay 178 adds source-derived melee/ranged barracks health, distinct armor,
 ordinary regeneration and native-style bounty dice. See the
 [barracks trace and timing adapter](gota-reborn-barracks-siege.md).
 
+## River rune follow-up
+
+Gameplay 179 adds independent rune buffs, corrected durations/restoration,
+full-resource cleanup and non-repeating spawn history. See the
+[rune source trace and illusion limits](gota-reborn-river-runes.md).
+
 ## Reference and adaptation notes
 
 | System | Implemented behavior and limits |
@@ -92,7 +98,7 @@ ordinary regeneration and native-style bounty dice. See the
 | Siege and growth | Siege on every seventh wave. Normal upgrades every 450 seconds. The script count timers use battle seconds 999, 1999, 2699 and 2999. Effects on existing units and the exact first affected wave are interpretations. Siege uses enlarged ranged art and one weapon. Choose a longer match to see late growth beyond the default 20 minutes. |
 | XP and denies | The map's RD1 and RE1 routines near line 13045 divide 36 melee or 18 ranged XP by nearby recipients at range 1225. Ordinary 62/41/88 XP and siege bounty are provisional pending engine verification. Neutral rewards retain GotA's last-hit bonus. |
 | Delivery | One flying delivery at a time per team with automatic routing and proximity interception. There is no separately controlled courier, stash or secret shop. |
-| Runes | Opening spawn and 120-second checks, plus the h02B bottle description. GotA uses custom pickup sites and effect durations. Echoes creates two temporary allied fighters using lane AI. |
+| Runes | Opening spawn and 120-second checks suppress consecutive repeated types and preserve uncollected runes. Different buffs coexist with map-derived lifetimes; Renewal restores 3000 HP / 2000 mana over 30 seconds and ends when both fill. Generated sites and full illusion behavior remain adapters. Echoes creates two 75-second fighters with 35% sampled damage using lane AI. |
 | Defenses | h07C and h07E specify five seconds and five minutes. GotA blocks damage during fortification. Defended non-outer structures sample wave presence every five seconds, take 75% ordinary / 25% illusion damage under protection, and restore 90 HP each second below a permanent push-damage ceiling. Generated 900-unit regions adapt the reference rectangles; base structures share one flag. |
 | Attributes | Aamk declares ten ranks and +2/+4/+6 in its initial data. The level-six value of 12 follows the fourth SLK column and the surrounding override series. Odd-level gates are an assumption pending native engine confirmation. |
 

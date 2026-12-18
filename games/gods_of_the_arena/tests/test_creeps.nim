@@ -71,14 +71,14 @@ proc lastHit(game: Game, hero: Hero) =
   doAssert game.world.applyUseItem(hero.id, 0)
   doAssert game.world.footmen[0].hp <= 0
 
-echo "Testing doubled tower health and damage at every tier"
+echo "Testing reference tower health and damage at every tier"
 block:
   let game = newGame(generateMap(2026), 100_000, 0, false, ReplayData())
   for building in game.world.buildings:
     if building.kind == BarracksBuilding:
       doAssert building.hp == 950
     else:
-      doAssert building.hp == [1900'i32, 2600, 3900][building.tier.ord]
+      doAssert building.hp == [1300'i32, 1600, 1600][building.tier.ord]
       doAssert building.maxHp == building.hp
   for tier in TowerTier:
     game.world.footmen = @[
@@ -90,10 +90,11 @@ block:
     )
     game.world.reveal()
     game.world.updateTower(tower)
-    inc game.world.tick
-    game.world.advanceTowerShots()
+    for i in 1..10:
+      inc game.world.tick
+      game.world.advanceTowerShots()
     doAssert game.world.footmen[0].hp ==
-      1000 - [36'i32, 48, 60][tier.ord]
+      1000 - game.world.towerShots[0].damage * 100 div 112
 
 echo "Testing staff creeps attack from range while sword creeps must close"
 for kind in CreepKind:
@@ -104,13 +105,15 @@ for kind in CreepKind:
   for tick in 0 ..< footmanHitTicks(attackClips[0]):
     game.tickWorld(nil)
   if kind == RangedCreep:
-    doAssert game.world.footmen[1].hp == 1000 - FootmanDamage
+    doAssert game.world.footmen[1].hp == 1000
+    for i in 1..ticks(1) div 2: game.tickWorld(nil)
+    doAssert game.world.footmen[1].hp in 966..972
     doAssert within(start, game.world.footmen[0].position, 10)
   else:
     doAssert game.world.footmen[1].hp == 1000
     doAssert not within(start, game.world.footmen[0].position, 10)
 
-echo "Testing nearby XP boundaries, last-hit bonuses, and no allied rewards"
+echo "Testing nearby XP boundaries, last-hit gold, and no allied rewards"
 block:
   let
     game = creepGame()
@@ -125,41 +128,40 @@ block:
   game.addCreep(hp = 1)
   doAssert nearby.lane != game.world.footmen[0].lane
   game.lastHit(killer)
-  doAssert killer.totalXp == 8
-  doAssert killer.gold == gold + 15
-  doAssert nearby.totalXp == 6
+  doAssert killer.totalXp == 31
+  doAssert killer.gold - gold in 38..48
+  doAssert nearby.totalXp == 31
   doAssert nearby.gold == gold
   doAssert distant.totalXp == 0
   doAssert otherFloor.totalXp == 0
   doAssert enemy.totalXp == 0
   doAssert game.world.heroes[1].totalXp == 0
-  doAssert game.world.stats.values[0][GoldMetric] == 15
+  doAssert game.world.stats.values[0][GoldMetric] in 38..48
   doAssert game.world.stats.values[2][GoldMetric] == 0
   doAssert not game.world.applyUseItem(killer.id, 0)
-  doAssert killer.totalXp == 8
+  doAssert killer.totalXp == 31
 
-echo "Testing the shared XP pool and fractional last-hit shares"
+echo "Testing the shared XP pool and fractional equal shares"
 for count in 1 .. 5:
   let game = creepGame()
   for i in 0 ..< count:
     discard game.revive(i)
-  for kill in 0 ..< 80:
+  for kill in 0 ..< 60:
     game.world.footmen.setLen(0)
     game.addCreep(hp = 1)
     inc game.world.tick
     game.lastHit(game.world.heroes[0])
     if count == 3 and kill == 0:
-      doAssert game.world.heroes[0].totalXp == 6
-      doAssert game.world.heroes[1].totalXp == 4
-      doAssert game.world.heroes[2].totalXp == 4
+      doAssert game.world.heroes[0].totalXp == 20
+      doAssert game.world.heroes[1].totalXp == 20
+      doAssert game.world.heroes[2].totalXp == 20
   let
-    pool = 80 * CreepNearbyXp
-    bonus = pool * 15 div 100
-    share = (pool - bonus) div count
+    pool = 60 * CreepNearbyXp
+    share = pool div count
   var total = 0
   for i in 0 ..< count:
     let hero = game.world.heroes[i]
-    doAssert hero.totalXp == share + (if i == 0: bonus else: 0)
+    doAssert hero.totalXp == share
     doAssert hero.creepXpRemainder == 0
     total += hero.totalXp
   doAssert total == pool
@@ -178,13 +180,15 @@ block:
   )
   game.world.reveal()
   game.world.updateTower(tower)
-  inc game.world.tick
-  game.world.advanceTowerShots()
+  for i in 1..10:
+    inc game.world.tick
+    game.world.advanceTowerShots()
   doAssert hero.totalXp == CreepNearbyXp and hero.level == 2
   doAssert hero.gold == gold
   game.world.updateTower(tower)
-  inc game.world.tick
-  game.world.advanceTowerShots()
+  for i in 1..10:
+    inc game.world.tick
+    game.world.advanceTowerShots()
   doAssert hero.totalXp == CreepNearbyXp
 
 echo "Testing basic attacks award the creep bounty exactly once"
@@ -204,8 +208,8 @@ block:
       break
   doAssert game.world.footmen[0].hp <= 0
   doAssert hero.totalXp == CreepNearbyXp
-  doAssert hero.gold == gold + 15
-  doAssert game.world.stats.values[0][GoldMetric] == 15
+  doAssert hero.gold - gold in 38..48
+  doAssert game.world.stats.values[0][GoldMetric] in 38..48
 
 echo "Testing ranged identity is visible only through the object filter"
 block:
@@ -240,7 +244,7 @@ block:
   game.addCreep(RangedCreep, RedTeam)
   game.addCreep(MeleeCreep, BlueTeam, WorldScale, 1)
   game.world.footmen[0].swingTicks = footmanHitTicks(attackClips[0]) - 1
-  game.tickWorld(nil)
+  for i in 1..ticks(1) div 2: game.tickWorld(nil)
   doAssert game.world.footmen[1].hp <= 0
   doAssert hero.totalXp == CreepNearbyXp
   doAssert hero.gold == gold

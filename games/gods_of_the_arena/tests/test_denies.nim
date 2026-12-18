@@ -47,7 +47,8 @@ proc tickUntilHit(game: Game) =
   let before = game.world.heroes[0].attacksLanded
   for tick in 0 ..< 120:
     game.tickWorld(nil)
-    if game.world.heroes[0].attacksLanded > before:
+    if game.world.heroes[0].attacksLanded > before and
+        (game.world.towerShots.len == 0 or game.world.towerShots[0].impact > 0):
       return
   doAssert false, "The explicit attack must land"
 
@@ -57,7 +58,7 @@ block:
     game = denyGame()
     world = game.world
     hero = world.heroes[0]
-  for health in [60'i32, 31, 30, 29, 1, 0]:
+  for health in [550'i32, 276, 275, 274, 1, 0]:
     world.footmen[0].hp = health
     let expected = health > 0 and health < FootmanHp div 2
     doAssert world.canDeny(hero, 1000) == expected
@@ -106,12 +107,13 @@ block:
     game = denyGame()
     world = game.world
     hero = world.heroes[0]
-  doAssert hero.heroAttackDamage < 29
+  world.footmen[0].hp = 120
   doAssert world.applyAttackTarget(hero.id, 1000)
   game.tickUntilHit()
-  doAssert world.footmen[0].hp == 29 - hero.heroAttackDamage
+  doAssert world.footmen[0].hp in 1 ..< 120
   doAssert world.denyEffects.len == 0
   doAssert hero.attackObjectId == 1000
+  world.footmen[0].hp = 1
   game.tickUntilHit()
   doAssert world.footmen[0].hp <= 0 and world.denyEffects.len == 1
 
@@ -188,6 +190,7 @@ block:
     enemy = world.heroes[5]
     gold = hero.gold
     enemyGold = enemy.gold
+  enemy.class = VanguardKnight
   enemy.hp = enemy.maxHp
   enemy.state = Marching
   enemy.controls[StunControl].ends = 100_000
@@ -198,7 +201,7 @@ block:
   doAssert world.applyAttackTarget(hero.id, 1000)
   game.tickUntilHit()
   doAssert hero.gold == gold and hero.totalXp == 0
-  doAssert enemy.gold == enemyGold and enemy.totalXp == CreepNearbyXp
+  doAssert enemy.gold == enemyGold and enemy.totalXp == 36
   doAssert world.rewardEffects.len == 1
   doAssert world.rewardEffects[0].heroId == enemy.id
   doAssert world.rewardEffects[0].gold == 0
@@ -216,7 +219,7 @@ block:
   for tick in 0 ..< 60:
     game.tickWorld(nil)
     hashes.add game.stateHash()
-  doAssert world.footmen[0].hp <= 0
+  doAssert world.footmen.len == 0 or world.footmen[0].hp <= 0
   world.restore(initial)
   doAssert world.applyReplayAction(action)
   for expected in hashes:

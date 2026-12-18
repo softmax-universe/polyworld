@@ -622,8 +622,8 @@ const
   FootmanTowerSightRadius = 7 * WorldScale
   FootmanMeleeRange* = referenceDistance(100)
   FootmanRangedRange* = referenceDistance(500)
-  CreepXpRange* = 6 * WorldScale
-  CreepNearbyXp* = 15
+  CreepXpRange* = referenceDistance(1225)
+  CreepNearbyXp* = 62
   CreepLastHitPercent = 15
   CreepXpScale = 6000
     ## Keeps percentage splits exact for teams of up to five heroes.
@@ -634,7 +634,6 @@ const
   HeroMeleeAttackMoveRange* = 480_000'i32
     ## Attack-move melee chase radius, much larger than idle aggro.
   HeroLanes = [0, 0, 1, 2, 2]
-  FootmanGoldReward = 15
   HeroXpReward = 150
   HeroGoldReward = 100
   TowerXpReward = 200
@@ -1974,7 +1973,7 @@ proc gainRewards(
     hero.creepXpRemainder = 0
 
 proc gainCreepRewards(world: World, creep: Footman, source: int32) =
-  ## Shares one XP pool, reserving 15 percent for an eligible last hitter.
+  ## Split lane XP evenly. Only neutral kills retain a last-hit share.
   var
     nearby: seq[int]
     lastHit = false
@@ -1993,10 +1992,13 @@ proc gainCreepRewards(world: World, creep: Footman, source: int32) =
   let
     xpReward = if creep.camp > 0:
       NeutralXp[creep.campTier - 1] * (if creep.leader: 2 else: 1)
+      elif creep.siege: 88
+      elif creep.kind == RangedCreep: 41
       else: CreepNearbyXp
     goldReward = if creep.camp > 0:
       NeutralGold[creep.campTier - 1] * (if creep.leader: 2 else: 1)
-      else: FootmanGoldReward
+      elif creep.siege: 66 + world.rng.below(15).int
+      else: (if creep.kind == MeleeCreep: 38 else: 43) + world.rng.below(11).int
   for i, hero in world.heroes:
     let alive =
       if world.rewardAlive.len == world.heroes.len:
@@ -2015,13 +2017,17 @@ proc gainCreepRewards(world: World, creep: Footman, source: int32) =
     let
       pool = xpReward * CreepXpScale
       bonus =
-        if lastHit:
+        if lastHit and creep.camp > 0:
           pool * CreepLastHitPercent div 100
         else:
           0
       share = (pool - bonus) div nearby.len
     for i in nearby:
       let hero = world.heroes[i]
+      if creep.camp == 0 and killerTeam == creep.team.ord:
+        let denied = if hero.class.heroSpec.attackStyle == MeleeAttack: 36 else: 18
+        world.gainRewards(hero, denied div nearby.len, 0, creep.id, creep.position, NearbyKill)
+        continue
       hero.creepXpRemainder += share
       var cause = NearbyKill
       if hero.id == source:

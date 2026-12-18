@@ -157,7 +157,7 @@ var laneCreeps = 0
 for unit in game.world.footmen:
   if unit.camp == 0:
     inc laneCreeps
-doAssert laneCreeps == 12 * CreepsPerBarracks
+doAssert laneCreeps == 6 * CreepsPerBarracks
 for team in sim.Team:
   for lane in 0 .. 2:
     var sites: seq[WorldPoint]
@@ -177,7 +177,7 @@ for footman in game.world.footmen:
   doAssert tile.terrain notin {
     editorTiles.CastleGround, editorTiles.KeepGround, editorTiles.SpawnGround
   }, "A creep failed to march out of its generated fort."
-echo "Generated structures and all thirty-six creep spawns passed."
+echo "Generated structures and all twenty-four starting lane creeps passed."
 echo "Map fingerprint: ", map.hash, "; simulation fingerprint: ", game.stateHash()
 
 echo "Checking that direct movement respects cliffs and crosses ramps."

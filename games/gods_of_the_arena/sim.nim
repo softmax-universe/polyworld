@@ -111,6 +111,7 @@ type
     armorRank*, armorTicks*, slowTicks*: int32
   Footman* = object
     id*: int32
+    empowered*, mega*: bool
     kind*: CreepKind
     camp*: int
       ## Zero for lane creeps, otherwise the one-based camp index.
@@ -249,6 +250,7 @@ type
 
   Building* = object
     kind*: BuildingKind
+    rangedHall*: bool
     guardsGod*: bool
     spawn*: WorldPoint
     footprint*: seq[PathTile]
@@ -591,9 +593,9 @@ proc initTowers(world: World, map: MapData) =
         )
 
 const
-  FootmanHp* = 60'i32
-  FootmanDamage* = 28'i32
-  FootmanMovePerTick* = legacyStep(5_500)
+  FootmanHp* = 550'i32
+  FootmanDamage* = 19'i32
+  FootmanMovePerTick* = int32(325 * WorldScale.int64 * TickMilliseconds div 128000)
   FootmanBodyRadius = 0.22'fx
   HeroBodyRadius = 0.28'fx
   BodyTurnRate = 0.252'fx
@@ -602,8 +604,8 @@ const
   FootmanSightRadius* = 5 * WorldScale
   HeroSightRadius* = 12 * WorldScale
   FootmanTowerSightRadius = 7 * WorldScale
-  FootmanMeleeRange* = 54_000'i32
-  FootmanRangedRange* = 4 * WorldScale
+  FootmanMeleeRange* = referenceDistance(100)
+  FootmanRangedRange* = referenceDistance(500)
   CreepXpRange* = 6 * WorldScale
   CreepNearbyXp* = 15
   CreepLastHitPercent = 15
@@ -669,13 +671,17 @@ proc faction*(value: WorldObject): int32 =
 proc unitMaxHp*(unit: Footman): int32 =
   ## Returns a lane creep's health or the camp tier and leader health.
   if unit.camp == 0:
-    return FootmanHp
+    if unit.mega: return if unit.kind == MeleeCreep: 1270 else: 1015
+    if unit.empowered: return if unit.kind == MeleeCreep: 700 else: 475
+    return if unit.kind == MeleeCreep: FootmanHp else: 300
   NeutralHealth[unit.campTier - 1] * (if unit.leader: 2 else: 1)
 
 proc unitDamage*(unit: Footman): int32 =
   ## Returns the melee damage for a lane creep or neutral camp member.
   if unit.camp == 0:
-    return FootmanDamage
+    if unit.mega: return if unit.kind == MeleeCreep: 96 else: 131
+    if unit.empowered: return if unit.kind == MeleeCreep: 36 else: 41
+    return if unit.kind == MeleeCreep: FootmanDamage else: 21
   NeutralDamage[unit.campTier - 1] * (if unit.leader: 3 else: 2) div 2
 
 proc returning*(world: World, unit: Footman): bool =
@@ -2559,12 +2565,15 @@ proc nearestNavTile(
 ): bool
 
 proc spawnWave(world: World) {.measure.} =
-  ## Spawns three melee creeps and one caster per surviving barracks.
-  var count = 0
-  for buildingSlot in 0 ..< world.buildings.len:
-    let building {.cursor.} = world.buildings[buildingSlot]
-    if building.kind == BarracksBuilding and building.hp > 0:
-      count += CreepsPerBarracks
+  ## Both sides keep spawning. Each enemy hall upgrades its own creep type.
+  var
+    lost: array[Team, array[3, array[bool, bool]]]
+    fallen: array[Team, int]
+    count = 6 * CreepsPerBarracks
+  for hall in world.buildings:
+    if hall.kind == BarracksBuilding and hall.hp <= 0:
+      lost[hall.team][hall.lane][hall.rangedHall] = true
+      inc fallen[hall.team]
   for unitSlot in 0 ..< world.footmen.len:
     let unit {.cursor.} = world.footmen[unitSlot]
     if unit.camp == 0:
@@ -2582,7 +2591,7 @@ proc spawnWave(world: World) {.measure.} =
         layer: tile.layer.int32, x: tile.x.int32, z: tile.z.int32)
   for buildingSlot in 0 ..< world.buildings.len:
     let building {.cursor.} = world.buildings[buildingSlot]
-    if building.kind != BarracksBuilding or building.hp <= 0:
+    if building.kind != BarracksBuilding or building.rangedHall:
       continue
     for unit in 0 ..< CreepsPerBarracks:
       let start = building.spawn + scaledPlanar(
@@ -2609,6 +2618,10 @@ proc spawnWave(world: World) {.measure.} =
         hp: FootmanHp, state: Marching, animClip: runClip,
         animTicks: world.rng.below(ticks(1)),
         surfaceHint: placed.y, navLayer: tile.layer.int32)
+      let enemy = Team(1 - building.team.ord)
+      footman.empowered = lost[enemy][building.lane][footman.kind == RangedCreep]
+      footman.mega = fallen[enemy] == 6
+      footman.hp = footman.unitMaxHp
       inc world.nextFootmanId
       footman.advanceWaypoints()
       world.footmen.add footman
@@ -3919,13 +3932,15 @@ proc footmanAttackRange*(kind: CreepKind): int32 =
     FootmanRangedRange
 
 proc footmanAttackTicks(unit: Footman): int32 =
-  let base = footmanAttackTicks(unit.swingClip)
+  let base = if unit.camp == 0: ticks(1) else: footmanAttackTicks(unit.swingClip)
   let speed = max(2000'i32, 10000 + unit.dusk.duskAttackSpeed - unit.grove.groveSlow * 100 -
     (if unit.frost.slowTicks > 0: 2000'i32 else: 0'i32))
   (base * 10000 + speed - 1) div speed
 
 proc footmanHitTicks(unit: Footman): int32 =
-  unit.footmanAttackTicks * 45 div 100
+  let point: int32 = if unit.camp != 0: 450 elif unit.kind == MeleeCreep: 467
+              elif unit.team == BlueTeam: 500 else: 530
+  (unit.footmanAttackTicks * point + 999) div 1000
 
 proc footmanHitTicks*(clip: int): int32 =
   ## Returns the impact tick shared by creep combat and its visual swing.
@@ -4631,18 +4646,19 @@ proc updateFootman(world: World, footman: var Footman,
             origin: footman.position,
             position: targetPosition
           )
+        let roll = world.rng.below(if footman.kind == RangedCreep: 6 elif footman.empowered: 9 else: 5)
         if targetFootman >= 0:
           world.hitTarget(UnitHit, world.footmen[targetFootman].id,
-            FootmanDamage + footman.ranger.auraDamage, footman.id)
+            footman.unitDamage + roll + footman.ranger.auraDamage, footman.id)
         elif targetHero >= 0:
           world.hitTarget(UnitHit, world.heroes[targetHero].id,
-            FootmanDamage + footman.ranger.auraDamage, footman.id)
+            footman.unitDamage + roll + footman.ranger.auraDamage, footman.id)
         elif targetBuilding >= 0:
           world.hitTarget(StructureHit, world.buildings[targetBuilding].id,
-            FootmanDamage + footman.ranger.auraDamage, footman.id)
+            footman.unitDamage + roll + footman.ranger.auraDamage, footman.id)
         else:
           world.hitTarget(GodHit, world.forts[fortIndex].id,
-            FootmanDamage + footman.ranger.auraDamage, footman.id)
+            footman.unitDamage + roll + footman.ranger.auraDamage, footman.id)
       if footman.swingTicks >= duration:
         startSwing(world, footman)
       footman.animClip = footman.swingClip
@@ -7615,6 +7631,8 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.footmen.len)
   for footmanSlot in 0 ..< world.footmen.len:
     let footman {.cursor.} = world.footmen[footmanSlot]
+    hash.addHashy(footman.empowered)
+    hash.addHashy(footman.mega)
     hash.addHashy(footman.id)
     hash.addHashy(footman.kind.ord)
     hash.addHashy(footman.camp)
@@ -7792,6 +7810,10 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   world.tick = world.tick +% 1
   world.collectingHits = true
   for footman in world.footmen.mitems:
+    if footman.camp == 0 and footman.hp > 0:
+      let period = if footman.kind == MeleeCreep: 2000 else: 500
+      if (world.battleTick mod period) * TickMilliseconds mod period < TickMilliseconds:
+        footman.hp = min(footman.unitMaxHp, footman.hp + 1)
     world.tickGroveStatus(footman)
     footman.ranger.splinterTicks = max(0'i32,footman.ranger.splinterTicks - 1)
     footman.ranger.slowTicks = max(0'i32,footman.ranger.slowTicks - 1)
@@ -8088,6 +8110,7 @@ proc newGame*(
     var point = worldPoint(map.layout.spawns[team.ord])
     point.y = fixedSurfaceHeight(point, team)
     world.heroSpawns[team.ord] = point
+  var hallSeen: array[Team, array[3, bool]]
   for i, site in map.layout.barracks:
     var
       position = worldPoint(site.position)
@@ -8095,7 +8118,7 @@ proc newGame*(
     position.y = fixedSurfaceHeight(position, Team(site.team))
     spawn.y = fixedSurfaceHeight(spawn, Team(site.team))
     world.buildings.add Building(
-      kind: BarracksBuilding,
+      kind: BarracksBuilding, rangedHall: hallSeen[Team(site.team)][site.lane],
       id: FirstBarracksId + int32(i),
       team: Team(site.team), lane: site.lane,
       position: position, spawn: spawn,
@@ -8103,6 +8126,7 @@ proc newGame*(
         site.facing.z - site.position.z),
       hp: BarracksHitPoints, maxHp: BarracksHitPoints
     )
+    hallSeen[Team(site.team)][site.lane] = true
   for team in Team:
     for i, site in map.layout.guards[team.ord]:
       var position = worldPoint(site.position)

@@ -89,3 +89,10 @@ Validation passed: hero-kill gold, reward events, typed events, replays,
 buybacks, denies, base policies, controls, observations, host and content
 (11 modules), plus the native GotA client build. The downloaded reference
 archive and raw extracts remain ignored and untracked.
+
+## Gameplay 174 follow-up
+
+[Team-unit kill attribution and distribution](gota-reborn-team-kill-economy.md)
+now covers ordinary lane-creep and tower finishers, recent attackers, team
+shares and team-unit first blood. Native hero-kill XP and owned proxies remain
+outside this follow-up.

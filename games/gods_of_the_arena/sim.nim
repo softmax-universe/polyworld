@@ -448,6 +448,8 @@ type
     sourceKey: HitKey
     rimeRank, vitalStun, causticRank: int32
     cannotMiss: bool
+  HeroDamageTrace = object
+    tick, source, target: int32
   DeathReward = object
     target, source: int32
   CollisionUnit = object
@@ -502,6 +504,7 @@ type
     hits: seq[CombatHit]
     rewards: seq[DeathReward]
     rewardAlive: seq[bool]
+    heroDamageTrace: seq[HeroDamageTrace]
     rng*: Rng
     matchSeed*: int32
     nextFootmanId*: int32
@@ -1216,6 +1219,52 @@ proc buildingIndex*(world: World, id: int32): int =
       return i
   -1
 
+proc recordHeroDamage(world: World, source, target: int32) =
+  if world.heroIndex(target) < 0: return
+  # NB1 scans at most 201 recent hero-damage events, including non-player hits.
+  if world.heroDamageTrace.len == 201: world.heroDamageTrace.delete(0)
+  world.heroDamageTrace.add HeroDamageTrace(tick: world.tick, source: source, target: target)
+
+proc teamFinisher(world: World, source: int32, team: var Team): bool =
+  let creep = world.footmanIndex(source)
+  if creep >= 0 and world.footmen[creep].camp == 0 and
+      world.footmen[creep].echoEnds == 0:
+    team = world.footmen[creep].team
+    return true
+  let building = world.buildingIndex(source)
+  if building >= 0:
+    team = world.buildings[building].team
+    return true
+
+proc recentHeroDamagers(world: World, target: int32, team: Team): seq[int] =
+  # Fixed seat order matches NW1/NX1's player loop; life and range do not filter.
+  for i, hero in world.heroes:
+    if hero.team != team: continue
+    for j in countdown(world.heroDamageTrace.high, 0):
+      let hit = world.heroDamageTrace[j]
+      if (world.tick.int64 - hit.tick) * TickMilliseconds >= 15000: break
+      if hit.source == hero.id and hit.target == target:
+        result.add i
+        break
+
+proc consumeAssistTrace(world: World, target: int32, team: Team, killer: int) =
+  # ND1/N91 consumes the newest matching assist record, not the entire history.
+  for i in world.recentHeroDamagers(target, team):
+    if i == killer: continue
+    for j in countdown(world.heroDamageTrace.high, 0):
+      if world.heroDamageTrace[j].source == world.heroes[i].id and
+          world.heroDamageTrace[j].target == target:
+        world.heroDamageTrace[j].source = 0
+        break
+
+proc creditedHero(world: World, source, target: int32): int =
+  result = world.heroIndex(source)
+  if result >= 0: return
+  var team: Team
+  if world.teamFinisher(source, team):
+    let recent = world.recentHeroDamagers(target, team)
+    if recent.len == 1: result = recent[0]
+
 when defined(replayEvents):
   proc eventEntity(world: World, id: int32): EventEntity =
     ## Retains entity identity even after removal from the world.
@@ -1297,7 +1346,7 @@ when defined(replayEvents):
         let count = world.stats.values.len
         for slot in 0 ..< count:
           let lastHit = world.stats.hits[victim.player.int * count + slot]
-          if slot != actor.player and lastHit >= 0 and
+          if slot != world.creditedHero(source, target) and lastHit >= 0 and
             int64(world.tick - lastHit) * TickRateDenominator <=
               int64(TickRateNumerator) * 10 and
             world.stats.teams[slot] != victim.team:
@@ -5938,42 +5987,67 @@ proc rewardDeath(world: World, target, source: int32) =
             world.stats.add(i, GoldMetric, 200)
     world.gainCreepRewards(world.footmen[creep], source)
     return
-  let killer = world.heroIndex(source)
-  if killer < 0:
+  let victim = world.heroIndex(target)
+  let directKiller = world.heroIndex(source)
+  if victim < 0:
+    if directKiller >= 0:
+      let position = world.buildings[world.buildingIndex(target)].position
+      world.heroes[directKiller].reliableGold += TowerGoldReward
+      world.gainRewards(world.heroes[directKiller], TowerXpReward, TowerGoldReward, target, position)
+      world.stats.add(directKiller, GoldMetric, TowerGoldReward)
     return
-  let
-    victim = world.heroIndex(target)
-    xp = if victim >= 0: HeroXpReward else: TowerXpReward
-    gold = if victim >= 0:
-        heroKillBounty(world.heroes[victim].level, world.heroes[victim].killStreak) +
-          (if world.firstBloodClaimed: 0 else: 200)
-      else: TowerGoldReward
-    position =
-      if victim >= 0: world.heroes[victim].position
-      else: world.buildings[world.buildingIndex(target)].position
-  if victim >= 0:
-    # Only hostile, directly credited player kills reach this reward path.
-    if world.heroes[killer].team == world.heroes[victim].team: return
-    world.firstBloodClaimed = true
-    inc world.heroes[killer].killStreak
-    world.heroes[victim].killStreak = 0
-    var assistants: seq[int]
-    for i, ally in world.heroes:
-      let alive = if world.rewardAlive.len == world.heroes.len:
-          world.rewardAlive[i]
-        else: ally.hp > 0 and ally.state != Dying
-      if i != killer and ally.team != world.heroes[victim].team and alive and
-          ally.navLayer == world.heroes[victim].navLayer and
-          within(ally.position, position, referenceDistance(1225)):
-        assistants.add i
-    let assist = heroAssistGold(world.heroes[victim].level, assistants.len)
-    for i in assistants:
-      world.heroes[i].reliableGold += assist
-      world.gainRewards(world.heroes[i], 0, assist, target, position, NearbyKill)
-      world.stats.add(i, GoldMetric, assist)
-  world.heroes[killer].reliableGold += gold
-  world.gainRewards(world.heroes[killer], xp, gold, target, position)
-  world.stats.add(killer, GoldMetric, gold)
+  let dead = world.heroes[victim]
+  var team: Team
+  let teamKill = directKiller < 0 and world.teamFinisher(source, team) and team != dead.team
+  if not teamKill and (directKiller < 0 or world.heroes[directKiller].team == dead.team): return
+  if not teamKill: team = world.heroes[directKiller].team
+  let recent = if teamKill: world.recentHeroDamagers(target, team) else: newSeq[int]()
+  let killer = if teamKill:
+      (if recent.len == 1: recent[0] else: -1)
+    else: directKiller
+  let bounty = heroKillBounty(dead.level, dead.killStreak)
+  let firstBlood = not world.firstBloodClaimed and (not teamKill or recent.len > 0)
+  if firstBlood: world.firstBloodClaimed = true
+  dead.killStreak = 0
+  if killer >= 0: inc world.heroes[killer].killStreak
+  # T11 executes before a team-unit kill is reassigned to one recent attacker.
+  var assistants: seq[int]
+  for i, ally in world.heroes:
+    let alive = if world.rewardAlive.len == world.heroes.len:
+        world.rewardAlive[i]
+      else: ally.hp > 0 and ally.state != Dying
+    if i != directKiller and ally.team == team and alive and
+        ally.navLayer == dead.navLayer and
+        within(ally.position, dead.position, referenceDistance(1225)):
+      assistants.add i
+  let assist = heroAssistGold(dead.level, assistants.len)
+  for i in assistants:
+    world.heroes[i].reliableGold += assist
+    world.gainRewards(world.heroes[i], 0, assist, target, dead.position, NearbyKill)
+    world.stats.add(i, GoldMetric, assist)
+  if killer >= 0:
+    let gold = bounty + (if firstBlood: 200 else: 0)
+    world.heroes[killer].reliableGold += gold
+    # Native hero-kill XP remains unresolved. Keep XP migration separate.
+    world.gainRewards(world.heroes[killer], if teamKill: 0 else: HeroXpReward,
+      gold, target, dead.position)
+    world.stats.add(killer, GoldMetric, gold)
+  else:
+    let recipients = if recent.len > 1: recent else:
+      block:
+        var seats: seq[int]
+        for i, hero in world.heroes:
+          if hero.team == team: seats.add i
+        seats
+    if recipients.len > 0:
+      # NY1 truncates the bounty and first-blood pools separately.
+      let gold = bounty div recipients.len + (if firstBlood: 200 div recipients.len else: 0)
+      for i in recipients:
+        world.heroes[i].reliableGold += gold
+        world.gainRewards(world.heroes[i], 0, gold, target, dead.position)
+        world.stats.add(i, GoldMetric, gold)
+
+  world.consumeAssistTrace(target, team, killer)
 
 proc winterImpact[T: Hero | Footman](world: World, target: var T, source: int32,
     cause: EventCause) =
@@ -6101,6 +6175,7 @@ proc hitTarget(
     let killer = if source == target: -1 else: world.heroIndex(source)
     let deny=killer>=0 and (cause==BasicAttack or coilDeny) and world.heroes[killer].team==world.heroes[victim].team
     if deny and cause==BasicAttack and not world.canDeny(world.heroes[killer],target):return
+    if not world.resolvingHits: world.recordHeroDamage(source, target)
     var recipient = world.heroes[victim]
     world.winterImpact(recipient, source, cause)
     let bonus=if cause==BasicAttack:world.scarDamage(source,target) else:0
@@ -6109,7 +6184,8 @@ proc hitTarget(
       let spec = BaseAbilitySpecs[Ability(detail)]
       world.applyControl(target, spec.control, spec.controlTicks, source, detail)
     let killed = world.heroes[victim].hp <= 0 and recipient.relicUntil <= world.tick
-    world.stats.hitHero(if deny: -1 else:killer, victim, world.tick, TickRateNumerator, killed, TickRateDenominator)
+    let credit = if deny: -1 elif killed: world.creditedHero(source, target) else: killer
+    world.stats.hitHero(credit, victim, world.tick, TickRateNumerator, killed, TickRateDenominator)
     if killed:
       world.clearGrudgesFor(source)
       # Every accepted hit is hostile, including tower and creep hits.
@@ -6119,10 +6195,13 @@ proc hitTarget(
         inc world.teamHeroDeaths[victimTeam.ord]
       else:
         world.recordHeroKill(Team(1 - victimTeam.ord), victimTeam)
-        if killer < 0: world.heroes[victim].killStreak = 0
+        var finisherTeam: Team
+        if killer < 0 and not world.teamFinisher(source, finisherTeam):
+          world.heroes[victim].killStreak = 0
       if deny:
         world.denyEffects.add DenyEffect(heroId:source,victimId:target,position:world.heroes[victim].position)
-      elif killer >= 0:
+      elif killer >= 0 or (sourceCreep >= 0 and world.footmen[sourceCreep].camp == 0) or
+          world.buildingIndex(source) >= 0:
         world.rewardDeath(target, source)
   of StructureHit:
     let building = world.buildingIndex(target)
@@ -6332,6 +6411,9 @@ proc resolveCombat(world: World) =
     world.hits[retained]=hit
     inc retained
   world.hits.setLen(retained)
+  # Capture all same-tick contributors before resolving deaths.
+  for hit in world.hits:
+    if hit.kind == UnitHit: world.recordHeroDamage(hit.source, hit.target)
   # All same-tick contributors count for assists, even after a lethal hit.
   for hit in world.hits:
     let
@@ -9634,6 +9716,11 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.draw)
   hash.addHashy(world.winner.ord)
   hash.addHashy(world.firstBloodClaimed)
+  hash.addHashy(world.heroDamageTrace.len)
+  for hit in world.heroDamageTrace:
+    hash.addHashy(hit.tick)
+    hash.addHashy(hit.source)
+    hash.addHashy(hit.target)
   for value in world.teamHeroKills:
     hash.addHashy(value)
   for value in world.teamHeroDeaths:

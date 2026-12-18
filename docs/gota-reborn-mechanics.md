@@ -37,7 +37,7 @@ The numbers below distinguish implementation choices from traced map rules.
 Gameplay 171 replaces flat player hero-kill gold with the map-derived level
 bounty, shutdown bonus, first blood and nearby ally gold. See the
 [hero-kill economy trace and limits](gota-reborn-hero-kill-economy.md). Hero-kill
-XP and unattributed team-unit kill distribution remain separate work.
+XP remains separate work; gameplay 174 adds the team-unit distribution below.
 
 ## Boss progression follow-up
 
@@ -51,13 +51,19 @@ Gameplay 173 adds sampled wave presence, 75% ordinary / 25% illusion damage
 under backdoor protection, and 90 HP restoration pulses that preserve damage
 from legitimate pushes. See the [backdoor trace and geometry adapters](gota-reborn-backdoor-defense.md).
 
+## Team-unit hero-kill economy follow-up
+
+Gameplay 174 adds recent-attacker attribution and bounty distribution for
+lane-creep/tower hero kills, including separate first-blood pools and proximity
+gold. See the [team-unit economy trace and adapters](gota-reborn-team-kill-economy.md).
+
 ## Reference and adaptation notes
 
 | System | Implemented behavior and limits |
 | --- | --- |
 | Waves and barracks | One 3 melee + 1 ranged opening wave per lane and team, default interval 30 seconds. Paired halls correspond to melee then ranged in layout order. Enemy hall loss empowers new units of that type. All six losses cap both upgrades. The map's R00C and R00D tables give empowered ranged +18 HP/+3 damage and melee +19 HP/+2 damage per level, capped at 30. |
 | Damage | Normal, piercing, siege and hero attacks use hero, unarmored and fortified columns. The first three use the map misc rows. Hero versus fort uses an assumed 50%. Neutral armor classes, spell exceptions and inherited engine rules remain incomplete. |
-| Economy | 603 starting gold and 1 every 800 ms. Kill and objective rewards feed the reliable balance. Shopping spends unreliable gold first, buyback spends reliable first. Death costs up to 30 per level from unreliable funds. Player hero-kill bounties, shutdowns, first blood and nearby gold now follow the traced normal map paths. Tower bounty sizes remain GotA values. |
+| Economy | 603 starting gold and 1 every 800 ms. Kill and objective rewards feed the reliable balance. Shopping spends unreliable gold first, buyback spends reliable first. Death costs up to 30 per level from unreliable funds. Player hero-kill bounties, shutdowns, first blood and nearby gold follow the traced normal map paths. Lane/tower finishes credit one recent attacker, split among multiple recent attackers, or share across the team. Tower bounty sizes remain GotA values. |
 | Items | Recipes, prices and active effects are a limited GotA catalog. There is no full reference shop tree. |
 | Towers and ancient | The map's etol and unpl balance records both give 4250 HP, 15 armor and 3 HP/s. Towers use the audited roll ranges and attack intervals rounded up to simulation ticks. Barracks armor is provisional. |
 | Death and buyback | Four seconds per level, six-minute buyback cooldown and next-50 price buckets from the audit. Special hero and item exceptions remain separate. |

@@ -182,6 +182,7 @@ type
     creepXpRemainder*: int
       ## Carries fractional shared creep XP between deaths.
     gold*: int
+    reliableGold*: int
     deaths*: int32
     state*: FootmanState
     waypointIndex*: int
@@ -2542,7 +2543,7 @@ proc spawnHeroes(world: World, setup: openArray[ReplayHero]) =
       mana: maxMana,
       maxMana: maxMana,
       level: 1,
-      gold: 150,
+      gold: 603,
       state: Marching,
       swingTicks: -1,
       animClip: heroRunClip,
@@ -3882,6 +3883,7 @@ proc applyBuyItem*(world: World, heroId, itemId: int32): bool =
       beforeCount, hero.itemCounts[slot], 1)
     let beforeGold = hero.gold
   hero.gold -= spec.cost
+  hero.reliableGold = min(hero.reliableGold, hero.gold)
   when defined(replayEvents):
     world.valueEvent(GoldSpent, heroId, heroId, EquipmentChange, itemId,
       beforeGold, hero.gold, -spec.cost)
@@ -4789,6 +4791,7 @@ proc applyBuyback*(world: World, heroId: int32): bool =
   when defined(replayEvents):
     let beforeGold = hero.gold
   hero.gold -= price
+  hero.reliableGold = max(0, hero.reliableGold - price)
   when defined(replayEvents):
     world.valueEvent(
       GoldSpent,
@@ -5083,6 +5086,7 @@ proc rewardDeath(world: World, target, source: int32) =
     position =
       if victim >= 0: world.heroes[victim].position
       else: world.buildings[world.buildingIndex(target)].position
+  world.heroes[killer].reliableGold += gold
   world.gainRewards(world.heroes[killer], xp, gold, target, position)
   world.stats.add(killer, GoldMetric, gold)
 
@@ -5325,6 +5329,7 @@ proc die(world: World, hero: Hero) =
   hero.grove = GroveStatus()
   hero.veil = VeilStatus()
   hero.controls = default(typeof(hero.controls))
+  hero.gold -= min(max(0, hero.gold - hero.reliableGold), 30 * hero.level.int)
   inc hero.deaths
   hero.deathTicks = 0
   hero.targetFootmanId = 0
@@ -7578,6 +7583,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.totalXp)
     hash.addHashy(hero.creepXpRemainder)
     hash.addHashy(hero.gold)
+    hash.addHashy(hero.reliableGold)
     hash.addHashy(hero.deaths)
     hash.addHashy(hero.state.ord)
     hash.addHashy(hero.waypointIndex)
@@ -7842,6 +7848,11 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
           spawnWave(world)
 
   world.tick = world.tick +% 1
+  let elapsedMs = world.battleTick.int64 * TickMilliseconds
+  if elapsedMs > 0 and elapsedMs mod 800 < TickMilliseconds:
+    for i, hero in world.heroes:
+      inc hero.gold
+      world.stats.add(i, GoldMetric, 1)
   world.collectingHits = true
   for footman in world.footmen.mitems:
     if footman.camp == 0 and footman.hp > 0:

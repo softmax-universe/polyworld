@@ -134,7 +134,7 @@ block:
     doAssert record["heroes"].len == 10
     doAssert record["ticks"].getInt == 3
     doAssert record["heroes"][0]["gold"].getInt == 0
-    doAssert record["heroes"][0]["banked_gold"].getInt == 150
+    doAssert record["heroes"][0]["banked_gold"].getInt == 603
     writeFile(path, compress(readFile(path)))
     doAssert inspectReplay(path, metadata)["verified"].getBool
     game.recorder.data.hashes[1] = game.recorder.data.hashes[1] xor 1

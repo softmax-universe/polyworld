@@ -15,7 +15,7 @@ when defined(cacWebAtlasCheck):
   import tools/webatlas
 
 when not defined(emscripten):
-  import polyworld/[recordings, replaysaves], core/replays, replaylibraries, replaysettings
+  import polyworld/[recordingsessions, replaysaves], core/replays, replaylibraries, replaysettings
   export replaysettings
 
 const

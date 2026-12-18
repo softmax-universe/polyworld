@@ -1,7 +1,7 @@
 ## Gods of the Arena executable entry point.
 
 when not defined(emscripten) and not defined(coworld):
-  import polyworld/recordings
+  import polyworld/recordingsessions
 
 when defined(headless):
   import game

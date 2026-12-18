@@ -1,5 +1,5 @@
 ## Local agents send from outside the tick loop. Apply only on a live decision.
-import polyworld/[agentseats, recordings]
+import polyworld/[agentseats, recordingsessions]
 import agentplay, controls, sim
 when defined(agentServer):
   import std/[os, strutils]

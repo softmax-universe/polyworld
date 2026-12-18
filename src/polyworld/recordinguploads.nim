@@ -11,7 +11,9 @@ const
   Budget = FileStoreLimits(maxFiles: 64, maxBytes: 256 * 1024 * 1024)
   MaxUploadBytes* = DefaultMaxReplayBytes + 64 * 1024
 
-type EncodeRecording* = proc(): string {.closure, gcsafe.}
+type
+  EncodeRecording* = proc(): string {.closure, gcsafe.}
+  DeliveryState = enum Idle, Sending, BackingOff
 
 var
   started: bool
@@ -19,7 +21,7 @@ var
   writer, sender: Thread[string]
   pendingWrites: Atomic[int]
   changed: Atomic[bool]
-  uploading: Atomic[bool]
+  delivery: Atomic[DeliveryState]
 
 proc reportUpload*(message: string) =
   try:
@@ -82,14 +84,14 @@ proc deliver(endpoint: string) {.thread.} =
     next = getMonoTime()
   while true:
     if getMonoTime() >= next or (failures == 0 and changed.load()):
-      uploading.store(true)
+      delivery.store(Sending)
       changed.store(false)
       var delivered = false
       try:
         delivered = flush(endpoint, rejected)
       except CatchableError:
         discard
-      uploading.store(false)
+      delivery.store(if delivered: Idle else: BackingOff)
       if delivered:
         failures = 0
         next = getMonoTime() + initDuration(seconds = 60)
@@ -136,5 +138,10 @@ proc finishRecordings*() =
     reportUpload "Polyworld exited before recording persistence completed."
     return
   let deadline = getMonoTime() + initDuration(milliseconds = 200)
-  while getMonoTime() < deadline and (changed.load() or uploading.load()):
+  while getMonoTime() < deadline:
+    case delivery.load()
+    of BackingOff: return
+    of Idle:
+      if not changed.load(): return
+    of Sending: discard
     sleep(5)

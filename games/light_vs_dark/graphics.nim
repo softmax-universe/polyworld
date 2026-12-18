@@ -52,7 +52,7 @@ when defined(embedViewer):
   import rendertrack
 
 when not defined(emscripten):
-  import polyworld/recordings, polyworld/replaysaves
+  import polyworld/recordingsessions, polyworld/replaysaves
 when not (defined(emscripten) and defined(embedViewer)):
   import replaystores
 

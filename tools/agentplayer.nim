@@ -1,7 +1,7 @@
 ## Windowless native player for a private simulation or an existing room.
 import std/[os, strutils, parseopt]
 from windy import pollHttp
-import polyworld/[recordings, agentseats, agentserver, rooms, roomclients, relays, connections]
+import polyworld/[recordingsessions, agentseats, agentserver, rooms, roomclients, relays, connections]
 when defined(cogent):
   import polyworld/[agentai, cogents]
 import ../games/light_vs_dark/agentplay as lvd

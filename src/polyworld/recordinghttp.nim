@@ -55,7 +55,7 @@ when defined(windows):
       size = sizeof(status).DWORD
     if WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE or WINHTTP_QUERY_FLAG_NUMBER,
         nil, addr status, addr size, nil) == 0: return
-    if status == 422: raise newException(RejectedRecording, "Invalid recording")
+    if status == 413 or status == 422: raise newException(RejectedRecording, "Invalid recording")
     if status != 200: return
     var buffer: array[128, char]
     while WinHttpReadData(req, addr buffer[0], 128, addr received) != 0:
@@ -73,7 +73,7 @@ else:
     if ticket != "": client.headers["Authorization"] = "Bearer " & ticket
     let httpMethod = if verb == "POST": HttpPost else: HttpPut
     let response = client.request(endpoint, httpMethod = httpMethod, body = body)
-    if response.code == Http422: raise newException(RejectedRecording, "Invalid recording")
+    if response.code in [Http413, Http422]: raise newException(RejectedRecording, "Invalid recording")
     if response.code == Http200:
       return response.body
 

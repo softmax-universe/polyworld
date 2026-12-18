@@ -1,5 +1,5 @@
 import std/[json, unicode]
-import jsony, polyworld/[recordings, agentseats, rooms, roomclients, mailboxes]
+import jsony, polyworld/[recordingsessions, agentseats, rooms, roomclients, mailboxes]
 import bots, content, controls, mappings, multiplayer, presets, replays, sim
 
 proc roomSetup*(count, limit, seed: int): RoomMessage =

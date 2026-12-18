@@ -22,7 +22,7 @@ import
 when defined(emscripten):
   {.emit: "#include <emscripten.h>".}
 else:
-  import polyworld/recordings, polyworld/replaysaves, replaylibraries
+  import polyworld/recordingsessions, polyworld/replaysaves, replaylibraries
 
 const GotaLakeWater = block:
   ## The arena's lakes: the engine's lake preset, tuned for the arena.

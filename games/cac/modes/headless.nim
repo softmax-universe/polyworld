@@ -9,7 +9,7 @@ import ../core/[sim, sessions, bots, match, replays]
 when defined(coworld):
   import polyworld/coworld
 else:
-  import polyworld/recordings
+  import polyworld/recordingsessions
 
 type
   HeadlessArgs* = object

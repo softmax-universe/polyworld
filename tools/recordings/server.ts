@@ -22,20 +22,23 @@ let windowStart = Date.now()
 let remainingGrants = 120
 let remainingBytes = 256 * 1024 * 1024
 
+function refreshBudget(now: number) {
+  if (now - windowStart >= 60000) {
+    windowStart = now
+    remainingGrants = 120
+    remainingBytes = 256 * 1024 * 1024
+  }
+}
+
 async function grant(req: Request) {
   if (Number(req.headers.get("content-length")) > 80) return reject(413)
   const match = /^([a-f0-9]{64}) ([1-9][0-9]{1,7})$/.exec(await req.text())
   if (!match || Number(match[2]) > maxBytes) return reject(400)
   const now = Date.now()
   for (const [key, value] of tickets) if (value.expires < now) tickets.delete(key)
-  if (now - windowStart >= 60000) {
-    windowStart = now
-    remainingGrants = 120
-    remainingBytes = 256 * 1024 * 1024
-  }
+  refreshBudget(now)
   if (!remainingGrants || Number(match[2]) > remainingBytes) return reject(429)
   remainingGrants--
-  remainingBytes -= Number(match[2])
   const ticket = randomBytes(32).toString("hex")
   tickets.set(ticket, { hash: match[1], size: Number(match[2]), expires: now + 60000 })
   return receipt(ticket)
@@ -48,6 +51,10 @@ async function receive(req: Request) {
   tickets.delete(key)
   if (!ticket || ticket.expires < Date.now()) return reject(401)
   if (ticket.size !== Number(req.headers.get("content-length"))) return reject(400)
+  // Clients can exit between grant and upload. Charge only actual transfers.
+  refreshBudget(Date.now())
+  if (ticket.size > remainingBytes) return reject(429)
+  remainingBytes -= ticket.size
   const bytes = Buffer.from(await req.arrayBuffer())
   if (bytes.length !== ticket.size || digest(bytes) !== ticket.hash) return reject(400)
   let recording
@@ -66,8 +73,10 @@ async function receive(req: Request) {
     await pending
     return receipt(hash)
   } catch (error) {
-    console.error("Delivery deferred", "pw-" + hash,
-      error instanceof TracesApiError ? [error.status, error.code, error.requestId] : "transport")
+    const api = error instanceof TracesApiError ? error : undefined
+    console.error("Recording failed", "pw-" + hash, api ? [api.status, api.code, api.requestId] : "transport")
+    // A bad recording must not stall delivery of unrelated matches.
+    if (api && [400, 409, 413, 422].includes(api.status)) return reject(422)
     return reject(503)
   }
 }

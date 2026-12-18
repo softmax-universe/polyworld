@@ -7,13 +7,14 @@ includes local play without a Softmax login, headless matches without
 for the room. Joining, watching, reconnecting or taking over a seat does
 not make a second client responsible for it.
 
-The uploaded game can reveal both teams' strategies. People with access
-to the Traces app `polyworld-native` can replay it. The client replaces
-player names and message text on a detached copy. The copy retains the
-map, seed, teams, decks, orders, message timing and routing, and state
-hashes. It excludes bot programs, controller observations, prompts,
-credentials and account identifiers. Local replay files keep their original
-contents. The upload worker never walks the replay library.
+The uploaded game can reveal both teams' strategies. Anyone with Traces
+read, export or admin access can read these episodes and download the
+tapes. The `polyworld-native` app allowlist restricts writes only.
+The client replaces player names and message text on a detached copy.
+The copy retains the map, seed, teams, decks, orders, message timing
+and routing, and state hashes. It excludes bot programs, controller
+observations, prompts, credentials and account identifiers. Local replay files
+keep their original contents. The upload worker never walks the replay library.
 
 ## Player controls
 
@@ -70,8 +71,9 @@ files or 256 MiB per receiver, evicting the oldest first. A full handoff
 queue, disk failure, crash before persistence or eviction can lose evidence.
 A game exits after at most one second of waiting for persistence and an
 additional 200 ms of network grace. Slow requests can finish on a later
-launch. A malformed or rejected file stays in the bounded store and does
-not block later files. Only a matching receipt removes a delivered file.
+launch. The worker skips corrupted, oversized or rejected recordings for the
+rest of the session and retains them in the bounded store. Only a matching
+receipt removes a delivered file.
 
 ## Run with local Traces
 

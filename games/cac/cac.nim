@@ -6,7 +6,7 @@ export sim
 
 when not defined(headless):
   import std/options
-  when not defined(emscripten): import polyworld/recordings
+  when not defined(emscripten): import polyworld/recordingsessions
   import windy
   import polyworld/[cli, connections, menus, screenshots, sounds]
   import core/[sessions, replays, bots], app, replayer, scene/post,

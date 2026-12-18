@@ -2,7 +2,7 @@
 import
   std/[macros, os, strutils],
   windy,
-  polyworld/[actioncam, inputs, player, replaysaves],
+  polyworld/[actioncam, inputs, player, replaysaves, recordingsessions],
   ../[chats, content, game, sim]
 include ../controls
 
@@ -63,6 +63,7 @@ proc main() =
     window: ResultWindow
     actionCam = initActionCam()
     shopResets, tooltipResets, replaySaves: int
+    session: Recording
     replaySaving: ReplaySaveState
     saveError: string
   proc saveToLibrary() =
@@ -145,7 +146,7 @@ proc main() =
       transport.sync(run.world.tick, run.world.tick, run.finished())
       updateMatchResults()
       doAssert transport.takeRestore() == -1
-      transport.startFrame(1.0'f / 60, ticks(1))
+      transport.startFrame(1.0'f / 60, TickRateNumerator.float64 / TickRateDenominator.float64)
       doAssert not transport.shouldTick(0)
       doAssert run.world.tick == finalTick and matchMenu == MatchResults
       doAssert resultsInputReady,

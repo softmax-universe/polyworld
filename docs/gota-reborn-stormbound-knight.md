@@ -77,10 +77,11 @@ cards explain the four mechanics, ranks and unlocks. The base bot skips the
 passive, targets Thunderbrand at an enemy, and uses its two self buffs during
 combat. The hosted base policy mirror is updated with the same source.
 
-Four original grayscale 128x128 RGBA ability icons are published in
-`polyworld_art` commit `ec9483b`, with CC0 provenance, descriptions, hashes and
-Git LFS pointers. They were generated individually with built-in imagegen and
-finished with Polyworld's icon scripts. No reference game's artwork was used.
+The four runtime ability icons are full-color 128x128 fantasy paintings,
+published in `polyworld_art` commit `8e45952`, with CC0 provenance, descriptions,
+hashes and Git LFS pointers. They replace the initial neutral glyphs from
+`ec9483b`. Individual built-in imagegen prompts and color finishing are recorded
+in `abilities/reborn_color_provenance.md`. No reference game's art was used.
 
 Validation includes the dedicated Stormbound Knight tests, content, spells,
 controls, progression, shared leveling, base bot, Frost Regent, drafts,
@@ -88,8 +89,9 @@ tooltips and replay tests, plus a native client build. Replay-event builds also
 exercise the event path; an invalid old sacrifice event identifier was corrected
 to the existing Death event. Gameplay replay version is 94; tape format stays 9.
 
-All four new icons pass dimension, grayscale, alpha, matching-description and
-centering checks. All nine new asset records and four staged LFS pointers were
+The current color paintings pass ability-art dimension, substantive-color and
+matching-description checks. The complete square paintings were visually
+reviewed at icon size; transparent-glyph padding is not applied. All nine new asset records and four staged LFS pointers were
 verified, and `git lfs fsck` passed. The broader art checkout checks still have
 pre-existing inventory discrepancies, oversized ignored temporary GLBs, and a
 missing Pillow dependency for CharGen validation. The inventory discrepancy was

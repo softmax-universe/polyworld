@@ -129,11 +129,12 @@ cannot arm the passive. Hover cards describe health cost, shield capacity,
 passive bonuses, duration, eligibility and the automatic threshold. The hosted
 base policy mirror matches the game policy source.
 
-Four original 128x128 grayscale RGBA icons and their descriptions/provenance
-are published in `polyworld_art` commit `a64d78f`. The individual built-in
-imagegen prompts are recorded in `abilities/duskwarden_provenance.md`. The
-icons pass alpha, dimensions, centering, grayscale and matching-description
-checks. All nine new asset records and four LFS pointers were verified;
+The four current ability icons are original full-color 128x128 fantasy paintings,
+published in `polyworld_art` commit `8e45952`. They replace the initial neutral
+icons from `a64d78f`. Current prompts and finishing provenance are recorded in
+`abilities/reborn_color_provenance.md`; the initial notice is retained as
+history. The color paintings pass dimension, substantive-color and matching-
+description checks and were visually reviewed at icon size. All nine new asset records and four LFS pointers were verified;
 `git lfs fsck` passed. The broader art checkout still has its pre-existing
 inventory discrepancies, oversized ignored temporary GLBs and missing Pillow
 for CharGen checks. The inventory discrepancy is unchanged against HEAD.

@@ -9,7 +9,7 @@ doAssert PassiveAbility.ord == 2
 doAssert UltimateAbility.ord == 3
 for class in HeroClass:
   let first = class.ord * 4
-  let offsets = if class in {VanguardKnight, FrostRegent}: [1, 0, 2, 3] else: [1, 2, 0, 3]
+  let offsets = if class==IronGuardian: [0,1,2,3] elif class in {VanguardKnight, FrostRegent}: [1, 0, 2, 3] else: [1, 2, 0, 3]
   for slot, offset in offsets:
     doAssert class.heroAbility(HeroAbilitySlot(slot)).ord == first + offset
 
@@ -22,8 +22,10 @@ block:
   for class in BlueHeroClasses:
     doAssert class notin seen, "blue roster repeats " & $class
     seen.incl class
-  doAssert seen == {HeroClass.low .. HeroClass.high}
-  doAssert HeroClassCount == 10
+  doAssert seen == {HeroClass.low .. Berserker}
+  doAssert IronGuardian notin seen
+  doAssert MatchPlayerCount==10
+  doAssert HeroClassCount == 11
 
 echo "Testing every hero class has viable and distinct tuning"
 block:
@@ -89,7 +91,7 @@ block:
     of Restore:
       doAssert spec.restore > 0 or spec.targetKind in
         {AlliedUnitSpellTarget, AlliedCreepSpellTarget}, $ability & " restore has no effect"
-  doAssert names.len == 40
+  doAssert names.len == 44
 
 echo "Testing class stat curves use only the selected class and level"
 block:

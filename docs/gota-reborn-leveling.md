@@ -57,7 +57,8 @@ The shared XP, cap, skill gates, movement rule and lack of generic spell
 amplification now apply across the roster. Frost Regent, Stormbound Knight, Duskwarden, Rime Huntress, Ironbolt, Cinderweaver, Grove Sentinel, Veilbinder, Nightveil and Embermaw have traced
 reference attributes and rolled normal attacks. Embermaw completes the ten original
 reference attribute ports. Native engine interactions still have the limits
-documented in each hero's port notes.
+documented in each hero's port notes. Iron Guardian adds the eleventh traced
+attribute set with its authored 2 HP/s base regeneration.
 
 Attribute Bonus is a separate learnable skill in the map, not an automatic extra
 bonus on leveling. Binary ability overrides were decoded for inspection but
@@ -78,7 +79,8 @@ The shared leveling change used gameplay version 93. The subsequent
 [Grove Sentinel](gota-reborn-grove-sentinel.md) used version 99;
 [Veilbinder](gota-reborn-veilbinder.md) used version 100;
 [Nightveil](gota-reborn-nightveil.md) used version 101;
-[Embermaw](gota-reborn-embermaw.md) advances gameplay version to 102;
+[Embermaw](gota-reborn-embermaw.md) used version 102;
+[Iron Guardian](gota-reborn-iron-guardian.md) advances gameplay version to 103;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

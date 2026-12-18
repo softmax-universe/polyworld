@@ -1,0 +1,288 @@
+## Map-derived frontend initiator: forced orders, killing curse, reactive spins.
+import polyworld/[metrics,pathing,rngs]
+import ../[content,maps,replays,sim]
+
+proc fixture():World =
+  result=World(tick:1,stats:newCombatStats(3),rng:initRng(61),heroes: @[
+    Hero(id:100,class:IronGuardian,team:RedTeam,level:25,hp:10000,maxHp:10000,
+      mana:10000,maxMana:10000,abilityLevels:[4'i32,4,4,3]),
+    Hero(id:101,class:Ranger,team:RedTeam,level:1,hp:10000,maxHp:10000,
+      position:WorldPoint(z:referenceDistance(200))),
+    Hero(id:105,class:Ranger,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+      position:WorldPoint(z:referenceDistance(100)))])
+  for i,h in result.heroes:result.stats.teams[i]=h.team.ord
+  result.footmen= @[
+    Footman(id:1000,team:BlueTeam,hp:10000,position:WorldPoint(z:referenceDistance(300))),
+    Footman(id:1001,team:BlueTeam,hp:10000,position:WorldPoint(z:referenceDistance(301)))]
+  for team in Team:
+    result.teamVisible[team.ord]=newSeq[uint8](GridTiles*GridTiles)
+    for cell in result.teamVisible[team.ord].mitems:cell=255
+
+proc advance(w:World,count:int32) =
+  for i in 0 ..< count:
+    inc w.tick
+    for h in w.heroes:
+      var unit=h
+      w.tickGroveStatus(unit)
+    for unit in w.footmen.mitems:w.tickGroveStatus(unit)
+    w.updateGuardianMechanics()
+    w.advanceSpells()
+    w.advanceTowerShots()
+
+let arena=generateMap(54)
+echo "Checking eleven draft choices, ten seats, stats and gates"
+doAssert HeroClassCount==11 and MatchPlayerCount==10
+doAssert IronGuardian.heroSpec.name=="Iron Guardian"
+doAssert IronGuardian.heroMaxHp(1)==625 and IronGuardian.heroMaxHp(25)==1765
+doAssert IronGuardian.heroMaxMana(1)==234 and IronGuardian.heroMaxMana(25)==728
+doAssert IronGuardian.heroDamage(1)==51 and IronGuardian.heroDamage(25)==111
+doAssert IronGuardian.heroArmorHundredths(1)==180
+doAssert IronGuardian.heroMovePerTick(25)==referenceStep(290)
+doAssert IronGuardian.heroSpec.reference.baseHealthRegenHundredths==200
+for rank in 1'i32 .. 4:
+  let q=IronChallenge.abilitySpec(rank)
+  let w=SearingGrudge.abilitySpec(rank)
+  let e=ReprisalWhirl.abilitySpec(rank)
+  doAssert q.armorBonus==40 and q.range==referenceDistance(300)
+  doAssert q.cooldownTicks==ticks(10) and q.manaCost==70+10*rank
+  doAssert q.durationTicks==millisecondsToTicks(1000+500*rank)
+  doAssert w.damage==9+6*rank and w.durationTicks==ticks(7+3*rank)
+  doAssert w.cooldownTicks==ticks(25-5*rank) and w.manaCost==65+10*rank
+  doAssert w.range==referenceDistance(900) and w.slowPercent==8
+  doAssert e.passive and e.damage==65+35*rank and e.procPercent==17
+  doAssert e.cooldownTicks==millisecondsToTicks(600-50*rank)
+  doAssert e.damageKind==PhysicalDamage and e.range==referenceDistance(300)
+  for slot in PrimaryAbility .. PassiveAbility:
+    doAssert slot.abilityRequiredLevel(rank)==2*rank-1
+for rank in 1'i32 .. 3:
+  let r=SeveringVerdict.abilitySpec(rank)
+  doAssert r.damage==[150'i32,250,300][rank-1]
+  doAssert r.bonusPercent==[300'i32,450,625][rank-1]
+  doAssert r.range==referenceDistance(150) and r.manaCost==80+40*rank
+  doAssert r.cooldownTicks==ticks(85-10*rank)
+  doAssert UltimateAbility.abilityRequiredLevel(rank)==6+5*(rank-1)
+
+block:
+  let g=newGame(arena,100000,MatchPlayerCount,false,ReplayData())
+  let w=g.world
+  let picker=w.heroes[w.draftOrder[w.draftTurn]]
+  doAssert w.heroAvailable(IronGuardian.ord.int32,picker.id)
+  doAssert w.applyDraft(picker.id,IronGuardian.ord.int32)
+  doAssert picker.class==IronGuardian and picker.maxHp==625
+  doAssert w.heroes.len==10
+
+echo "Checking fixed taunt cohort, immunity, command rejection and armor timer"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  let h=w.heroes[0]
+  let enemy=w.heroes[2]
+  h.abilityLevels[PrimaryAbility]=rank
+  enemy.grove.repelTicks=ticks(10)
+  enemy.portalEnds=w.tick+ticks(10)
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,h.id)
+  w.advance(millisecondsToTicks(300))
+  doAssert h.guardian.callTicks==IronChallenge.abilitySpec(rank).durationTicks
+  doAssert enemy.guardian.tauntSource==h.id and enemy.guardian.tauntTicks>0
+  doAssert enemy.portalEnds==0
+  doAssert w.footmen[0].guardian.tauntTicks>0
+  doAssert w.footmen[1].guardian.tauntTicks==0
+  doAssert w.heroes[1].guardian.tauntTicks==0
+  doAssert not w.applyWalkTo(enemy.id,60,60)
+  doAssert enemy.lastActionError==ActionTaunted
+  doAssert not w.applyAttackTarget(enemy.id,101)
+  enemy.position.z=referenceDistance(1000)
+  w.advance(1)
+  doAssert enemy.attackObjectId==h.id
+  w.advance(IronChallenge.abilitySpec(rank).durationTicks)
+  doAssert h.guardian.callTicks==0 and enemy.guardian.tauntTicks==0
+  doAssert w.applyWalkTo(enemy.id,60,60)
+
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.level=1
+  h.guardian.callTicks=ticks(3)
+  var point=h.position;point.y+=WorldScale
+  w.towerShots.add TowerShot(sourceId:105,targetId:100,team:BlueTeam,
+    damage:100,position:point,started:w.tick-1)
+  w.advanceTowerShots()
+  doAssert h.hp==9972 # 100 damage against 1.8 + 40 armor, with fractional carry.
+  h.guardian.callTicks=0
+  w.towerShots.add TowerShot(sourceId:105,targetId:100,team:BlueTeam,
+    damage:100,position:point,started:w.tick-1)
+  w.advanceTowerShots()
+  doAssert h.hp==9882
+
+echo "Checking fixed rank, one-second poison clock, full duration and caster death"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  let h=w.heroes[0]
+  let enemy=w.heroes[2]
+  h.abilityLevels[SecondaryAbility]=rank
+  doAssert w.applyCastTarget(h.id,SecondaryAbility.ord.int32,enemy.id)
+  w.advance(millisecondsToTicks(300))
+  doAssert enemy.hp==10000 and enemy.guardian.hungerTicks>0
+  let launched=w.tick
+  h.abilityLevels[SecondaryAbility]=4
+  h.hp=0;h.state=Dying
+  w.advance(millisecondsToTicks(1000)-1)
+  doAssert enemy.hp==10000
+  w.advance(1)
+  doAssert enemy.hp==10000-(9+6*rank)*75 div 100
+  w.advance(millisecondsToTicks(1000*(7+3*rank))-millisecondsToTicks(1000))
+  doAssert w.tick==launched+millisecondsToTicks(1000*(7+3*rank))
+  doAssert w.grudges.len==0 and enemy.guardian.hungerTicks==0
+  doAssert enemy.hp==10000-(9+6*rank)*(7+3*rank)*75 div 100
+
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  let enemy=w.heroes[2]
+  doAssert w.applyCastTarget(100,SecondaryAbility.ord.int32,105)
+  w.advance(millisecondsToTicks(300)+4)
+  doAssert h.guardian.hungerMovePercent==8
+  let normal=Ranger.heroMovePerTick(1)
+  doAssert enemy.heroMoveSpeed==normal*92 div 100
+  # A curse persists through immunity, but its magical pulses cannot damage it.
+  enemy.grove.repelTicks=ticks(30)
+  w.advance(ticks(2))
+  doAssert enemy.hp==10000
+  # Recasting replaces the old source/target timer rather than stacking it.
+  h.cooldowns[SecondaryAbility]=0;h.recharges[SecondaryAbility]=0;h.charges[SecondaryAbility]=1
+  enemy.grove.repelTicks=0
+  doAssert w.applyCastTarget(100,SecondaryAbility.ord.int32,105)
+  w.advance(millisecondsToTicks(300))
+  doAssert w.grudges.len==1
+  let copy=w.clone()
+  inc w.grudges[0].pulses
+  doAssert copy.grudges[0].pulses!=w.grudges[0].pulses
+  w.restore(copy)
+  # The victim's deny ends the curse too, not just an enemy kill.
+  w.footmen[0].hp=1
+  var point=w.footmen[0].position;point.y+=WorldScale
+  w.towerShots.add TowerShot(sourceId:105,targetId:1000,team:BlueTeam,
+    damage:100,position:point,started:w.tick-1)
+  w.advanceTowerShots()
+  doAssert w.footmen[0].hp<=0
+  doAssert w.grudges.len==0 and w.heroes[2].guardian.hungerTicks==0
+
+block:
+  let w=fixture()
+  for unit in w.heroes:
+    if unit.team==BlueTeam:unit.guardian.hungerTicks=ticks(100)
+  for unit in w.footmen.mitems:unit.guardian.hungerTicks=ticks(100)
+  for i in 0 ..< 5:
+    w.footmen.add Footman(id:1010+i.int32,team:BlueTeam,hp:1000,
+      guardian:GuardianStatus(hungerTicks:ticks(100)))
+  w.advance(4)
+  doAssert w.heroes[0].guardian.hungerMovePercent==48
+
+echo "Checking uniform reactive rolls, cooldown, physical damage and mechanical exclusion"
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.abilityLevels[PassiveAbility]=1
+  w.footmen[0].position.z=referenceDistance(200)
+  w.footmen[1].position.z=referenceDistance(301)
+  w.heroes[2].grove.repelTicks=ticks(100)
+  var spins=0
+  for i in 0 ..< 100000:
+    h.guardian.spinTicks=0
+    h.hp=10000
+    for e in w.heroes:
+      if e.team!=h.team:e.hp=10000
+    for e in w.footmen.mitems:e.hp=10000
+    w.guardianAttackStart(105,100)
+    if h.guardian.spinTicks>0:inc spins
+  doAssert spins in 16500 .. 17500
+  let before=w.footmen[0].hp
+  h.guardian.spinTicks=ticks(10)
+  for i in 0 ..< 100:w.guardianAttackStart(105,100)
+  doAssert w.footmen[0].hp==before
+  h.guardian.spinTicks=0
+  w.guardianAttackStart(10,100) # Towers never trigger a spin.
+  doAssert h.guardian.spinTicks==0
+  while h.guardian.spinTicks==0:w.guardianAttackStart(105,100)
+  doAssert w.footmen[0].hp==before-100
+  doAssert w.footmen[1].hp==10000
+  doAssert w.heroes[2].hp<10000 # Physical spin goes through immunity.
+
+echo "Checking inclusive execute thresholds, immunity, protection, haste and cooldown"
+for rank in 1'i32 .. 3:
+  let w=fixture()
+  let h=w.heroes[0]
+  let enemy=w.heroes[2]
+  h.abilityLevels[UltimateAbility]=rank
+  let threshold=SeveringVerdict.abilitySpec(rank).bonusPercent
+  enemy.hp=threshold
+  enemy.grove.repelTicks=ticks(100)
+  enemy.veil.graveTicks=ticks(100)
+  enemy.dusk.shellRemaining=999999999
+  enemy.dusk.shellCaster=101
+  doAssert w.applyCastTarget(100,UltimateAbility.ord.int32,105)
+  w.advance(millisecondsToTicks(300))
+  doAssert enemy.hp<=0 and enemy.veil.graveTicks==0
+  doAssert h.guardian.victoryTicks==ticks(6)
+  doAssert w.heroes[1].guardian.victoryTicks==ticks(6)
+  doAssert h.cooldowns[UltimateAbility]==SeveringVerdict.abilitySpec(rank).cooldownTicks
+  doAssert w.footmen[0].guardian.victoryTicks==0
+
+for immune in [false,true]:
+  let w=fixture()
+  let h=w.heroes[0]
+  let enemy=w.heroes[2]
+  h.abilityLevels[UltimateAbility]=1
+  enemy.hp=301
+  if immune:enemy.grove.repelTicks=ticks(100)
+  doAssert w.applyCastTarget(100,UltimateAbility.ord.int32,105)
+  w.advance(millisecondsToTicks(300))
+  doAssert enemy.hp==301 and h.guardian.victoryTicks==0
+  w.advance(millisecondsToTicks(250))
+  doAssert enemy.hp==(if immune:301'i32 else:189'i32)
+  doAssert h.guardian.victoryTicks==0
+
+echo "Checking live ten-seat draft, forced attacks, replay roundtrip and hashes"
+block:
+  let game=newGame(arena,100000,MatchPlayerCount,false,ReplayData(),drafting=false)
+  doAssert game.world.heroes.len==10
+  let w=game.world
+  w.camps.setLen(0);w.spawnTimerTicks=100000;w.heroTurnTicks=100000
+  for hero in w.heroes:
+    hero.hp=0;hero.state=Dying;hero.deathTicks= -100000
+  for b in w.buildings.mitems:b.hp=0
+  let h=w.heroes[0]
+  h.class=IronGuardian;h.level=1;h.abilityLevels=[4'i32,4,4,3]
+  h.refreshHeroStats();h.hp=h.maxHp;h.state=Marching;h.mana=10000;h.spellsReady=false
+  let mid=lanePathPoints[1][lanePathPoints[1].len div 2]
+  const Unit=WorldScale div PathUnitsPerTile
+  h.place(WorldPoint(x:mid.x*Unit,y:mid.y*Unit,z:mid.z*Unit))
+  let e=w.heroes[5]
+  e.class=Berserker;e.hp=10000;e.maxHp=10000;e.state=Marching
+  var point=h.position;point.z+=referenceDistance(100);e.place(point)
+  for team in Team:
+    for cell in w.teamVisible[team.ord].mitems:cell=255
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,h.id)
+  for i in 0 ..< 15:game.tickWorld(nil)
+  doAssert e.guardian.tauntTicks>0 and e.attackObjectId==h.id
+  let copy=w.clone()
+  let old=game.stateHash()
+  inc w.heroes[5].guardian.tauntTicks
+  doAssert game.stateHash()!=old
+  w.restore(copy)
+  doAssert game.stateHash()==old
+  let setup=game.currentSetup(1000)
+  var data=initReplayData(setup)
+  let encoded=data.encodeReplay()
+  let decoded=decodeReplay(encoded)
+  doAssert decoded.header.setup.heroes[0].class==IronGuardian.ord.uint8
+  doAssert decoded.config.players.len==10
+  # The map authors 2 HP/s base regeneration, plus 0.75 from level-one strength.
+  for i in 1 ..< w.heroes.len:
+    w.heroes[i].hp=0;w.heroes[i].state=Dying
+  let live=w.heroes[0]
+  live.hp=400
+  w.applyControl(live.id,StunControl,ticks(100))
+  for i in 0 ..< ticks(4):game.tickWorld(nil)
+  doAssert live.hp==411
+
+echo "Iron Guardian tests passed"

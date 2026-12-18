@@ -19,7 +19,7 @@ proc testRecordingLibrary() =
     matchConfig = previousConfig
     localPlayerName = previousPlayerName
     removeDir(directory)
-  var sources: array[HeroClassCount, string]
+  var sources: array[MatchPlayerCount, string]
   let config = parseConfig("""{
     "maxTicks":31,"draftMode":"open","mapPreset":{"mapSize":64}
   }""")

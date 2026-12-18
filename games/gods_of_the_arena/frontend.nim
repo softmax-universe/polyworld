@@ -51,8 +51,8 @@ proc runFrontend*() =
     publicRoom = true
     humanSeat = 0
     multiplayerHuman = -1
-    localPolicies: array[HeroClassCount, LocalPolicy]
-    networkPolicies: array[HeroClassCount, LocalPolicy]
+    localPolicies: array[MatchPlayerCount, LocalPolicy]
+    networkPolicies: array[MatchPlayerCount, LocalPolicy]
     chosenPolicy: LocalPolicy
     launchLocal, launchNetwork: bool
     homeFocus: int
@@ -149,7 +149,7 @@ proc runFrontend*() =
           configPending = false
           multiplayerHuman = -1
           joiningSeat = JoiningSeat()
-          networkPolicies = default(array[HeroClassCount, LocalPolicy])
+          networkPolicies = default(array[MatchPlayerCount, LocalPolicy])
           error = ""
         except CatchableError as problem:
           error = problem.msg
@@ -171,7 +171,7 @@ proc runFrontend*() =
         preparedRevision = 0
         viewedRevision = 0
         multiplayerHuman = -1
-        networkPolicies = default(array[HeroClassCount, LocalPolicy])
+        networkPolicies = default(array[MatchPlayerCount, LocalPolicy])
       if client.snapshot.room.len > 0:
         page = LobbyMenu
         if viewedRevision != client.snapshot.revision:
@@ -194,7 +194,7 @@ proc runFrontend*() =
         client.events.delete(0)
         try:
           if prepared == nil or preparedRevision != event.revision:
-            var sources: array[HeroClassCount, string]
+            var sources: array[MatchPlayerCount, string]
             for i, policy in networkPolicies:
               sources[i] = policy.bytes
             prepared = prepareNetworkMatch(client, sources)
@@ -249,7 +249,7 @@ proc runFrontend*() =
         error = ""
         viewedRevision = 0
         multiplayerHuman = -1
-        networkPolicies = default(array[HeroClassCount, LocalPolicy])
+        networkPolicies = default(array[MatchPlayerCount, LocalPolicy])
       prepared = nil
       preparedRevision = 0
       clearPlayerCommands()
@@ -489,7 +489,7 @@ proc runFrontend*() =
               roomName.refreshGameName(roomNameDefault, preferences.name)
               joiningSeat.beginJoiningSeat()
               connection.client.send(RoomMessage(
-                kind: CreateRoom, name: roomName, number: HeroClassCount,
+                kind: CreateRoom, name: roomName, number: MatchPlayerCount,
                 tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator), flag: publicRoom,
                 payload: config.toJson()
               ))
@@ -523,14 +523,14 @@ proc runFrontend*() =
             owner = not online or snapshot.participant == client.participant
             seatPending = online and joiningSeat.joiningSeatPending()
             modal = lobbyUi.selectedSeat != -1 or kickMenu.target != 0
-          if online and snapshot.seats.len != HeroClassCount:
+          if online and snapshot.seats.len != MatchPlayerCount:
             raise newException(MenusError, "GotA rooms require ten seats")
           let contextBlocked = kickMenu.target != 0
           if kickMenu.target != 0:
             if online:
               if not kickMenu.canUseContext(snapshot, client.participant):
                 kickMenu.target = 0
-            elif not kickMenu.local or kickMenu.botSeat notin 0 ..< HeroClassCount:
+            elif not kickMenu.local or kickMenu.botSeat notin 0 ..< MatchPlayerCount:
               kickMenu.target = 0
             elif kickMenu.botSeat == humanSeat or
               localPolicies[kickMenu.botSeat].bytes.len == 0:
@@ -542,7 +542,7 @@ proc runFrontend*() =
             emptyCount = 0
             ownCount = 0
             selfReady = false
-          for i in 0 ..< HeroClassCount:
+          for i in 0 ..< MatchPlayerCount:
             let
               seat = if online: snapshot.seats[i] else: Seat()
               empty = if online: seat.owner == 0
@@ -605,7 +605,7 @@ proc runFrontend*() =
             if sk.lobbyButton("Fill " & $emptyCount & " slots",
               fill + vec2(444, 0), 198, "cross",
               editable and emptyCount > 0 and not modal and not seatPending):
-                for i in 0 ..< HeroClassCount:
+                for i in 0 ..< MatchPlayerCount:
                   if online:
                     if snapshot.seats[i].owner == 0:
                       networkPolicies[i] = chosenPolicy
@@ -617,7 +617,7 @@ proc runFrontend*() =
               fill + vec2(654, 0), layout.leftWidth - 698, "shuffle",
               editable and not modal):
                 var seats: seq[int]
-                for i in 0 ..< HeroClassCount:
+                for i in 0 ..< MatchPlayerCount:
                   if not online or snapshot.seats[i].owner == client.participant:
                     seats.add i
                 var shuffled = seats
@@ -669,7 +669,7 @@ proc runFrontend*() =
                   discard parseConfig(config.toJson())
                   client.send(RoomMessage(
                     kind: ConfigureRoom, name: matchName,
-                    number: HeroClassCount, tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator),
+                    number: MatchPlayerCount, tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator),
                     flag: publicRoom, payload: config.toJson()
                   ))
                   configPending = true
@@ -679,7 +679,7 @@ proc runFrontend*() =
                 owner and editable and not configPending and not modal and
                   not seatPending,
                 tint = StartGameGreen):
-                  var sources: array[HeroClassCount, string]
+                  var sources: array[MatchPlayerCount, string]
                   for i, policy in networkPolicies:
                     sources[i] = policy.bytes
                   prepared = client.requestStart(sources)
@@ -702,13 +702,13 @@ proc runFrontend*() =
                 viewedRevision = 0
                 viewedPayload = ""
                 multiplayerHuman = -1
-                networkPolicies = default(array[HeroClassCount, LocalPolicy])
+                networkPolicies = default(array[MatchPlayerCount, LocalPolicy])
                 lobbyUi.scroll = 0
           else:
             if sk.lobbyButton("Back", layout.footer, 190, "arrow_left", not modal):
               page = HomeMenu
             if sk.lobbyButton("Start Game", layout.primary,
-              250, "arrow_right", emptyCount < HeroClassCount and not modal,
+              250, "arrow_right", emptyCount < MatchPlayerCount and not modal,
               tint = StartGameGreen):
                 discard parseConfig(config.toJson())
                 if humanSeat >= 0 and not eligiblePlayerName(preferences.name):
@@ -851,8 +851,8 @@ proc runFrontend*() =
       connection = nil
       error = ""
       window.onFrame = nil
-      config.players.setLen(HeroClassCount)
-      var sources: array[HeroClassCount, string]
+      config.players.setLen(MatchPlayerCount)
+      var sources: array[MatchPlayerCount, string]
       for i, policy in localPolicies:
         if i == humanSeat:
           config.players[i].name = preferences.name

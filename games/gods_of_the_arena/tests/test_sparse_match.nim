@@ -4,7 +4,7 @@ import ../[content, maps, multiplayer, replays, sim]
 
 let config = parseConfig("{\"maxTicks\":48,\"draftMode\":\"open\"}")
 let base = readFile("games/gods_of_the_arena/players/base.bas")
-var snapshot = RoomMessage(kind: RoomState, phase: rooms.Playing, revision: 1, tickRate: 24,
+var snapshot = RoomMessage(kind: RoomState, phase: rooms.Playing, revision: 1, tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator),
   payload: config.toJson(), seats: newSeq[Seat](10),
   participants: @[Participant(id: 1, name: "Alice"), Participant(id: 2, name: "Bob")])
 snapshot.seats[3] = Seat(owner: 1, name: "Human")
@@ -54,7 +54,7 @@ while not first.finished:
     first.game.sampleMetrics(true)
     var paused = first.game.recorder.data
     paused.metrics = first.game.history.replayMetrics()
-    doAssert paused.config.players.len == HeroClassCount
+    doAssert paused.config.players.len == MatchPlayerCount
     doAssert paused.header.setup.heroes.len == 2
     doAssert paused.metrics.final.len == 2
     let restored = decodeReplay(encodeReplay(paused))
@@ -62,7 +62,7 @@ while not first.finished:
     doAssert restored.hashes == paused.hashes
     doAssert restored.metrics == paused.metrics
     var invalid = paused
-    invalid.metrics.final.setLen(HeroClassCount)
+    invalid.metrics.final.setLen(MatchPlayerCount)
     var rejected = false
     try:
       discard encodeReplay(invalid)

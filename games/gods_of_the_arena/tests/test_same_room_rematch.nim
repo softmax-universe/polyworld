@@ -82,7 +82,7 @@ proc sameRoomRematch() =
   for client in clients: client.opened()
   exchange()
   clients[0].send(RoomMessage(kind: CreateRoom, name: "Same room rematch", number: 10,
-    tickRate: 24, flag: false, payload: parseConfig("{\"maxTicks\":48}").toJson()))
+    tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator), flag: false, payload: parseConfig("{\"maxTicks\":48}").toJson()))
   exchange()
   clients[1].send(RoomMessage(kind: JoinRoom, room: clients[0].snapshot.room))
   exchange()
@@ -90,7 +90,7 @@ proc sameRoomRematch() =
   clients[1].claimHumanSeat(5)
   clients[0].send(RoomMessage(kind: ClaimSeat, seat: 2, seatKind: BotSeat, name: "Private base bot"))
   exchange()
-  var sources: array[HeroClassCount, string]
+  var sources: array[MatchPlayerCount, string]
   sources[2] = readFile(currentSourcePath().parentDir.parentDir / "players/base.bas")
   let room = clients[0].snapshot.room
   let seats = clients[0].snapshot.seats
@@ -127,7 +127,7 @@ proc sameRoomRematch() =
           session.flushSubmissions()
           doAssert run.world.draftHeroId() == active
       exchange()
-      now += 1.0 / 24
+      now += TickMilliseconds.float64 / 1000
       relay.advance(now)
       exchange()
       for i, session in sessions:
@@ -162,7 +162,7 @@ proc sameRoomRematch() =
     echo "PASS round=", round, " match=", previousMatch, " picks=", picks,
       " battleTicks=48 hashes=", ticks, " serializedReplays=2"
     if round == 1:
-      now += 1.0 / 24
+      now += TickMilliseconds.float64 / 1000
       relay.advance(now)
       exchange()
       doAssert clients[0].snapshot.phase == rooms.Ended
@@ -174,7 +174,7 @@ proc sameRoomRematch() =
         var preferences, error: string
         var page, viewedRevision: int
         var multiplayerHuman = (if participant == 0: 0 else: 5)
-        var networkPolicies: array[HeroClassCount, LocalPolicy]
+        var networkPolicies: array[MatchPlayerCount, LocalPolicy]
         networkPolicies[2] = LocalPolicy(name: "Private base bot", bytes: sources[2])
         const HomeMenu = 0
         let quitToMenu = false
@@ -200,7 +200,7 @@ proc sameRoomRematch() =
           doAssert not participant.ready
         doAssert client.match == 0 and client.serverTick == 0
         doAssert client.packets.len == 0
-  now += 1.0 / 24
+  now += TickMilliseconds.float64 / 1000
   relay.advance(now)
   exchange()
   clients[1].send(RoomMessage(kind: LeaveRoom))

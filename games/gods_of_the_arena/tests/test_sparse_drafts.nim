@@ -39,7 +39,7 @@ for seats in [@[8], @[3, 8], @[0, 4, 8], @[0, 1, 3, 4, 5, 7, 9], @[0, 2, 4]]:
   for mode in ["unique", "team", "open"]:
     for timeout in [false, true]:
       let config = parseConfig("{\"maxTicks\":3,\"draftMode\":\"" & mode & "\"}")
-      var snapshot = RoomMessage(kind: RoomState, phase: rooms.Playing, revision: 1, tickRate: 24,
+      var snapshot = RoomMessage(kind: RoomState, phase: rooms.Playing, revision: 1, tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator),
         payload: config.toJson(), seats: newSeq[Seat](10),
         participants: @[Participant(id: 99, name: "Peer")])
       for seat in seats:

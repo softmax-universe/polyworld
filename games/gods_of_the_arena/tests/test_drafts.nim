@@ -79,7 +79,7 @@ block:
   doAssert game.stateHash() == original
   doAssert world.draftedClass(-1) == -1
   doAssert not world.heroAvailable(-1)
-  doAssert not world.heroAvailable(10)
+  doAssert not world.heroAvailable(HeroClassCount.int32)
 
 echo "Testing draft validation and a frozen battlefield"
 block:
@@ -94,7 +94,7 @@ block:
   doAssert other.lastActionError == ActionNotDraftTurn
   doAssert not world.applyDraft(hero.id, -1)
   doAssert hero.lastActionError == ActionUnknownHero
-  doAssert not world.applyDraft(hero.id, 10)
+  doAssert not world.applyDraft(hero.id, HeroClassCount.int32)
   doAssert not world.applyWalkTo(hero.id, 32, 32)
   doAssert not world.applyAttackMove(hero.id, 32, 32)
   doAssert not world.applyAttackTarget(hero.id, other.id)
@@ -136,6 +136,7 @@ block:
   doAssert other.lastActionError == ActionHeroTaken
   doAssert not world.applyDraft(hero.id, Ranger.ord.int32)
   for class in HeroClass:
+    if world.phase!=Drafting:break
     if world.heroAvailable(class.ord.int32):
       doAssert world.applyDraft(world.draftHeroId(), class.ord.int32)
   doAssert world.phase == Playing
@@ -186,9 +187,9 @@ bounds = draftPlayerId(-1) = 0 and draftPlayerId(10) = 0
 bounds = bounds and draftPlayerTeam(-1) = -1
 bounds = bounds and draftPlayerTeam(10) = -1
 bounds = bounds and draftedClass(-1) = -1
-bounds = bounds and heroRole(-1) = -1 and heroRole(10) = -1
-bounds = bounds and heroAvailable(-1) = 0 and heroAvailable(10) = 0
-bad = draftHero(10) = 0 and lastActionError() = ActionUnknownHero
+bounds = bounds and heroRole(-1) = -1 and heroRole(HeroClassCount) = -1
+bounds = bounds and heroAvailable(-1) = 0 and heroAvailable(HeroClassCount) = 0
+bad = draftHero(HeroClassCount) = 0 and lastActionError() = ActionUnknownHero
 accepted = draftHero(Warlock)
 updated = draftedClass(selfId) = Warlock and heroAvailable(Warlock) = 0
 unchanged = selfClass = -1

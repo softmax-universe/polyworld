@@ -14,7 +14,7 @@ let window = newWindow("GotA same-room " & role, ivec2(320, 240), visible = fals
 let connection = connect(getEnv("REMATCH_SERVER", "ws://127.0.0.1:19921/ws"),
   "Rematch " & role, gotaIdentity())
 let client = connection.client
-var sources: array[HeroClassCount, string]
+var sources: array[MatchPlayerCount, string]
 if host:
   sources[2] = readFile(currentSourcePath().parentDir.parentDir / "players/base.bas")
 var session: NetworkMatch

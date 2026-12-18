@@ -40,7 +40,7 @@ structured policies receive the same fields in `match`. Bundled policies use
 integer millisecond conversions for deadlines and integer division, avoiding
 fixed-point overflow in legacy world-unit arithmetic.
 
-Replays store numerator 100 and denominator 3 and use gameplay version 102 / tape
+Replays store numerator 100 and denominator 3 and use gameplay version 103 / tape
 format 9. Old tapes require their archived client. Room protocol 6 carries an
 explicit denominator, defaulting to 1 for other games. Clients and relay must
 be rebuilt together; no hosted deployment is performed by this change.

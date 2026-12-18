@@ -31,7 +31,7 @@ proc main() =
     )
     game.recorder.data.config = game.replayData.config
   var seen: set[HeroClass]
-  if job["roster"].kind != JArray or job["roster"].len != HeroClassCount:
+  if job["roster"].kind != JArray or job["roster"].len != MatchPlayerCount:
     raise newException(BalanceWorkerError, "Expected ten assigned hero slots")
   for value in job["roster"]:
     if value.kind != JInt or value.getInt notin 0 .. HeroClass.high.ord:
@@ -40,7 +40,7 @@ proc main() =
     if class in seen:
       raise newException(BalanceWorkerError, "Duplicate hero in roster")
     seen.incl(class)
-  if seen.card != HeroClassCount:
+  if seen.card != MatchPlayerCount:
     raise newException(BalanceWorkerError, "Expected all ten hero classes")
   game.loadBots([BotGroup(path: job["policy"].getStr, count: 10)])
   let roleDraft = job{"draft"}.getStr == "roles"

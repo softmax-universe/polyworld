@@ -132,11 +132,11 @@ proc prepareNetworkMatch*(
   let snapshot = client.setupSnapshot()
   if snapshot.tickRate != uint32(TickRateNumerator) or
     snapshot.tickRateDenominator != uint32(TickRateDenominator) or
-    snapshot.seats.len != HeroClassCount:
+    snapshot.seats.len != MatchPlayerCount:
       reject("GotA requires ten seats and an exact 30 ms tick")
   var config = parseConfig(snapshot.payload)
   config.playerSlot = 0
-  config.players = newSeq[PlayerConfig](HeroClassCount)
+  config.players = newSeq[PlayerConfig](MatchPlayerCount)
   var activeSeats: seq[int]
   for i, seat in snapshot.seats:
     if seat.owner == 0:
@@ -157,7 +157,7 @@ proc prepareNetworkMatch*(
   let
     map = generateMap(config.seed, config.mapPreset)
     game = newGame(
-      map, config.spawnIntervalTicks, HeroClassCount, false, ReplayData(),
+      map, config.spawnIntervalTicks, MatchPlayerCount, false, ReplayData(),
       draftMode = config.draftMode, activeSeats = activeSeats
     )
   game.networked = true
@@ -324,7 +324,7 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage, localPlayback = fa
   # Validate the entire packet before applying any part of it.
   var submissions: seq[GameSubmission]
   for command in packet.commands:
-    if command.participant == 0 or command.seat >= uint32(HeroClassCount):
+    if command.participant == 0 or command.seat >= uint32(MatchPlayerCount):
       reject("GotA command refers to an invalid slot")
     let submission = decodeSubmission(command.payload)
     let heroIndex = game.world.heroIndex(submission.action.heroId)

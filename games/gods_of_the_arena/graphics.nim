@@ -3548,7 +3548,7 @@ proc runGraphics*(
                     slotBotSource = chosen.bytes
                 sk.lobbyLabel(if slotBotSource.len > 0: slotBotName
                   else: "Choose a local bot to add", origin + vec2(234, 100), 618)
-                for index in 0 ..< min(HeroClassCount, snapshot.seats.len):
+                for index in 0 ..< min(MatchPlayerCount, snapshot.seats.len):
                   let
                     seat = snapshot.seats[index]
                     empty = seat.owner == 0

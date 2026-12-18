@@ -87,6 +87,13 @@ type
     startLayer, startX, startZ, finishLayer, finishX, finishZ: int
     tieOrder: PathTieOrder
 
+  GuardianStatus* = object
+    callTicks*, tauntTicks*, tauntSource*, spinTicks*, victoryTicks*: int32
+    hungerTicks*, hungerMovePercent*, auraMilliseconds*: int32
+  GrudgeTimer* = object
+    source*, target*, rank*, started*, next*, pulses*, limit*: int32
+  AttackStart* = object
+    source*, target*: int32
   EmberStatus* = object
     shockTicks*, shockPercent*, tempoTicks*, tempoStarts*, tempoLimit*: int32
     furnaceTicks*, furnaceMilliseconds*, furnaceDamage*: int32
@@ -164,6 +171,7 @@ type
     veil*: VeilStatus
     night*: NightStatus
     ember*: EmberStatus
+    guardian*: GuardianStatus
     controls*: array[ControlEffect, ControlTimer]
 
   HeroOrder* = object
@@ -250,6 +258,7 @@ type
     veil*: VeilStatus
     night*: NightStatus
     ember*: EmberStatus
+    guardian*: GuardianStatus
     vitalFailures*: int32
     cinder*: CinderStatus
     controls*: array[ControlEffect, ControlTimer]
@@ -379,6 +388,8 @@ type
     heroSpawns*: array[2, WorldPoint]
     casts*: seq[SpellCast]
     scars*: seq[ScarStack]
+    grudges*: seq[GrudgeTimer]
+    guardianStarts*: seq[AttackStart]
     itemUses*: seq[ItemUse]
     attackEffects*: seq[AttackEffect]
     rewardEffects*: seq[RewardEffect]
@@ -1339,7 +1350,7 @@ proc spellImmune*(world: World, id: int32): bool =
 
 proc immunityAllows*(ability: Ability): bool =
   ## Universal auras, physical cleave/bash and self buffs remain applicable.
-  ability in {NatureTalisman,GolemSeed,LionGuard,LodestoneSurge,
+  ability in {IronChallenge,ReprisalWhirl,SeveringVerdict,NatureTalisman,GolemSeed,LionGuard,LodestoneSurge,
     DarkEclipse,BlazingBlade,InfernoAegis,DreadTotem,VoidPortal}
 
 proc spellBlocked*(world: World, id: int32, ability: Ability): bool =
@@ -1577,6 +1588,7 @@ proc applyDamage[T: Hero | Footman](
     if target.knight.rallyTicks > 0:
       armor += target.knight.rallyRank * 400
     armor += target.veil.loomArmor
+    if target.guardian.callTicks>0:armor+=4000
     if target.grove.guardTicks > 0: armor += 100000
     if armor > 0:
       # Preserve fractional damage across hits instead of rounding every hit.
@@ -1985,7 +1997,9 @@ proc heroMoveSpeed*(hero: Hero): int32 =
   let speedPercent = 100'i32 - hero.ranger.rangerMovePenalty + hero.dusk.duskMovePercent + hero.cinderMovePercent - hero.grove.groveSlow -
     (if hero.veil.slowTicks > 0: hero.veil.slowPercent else:0) -
     (if hero.night.slowTicks>0:50 else:0) -
-    (if hero.ember.shockTicks>0:hero.ember.shockPercent else:0) + (if hero.knight.rallyTicks > 0: 12 else: 0) -
+    (if hero.ember.shockTicks>0:hero.ember.shockPercent else:0) +
+    hero.guardian.hungerMovePercent - (if hero.guardian.hungerTicks>0:8 else:0) +
+    (if hero.guardian.victoryTicks>0:25 else:0) + (if hero.knight.rallyTicks > 0: 12 else: 0) -
     (if hero.frost.slowTicks > 0: 30 else: 0)
   result = result * speedPercent div 100
   if hero.class.heroSpec.reference.enabled:
@@ -2493,7 +2507,8 @@ proc tryMove(
       (100'i32 - footman.ranger.rangerMovePenalty - footman.grove.groveSlow -
         (if footman.veil.slowTicks > 0: footman.veil.slowPercent else:0) -
         (if footman.night.slowTicks>0:50 else:0) -
-        (if footman.ember.shockTicks>0:footman.ember.shockPercent else:0) + footman.dusk.duskMovePercent + (if footman.knight.rallyTicks > 0: 12 else: 0) -
+        (if footman.ember.shockTicks>0:footman.ember.shockPercent else:0) -
+        (if footman.guardian.hungerTicks>0:8 else:0) + footman.dusk.duskMovePercent + (if footman.knight.rallyTicks > 0: 12 else: 0) -
        (if footman.frost.slowTicks > 0: 30 else: 0)) div 100,
        referenceStep(100),referenceStep(522)), WorldScale),
     BodyTurnRate,
@@ -3467,6 +3482,7 @@ proc heroActionError(world: World, hero: Hero, movement = false): ActionError =
   ## Rejects commands that a channel or active control effect prevents.
   if hero.hp <= 0 or hero.state == Dying:
     return ActionNotAlive
+  if hero.guardian.tauntTicks>0:return ActionTaunted
   if hero.portalEnds > 0:
     return ActionChanneling
   if hero.controls[StunControl].ends > world.tick:
@@ -4115,12 +4131,14 @@ proc startSwing(world: World, footman: var Footman) =
   ## Begins a randomly selected attack animation and damage cycle.
   footman.dusk.winterBoon(world.winterAttackRank(footman.id,
     if footman.targetHeroId != 0: footman.targetHeroId else: footman.targetId))
+  world.guardianStarts.add AttackStart(source:footman.id,target:footman.targetHeroId)
   footman.swingClip = attackClips[world.rng.below(2)]
   footman.swingTicks = 0
   footman.damageLanded = false
 
 proc startSwing(world: World, hero: Hero) =
   ## Begins a randomly selected hero melee animation and damage cycle.
+  world.guardianStarts.add AttackStart(source:hero.id,target:hero.attackObjectId)
   hero.dusk.winterBoon(world.winterAttackRank(hero.id, hero.attackObjectId))
   if hero.night.blinkTicks>0:
     inc hero.night.attackStarts
@@ -4569,6 +4587,12 @@ proc updateNeutral(world: World, unit: var Footman,
     let other {.cursor.} = world.footmen[otherSlot]
     if other.camp == 0 and other.hp > 0 and other.state != Dying:
       consider(other.id, other.position)
+  if unit.guardian.tauntTicks>0:
+    let forced=world.heroIndex(unit.guardian.tauntSource)
+    if forced>=0 and world.heroes[forced].hp>0:
+      targetId=unit.guardian.tauntSource
+      point=world.heroes[forced].position
+    else:return
   if targetId == 0:
     return
   unit.state = Fighting
@@ -4672,6 +4696,11 @@ proc updateFootman(world: World, footman: var Footman,
           FootmanTowerSightRadius * 8 div 5
         ):
       targetBuilding = -1
+  if footman.guardian.tauntTicks>0:
+    targetFootman= -1
+    targetBuilding= -1
+    targetHero=world.heroIndex(footman.guardian.tauntSource)
+    if targetHero<0 or world.heroes[targetHero].hp<=0:return
   if targetFootman < 0 and targetHero < 0 and targetBuilding < 0:
     var
       bestSquared = int64(FootmanSightRadius) * FootmanSightRadius
@@ -4856,6 +4885,7 @@ proc respawn(world: World, hero: Hero) =
   hero.veil = VeilStatus()
   hero.clearNightLife()
   hero.ember=EmberStatus()
+  hero.guardian=GuardianStatus()
   hero.controls = default(typeof(hero.controls))
   hero.recoveryItems = default(typeof(hero.recoveryItems))
   hero.recoverySources = default(typeof(hero.recoverySources))
@@ -5046,6 +5076,11 @@ proc applyDraft*(
   world.finishAction(heroId, ActionDraft, 0, classId, 0, NoActionError)
 
 proc tickGroveStatus*[T:Hero | Footman](world:World,unit:var T) =
+  unit.guardian.callTicks=max(0'i32,unit.guardian.callTicks-1)
+  unit.guardian.tauntTicks=max(0'i32,unit.guardian.tauntTicks-1)
+  unit.guardian.spinTicks=max(0'i32,unit.guardian.spinTicks-1)
+  unit.guardian.victoryTicks=max(0'i32,unit.guardian.victoryTicks-1)
+  unit.guardian.hungerTicks=max(0'i32,unit.guardian.hungerTicks-1)
   unit.ember.shockTicks=max(0'i32,unit.ember.shockTicks-1)
   unit.ember.tempoTicks=max(0'i32,unit.ember.tempoTicks-1)
   unit.ember.furnaceTicks=max(0'i32,unit.ember.furnaceTicks-1)
@@ -5106,7 +5141,7 @@ proc regenHeroMana(world: World, hero: Hero, tick: int32) =
   if hero.class.heroSpec.reference.enabled:
     let r = hero.class.heroSpec.reference
     let intelligence = referenceAttribute(r.intelligence, r.intelligenceGrowth, hero.level)
-    let amount = fractionalRegen(1 + intelligence div 100 * 4, tick)
+    let amount = fractionalRegen(1 + intelligence div 100 * 4 + (if hero.class==IronGuardian and hero.abilityLevels[PassiveAbility]>0:1 else:0), tick)
     if amount > 0: world.restoreMana(hero, amount, hero.id, Regeneration, 0)
     return
   if rateDelta(4, tick) > 0 and hero.mana < hero.maxMana:
@@ -5155,7 +5190,7 @@ proc recoverHero(world: World, hero: Hero) =
   if hero.class.heroSpec.reference.enabled:
     let r = hero.class.heroSpec.reference
     let strength = referenceAttribute(r.strength, r.strengthGrowth, hero.level)
-    let amount = fractionalRegen(25 + strength div 100 * 3, world.tick)
+    let amount = fractionalRegen((if r.baseHealthRegenHundredths>0:r.baseHealthRegenHundredths else:25) + strength div 100 * 3, world.tick)
     if amount > 0: world.healHero(hero, amount, hero.id, Regeneration, 0)
   if health > 0:
     world.healHero(hero, health, hero.id, Regeneration, 0)
@@ -5174,8 +5209,22 @@ proc recoverHero(world: World, hero: Hero) =
     world.healHero(hero, health, hero.id, Regeneration, 0)
     world.restoreMana(hero, mana, hero.id, Regeneration, 0)
 
+proc clearGrudgeOnKill(world:World,source:int32) =
+  var kept=0
+  for timer in world.grudges:
+    if timer.target==source:
+      let h=world.heroIndex(source)
+      let c=world.footmanIndex(source)
+      if h>=0:world.heroes[h].guardian.hungerTicks=0
+      elif c>=0:world.footmen[c].guardian.hungerTicks=0
+    else:
+      world.grudges[kept]=timer
+      inc kept
+  world.grudges.setLen(kept)
+
 proc rewardDeath(world: World, target, source: int32) =
   ## Pays one victim's rewards after simultaneous damage has finished.
+  world.clearGrudgeOnKill(source)
   if world.resolvingHits:
     world.rewards.add DeathReward(target: target, source: source)
     return
@@ -5244,6 +5293,18 @@ proc hitTarget(
       not (detail == AfterlightSickle.ord.int32 and source == target) and
       world.spellBlocked(target,Ability(detail)) and
       BaseAbilitySpecs[Ability(detail)].damageKind != PhysicalDamage: return
+  if kind==UnitHit and cause==Execution:
+    let victim=world.heroIndex(target)
+    let creep=world.footmanIndex(target)
+    template cleanse(unit:untyped) =
+      unit.veil=VeilStatus()
+      unit.dusk=DuskStatus()
+      unit.grove=GroveStatus()
+      unit.frost=FrostStatus()
+      unit.knight=KnightStatus()
+      unit.controls=default(typeof(unit.controls))
+    if victim>=0:cleanse(world.heroes[victim])
+    elif creep>=0:cleanse(world.footmen[creep])
   if kind==UnitHit and cause==BasicAttack:
     let victim=world.heroIndex(target)
     if not evasionChecked and not cannotMiss and victim>=0 and
@@ -5284,6 +5345,7 @@ proc hitTarget(
         world.winterImpact(world.footmen[creep], source, cause)
         let bonus=if cause==BasicAttack:world.scarDamage(source,target) else:0
         world.applyDamage(world.footmen[creep], damage+bonus, source, cause, detail, fraction)
+        if world.footmen[creep].hp<=0:world.clearGrudgeOnKill(source)
         if deny and world.footmen[creep].hp <= 0:
           world.denyEffects.add DenyEffect(
             heroId: source,
@@ -5309,6 +5371,7 @@ proc hitTarget(
     let killed = world.heroes[victim].hp <= 0
     world.stats.hitHero(killer, victim, world.tick, TickRateNumerator, killed, TickRateDenominator)
     if killed:
+      world.clearGrudgeOnKill(source)
       # Every accepted hit is hostile, including tower and creep hits.
       let victimTeam = world.heroes[victim].team
       let sourceCreep = world.footmanIndex(source)
@@ -5448,6 +5511,7 @@ proc die(world: World, hero: Hero) =
   hero.veil = VeilStatus()
   hero.clearNightLife()
   hero.ember=EmberStatus()
+  hero.guardian=GuardianStatus()
   hero.controls = default(typeof(hero.controls))
   inc hero.deaths
   hero.deathTicks = 0
@@ -6471,12 +6535,138 @@ proc resolveEmberSpell(world:World,spell:SpellCast):bool =
     hero.ember.furnaceDamage=0
   else:discard
 
+proc updateGuardianMechanics*(world:World) =
+  var write=0
+  for read in 0 ..< world.grudges.len:
+    var timer=world.grudges[read]
+    let h=world.heroIndex(timer.target)
+    let c=world.footmanIndex(timer.target)
+    if (h>=0 and world.heroes[h].hp<=0) or (c>=0 and world.footmen[c].hp<=0) or (h<0 and c<0):continue
+    if world.tick>=timer.next:
+      let spec=SearingGrudge.abilitySpec(timer.rank)
+      world.hitTarget(UnitHit,timer.target,spec.damage,timer.source,AbilityEffect,SearingGrudge.ord.int32)
+      inc timer.pulses
+      timer.next=timer.started+millisecondsToTicks(1000*(timer.pulses+1))
+    if timer.pulses<timer.limit:
+      world.grudges[write]=timer
+      inc write
+  world.grudges.setLen(write)
+  for hero in world.heroes:
+    if hero.guardian.tauntTicks>0:
+      hero.clearHeroOrders()
+      hero.stopHeroPath()
+      hero.attackObjectId=hero.guardian.tauntSource
+    if hero.class!=IronGuardian or hero.abilityLevels[SecondaryAbility]<=0:continue
+    hero.guardian.auraMilliseconds+=TickMilliseconds
+    if hero.guardian.auraMilliseconds<100:continue
+    hero.guardian.auraMilliseconds-=100
+    var count=0
+    for enemy in world.heroes:
+      if enemy.team!=hero.team and enemy.hp>0 and enemy.guardian.hungerTicks>0 and
+          within(WorldPoint(),enemy.position,referenceDistance(9999)):inc count
+    for enemy in world.footmen:
+      if enemy.faction!=hero.team.ord.int32 and enemy.hp>0 and enemy.guardian.hungerTicks>0 and
+          within(WorldPoint(),enemy.position,referenceDistance(9999)):inc count
+    hero.guardian.hungerMovePercent=int32(min(count,6)*8)
+
+proc guardianAttackStart*(world:World,source,target:int32) =
+  let victim=world.heroIndex(target)
+  if victim<0:return
+  let hero=world.heroes[victim]
+  if hero.class!=IronGuardian or hero.hp<=0 or hero.state==Dying or
+      hero.abilityLevels[PassiveAbility]<=0:return
+  let attacker=world.heroIndex(source)
+  let creep=world.footmanIndex(source)
+  if (attacker<0 and creep<0) or
+      (attacker>=0 and world.heroes[attacker].team==hero.team) or
+      (creep>=0 and world.footmen[creep].faction==hero.team.ord.int32):return
+  # The map explicitly rolls GetRandomReal before checking its cooldown flag.
+  let procRoll=world.rng.below(1000000)<170000
+  if not procRoll or hero.guardian.spinTicks>0:return
+  let spec=ReprisalWhirl.abilitySpec(hero.abilityLevels[PassiveAbility])
+  hero.guardian.spinTicks=spec.cooldownTicks
+  if world.casts.len<512:
+    world.casts.add SpellCast(ability:ReprisalWhirl,level:hero.abilityLevels[PassiveAbility],
+      heroLevel:hero.level,heroId:hero.id,origin:hero.position,position:hero.position,
+      started:world.tick,impact:world.tick,ends:world.tick+millisecondsToTicks(600),
+      released:true,resolved:true)
+  template spin(unit:untyped,enemy:bool) =
+    if enemy and unit.hp>0 and unit.state!=Dying and within(hero.position,unit.position,spec.range):
+      world.hitTarget(UnitHit,unit.id,spec.damage,hero.id,AbilityEffect,ReprisalWhirl.ord.int32)
+  for unit in world.heroes:spin(unit,unit.team!=hero.team)
+  for unit in world.footmen:
+    if not world.returning(unit):spin(unit,unit.faction!=hero.team.ord.int32)
+
+proc resolveGuardianSpell(world:World,spell:SpellCast):bool =
+  if spell.ability notin {IronChallenge,SearingGrudge}:return false
+  result=true
+  let caster=world.heroIndex(spell.heroId)
+  if caster<0:return
+  let hero=world.heroes[caster]
+  let spec=spell.ability.abilitySpec(spell.level)
+  if spell.ability==IronChallenge:
+    hero.guardian.callTicks=spec.durationTicks
+    template taunt(unit:untyped,enemy:bool) =
+      if enemy and unit.hp>0 and unit.state!=Dying and within(hero.position,unit.position,spec.range):
+        unit.guardian.tauntTicks=spec.durationTicks
+        unit.guardian.tauntSource=hero.id
+    for unit in world.heroes:
+      taunt(unit,unit.team!=hero.team)
+      if unit.guardian.tauntTicks>0:world.interruptPortal(unit)
+    for unit in world.footmen.mitems:
+      if not world.returning(unit):
+        taunt(unit,unit.faction!=hero.team.ord.int32)
+        if unit.guardian.tauntTicks>0 and unit.camp>0:
+          world.camps[unit.camp-1].state=FightingCamp
+          world.camps[unit.camp-1].targetId=hero.id
+          world.camps[unit.camp-1].lastSeenTick=world.tick
+  else:
+    for i in countdown(world.grudges.high,0):
+      if world.grudges[i].source==hero.id and world.grudges[i].target==spell.targetId:world.grudges.delete(i)
+    world.grudges.add GrudgeTimer(source:hero.id,target:spell.targetId,rank:spell.level,
+      started:world.tick,next:world.tick+ticks(1),limit:10+3*(spell.level-1))
+    let h=world.heroIndex(spell.targetId)
+    let c=world.footmanIndex(spell.targetId)
+    if h>=0:world.heroes[h].guardian.hungerTicks=spec.durationTicks
+    elif c>=0:world.footmen[c].guardian.hungerTicks=spec.durationTicks
+
+proc advanceSeveringVerdict(world:World,spell:var SpellCast) =
+  let caster=world.heroIndex(spell.heroId)
+  var target:WorldObject
+  if caster<0 or not world.spellTarget(spell.targetId,target) or not target.alive:
+    spell.resolved=true
+    return
+  let hero=world.heroes[caster]
+  let spec=SeveringVerdict.abilitySpec(spell.level)
+  if spell.effectStep==0:
+    let h=world.heroIndex(target.id)
+    let c=world.footmanIndex(target.id)
+    let life=if h>=0:int64(world.heroes[h].hp)*10000-world.heroes[h].damageRemainder
+      else:int64(world.footmen[c].hp)*10000-world.footmen[c].damageRemainder
+    if life<=int64(spec.bonusPercent)*10000:
+      # Native 100M killing blow is adapted as a lethal, mitigation-free impact.
+      world.hitTarget(UnitHit,target.id,target.hp+1,hero.id,Execution,SeveringVerdict.ord.int32)
+      for ally in world.heroes:
+        if ally.team==hero.team and ally.hp>0 and within(hero.position,ally.position,referenceDistance(625)):
+          ally.guardian.victoryTicks=ticks(6)
+      spell.resolved=true
+      spell.impact=world.tick
+    else:
+      spell.effectStep=1
+      spell.impact=world.tick+spec.effectDelayTicks
+    return
+  if world.tick>=spell.impact:
+    if not world.spellImmune(target.id):
+      world.hitTarget(UnitHit,target.id,spec.damage,hero.id,AbilityEffect,SeveringVerdict.ord.int32)
+    spell.resolved=true
+
 proc resolveSpell(world: World, spell: var SpellCast) =
   ## Resolves one area or single-target impact exactly once.
   spell.resolved = true
   if spell.ability==GaleSlash:
     world.resolveUmbralStep(spell)
     return
+  if world.resolveGuardianSpell(spell):return
   if world.resolveEmberSpell(spell):return
   if world.resolveVeilSpell(spell):return
   if world.resolveGroveSpell(spell): return
@@ -6679,7 +6869,7 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     hero.castSerial != spell.serial or
     hero.castPoseUntil != spell.started + spec.castTicks or
     hero.controls[StunControl].ends > world.tick or
-    hero.controls[SilenceControl].ends > world.tick:
+    hero.controls[SilenceControl].ends > world.tick or hero.guardian.tauntTicks>0:
       spell.resolved = true
       if hero.castSerial == spell.serial: hero.castPoseUntil = 0
       return false
@@ -6737,7 +6927,9 @@ proc advanceSpells*(world: World) =
             world.casts[write] = spell
             inc write
           continue
-      if spell.ability==VoidBlade:
+      if spell.ability==SeveringVerdict:
+        world.advanceSeveringVerdict(spell)
+      elif spell.ability==VoidBlade:
         world.advanceNumbingShard(spell)
       elif spell.ability==MothHex:
         world.advanceVenomThread(spell)
@@ -7385,6 +7577,14 @@ proc updateHero(world: World, hero: Hero) =
     world.regenHeroMana(hero, world.tick)
     return
 
+  if hero.guardian.tauntTicks>0:
+    let caller=world.heroIndex(hero.guardian.tauntSource)
+    if caller<0 or world.heroes[caller].hp<=0:
+      hero.animClip=heroIdleClip
+      inc hero.animTicks
+      world.regenHeroMana(hero,world.tick)
+      return
+
   let start = hero.position
   defer:
     hero.velocity = heading(
@@ -7726,6 +7926,8 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.heroTurnStart)
   hash.addHashy(world.rng)
   hash.addHashy(world.matchSeed)
+  hash.addHashy(world.grudges.len)
+  for timer in world.grudges:hash.addHashy(timer)
   hash.addHashy(world.scars.len)
   for scar in world.scars:hash.addHashy(scar)
   hash.addHashy(world.nextFootmanId)
@@ -7786,6 +7988,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.veil)
     hash.addHashy(hero.night)
     hash.addHashy(hero.ember)
+    hash.addHashy(hero.guardian)
     hash.addHashy(hero.mana)
     hash.addHashy(hero.maxMana)
     hash.addHashy(hero.level)
@@ -7902,6 +8105,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.veil)
     hash.addHashy(footman.night)
     hash.addHashy(footman.ember)
+    hash.addHashy(footman.guardian)
     hash.addHashy(footman.hp)
     hash.addHashy(footman.state.ord)
     hash.addHashy(footman.waypointIndex)
@@ -8070,6 +8274,8 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   world.updateGroveAura()
   world.updateNightMechanics()
   world.updateEmberMechanics()
+  world.updateGuardianMechanics()
+  world.guardianStarts.setLen(0)
   profileBlock "vision":
     rebuildVision(world)
   block:
@@ -8131,6 +8337,8 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
     world.heroes[i][] = hero[]
 
   world.advanceSpells()
+  for started in world.guardianStarts:world.guardianAttackStart(started.source,started.target)
+  world.guardianStarts.setLen(0)
   world.advanceTowerShots()
   world.resolveCombat()
   # Movement changed the indexed positions before the second camp update.

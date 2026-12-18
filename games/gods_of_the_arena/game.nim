@@ -121,7 +121,7 @@ proc parseGameOptions*(
             "select players and bots in the lobby")
   result.validateGameOptions(
     if validateMatch or result.botGroups.len > 0 or result.playerSlot > 0:
-      HeroClassCount
+      MatchPlayerCount
     else:
       0,
     "live games require exactly 10 slots"
@@ -172,7 +172,7 @@ proc initializeMatch*() =
       replayData.config.spawnIntervalTicks
     else:
       options.spawnIntervalTicks,
-    if replayMode: 0 else: HeroClassCount,
+    if replayMode: 0 else: MatchPlayerCount,
     replayMode,
     replayData,
     draftMode = matchConfig.draftMode
@@ -190,7 +190,7 @@ proc initializeMatch*() =
         coworld.config.withMapPreset(gameMap.preset, matchConfig.draftMode)
       else:
         block:
-          var config = localGameConfig(options, HeroClassCount)
+          var config = localGameConfig(options, MatchPlayerCount)
           if matchConfig.players.len > 0:
             config.players = matchConfig.players
           if options.playerSlot > 0 and
@@ -198,7 +198,7 @@ proc initializeMatch*() =
             localPlayerName.len > 0:
               config.players[options.playerSlot - 1].name = localPlayerName
           config.withMapPreset(gameMap.preset, matchConfig.draftMode)
-    run.recorder.data.config.validateConfig(HeroClassCount)
+    run.recorder.data.config.validateConfig(MatchPlayerCount)
     run.replayPlayer = ReplayPlayer(data: run.recorder.data)
 
 proc advanceGame*() =
@@ -405,9 +405,9 @@ proc initializeLocalMatch*(
   var activeSeats: seq[int]
   var packedSources: seq[string]
   var packedConfig = config
-  packedConfig.players = newSeq[PlayerConfig](HeroClassCount)
+  packedConfig.players = newSeq[PlayerConfig](MatchPlayerCount)
   options.playerSlot = 0
-  for i in 0 ..< HeroClassCount:
+  for i in 0 ..< MatchPlayerCount:
     if i == humanSeat or (i < sources.len and sources[i].len > 0):
       if i == humanSeat:
         options.playerSlot = int32(activeSeats.len + 1)
@@ -419,7 +419,7 @@ proc initializeLocalMatch*(
     raise newException(GotaConfigError, "Assign a human or bot before starting")
   let map = generateMap(config.seed, config.mapPreset)
   run = newGame(
-    map, config.spawnIntervalTicks, HeroClassCount, false, ReplayData(),
+    map, config.spawnIntervalTicks, MatchPlayerCount, false, ReplayData(),
     draftMode = config.draftMode, activeSeats = activeSeats
   )
   run.loadBotSources(packedSources)

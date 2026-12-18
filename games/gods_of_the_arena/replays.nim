@@ -15,7 +15,7 @@ const
   ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 102'u16
+  ReplayGameVersion* = 103'u16
   ActionWalkTo* = 1'u8
   ActionAttackTarget* = 2'u8
   ActionBuyItem* = 3'u8
@@ -121,7 +121,7 @@ proc initReplayData*(
   result.config = GotaConfig(
     seed: setup.mapSeed,
     maxTicks: int32(setup.maximumTicks),
-    players: unnamedPlayers(HeroClassCount),
+    players: unnamedPlayers(MatchPlayerCount),
     spawnIntervalTicks: int32(setup.spawnIntervalTicks),
     mapPreset: preset,
     draftMode: setup.draftMode
@@ -405,7 +405,7 @@ proc recordUseItemAt*(
 
 proc validate*(data: ReplayData) =
   ## Validates versions, setup bounds, actor IDs, and action ordering.
-  data.config.validateConfig(HeroClassCount)
+  data.config.validateConfig(MatchPlayerCount)
   try:
     data.config.mapPreset.validate()
   except MapgenError as error:
@@ -443,7 +443,7 @@ proc validate*(data: ReplayData) =
   if data.config.draftMode != setup.draftMode:
     fail("replay configuration has a different draft mode")
   if setup.drafting and setup.draftMode == UniqueDraft and
-    setup.heroes.len > HeroClassCount:
+    setup.heroes.len > MatchPlayerCount:
       fail("replay draft has more players than available heroes")
   if data.actions.len > MaxReplayActions:
     fail("replay action limit exceeded")
@@ -458,7 +458,7 @@ proc validate*(data: ReplayData) =
       fail("replay setup has invalid hero metadata")
     inc teamPlayers[hero.team]
     if setup.drafting and setup.draftMode == TeamDraft and
-      teamPlayers[hero.team] > HeroClassCount:
+      teamPlayers[hero.team] > MatchPlayerCount:
         fail("replay team draft has more players than available heroes")
     for j in 0 ..< i:
       if setup.heroes[j].id == hero.id:

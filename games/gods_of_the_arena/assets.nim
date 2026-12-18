@@ -66,12 +66,14 @@ const
     "gota_crossbowman",
     "gota_lich",
     "gota_warlock",
-    "gota_berserker"
+    "gota_berserker",
+    "gota_iron_guardian"
   ]
   # Existing model preset IDs; player-facing names come from HeroSpecs.
   HeroPresets*: array[HeroClass, string] = [
     "Vanguard Knight", "Ranger", "Arcanist", "Druid Warden", "Demon Hunter",
-    "Death Knight", "Crossbowman", "Lich", "Warlock", "Berserker"
+    "Death Knight", "Crossbowman", "Lich", "Warlock", "Berserker",
+    "Vanguard Knight" # Shared original armored model until a bespoke guardian preset.
   ]
   HeroClips* = [
     "Jog_Fwd_Loop", "Idle_Loop", "Death01", "Sword_Idle", "Sword_Attack",
@@ -93,7 +95,8 @@ const
     HeroPortraitRoot & "crossbowman.profile.png",
     HeroPortraitRoot & "lich.profile.png",
     HeroPortraitRoot & "warlock.profile.png",
-    HeroPortraitRoot & "berserker.profile.png"
+    HeroPortraitRoot & "berserker.profile.png",
+    HeroPortraitRoot & "vanguard_knight.profile.png"
   ]
 
 type

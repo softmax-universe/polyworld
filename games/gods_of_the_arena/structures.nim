@@ -5,7 +5,8 @@ import
   content, maps, motions, observations, scores, sim
 
 const
-  StructureSource* = staticRead("structures.bas")
+  StructureSource* = staticRead("structures.bas").replace(
+    "DIM heroChoices(9)", "DIM heroChoices(" & $HeroClass.high.ord & ")")
   ObjectCapacity = 4096
   SpellCapacity = 2048
   CampCapacity = 64

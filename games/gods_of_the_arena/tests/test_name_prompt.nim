@@ -72,7 +72,7 @@ macro frontendRoute(route: static[string]): untyped =
         "Cancel" in node[0][0].repr:
       return node[0][^1]
     if target == "localStart" and node.kind == nnkIfStmt and
-        "emptyCount < HeroClassCount" in node[0][0].repr:
+        "emptyCount < MatchPlayerCount" in node[0][0].repr:
       return node[0][^1]
     for child in node:
       result = find(child)
@@ -107,7 +107,7 @@ proc tryConnect(name: string): tuple[sockets: int, pending: bool] =
     configPending = false
     multiplayerHuman = -1
     joiningSeat: JoiningSeat
-    networkPolicies: array[HeroClassCount, LocalPolicy]
+    networkPolicies: array[MatchPlayerCount, LocalPolicy]
   socketCalls = 0
   frontendRoute("connect")
   (socketCalls, connectRequested)

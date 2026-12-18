@@ -1,0 +1,154 @@
+# Iron Guardian: normal 6.78c reactive frontline hero
+
+The first expansion hero follows the approved Iron Guardian → Axe mapping.
+Its four new abilities are Iron Challenge, Searing Grudge, Reprisal Whirl and
+Severing Verdict. The roster now contains **11 heroes / 44 core abilities**;
+four expansion heroes remain planned. Existing hero/ability enum ordinals are
+unchanged. Gameplay version is 103; the replay container remains version 9.
+
+## Source authority and stats
+
+Use the ignored local `DotA v6.78c.w3x`, SHA-256
+`ecff987f7df6cbb3c5b1cc82c8eab32b3f96ac2e95b86789d02e6b5fbdd7b087`.
+Traced Opgh's unit balance/weapons/data/abilities records and normal-rank
+A0I6, A0S1, A0C6 and A0E2, reconciled against binary ability modifications.
+Script traces: N23/N33/N43/N53/N63/N73/N83; N93/NC3/ND3/NF3/NG3;
+NH3/NZ3/NV3; NW3/NY3/NX3; filters UWI/UZI/I21; and MQI's damage dispatcher.
+Helpers A0I5, A1W3/A1W2, A2AR/AS/AU/AT/AQ/AP and their nested auras
+A2AO/AM/AJ/AK/AN/AL, plus A2IC/A2IB/A2KD were inspected.
+
+The learned Call/Hunger carriers are **A0I6 / A0S1**, not the obsolete
+A0C7 / A0C5 tooltip records. In particular, the actual armor helper grants
+40 at every rank, and Hunger's script uses 15/21/27/33 damage over
+10/13/16/19 seconds. Older descriptive text is not allowed to override these
+records. No map archive, extracted source, raw export or reference art is tracked.
+
+| Property | Source-derived value |
+| --- | --- |
+| Strength, primary | 25 + 2.5 per level |
+| Agility | 20 + 2.2 per level |
+| Intelligence | 18 + 1.6 per level |
+| HP, levels 1 / 25 | 625 / 1765 |
+| Mana, levels 1 / 25 | 234 / 728 |
+| Physical attack, level 1 | 23 + 1d5 + 25 = 49–53, average 51 |
+| Average physical attack, level 25 | 111 |
+| Base armor / derived armor, level 1 | 0 / 1.8 |
+| Movement / melee range | 290 / 128 Warcraft units |
+| Base attack time / attack point | 1.7 / 0.5 seconds, modified by agility |
+| Cast point / turn rate | 0.3 seconds / 0.6 |
+| Sight, day / night; collision | 1800 / 800; 24 Warcraft units |
+| Base HP regeneration | **2 HP/s**, plus strength; not the usual 0.25 |
+| Base mana regeneration | 0.01 MP/s, plus intelligence |
+
+Q/W/E ranks are eligible at 1/3/5/7; R at 6/11/16. Players spend skill points
+under the shared level-25 XP system. E is passive. Strength increases ordinary
+attack damage; hero levels do not automatically amplify spell damage.
+A0C6's self Brilliance Aura also contributes its authored 0.01 MP/s when learned.
+
+## Four abilities
+
+| Slot / GotA name | DotA reference | Normal rank behavior |
+| --- | --- | --- |
+| Q / Iron Challenge | Berserker's Call | Fixed enemy cohort within 300, forced attacks for 1.5/2/2.5/3s; +40 armor; 80/90/100/110 mana; 10s cooldown |
+| W / Searing Grudge | Battle Hunger | 15/21/27/33 magical damage each second for 10/13/16/19s; 8% movement slow; ends when the victim kills a unit; 900 cast range; 75/85/95/105 mana; 20/15/10/5s cooldown |
+| E / Reprisal Whirl | Counter Helix | Uniform 17% chance on an incoming enemy attack start; 100/135/170/205 physical damage within 300; 0.55/0.5/0.45/0.4s internal cooldown |
+| R / Severing Verdict | Culling Blade | Executes at or below 300/450/625 current HP; otherwise 150/250/300 magical damage; range 150; 120/160/200 mana; 75/65/55s cooldown |
+
+All active abilities use the 0.3s unit cast point. Interrupting before release
+spends no mana. Spell/ability names and artwork are original GotA identities.
+
+### Fixed forced-attack cohort
+
+NF3 snapshots enemy units within 300 and adds A0I5. ND3 reissues attack orders
+every quarter second and intercepts subsequent voluntary orders. Leaving the
+radius does not leave the cohort. Call affects spell-immune enemies. Ordinary
+GotA movement, attack, item and cast orders are rejected with ActionTaunted;
+queued windups and portal channels are interrupted. The forced target is not
+restored to an older player order afterward. The old script continues its timer
+after the caller dies, so the adapter keeps the victim disabled until expiry.
+
+Forced orders are integrated before planning heroes and creeps. Neutrals use
+GotA's shared camp/return behavior; native ancient exceptions, sleep rules,
+instant item/ability ordering and exact command-rewrite priority are unverified.
+This is an order-control adapter, not a new silence flag or copied engine code.
+
+### Killing curse and movement aura
+
+N23 snapshots rank and schedules one-second damage callbacks. The last callback
+still deals damage when it removes the helper. Killing or denying a creep,
+killing a hero, or destroying a building ends the curse; caster death does not.
+Recasting on the same victim replaces that caster's previous timer. Each target
+has one 8% slow even if several timers exist. Spell immunity blocks the magical
+pulses; the native self-aura slow is represented independently of that immunity.
+The repeating clock is derived from the launch tick to avoid accumulated
+rounding drift on the 30ms simulation step.
+
+N53 counts marked, living enemies every 0.1s within 9999 Warcraft units of the
+map origin, independent of which caster marked them. The six helper choices
+give +8/+16/+24/+32/+40/+48% movement. The adapter preserves that cap and
+origin-distance filter. Shared movement-slow stacking and native aura reapply/
+dispel behavior remain approximations; it does not invent a modern armor bonus.
+
+### Reactive physical spin
+
+NV3 explicitly uses GetRandomReal(0,100) < 17, then checks its cooldown flag.
+This is a uniform roll, not the native progressive passive model used by other
+heroes. The adapter consumes its random roll even during cooldown, as the
+script does. Towers do not trigger it. Attacks can trigger it before landing,
+including attacks that are later cancelled or miss. Reactive attacks are
+collected during planning and resolved after actor publication, preserving the
+simulator's simultaneous-turn model. A short original circular effect marks a
+proc. Spins deal physical damage, respect armor and affect spell-immune units.
+
+The integer RNG samples one million possible outcomes; historical Warcraft RNG
+sequences, exact event priority, mechanical/ancient unit categories, aura startup
+and the native spin animation are not claimed to be identical.
+
+### Execution and ordinary damage are separate paths
+
+NY3 reads current life at spell effect and uses an **inclusive** threshold.
+The source strips buffs and applies a 100-million physical killing blow from
+an owned dummy. The GotA adapter queues a lethal mitigation-free Execution hit,
+clearing its supported shields, immunity and death-prevention buffs first.
+This defeats Last Ember and Reclaim the Night in the supported status model.
+It does not model native Ghost Form/Phase Shift exceptions, every buff-removal
+side effect, or shield-detonation/event ordering during execution.
+
+The ordinary branch deals magical damage after the inherited native 0.25s
+Chain Lightning delay; spell immunity blocks that damage. The delay and native
+immunity interpretation have supporting [legacy engine documentation](https://dotasecrets.wordpress.com/2009/09/23/kill-or-not-culling-blade/);
+the map supplies damage, range, thresholds and costs. Above-threshold damage
+that happens to kill does not trigger the threshold-execution reward.
+
+On the threshold path, NW3 grants **allied heroes** within 625 of the caster
++25% movement for six seconds. Creeps do not receive it. There is no cooldown
+reset, permanent armor award or Scepter upgrade in the normal kit.
+
+## Eleven choices, ten seats
+
+The first expansion separates `HeroClassCount` (11 choices) from
+`MatchPlayerCount` (10 seats). Draft metadata, structured hero-choice arrays,
+reference bot loops and hero diagnostics use the roster size. Rooms, network
+policy slots, live defaults, replay player limits and local configuration use
+ten seats. Default non-draft team rosters stay five per team; Iron Guardian is
+available through drafting and explicit hero selection. Existing replay hero
+ordinals are preserved; its new class ID is 10.
+
+The hero currently reuses Polyworld's own Vanguard Knight model and portrait.
+This keeps it playable with existing original assets; it is not a bespoke
+character art/model port. Four independently generated colorful 128×128 RGBA
+ability paintings, descriptions, CC0 provenance and manifest hashes are pushed
+in `polyworld_art` commit `a6b8f25`. Scoped image/color, contact-sheet, manifest
+and LFS checks pass. The older unrelated art-catalog validator debt is unchanged.
+
+`test_iron_guardian.nim` covers stats, rank gates, cohort/range/immunity,
+command rejection, clocks, curse damage and deny cleanup, clone/hash state,
+uniform procs and cooldown, physical immunity interactions, execution boundaries,
+death prevention, haste and unchanged cooldown, plus ten-seat replay roundtrips.
+Roster, bot, combat, replay, room/rematch, sparse-match, player-name, recording
+and native frontend checks run before committing. Network fixtures use the
+existing exact 100/3 Hz protocol rather than their obsolete 24 Hz setup.
+
+Validation completed: 39 relevant test modules and the native GotA build pass.
+The broad art validators still report pre-existing unregistered catalog files,
+oversized ignored temporary GLBs and missing Pillow; scoped new-art checks pass.

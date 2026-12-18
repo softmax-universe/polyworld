@@ -55,7 +55,7 @@ proc advanceClients() =
       session.client,
       packet,
       now,
-      24,
+      TickRateNumerator.float64 / TickRateDenominator.float64,
       i == 0
     ):
       session.applyPacket(packet)
@@ -75,7 +75,7 @@ proc assertDisconnectedControllerCanStart() =
     r.receive(c, RoomMessage(kind: Hello, identity: gotaIdentity(),
       name: "Controller " & $c), 0)
   r.receive(1, RoomMessage(kind: CreateRoom, name: "Connectivity test",
-    number: 2, tickRate: 24), 0)
+    number: MatchPlayerCount, tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator)), 0)
   let room = r.rooms[0]
   r.receive(2, RoomMessage(kind: JoinRoom, room: room.id), 0)
   r.receive(1, RoomMessage(kind: ClaimSeat, seat: 0, name: "Human"), 0)
@@ -95,7 +95,7 @@ let
   config = parseConfig("{\"maxTicks\":240,\"draftMode\":\"open\"}")
   base = readFile("games/gods_of_the_arena/players/base.bas")
 first.send(RoomMessage(
-  kind: CreateRoom, name: "GotA test", number: 10, tickRate: 24,
+  kind: CreateRoom, name: "GotA test", number: 10, tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator),
   flag: true, payload: config.toJson()
 ))
 exchange()

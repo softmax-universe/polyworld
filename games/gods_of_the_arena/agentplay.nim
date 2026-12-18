@@ -3,11 +3,11 @@ import jsony, polyworld/[recordingsessions, agentseats, rooms, roomclients]
 import content, multiplayer, presets, replays, sim
 
 proc roomSetup*(count, limit, seed: int): RoomMessage =
-  if count > HeroClassCount: reject("GotA has ten slots")
+  if count > MatchPlayerCount: reject("GotA has ten slots")
   var config = parseConfig("{}")
   config.seed = seed.int32
   if limit > 0: config.maxTicks = limit.int32
-  RoomMessage(kind: CreateRoom, number: HeroClassCount.uint32,
+  RoomMessage(kind: CreateRoom, number: MatchPlayerCount.uint32,
     tickRate: TickRateNumerator.uint32, tickRateDenominator: TickRateDenominator.uint32, payload: config.toJson())
 
 proc view(world: World, hero: Hero): JsonNode =

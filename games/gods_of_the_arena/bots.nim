@@ -532,6 +532,7 @@ proc initHeroHost(
   discard result.addFunction("mailboxPlayers", 0, mailboxPlayersProc, 4)
   for error in ActionError:
     discard result.addData($error, error.ord.int32)
+  discard result.addData("HeroClassCount",HeroClassCount.int32)
   for class in HeroClass:
     discard result.addData($class, class.ord.int32)
   for name in HeroDataNames:

@@ -14,7 +14,7 @@ type
     ActionNotDead, ActionMatchEnded,
     ActionDrafting, ActionNotDrafting, ActionNotDraftTurn,
     ActionUnknownHero, ActionHeroTaken, ActionSilenced,
-    ActionMeleeOnly, ActionRangedOnly
+    ActionMeleeOnly, ActionRangedOnly, ActionTaunted
 
   EventKind* {.size: sizeof(int32).} = enum
     EntitySpawned, EntityRespawned, EntityRemoved, Damage, Healing, Death,
@@ -28,7 +28,7 @@ type
   EventCause* {.size: sizeof(int32).} = enum
     Initialization, Wave, BasicAttack, AbilityEffect, ItemEffect, KillReward,
     EquipmentChange, LevelUp, Regeneration, Respawn, Command, GodDestroyed,
-    TimeLimit, CorpseExpired, Buyback, NearbyKill, CampReset, Proximity
+    TimeLimit, CorpseExpired, Buyback, NearbyKill, CampReset, Proximity, Execution
 
   EventEntity* = object
     id*, kind*, team*, class*, player*: int32
@@ -78,6 +78,7 @@ proc actionErrorMessage*(error: ActionError): string =
   of ActionChanneling: "Teleport channel in progress"
   of ActionStunned: "Stunned"
   of ActionRooted: "Rooted"
+  of ActionTaunted: "Forced to attack"
   of ActionSilenced: "Silenced"
   of ActionOutsideKeep: "Return to your keep"
   of ActionAbilityLocked: "Ability is locked"

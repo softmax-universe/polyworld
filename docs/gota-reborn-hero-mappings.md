@@ -25,11 +25,11 @@ Warlock was also a DotA hero name; its player-facing identity is now Veilbinder.
 core mechanics and remaining limitations are documented in
 [the Frost Regent port notes](gota-reborn-frost-regent.md).
 
-## Planned expansion after the existing ten
+## Expansion after the existing ten
 
 | Proposed GotA identity | Reference | Important mechanics |
 | --- | --- | --- |
-| Iron Guardian | Axe | Forced attacks, reactive spins, execution threshold |
+| Iron Guardian — core kit ported | Axe | Forced attacks, reactive spins, execution threshold |
 | Venom Archer | Viper | Poison effects, missing-health damage |
 | Stormcaller | Zeus | Chain lightning, global damage and visibility |
 | Frost Warden | Crystal Maiden | Mana support, root, area slowing, interruptible stationary ultimate |
@@ -37,8 +37,7 @@ core mechanics and remaining limitations are documented in
 
 Popularity is a secondary roster consideration; these choices primarily match
 GotA identities and keep implementation manageable. This table does not claim
-historical pick-rate rankings. The five additions remain planned expansion,
-not existing implemented heroes.
+historical pick-rate rankings. Iron Guardian is implemented; the other four additions remain planned.
 
 Stormbound Knight source traces, validation and remaining engine limits are in
 [its port notes](gota-reborn-stormbound-knight.md).
@@ -60,3 +59,5 @@ Veilbinder details, source scripts and native ordering limits: [port notes](gota
 Nightveil details, source traces and native chance/visibility limits: [port notes](gota-reborn-nightveil.md).
 
 Embermaw details, source traces and native orb/timing limits: [port notes](gota-reborn-embermaw.md).
+
+Iron Guardian details, source traces and native order/engine limits: [port notes](gota-reborn-iron-guardian.md).

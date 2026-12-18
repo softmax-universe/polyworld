@@ -36,7 +36,8 @@ type
     Crossbowman,
     FrostRegent,
     Warlock,
-    Berserker
+    Berserker,
+    IronGuardian
   HeroAttackStyle* = enum
     MeleeAttack,
     RangedAttack,
@@ -58,7 +59,8 @@ type
     FinalMeasure, SiegeScarab, LodestoneSurge, ClockworkCharge,
     FrostSigil, IceSpear, BoneMarionette, BoundVoid,
     AetherSiphon, MothHex, DreadTotem, VoidPortal,
-    RageCrucible, MoltenFist, WingedBoot, VolcanicEruption
+    RageCrucible, MoltenFist, WingedBoot, VolcanicEruption,
+    IronChallenge, SearingGrudge, ReprisalWhirl, SeveringVerdict
   AbilityKind* = enum
     Strike, Heal, Restore
   ControlEffect* = enum
@@ -75,6 +77,7 @@ type
     enabled*: bool
     primary*: PrimaryAttribute
     daySight*, nightSight*, projectileSpeed*, baseArmorHundredths*: int32
+    baseHealthRegenHundredths*: int32 # Zero uses the existing 0.25 HP/s default.
     strength*, agility*, intelligence*: int32
       ## Hundredths, including growth: never round each level separately.
     strengthGrowth*, agilityGrowth*, intelligenceGrowth*: int32
@@ -190,6 +193,7 @@ const
   PortalChannelTicks* = ticks(3)
   PortalCooldownTicks* = ticks(60)
   HeroClassCount* = HeroClass.high.ord + 1
+  MatchPlayerCount* = 10
   HeroClassesPerTeam* = 5
   RedHeroClasses*: array[HeroClassesPerTeam, HeroClass] = [
     DeathKnight,
@@ -392,6 +396,21 @@ const
       baseDamage: 47, damagePerLevel: 2, baseMovePerTick: referenceStep(310),
       attackRange: referenceDistance(128), attackTicks: millisecondsToTicks(1700),
       abilities: [MoltenFist,WingedBoot,RageCrucible,VolcanicEruption]
+    ),
+    HeroSpec(
+      name: "Iron Guardian", role: "Reactive frontline initiator", attackStyle: MeleeAttack,
+      reference: ReferenceAttributes(
+        enabled: true, primary: StrengthAttribute, daySight: 1800, nightSight: 800,
+        baseHealthRegenHundredths: 200,
+        strength: 2500, agility: 2000, intelligence: 1800,
+        strengthGrowth: 250, agilityGrowth: 220, intelligenceGrowth: 160,
+        baseDamage: 23, damageDice: 1, damageSides: 5,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 500, turnRateHundredths: 60
+      ),
+      baseHitPoints: 625, hitPointsPerLevel: 47, baseMana: 234, maxLevelMana: 728,
+      baseDamage: 51, damagePerLevel: 2, baseMovePerTick: referenceStep(290),
+      attackRange: referenceDistance(128), attackTicks: millisecondsToTicks(1700),
+      abilities: [IronChallenge,SearingGrudge,ReprisalWhirl,SeveringVerdict]
     )
   ]
   BaseAbilitySpecs*: array[Ability, AbilitySpec] = [
@@ -649,6 +668,33 @@ const
       slot: UltimateAbility, targetKind: SelfSpellTarget,
       name: "Vital Furnace", icon: "vital_furnace", kind: Strike, casting: SelfCast,
       cooldownTicks: ticks(25), bonusPercent: 5, durationTicks: ticks(15)
+    ),
+    IronChallenge: AbilitySpec(
+      slot: PrimaryAbility, name: "Iron Challenge", icon: "iron_challenge",
+      targetKind: SelfSpellTarget, kind: Strike, casting: SelfCast,
+      castTicks: millisecondsToTicks(300), manaCost: 80, cooldownTicks: ticks(10),
+      range: referenceDistance(300), armorBonus: 40, durationTicks: millisecondsToTicks(1500)
+    ),
+    SearingGrudge: AbilitySpec(
+      slot: SecondaryAbility, name: "Searing Grudge", icon: "searing_grudge",
+      targetKind: EnemyUnitSpellTarget, kind: Strike, casting: MeleeCast,
+      damageKind: MagicDamage, damage: 15, slowPercent: 8, movePercent: 8,
+      castTicks: millisecondsToTicks(300), manaCost: 75, cooldownTicks: ticks(20),
+      range: referenceDistance(900), durationTicks: ticks(10)
+    ),
+    ReprisalWhirl: AbilitySpec(
+      slot: PassiveAbility, name: "Reprisal Whirl", icon: "reprisal_whirl", passive: true,
+      targetKind: SelfSpellTarget, kind: Strike, casting: SelfCast,
+      damageKind: PhysicalDamage, damage: 100, procPercent: 17,
+      range: referenceDistance(300), cooldownTicks: millisecondsToTicks(550)
+    ),
+    SeveringVerdict: AbilitySpec(
+      slot: UltimateAbility, name: "Severing Verdict", icon: "severing_verdict",
+      targetKind: EnemyUnitSpellTarget, kind: Strike, casting: MeleeCast,
+      damageKind: MagicDamage, damage: 150, bonusPercent: 300,
+      castTicks: millisecondsToTicks(300), effectDelayTicks: millisecondsToTicks(250),
+      manaCost: 120, cooldownTicks: ticks(75), range: referenceDistance(150),
+      movePercent: 25, durationTicks: ticks(6)
     )
   ]
   ItemSpecs*: array[Item, ItemSpec] = [
@@ -785,7 +831,7 @@ proc heroSpec*(class: HeroClass): HeroSpec =
 proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
   ## Groups heroes into the five complementary draft roles.
   case class
-  of VanguardKnight, DeathKnight: Frontline
+  of VanguardKnight, DeathKnight, IronGuardian: Frontline
   of Ranger, Crossbowman: Carry
   of Arcanist, FrostRegent: Mage
   of DruidWarden, Warlock: Support
@@ -794,6 +840,12 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {IronChallenge,SearingGrudge,ReprisalWhirl,SeveringVerdict}:
+    result.charges=if result.passive:0 else:1
+    result.rechargeTicks=result.cooldownTicks
+    result.area=FxArea(shape:CircleFootprint,radius:result.range,height:120000)
+    result.effect=AoeCircleShape
+    return
   if ability in {RageCrucible,MoltenFist,WingedBoot,VolcanicEruption}:
     result.charges=if result.passive:0 else:1
     result.rechargeTicks=result.cooldownTicks
@@ -1006,6 +1058,32 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {IronChallenge,SearingGrudge,ReprisalWhirl,SeveringVerdict}:
+    let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
+    case ability
+    of IronChallenge:
+      result.manaCost=80+10*r
+      result.durationTicks=millisecondsToTicks(1500+500*r)
+    of SearingGrudge:
+      result.damage=15+6*r
+      result.manaCost=75+10*r
+      result.cooldownTicks=ticks(20-5*r)
+      result.durationTicks=ticks(10+3*r)
+    of ReprisalWhirl:
+      result.damage=100+35*r
+      result.cooldownTicks=millisecondsToTicks(550-50*r)
+    of SeveringVerdict:
+      result.damage=[150'i32,250,300][r]
+      result.bonusPercent=[300'i32,450,625][r] # HP threshold, not a multiplier.
+      result.manaCost=120+40*r
+      result.cooldownTicks=ticks(75-10*r)
+    else:discard
+    result.rechargeTicks=result.cooldownTicks
+    if rank<=0:
+      result.charges=0
+      result.damage=0
+      result.bonusPercent=0
+    return
   if ability in {RageCrucible,MoltenFist,WingedBoot,VolcanicEruption}:
     let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
     case ability

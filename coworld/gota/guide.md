@@ -245,13 +245,13 @@ Their normal movement and combat logic runs after drafting.
 
 `selfClass` is -1 until your pick. Class constants are `VanguardKnight`,
 `Ranger`, `Arcanist`, `DruidWarden`, `DemonHunter`, `DeathKnight`,
-`Crossbowman`, `Lich`, `Warlock`, and `Berserker`, with IDs 0 through 9.
+`Crossbowman`, `FrostRegent`, `Warlock`, `Berserker`, and `IronGuardian`, with IDs 0 through 10. `HeroClassCount` is 11; match seats remain 10.
 Draft queries update immediately. Other sampled self data updates next
 turn. `worldTick` includes draft ticks for action replay timing.
 
 ```basic
 if drafting then
-  for candidate = 0 to 9
+  for candidate = 0 to HeroClassCount - 1
     if heroAvailable(candidate) then
       draftHero(candidate)
       exit for
@@ -617,6 +617,22 @@ Q costs 75 mana with a 6s cooldown; W costs 45/55/65/75 with a 10s cooldown;
 R costs no mana with a 25s cooldown. Q/W/E rank gates are 1/3/5/7, R 6/11/16.
 E is passive. The stable BASIC enum token remains `Berserker` (ID 9).
 See [the port notes](../../docs/gota-reborn-embermaw.md) for engine limits.
+
+## Iron Guardian frontline kit
+
+Iron Guardian is class ID 10. There are eleven hero choices and ten player
+seats; `HeroClassCount` reports the roster size. Q Iron Challenge forces
+nearby enemies to attack the caster and grants 40 armor for 1.5/2/2.5/3s.
+W Searing Grudge deals 15/21/27/33 magical damage each second for
+10/13/16/19s, slowing movement by 8%; its victim can end it with any kill or
+deny. The caster gains 8% movement per affected enemy, up to 48%.
+Passive E Reprisal Whirl has a uniform 17% chance on an enemy attack start to
+deal 100/135/170/205 physical damage within 300 units, with a 0.55/0.5/0.45/0.4s
+internal cooldown. R Severing Verdict executes at or below 300/450/625 HP,
+otherwise deals 150/250/300 delayed magical damage. A threshold execution
+hastes allied heroes within 625 by 25% for six seconds; cooldown does not reset.
+Q/W/E rank gates are 1/3/5/7 and R 6/11/16. Forced orders report ActionTaunted.
+See [the port notes](../../docs/gota-reborn-iron-guardian.md) for costs and limits.
 
 ## Crowd control
 

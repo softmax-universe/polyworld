@@ -1,6 +1,6 @@
 import jsony
 import polyworld/[rooms, roomclients, menus]
-import ../[multiplayer, presets]
+import ../[content, multiplayer, presets]
 
 var policies: array[10, LocalPolicy]
 let seats = localActiveSeats(policies, 3)
@@ -9,7 +9,7 @@ policies[8] = LocalPolicy(name: "Bot", bytes: "END")
 doAssert localActiveSeats(policies, 3) == @[3, 8]
 doAssert localActiveSeats(policies, -1) == @[8]
 var snapshot = RoomMessage(revision: 2, phase: Lobby, participant: 1,
-  tickRate: 24, payload: parseConfig("{}").toJson(), seats: newSeq[Seat](10),
+  tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator), payload: parseConfig("{}").toJson(), seats: newSeq[Seat](10),
   participants: @[Participant(id: 1, name: "Host", connected: true),
     Participant(id: 2, name: "Guest", connected: true)])
 snapshot.seats[3] = Seat(owner: 1, kind: HumanSeat, name: "Human")

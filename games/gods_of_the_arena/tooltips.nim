@@ -82,6 +82,24 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of IronChallenge:
+    result.subtitle=rankLabel & " / Self cast / Forced attacks"
+    result.description="Forces enemy units within 300 reference units to attack you and grants 40 armor. Affects spell-immune enemies. Leaving the radius does not end the forced attack."
+    result.rows.add ("Duration",seconds(spec.durationTicks))
+    result.rows.add ("Bonus armor","40")
+  of SearingGrudge:
+    result.subtitle=rankLabel & " / Selected enemy / Killing curse"
+    result.description="Deals magical damage once per second and slows movement by 8%. The curse ends when its victim kills any unit, including a deny. You gain 8% movement speed per affected enemy, up to six enemies."
+    result.rows.add ("Damage per second",$spec.damage)
+    result.rows.add ("Duration",seconds(spec.durationTicks))
+  of ReprisalWhirl:
+    result.subtitle=rankLabel & " / Passive / Reactive physical spin"
+    result.description="When an enemy unit starts an attack against you, a uniform 17% roll can damage enemies within 300 reference units. Triggers on attack starts rather than damage, including attacks that later miss. Towers do not trigger it."
+    result.rows.add ("Internal cooldown",seconds(spec.cooldownTicks))
+  of SeveringVerdict:
+    result.subtitle=rankLabel & " / Selected enemy / Execution"
+    result.description="Executes a unit at or below the health threshold, bypassing spell immunity and ordinary death prevention. Otherwise deals delayed magical damage. A threshold execution grants nearby allied heroes 25% movement speed for six seconds. Does not reset its cooldown."
+    result.rows.add ("Execution threshold",$spec.bonusPercent & " HP")
   of MoltenFist:
     result.subtitle = rankLabel & " / Self cast / Ground shock"
     result.description = "Damages enemy units around you and slows movement for four seconds. Does not slow attacks, stun or damage buildings. Spell immunity blocks damage and slow."

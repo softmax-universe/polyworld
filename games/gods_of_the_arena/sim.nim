@@ -6764,20 +6764,28 @@ proc resolveEmberSpell(world:World,spell:SpellCast):bool =
 
 proc updateGuardianMechanics*(world:World) =
   var write=0
+  var pending:seq[tuple[source,target,damage:int32]]
   for read in 0 ..< world.grudges.len:
     var timer=world.grudges[read]
     let h=world.heroIndex(timer.target)
     let c=world.footmanIndex(timer.target)
     if (h>=0 and world.heroes[h].hp<=0) or (c>=0 and world.footmen[c].hp<=0) or (h<0 and c<0):continue
-    if world.tick>=timer.next:
+    while timer.pulses<timer.limit and world.tick>=timer.next:
       let spec=SearingGrudge.abilitySpec(timer.rank)
-      world.hitTarget(UnitHit,timer.target,spec.damage,timer.source,AbilityEffect,SearingGrudge.ord.int32)
       inc timer.pulses
+      if timer.pulses==timer.limit:
+        # N23 removes the shared slow helper before its last damage callback.
+        if h>=0:world.heroes[h].guardian.hungerTicks=0
+        else:world.footmen[c].guardian.hungerTicks=0
+      pending.add (timer.source,timer.target,spec.damage)
       timer.next=timer.started+millisecondsToTicks(1000*(timer.pulses+1))
     if timer.pulses<timer.limit:
       world.grudges[write]=timer
       inc write
   world.grudges.setLen(write)
+  # Kill callbacks can remove other curses; finish compaction before damage.
+  for hit in pending:
+    world.hitTarget(UnitHit,hit.target,hit.damage,hit.source,AbilityEffect,SearingGrudge.ord.int32)
   for hero in world.heroes:
     if hero.guardian.tauntTicks>0:
       hero.clearHeroOrders()

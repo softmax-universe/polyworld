@@ -154,7 +154,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Bonus armor","40")
   of SearingGrudge:
     result.subtitle=rankLabel & " / Selected enemy / Killing curse"
-    result.description="Deals magical damage once per second and slows movement by 8%. The curse ends when its victim kills any unit, including a deny. You gain 8% movement speed per affected enemy, up to six enemies."
+    result.description="Deals magical damage once per second and slows movement by 8%. The curse ends when its victim kills any unit, including a deny. You gain 8% movement speed per affected enemy, up to six enemies. The final pulse still deals damage when the slow ends."
     result.rows.add ("Damage per second",$spec.damage)
     result.rows.add ("Duration",seconds(spec.durationTicks))
   of ReprisalWhirl:

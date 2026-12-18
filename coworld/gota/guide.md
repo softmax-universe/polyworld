@@ -843,11 +843,18 @@ See [the port notes](../../docs/gota-reborn-embermaw.md) for engine limits.
 ## Iron Guardian frontline kit
 
 Iron Guardian is class ID 10. There are fifteen hero choices and ten player
-seats; `HeroClassCount` reports the roster size. Q Iron Challenge forces
+seats; `HeroClassCount` reports the roster size. Primary strength is 25 + 2.5
+per level, agility 20 + 2.2 and intelligence 18 + 1.6. At levels 1/25, HP is
+625/1765, mana 234/728 and average ordinary damage 51/111. Movement is
+290 reference units/s, melee range 128 and base HP regeneration 2/s before
+strength. Level-one armor is 1.8. Q Iron Challenge forces
 nearby enemies to attack the caster and grants 40 armor for 1.5/2/2.5/3s.
 W Searing Grudge deals 15/21/27/33 magical damage each second for
 10/13/16/19s, slowing movement by 8%; its victim can end it with any kill or
-deny. The caster gains 8% movement per affected enemy, up to 48%.
+deny. The caster gains 8% movement per affected enemy, up to 48%. Its last
+callback removes the slow helper before dealing the final damage pulse. If
+opposing casters curse one neutral target, an earlier expiry removes their
+shared slow helper while the other damage timer continues.
 Passive E Reprisal Whirl has a uniform 17% chance on an enemy attack start to
 deal 100/135/170/205 physical damage within 300 units, with a 0.55/0.5/0.45/0.4s
 internal cooldown. R Severing Verdict executes at or below 300/450/625 HP,

@@ -285,4 +285,67 @@ block:
   for i in 0 ..< ticks(4):game.tickWorld(nil)
   doAssert live.hp==411
 
+echo "Checking overdue curse callbacks, final slow removal and shared target helpers"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  w.heroes[0].abilityLevels[SecondaryAbility]=rank
+  doAssert w.applyCastTarget(100,SecondaryAbility.ord.int32,105)
+  w.advance(millisecondsToTicks(300))
+  let started=w.grudges[0].started
+  let snapshot=w.clone()
+  w.tick=started+millisecondsToTicks(3500)
+  w.updateGuardianMechanics()
+  doAssert w.grudges[0].pulses==3
+  let damage=SearingGrudge.abilitySpec(rank).damage
+  doAssert (10000'i64-w.heroes[2].hp)*10000+w.heroes[2].damageRemainder==int64(damage)*3*7500
+  let hash=Game(world:w).stateHash()
+  w.restore(snapshot)
+  w.tick=started+millisecondsToTicks(3500);w.updateGuardianMechanics()
+  doAssert Game(world:w).stateHash()==hash
+  let count=7+3*rank
+  w.tick=started+millisecondsToTicks(count*1000)
+  w.updateGuardianMechanics()
+  doAssert w.grudges.len==0 and w.heroes[2].guardian.hungerTicks==0
+  doAssert (10000'i64-w.heroes[2].hp)*10000+w.heroes[2].damageRemainder==int64(damage)*count*7500
+block:
+  let w=fixture()
+  w.camps= @[Camp(state:FightingCamp)]
+  w.footmen[0].camp=1;w.footmen[0].campTier=1
+  w.heroes[0].abilityLevels[SecondaryAbility]=1
+  w.heroes[2].class=IronGuardian
+  w.heroes[2].abilityLevels[SecondaryAbility]=4
+  w.heroes[2].mana=10000;w.heroes[2].maxMana=10000
+  doAssert w.applyCastTarget(100,SecondaryAbility.ord.int32,1000)
+  w.advance(millisecondsToTicks(300))
+  let expires=w.grudges[0].started+ticks(10)
+  w.advance(ticks(1))
+  doAssert w.applyCastTarget(105,SecondaryAbility.ord.int32,1000)
+  w.advance(millisecondsToTicks(300))
+  doAssert w.grudges.len==2
+  w.advance(expires-w.tick)
+  doAssert w.grudges.len==1 and w.grudges[0].source==105
+  doAssert w.footmen[0].guardian.hungerTicks==0 # Earlier timer removes shared helper.
+  let hp=w.footmen[0].hp
+  w.advance(ticks(1))
+  doAssert w.footmen[0].hp<hp # The other script's damage timer continues.
+  doAssert w.footmen[0].guardian.hungerTicks==0
+
+block:
+  let w=fixture()
+  w.footmen[0].hp=1
+  w.heroes[2].class=IronGuardian
+  w.heroes[2].abilityLevels[SecondaryAbility]=4
+  w.heroes[2].mana=10000;w.heroes[2].maxMana=10000
+  doAssert w.applyCastTarget(100,SecondaryAbility.ord.int32,1000)
+  w.advance(millisecondsToTicks(300))
+  let first=w.grudges[0].next
+  doAssert w.applyCastTarget(105,SecondaryAbility.ord.int32,100)
+  w.advance(millisecondsToTicks(300))
+  doAssert w.grudges.len==2
+  w.advance(first-w.tick)
+  doAssert w.footmen[0].hp<=0 and w.heroes[0].guardian.hungerTicks==0
+  for timer in w.grudges:doAssert timer.target!=100 # Kill callback removed incoming curse.
+  w.advance(1)
+  doAssert w.grudges.len==0 # The dead victim's timer is pruned too.
+
 echo "Iron Guardian tests passed"

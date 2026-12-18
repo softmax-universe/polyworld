@@ -2,9 +2,10 @@
 
 The first expansion hero follows the approved Iron Guardian → Axe mapping.
 Its four new abilities are Iron Challenge, Searing Grudge, Reprisal Whirl and
-Severing Verdict. The roster now contains **11 heroes / 44 core abilities**;
-four expansion heroes remain planned. Existing hero/ability enum ordinals are
-unchanged. Gameplay version is 103; the replay container remains version 9.
+Severing Verdict. The original port brought the roster to 11 heroes / 44
+abilities; all fifteen approved core kits are now ported. Existing IDs remain
+unchanged. The core port used gameplay 103; curse scheduling uses 120. The
+replay container remains version 9.
 
 ## Source authority and stats
 
@@ -152,3 +153,41 @@ existing exact 100/3 Hz protocol rather than their obsolete 24 Hz setup.
 Validation completed: 39 relevant test modules and the native GotA build pass.
 The broad art validators still report pre-existing unregistered catalog files,
 oversized ignored temporary GLBs and missing Pillow; scoped new-art checks pass.
+
+## Curse scheduling follow-up — gameplay 120
+
+N33 snapshots the learned rank and starts N23 every second. N23 increments
+its callback count, removes A1W3/B0DO on callback **10/13/16/19**, then still
+applies the authored **15/21/27/33** magical damage. The old adapter processed
+only one callback per update even if several were due, and relied on a separate
+tick countdown to clear the slow helper.
+
+The scheduler now processes every due callback up to the captured limit and
+explicitly clears the target's helper flag before scheduling the final hit.
+Each callback remains anchored to the cast's start. This also preserves the
+map's shared-helper behavior when opposing Iron Guardians curse the same
+neutral actor: expiration of the earlier timer removes the helper, while the
+other script keeps dealing its remaining damage without reapplying the slow.
+The existing per-caster replacement and kill/deny cancellation rules remain.
+
+Damage resolves after timer-list compaction, so kill callbacks that remove an
+incoming curse cannot invalidate or restore entries during that compaction.
+The ordinary collected-combat model remains in use. Catch-up callbacks share
+the published actor state; native callback ordering across overlapping timers,
+same-frame kill cancellation, and native aura linger are not claimed exact.
+No source damage, mana, cooldown, stat or unlock values are changed.
+
+The tooltip/reference card now make the final damage pulse clear, and the
+BASIC guide includes current stats and the overlap rule. Existing colorful
+original ability icons remain in use. Source archives and raw extracts stay
+ignored and untracked.
+
+Follow-up validation: the new overdue-callback regression failed before the
+fix and passes at all four ranks. Checks cover full damage totals, final slow
+removal, opposing curses on a neutral actor, continued damage after helper
+removal, kill-triggered cancellation during scheduler updates and snapshots/
+hashes. Iron Guardian, content, base, spells, abilities, replays, host, controls,
+tooltips, observations, attacks and structures passed (12 modules total), plus
+the native GotA build. Archive identity, N23's removal-before-damage path,
+Opgh's source attributes and 2 HP/s regeneration, existing original card images
+and embedded guide synchronization were verified.

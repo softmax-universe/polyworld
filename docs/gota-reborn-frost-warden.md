@@ -110,8 +110,8 @@ before falling back to a weaker source. It is not claimed to reproduce the
 native 2–4 second refresh-dependent behavior; see the
 [legacy aura discussion](https://www.hiveworkshop.com/threads/remove-aura-now.252394/).
 The fixed linger is an implementation choice, not a number extracted from AHab.
-The first scripted callback phase is quantized from the first simulation step
-that observes the learned skill rather than the original native skill event.
+The first scripted callback now starts on the successful first-rank learning
+command; see the gameplay 162 follow-up below.
 
 ## Shatterstorm — Freezing Field, A03R and T52/T62/T72/T92
 
@@ -278,3 +278,42 @@ base, spells, abilities, replays, host, controls, tooltips, observations and
 progression (14 modules), plus the native GotA build. Archive SHA-256, TD2/TE2
 formula/timer and embedded guide synchronization were verified. The archive
 and raw extracted reference files remain ignored and untracked.
+
+
+## Winterwell skill-event clock — gameplay 162
+
+TF2 listens to EVENT_PLAYER_HERO_SKILL, checks AHab and learned rank one,
+and calls TE2 immediately. TE2 registers a repeating 0.25-second timer.
+TD2 reads the current learned rank on every callback and grants living casters
+`(0.5 + 0.5 × rank) × 0.25` mana. Upgrading beyond rank one does not create or
+restart that timer. These are direct observations of the authoritative map's
+normal script path, not numbers borrowed from another version.
+
+GotA now initializes Winterwell's extra self-mana clock on the successful
+first-rank learning command. The same tick's status update contributes no
+elapsed time, so the first callback occurs 250ms after learning, rounded up to
+the 270ms simulation boundary. Later callbacks retain accumulated phase instead
+of rounding every interval. Higher-rank learning does not reset the clock;
+dead callbacks advance its phase without awarding mana, and revival resumes
+on that phase. Snapshots and replay hashes include the saved learning tick.
+Preconfigured authoring/test worlds, which bypass skill commands, retain their
+existing first-observation initialization adapter.
+
+This closes the learning-event offset only. The existing strongest-aura
+acquisition/linger adapter, fractional mana-credit model and 30ms timing remain;
+exact historical engine callback priority is not claimed. Hero stats, spell
+rank values, skill gates (1/3/5/7 and 6/11/16), distinct names and original colorful
+icons remain unchanged. Gameplay version 162 rejects older-rule replays; the
+tape container remains 9.
+
+The regression fails with the old missing learning-event initialization.
+It covers learning at tick zero and later ticks, no callback in the learning
+step or at 240ms, the first callback at 270ms, an upgrade immediately before
+that callback using the new rank without resetting phase, death/revival and
+exact snapshot/hash reproduction.
+
+Validation passed: Frost Warden, attribute training, leveling, replays, base
+policies, BASIC host, controls, observations, structures, progression and content
+(11 test modules), plus the native client build. The source audit passed all
+482 checks for the 15 heroes / 60 abilities and authenticated the archive hash.
+The archive and raw reference extracts remain ignored and untracked.

@@ -475,3 +475,38 @@ for rank in 1'i32 .. 4:
   doAssert g.stateHash()==hash
 
 echo "Frost Warden tests passed"
+
+
+echo "Checking Winterwell starts at the learning event, not the update phase"
+for learnTick in [0'i32, 17, 200]:
+  let w=fixture()
+  let h=w.heroes[0]
+  w.tick=learnTick
+  h.abilityLevels=[0'i32,0,0,0]
+  h.mana=0
+  doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  doAssert h.winter.selfStarted and h.winter.selfLearnTick==learnTick
+  doAssert h.winter.selfMilliseconds==0
+  w.updateWinterMechanics() # Same simulation step as command application.
+  doAssert h.winter.selfMilliseconds==0 and h.winter.selfRemainder==0
+  let pending=w.clone()
+  w.advance(8) # 240ms, still before the first 250ms callback.
+  doAssert h.winter.selfMilliseconds==240 and h.winter.selfRemainder==0
+  doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  doAssert h.winter.selfMilliseconds==240 # Upgrading must not restart TE2.
+  w.advance(1)
+  doAssert h.winter.selfMilliseconds==20 and h.winter.selfRemainder==3750
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  w.advance(8)
+  doAssert w.applyLevelAbility(h.id,PassiveAbility.ord.int32)
+  w.advance(1)
+  doAssert Game(world:w).stateHash()==hash
+  # A dead callback advances the timer without accumulating mana credit.
+  let revived=w.heroes[0]
+  revived.hp=0;revived.state=Dying
+  w.advance(8)
+  doAssert revived.winter.selfMilliseconds==10 and revived.winter.selfRemainder==3750
+  revived.hp=100;revived.state=Marching
+  w.advance(8)
+  doAssert revived.winter.selfMilliseconds==0 and revived.winter.selfRemainder==7500

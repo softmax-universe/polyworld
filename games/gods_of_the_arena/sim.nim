@@ -95,7 +95,7 @@ type
     liftStarted*, liftSubtick*: int32 # Contact tick plus half-milliseconds within it.
   WinterStatus* = object
     novaTicks*, fieldTicks*, bindTicks*, auraRank*, auraTicks*: int32
-    selfMilliseconds*, selfRemainder*, channelEnds*: int32
+    selfMilliseconds*, selfRemainder*, selfLearnTick*, channelEnds*: int32
     selfStarted*: bool
   WinterBind* = object
     source*, target*, started*, next*, ends*, pulses*, serial*: int32
@@ -2110,6 +2110,11 @@ proc applyLevelAbility*(world: World, heroId, slotId: int32): bool =
       inc hero.abilityLevels[slot]
       if hero.abilityLevels[slot] == 1:
         hero.charges[slot] = heroAbility(hero.class, slot).abilitySpec.charges
+        if hero.class == FrostWarden and slot == PassiveAbility:
+          # TF2/TE2 start the quarter-second timer on the first skill event.
+          hero.winter.selfStarted = true
+          hero.winter.selfMilliseconds = 0
+          hero.winter.selfLearnTick = world.tick
       when defined(replayEvents):
         world.valueEvent(
           AbilityLeveled, hero.id, hero.id, Command,
@@ -7450,9 +7455,14 @@ proc updateWinterMechanics*(world:World) =
       hero.winter.auraRank=0;hero.winter.auraTicks=0
     if hero.class==FrostWarden:
       let rank=hero.abilityLevels[PassiveAbility]
-      if rank>0:hero.winter.selfStarted=true
+      if rank>0 and not hero.winter.selfStarted:
+        # Preconfigured fixtures/authoring worlds have no skill-learning event.
+        hero.winter.selfStarted=true
+        hero.winter.selfLearnTick=world.tick-1
       if hero.winter.selfStarted:
-        hero.winter.selfMilliseconds+=TickMilliseconds
+        # An update in the learning command's tick has no elapsed time.
+        if world.tick != hero.winter.selfLearnTick:
+          hero.winter.selfMilliseconds+=TickMilliseconds
         while hero.winter.selfMilliseconds>=250:
           hero.winter.selfMilliseconds-=250
           if hero.hp>0 and hero.state!=Dying and rank>0:

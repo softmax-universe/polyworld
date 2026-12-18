@@ -1,0 +1,235 @@
+## Normal 6.78c global lightning caster, with authored helper data and rank gates.
+import polyworld/[metrics,pathing,rngs]
+import ../[content,maps,replays,sim]
+
+proc fixture():World =
+  result=World(tick:1,stats:newCombatStats(3),rng:initRng(62),heroes: @[
+    Hero(id:100,class:Stormcaller,team:RedTeam,level:25,hp:10000,maxHp:10000,
+      mana:10000,maxMana:10000,abilityLevels:[4'i32,4,4,3]),
+    Hero(id:101,class:Ranger,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+      position:WorldPoint(z:referenceDistance(200))),
+    Hero(id:105,class:Ranger,team:BlueTeam,level:1,hp:10000,maxHp:10000,
+      position:WorldPoint(z:referenceDistance(1500)))])
+  for i,h in result.heroes:result.stats.teams[i]=h.team.ord
+  result.footmen= @[Footman(id:1000,team:BlueTeam,hp:10000,
+    position:WorldPoint(z:referenceDistance(500)))]
+  for team in Team:
+    result.teamVisible[team.ord]=newSeq[uint8](GridTiles*GridTiles)
+    result.teamExplored[team.ord]=newSeq[uint8](GridTiles*GridTiles)
+    for cell in result.teamVisible[team.ord].mitems:cell=255
+
+proc advance(w:World,n:int32) =
+  for i in 0 ..< n:
+    inc w.tick
+    w.advanceSpells()
+
+proc release(w:World,ability:Ability,rank:int32,target=101'i32) =
+  var spell=SpellCast(ability:ability,level:rank,heroId:100,targetId:target,
+    released:true,position:w.heroes[1].position)
+  w.releaseStormSpell(spell)
+  w.casts.add spell
+
+let arena=generateMap(54)
+echo "Checking source stats, thirteen choices, ten seats and every rank gate"
+doAssert HeroClassCount==13 and MatchPlayerCount==10
+doAssert Stormcaller.heroSpec.name=="Stormcaller"
+doAssert Stormcaller.heroMaxHp(1)==511 and Stormcaller.heroMaxHp(25)==1556
+doAssert Stormcaller.heroMaxMana(1)==260 and Stormcaller.heroMaxMana(25)==1092
+doAssert Stormcaller.heroDamage(1)==45 and Stormcaller.heroDamage(25)==109
+doAssert Stormcaller.heroArmorHundredths(1)==154
+doAssert Stormcaller.heroMovePerTick(25)==referenceStep(295)
+doAssert Stormcaller.heroAttackRange==referenceDistance(350)
+doAssert Stormcaller.heroSpec.reference.projectileSpeed==1100
+for rank in 1'i32 .. 4:
+  let q=CircuitSurge.abilitySpec(rank)
+  let w=SkyfireBolt.abilitySpec(rank)
+  let e=Stormfield.abilitySpec(rank)
+  doAssert q.damage==[85'i32,100,115,145][rank-1]
+  doAssert q.extraTargets+1==[5'i32,7,9,15][rank-1]
+  doAssert q.manaCost==60+5*rank and q.cooldownTicks==millisecondsToTicks(1750)
+  doAssert w.damage==[100'i32,175,275,350][rank-1]
+  doAssert w.manaCost==55+20*rank and w.cooldownTicks==ticks(6)
+  doAssert q.range==referenceDistance(700) and w.range==q.range
+  doAssert e.passive and e.bonusPercent==3+2*rank and e.range==referenceDistance(1025)
+  for slot in PrimaryAbility .. PassiveAbility:
+    doAssert slot.abilityRequiredLevel(rank)==2*rank-1
+for rank in 1'i32 .. 3:
+  let r=TempestReckoning.abilitySpec(rank)
+  doAssert r.damage==100+125*rank and r.manaCost==[225'i32,325,450][rank-1]
+  doAssert r.cooldownTicks==ticks(90) and r.targetKind==SelfSpellTarget
+  doAssert UltimateAbility.abilityRequiredLevel(rank)==6+5*(rank-1)
+  doAssert r==TempestReckoning.abilitySpec(rank,25)
+block:
+  let g=newGame(arena,100000,MatchPlayerCount,false,ReplayData())
+  let picker=g.world.heroes[g.world.draftOrder[g.world.draftTurn]]
+  doAssert g.world.heroAvailable(Stormcaller.ord.int32,picker.id)
+  doAssert g.world.applyDraft(picker.id,Stormcaller.ord.int32)
+  doAssert picker.class==Stormcaller and picker.maxHp==511 and g.world.heroes.len==10
+
+echo "Checking current-life passive: rank, fractional life, range, fog and immunity"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=rank
+  w.heroes[1].hp=1000;w.heroes[1].damageRemainder=5000
+  w.heroes[1].position.z=referenceDistance(1025)
+  for cell in w.teamVisible[RedTeam.ord].mitems:cell=0
+  w.release(SkyfireBolt,1)
+  let scaled=9995000'i64*(3+2*rank) div 100 * 75 div 100
+  doAssert int64(w.heroes[1].hp)*10000-w.heroes[1].damageRemainder==9995000-scaled
+  doAssert w.heroes[2].hp==10000 and w.heroes[0].hp==10000
+  doAssert w.footmen[0].hp==10000-100*(3+2*rank)
+block:
+  let w=fixture()
+  w.heroes[1].grove.repelTicks=ticks(5)
+  w.release(CircuitSurge,1)
+  doAssert w.heroes[1].hp==10000
+  doAssert w.heroes[2].hp==10000
+block:
+  let w=fixture()
+  w.heroes[1].position.z=referenceDistance(1025)+1
+  w.release(CircuitSurge,1)
+  doAssert w.heroes[1].hp==10000
+
+echo "Checking chain delays, full damage, bounded count, no revisits and nearest targets"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.heroes[2].position.z=referenceDistance(10000)
+  w.footmen.setLen(0)
+  for i in 0 ..< 20:
+    w.footmen.add Footman(id:1000+i.int32,team:BlueTeam,hp:10000,
+      position:WorldPoint(z:referenceDistance(201+100*i.int32)))
+  w.release(CircuitSurge,rank)
+  let start=w.tick
+  w.advance(millisecondsToTicks(250)-1)
+  doAssert w.heroes[1].hp==10000
+  w.advance(1)
+  doAssert w.heroes[1].hp==10000-(CircuitSurge.abilitySpec(rank).damage*75 div 100)
+  doAssert w.footmen[0].hp==10000
+  w.advance(millisecondsToTicks(250*16))
+  var hit=1
+  for c in w.footmen:
+    if c.hp<10000:
+      inc hit
+      doAssert c.hp==10000-CircuitSurge.abilitySpec(rank).damage
+  doAssert hit==CircuitSurge.abilitySpec(rank).extraTargets+1
+  doAssert w.heroes[2].hp==10000
+  discard start
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.release(CircuitSurge,1)
+  w.advance(millisecondsToTicks(250))
+  for cell in w.teamVisible[RedTeam.ord].mitems:cell=0
+  w.advance(millisecondsToTicks(250))
+  doAssert w.footmen[0].hp==10000 # Bounce targets require visibility.
+
+echo "Checking bolt stun precedes delayed damage, and immunity excludes both"
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.release(SkyfireBolt,4)
+  w.advance(1)
+  doAssert w.heroes[1].controls[StunControl].ends>w.tick
+  doAssert w.heroes[1].hp==10000
+  let stunEnd=w.heroes[1].controls[StunControl].ends
+  w.advance(millisecondsToTicks(250))
+  doAssert w.heroes[1].hp==9738 and w.heroes[1].damageRemainder==5000
+  doAssert w.heroes[1].controls[StunControl].ends==stunEnd # No second stun on damage.
+
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.release(SkyfireBolt,4)
+  w.heroes[1].grove.repelTicks=ticks(5) # Immunity acquired after release.
+  w.advance(millisecondsToTicks(300))
+  doAssert w.heroes[1].hp==10000 and w.heroes[1].controls[StunControl].ends==0
+
+echo "Checking global hero cohort, no creep hit, fog, immunity and caster death"
+for rank in 1'i32 .. 3:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.heroes[2].position.z=referenceDistance(5000)
+  w.heroes[1].grove.repelTicks=ticks(5)
+  for cell in w.teamVisible[RedTeam.ord].mitems:cell=0
+  w.release(TempestReckoning,rank,100)
+  doAssert w.stormSights.len==2
+  w.heroes[0].hp=0
+  w.advance(millisecondsToTicks(250))
+  doAssert w.heroes[1].hp==10000
+  doAssert w.heroes[2].hp==10000-(100+125*rank)*75 div 100
+  doAssert w.footmen[0].hp==10000
+  doAssert w.stormTrueSight(RedTeam,w.heroes[2].position)
+  doAssert not w.stormTrueSight(BlueTeam,w.heroes[2].position)
+  let c=w.clone()
+  let old=Game(world:w).stateHash()
+  inc w.stormSights[0].ends
+  doAssert Game(world:w).stateHash()!=old
+  w.restore(c)
+  doAssert Game(world:w).stateHash()==old
+
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=0
+  w.heroes[1].hp=0;w.heroes[1].state=Dying
+  w.release(TempestReckoning,1,100)
+  doAssert w.stormSights.len==2 # Source M53 does not filter dead hero handles.
+  w.advance(millisecondsToTicks(250))
+  doAssert w.heroes[1].hp==0
+
+echo "Checking flying reveal, fixed center, three-second expiry and explored memory"
+block:
+  let g=newGame(arena,100000,MatchPlayerCount,false,ReplayData())
+  let w=g.world
+  for h in w.heroes:h.hp=0
+  for b in w.buildings.mitems:b.hp=0
+  for f in w.forts.mitems:f.hp=0
+  w.footmen.setLen(0)
+  let point=WorldPoint(x:referenceDistance(3000),z:referenceDistance(-1000))
+  w.stormSights.add StormSight(team:RedTeam,position:point,ends:w.tick+ticks(3))
+  w.rebuildVision()
+  doAssert w.visible(RedTeam,point) and not w.visible(BlueTeam,point)
+  doAssert w.stormTrueSight(RedTeam,WorldPoint(x:point.x+referenceDistance(900),z:point.z))
+  doAssert not w.stormTrueSight(RedTeam,WorldPoint(x:point.x+referenceDistance(900)+1,z:point.z))
+  let cell=(point.z div WorldScale+GridTiles div 2)*GridTiles+point.x div WorldScale+GridTiles div 2
+  doAssert w.teamExplored[0][cell]>0
+  w.tick+=ticks(3)
+  w.rebuildVision()
+  doAssert not w.visible(RedTeam,point)
+  doAssert w.teamExplored[0][cell]>0 and not w.stormTrueSight(RedTeam,point)
+
+echo "Checking real windups, costs, cooldowns, cancellation and immune self-casting"
+block:
+  let g=newGame(arena,100000,MatchPlayerCount,false,ReplayData(),drafting=false)
+  let w=g.world
+  let h=w.heroes[0]
+  let enemy=w.heroes[5]
+  h.class=Stormcaller;h.level=25;h.abilityLevels=[4'i32,4,4,3]
+  h.refreshHeroStats();h.hp=h.maxHp;h.mana=1000;h.maxMana=1000;h.spellsReady=false
+  h.state=Marching
+  var point=h.position;point.z+=referenceDistance(200)
+  enemy.place(point);enemy.hp=10000;enemy.maxHp=10000;enemy.state=Marching
+  for team in Team:
+    for cell in w.teamVisible[team.ord].mitems:cell=255
+  doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,enemy.id)
+  doAssert h.mana==1000 and enemy.hp==10000
+  doAssert w.applyStop(h.id)
+  w.tick+=CircuitSurge.abilitySpec(4).castTicks
+  w.advanceSpells()
+  doAssert h.mana==1000 and enemy.hp==10000 and w.stormSights.len==0
+  h.grove.repelTicks=ticks(5)
+  doAssert w.applyCastTarget(h.id,UltimateAbility.ord.int32,h.id)
+  doAssert h.mana==1000
+  w.tick+=TempestReckoning.abilitySpec(3).castTicks
+  w.advanceSpells()
+  doAssert h.mana==550 and h.cooldowns[UltimateAbility]==ticks(90)
+  doAssert h.charges[UltimateAbility]==0 and w.stormSights.len>0
+  doAssert enemy.hp==9175 # 11% current life, then 25% hero resistance.
+  let snapshot=w.clone()
+  let old=g.stateHash()
+  w.advance(millisecondsToTicks(250))
+  doAssert enemy.hp==8819 and enemy.damageRemainder==2500
+  w.restore(snapshot)
+  doAssert g.stateHash()==old
+
+echo "Stormcaller tests passed"

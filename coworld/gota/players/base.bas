@@ -8,7 +8,7 @@
 dim owned(25)
 dim inventorySlot(25)
 dim allyIds(9)
-dim seenMaxHp(11)
+dim seenMaxHp(12)
 dim castRange(3)
 dim castDelay(3)
 dim castGround(3)
@@ -613,6 +613,10 @@ sub castAbilities()
               castId = bestId
             end if
           end if
+        elseif self.class = Stormcaller and spellSlot = 3 then
+          if bestId <> 0 then
+            castId = self.id
+          end if
         elseif self.class = Berserker then
           if bestId <> 0 then
             if spellSlot <> 0 or bestDistance <= castRange(spellSlot) * castRange(spellSlot) then
@@ -816,6 +820,13 @@ if initialized = 0 then
     castGround(2) = 0
     castGround(3) = 1
     castDelay(3) = 10
+  elseif self.class = Stormcaller then
+    castGround(0) = 0
+    castGround(1) = 0
+    castGround(3) = 0
+    castDelay(0) = 22
+    castDelay(1) = 22
+    castDelay(3) = 22
   elseif self.class = VenomArcher then
     castGround(0) = 0
     castGround(3) = 0

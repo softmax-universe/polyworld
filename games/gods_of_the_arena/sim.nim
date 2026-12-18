@@ -87,6 +87,10 @@ type
     startLayer, startX, startZ, finishLayer, finishX, finishZ: int
     tieOrder: PathTieOrder
 
+  StormSight* = object
+    team*: Team
+    position*: WorldPoint
+    ends*: int32
   VenomStatus* = object
     moveSlow*, attackSlow*, bonusTicks*, bonusDamage*, dispelSerial*, strikeTicks*: int32
   VenomPoison* = object
@@ -398,6 +402,8 @@ type
     grudges*: seq[GrudgeTimer]
     guardianStarts*: seq[AttackStart]
     venomPoisons*: seq[VenomPoison]
+    stormSights*: seq[StormSight]
+    stormVisionActive: bool
     itemUses*: seq[ItemUse]
     attackEffects*: seq[AttackEffect]
     rewardEffects*: seq[RewardEffect]
@@ -917,6 +923,15 @@ iterator spellVision(world: World, team: Team): tuple[position:WorldPoint, range
 proc rebuildVision*(world: World) {.measure.} =
   ## Rebuilds both teams' limited, terrain-occluded visibility maps.
   world.fillVisionKeys(visionSkipNow)
+  var stormActive=false
+  for sight in world.stormSights:
+    if world.tick<sight.ends:
+      stormActive=true
+      visionSkipNow.add sight.team.ord.int32
+      visionSkipNow.add sight.position.x
+      visionSkipNow.add sight.position.z
+  visionSkipNow.add -2'i32
+  visionSkipNow.add stormActive.int32
   for team in Team:
     for source in world.spellVision(team):
       visionSkipNow.add team.ord.int32
@@ -926,6 +941,12 @@ proc rebuildVision*(world: World) {.measure.} =
   if world.visionCache[0] != nil and world.visionCache[1] != nil and
     sameVisionKeys(visionSkipNow, world.visionSkipKeys):
       return
+  # Flying sight bypasses terrain. Reset the derived cache only when a rebuild
+  # is needed while a reveal is active or has just expired, so stale overlay
+  # cells cannot survive the expiry transition.
+  if stormActive or world.stormVisionActive:
+    world.visionCache=default(array[2,ref VisionCache])
+  world.stormVisionActive=stormActive
   visionBlockers.setLen(sightTerrain.blockerHeights.len)
   if visionBlockers.len > 0:
     copyMem(visionBlockers[0].addr, sightTerrain.blockerHeights[0].addr,
@@ -1001,6 +1022,20 @@ proc rebuildVision*(world: World) {.measure.} =
     for i in world.visionCache[team.ord].changedCells:
       if world.teamVisible[team.ord][i] != 0:
         world.teamExplored[team.ord][i] = 255
+  for sight in world.stormSights:
+    if world.tick>=sight.ends:continue
+    let radius=referenceDistance(1000)
+    let reach=(radius+WorldScale-1) div WorldScale+1
+    let cx=floorWorldTile(sight.position.x)+mapTiles() div 2
+    let cz=floorWorldTile(sight.position.z)+mapTiles() div 2
+    for z in max(0,cz-reach) .. min(mapTiles()-1,cz+reach):
+      for x in max(0,cx-reach) .. min(mapTiles()-1,cx+reach):
+        let dx=max(0'i64,abs(int64((x-mapTiles() div 2)*WorldScale+WorldScale div 2)-sight.position.x)-WorldScale div 2)
+        let dz=max(0'i64,abs(int64((z-mapTiles() div 2)*WorldScale+WorldScale div 2)-sight.position.z)-WorldScale div 2)
+        if dx*dx+dz*dz<=int64(radius)*radius:
+          let cell=z*mapTiles()+x
+          world.teamVisible[sight.team.ord][cell]=255
+          world.teamExplored[sight.team.ord][cell]=255
   copyVisionKeys(world.visionSkipKeys, visionSkipNow)
 
 proc visible*(world: World, team: Team, position: WorldPoint): bool =
@@ -1021,6 +1056,12 @@ proc visible*(world: World, team: Team, position: WorldPoint): bool =
     for tileX in firstX .. lastX:
       if world.teamVisible[team.ord][row + tileX] != 0:
         return true
+
+proc stormTrueSight*(world:World,team:Team,position:WorldPoint):bool =
+  ## Native ANtr radius; available to future invisibility/ward adapters.
+  for sight in world.stormSights:
+    if sight.team==team and world.tick<sight.ends and
+        within(sight.position,position,referenceDistance(900)):return true
 
 proc enemyFort(team: Team): int =
   ## Returns the opposing fort index for a team.
@@ -6940,6 +6981,101 @@ proc advanceGroundShot(world: World, spell: var SpellCast) =
   elif world.tick >= spell.impact:
     spell.resolved = true
 
+proc releaseStormSpell*(world:World,spell:var SpellCast) =
+  if spell.ability notin {CircuitSurge,SkyfireBolt,TempestReckoning}:return
+  let index=world.heroIndex(spell.heroId)
+  if index<0:return
+  let caster=world.heroes[index]
+  let rank=caster.abilityLevels[PassiveAbility]
+  if rank>0:
+    let spec=Stormfield.abilitySpec(rank)
+    template pulse(unit:untyped,enemy:bool) =
+      if enemy and unit.hp>0 and unit.state!=Dying and
+          within(caster.position,unit.position,spec.range):
+        let life=int64(unit.hp)*10000-unit.damageRemainder
+        let damage=life*spec.bonusPercent div 100
+        world.hitTarget(UnitHit,unit.id,int32(damage div 10000),caster.id,
+          AbilityEffect,Stormfield.ord.int32,fraction=int32(damage mod 10000))
+    for hero in world.heroes:pulse(hero,hero.team!=caster.team)
+    for creep in world.footmen:pulse(creep,creep.faction!=caster.team.ord.int32)
+  spell.effectStarted=world.tick
+  spell.impact=world.tick+millisecondsToTicks(250)
+  spell.ends=spell.impact+12
+  if spell.ability==CircuitSurge:
+    spell.bouncesLeft=spell.ability.abilitySpec(spell.level).extraTargets
+  elif spell.ability==SkyfireBolt:
+    var target:WorldObject
+    if world.spellTarget(spell.targetId,target):
+      world.stormSights.add StormSight(team:caster.team,position:target.position,ends:world.tick+ticks(3))
+      # AHtb's blank-art missile still carries the 0.01-second stun.
+      let distance=integerSqrt(distanceSquared(caster.position,target.position))
+      let step=referenceStep(9999)
+      spell.nextBounceTick=world.tick+max(1'i32,int32((distance+step-1) div step))
+  else:
+    for hero in world.heroes:
+      if hero.team!=caster.team:
+        # M53 enumerates enemy hero handles without a living-unit filter.
+        spell.hitIds.add hero.id
+        world.stormSights.add StormSight(team:caster.team,position:hero.position,ends:world.tick+ticks(3))
+
+proc advanceStormSpell(world:World,spell:var SpellCast) =
+  let index=world.heroIndex(spell.heroId)
+  if index<0:
+    spell.resolved=true
+    return
+  let team=world.heroes[index].team
+  let spec=spell.ability.abilitySpec(spell.level)
+  if spell.ability==SkyfireBolt and not spell.carrierHit and world.tick>=spell.nextBounceTick:
+    world.applyControl(spell.targetId,StunControl,millisecondsToTicks(10),spell.heroId,SkyfireBolt.ord.int32)
+    spell.carrierHit=true
+  if world.tick<spell.impact:return
+  if spell.ability==TempestReckoning:
+    for id in spell.hitIds:
+      let h=world.heroIndex(id)
+      if h>=0 and world.heroes[h].hp>0:
+        world.hitTarget(UnitHit,id,spec.damage,spell.heroId,AbilityEffect,TempestReckoning.ord.int32)
+    spell.resolved=true
+    spell.ends=world.tick+12
+    return
+  if spell.ability==SkyfireBolt:
+    world.hitTarget(UnitHit,spell.targetId,spec.damage,spell.heroId,AbilityEffect,SkyfireBolt.ord.int32)
+    spell.resolved=true
+    spell.ends=world.tick+12
+    return
+  if spell.effectStep>0:
+    var nearest=int64.high
+    var next=0'i32
+    var point:WorldPoint
+    template candidate(unit:untyped,enemy:bool) =
+      if enemy and unit.hp>0 and unit.state!=Dying and unit.id notin spell.hitIds and
+          not world.spellBlocked(unit.id,CircuitSurge) and world.visible(team,unit.position) and
+          within(spell.position,unit.position,referenceDistance(500)):
+        let d=distanceSquared(spell.position,unit.position)
+        if d<nearest or (d==nearest and targetBefore(unit.position,unit.id,point,next,team)):
+          nearest=d;next=unit.id;point=unit.position
+    for hero in world.heroes:candidate(hero,hero.team!=team)
+    for creep in world.footmen:candidate(creep,creep.faction!=team.ord.int32)
+    if next==0:
+      spell.resolved=true
+      spell.ends=world.tick+12
+      return
+    spell.targetId=next
+  var target:WorldObject
+  if not world.spellTarget(spell.targetId,target) or not target.alive or world.spellBlocked(target.id,CircuitSurge):
+    spell.resolved=true
+    return
+  spell.origin=spell.position
+  spell.position=target.position
+  spell.hitIds.add target.id
+  world.hitTarget(UnitHit,target.id,spec.damage,spell.heroId,AbilityEffect,CircuitSurge.ord.int32)
+  inc spell.effectStep
+  if spell.effectStep>spec.extraTargets:
+    spell.resolved=true
+    spell.ends=world.tick+12
+  else:
+    spell.impact=spell.effectStarted+millisecondsToTicks(250*(spell.effectStep+1))
+    spell.ends=spell.impact+12
+
 proc releaseWindup(world: World, spell: var SpellCast): bool =
   let index = world.heroIndex(spell.heroId)
   let spec = spell.ability.abilitySpec(spell.level, spell.heroLevel)
@@ -6966,7 +7102,7 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     var target: WorldObject
     if not world.spellTarget(spell.targetId,target) or not target.alive or
         not world.visible(hero.team,target.position) or hero.mana < spec.manaCost or
-        world.spellBlocked(spell.targetId,spell.ability):
+        (spell.ability!=TempestReckoning and world.spellBlocked(spell.targetId,spell.ability)):
       spell.resolved = true
       hero.castPoseUntil = 0
       return false
@@ -6984,6 +7120,7 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   hero.castPoseUntil = 0
   spell.released = true
   spell.effectStarted=world.tick
+  world.releaseStormSpell(spell)
   if spell.ability==MothHex:world.venomSlow(spell.targetId,33)
   if spell.ability in {FrostLance, MeteorStrike, ArcaneMeteor}: hero.kindle()
   if spell.ability == FrostLance:
@@ -7099,7 +7236,9 @@ proc advanceSpells*(world: World) =
             world.casts[write] = spell
             inc write
           continue
-      if spell.ability==VirulentSting:
+      if spell.ability in {CircuitSurge,SkyfireBolt,TempestReckoning}:
+        world.advanceStormSpell(spell)
+      elif spell.ability==VirulentSting:
         world.advanceVirulentSting(spell)
       elif spell.ability==SeveringVerdict:
         world.advanceSeveringVerdict(spell)
@@ -7153,7 +7292,7 @@ proc aimAbility*(
     if selected == 0 or not world.spellTarget(selected, target) or not target.alive:
       return ActionTargetUnavailable
     let ally = target.faction == hero.team.ord.int32
-    if world.spellBlocked(selected,ability): return ActionTargetUnavailable
+    if ability!=TempestReckoning and world.spellBlocked(selected,ability): return ActionTargetUnavailable
     if not spec.canTarget(ally): return ActionTargetUnavailable
     let creep = world.footmanIndex(selected)
     let unit = world.heroIndex(selected)
@@ -8103,6 +8242,8 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.heroTurnStart)
   hash.addHashy(world.rng)
   hash.addHashy(world.matchSeed)
+  hash.addHashy(world.stormSights.len)
+  for sight in world.stormSights:hash.addHashy(sight)
   hash.addHashy(world.venomPoisons.len)
   for poison in world.venomPoisons:hash.addHashy(poison)
   hash.addHashy(world.grudges.len)
@@ -8458,6 +8599,12 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   world.updateEmberMechanics()
   world.updateGuardianMechanics()
   world.updateVenomMechanics()
+  var stormWrite=0
+  for sight in world.stormSights:
+    if world.tick<sight.ends:
+      world.stormSights[stormWrite]=sight
+      inc stormWrite
+  world.stormSights.setLen(stormWrite)
   world.guardianStarts.setLen(0)
   profileBlock "vision":
     rebuildVision(world)

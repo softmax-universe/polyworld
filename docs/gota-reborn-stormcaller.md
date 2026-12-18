@@ -1,0 +1,164 @@
+# Stormcaller: normal 6.78c lightning caster
+
+The approved Zeus mapping becomes **Stormcaller**, class ID 12. Its original
+ability names are **Circuit Surge**, **Skyfire Bolt**, **Stormfield** and
+**Tempest Reckoning**. This adds the thirteenth draft choice and brings the
+roster to 52 core abilities; matches retain ten seats. Gameplay version is
+105; replay container version remains 9. Existing class and ability IDs remain
+unchanged. The hero currently shares Polyworld's own Arcanist model/portrait.
+
+## Authority and source traces
+
+Every balance value comes from the ignored `tmp/dota-6.78c/DotA v6.78c.w3x`,
+SHA-256 `ecff987f7df6cbb3c5b1cc82c8eab32b3f96ac2e95b86789d02e6b5fbdd7b087`.
+The archive, raw extracts, reference artwork and terrain remain outside git.
+This is an independent implementation of functional rules using our generator
+and original art. It covers the ordinary kit, without Scepter or extended ranks.
+
+The active hero is **Hmbr**, with abilities A020, A0N5, A0JC and A29G.
+Older A01X/A07C tooltip rows do not define the active passive/ultimate.
+`UnitBalance`, `UnitWeapons`, `UnitData`, `UnitAbilities` and CampaignUnitFunc
+supply the hero data. Normal ability SLK records and binary overrides supply
+the spell data; script functions M53–MV3 supply the active helper paths.
+
+| Property | Reference value |
+| --- | --- |
+| Strength | 19 + 2.3 per level |
+| Agility | 11 + 1.2 per level |
+| Intelligence, primary | 20 + 2.7 per level |
+| Base HP / HP regeneration | 150 / 0.25 per second, before strength |
+| Base attack | 20 + 1d9, plus primary intelligence |
+| Attack interval / attack point / backswing | 1.7 / 0.633 / 0.366 seconds |
+| Cast point / backswing | 0.4 / 0.5 seconds |
+| Attack range / projectile speed | 350 / 1100 Warcraft units per second |
+| Movement / turn rate / collision | 295 units per second / 0.6 / 24 |
+| Day / night sight | 1800 / 800 |
+| Base authored armor | 1, plus shared hero offset and agility contribution |
+| Level-one / level-25 HP | 511 / 1556 |
+| Level-one / level-25 mana | 260 / 1092 |
+| Level-one / level-25 average attack | 45 / 109 |
+| Level-one armor | 1.54 |
+
+Normal skills train at hero levels **1/3/5/7**, ultimate at **6/11/16**.
+Primary intelligence increases ordinary attack damage. Spell damage follows
+learned rank; leveling the hero does not automatically amplify spell damage.
+The existing shared attack-speed, attribute flooring and movement rules apply.
+Exact native turning and attack/cast backswing cancellation remain shared
+engine limitations rather than newly reproduced Warcraft subsystems.
+
+## Circuit Surge — A020 and A1FM
+
+A020 is the hero-facing native chain order: range 700, mana 65/70/75/80,
+cooldown 1.75 seconds. MZ3 creates a separate e02C helper for each cast,
+adds A1FM at the learned rank, and orders it to chain the selected enemy.
+The helper follows the caster on a 0.05-second timer while it exists; using
+separate helpers permits overlapping chains after the hero's cooldown ends.
+
+A1FM supplies **85/100/115/145 magical damage**, **5/7/9/15 total targets**,
+and **500 jump radius**. Its damage-reduction field is absent/zero, so damage
+does not diminish on jumps. No binary override replaces these normal values.
+The adapter strikes the selected victim after a quarter second, then selects
+the nearest eligible visible enemy at each quarter-second callback. It never
+revisits a hit victim, excludes buildings and spell-immune units, and stops at
+the rank's target limit or when no eligible neighbor exists. Equal-distance
+targets use GotA's deterministic ordering. Each cast retains its own hit list.
+
+Native timing and target-choice interpretation is supported by the
+[Warcraft ability notes](https://github.com/Cokemonkey11/wc3-ability-doc/blob/main/sources/screwthetrees-wc3-editor-ability-insight-document/2023-11-14.md)
+and [initial chain damage-delay tests](https://www.hiveworkshop.com/threads/non-projectile-unit-targeted-damaging-ability-with-no-side-effects.346689/).
+These interpret inherited engine behavior; they supply no replacement numbers.
+Exact historical native target eligibility, caster-following dummy sight,
+spell-block/orb interactions, and event priority remain adapters.
+
+## Skyfire Bolt — A0JC and A05S ranks 1–4
+
+A0JC is the actual unit-targeted hero spell, with **700 range**, **75/95/115/135
+mana** and **6-second cooldown**. It has no ground-targeting variant. Its blank
+missile art still has speed **9999** and carries a **0.01-second stun**. The
+adapter quantizes that stun to one simulation step at missile arrival.
+
+MG3 creates an e000 helper at the target's location and orders A05S at the
+learned rank. That helper supplies **100/175/275/350 magical damage**. Rank
+four's 350 damage, one target and free helper cast are binary overrides of the
+otherwise misleading SLK row. The native chain helper adds its quarter-second
+initial damage delay. The stun and delayed damage are separate events; delayed
+damage does not apply a second stun.
+
+The e000 helper lasts **three seconds**, with **1000 day/night sight**, flight
+height 1000 and ANtr true sight **900**. GotA creates a fixed flying reveal at
+the cast target's release position for three seconds, independent of caster
+death or subsequent victim movement. Native AHtb missile homing during victim
+movement is represented by an arrival deadline based on launch distance; exact
+missile travel and special immunity transitions remain approximations.
+
+## Stormfield — A0N5 and M93/MA3/MD3/ME3
+
+The active passive is a dummy evasion-derived ability without authored evasion.
+On each successful Q, W or R spell-effect event, MA3 calculates
+`current life × (0.03 + 0.02 × learned rank)`: **5/7/9/11% current life** as
+magical damage. ME3 uses **1025 radius**, not an older tooltip's rounded radius.
+MD3 includes living enemy nonstructures without a vision check; invisible/fog
+units and creeps qualify in the source. Units carrying A04R are excluded.
+GotA has no corresponding dummy/ward category to enumerate as combat actors.
+
+Z41 registers before the other three active spell triggers, so the passive
+fires at successful release before their delayed damage. Cancelled windups do
+not spend mana or trigger it. The adapter preserves fractional current life,
+applies normal magical resistance/immunity, and does not affect buildings.
+It reads the passive rank at release. The source uses ATTACK_TYPE_NORMAL /
+DAMAGE_TYPE_MAGIC, represented by GotA's existing magical damage model.
+
+## Tempest Reckoning — A29G and A05S ranks 5–7
+
+A29G costs **225/325/450 mana**, has **90-second cooldown**, and is self-cast.
+M73 uses the learned rank plus four; A05S's binary overrides at ranks 5–7
+supply **225/350/475 magical damage** and a single victim per helper. These
+are not the obsolete A07C values or the upgraded A29H ranks 8–10.
+
+M53 enumerates enemy hero handles across the playable area, excluding two
+special proxy types, without requiring fog visibility or a living-unit filter.
+M63 creates an e000 helper at each location. GotA snapshots the enemy hero
+cohort and reveal centers at release; dead handles can reveal their location
+but cannot receive damage. Creeps and buildings are not ultimate victims.
+Each living victim receives its delayed strike even if the caster dies.
+The caster may use the self-cast while immune; enemy spell immunity still
+blocks the damage. Only the local 1025-radius passive accompanies the global
+ultimate, not a passive pulse around every remote target.
+
+The source's dummy chain cannot damage an invisible target until the native
+true-sight visibility update. GotA currently has no actual invisibility/ward
+system (Nightveil's minimap hiding is a different mechanic), so that interaction
+is **not ported**. The 900-radius true-sight area is exposed as `stormTrueSight`
+for the eventual invisibility adapter. Scepter upgrades, illusions/proxies,
+spell-block items and native visibility-update ordering remain outside this kit.
+
+## Determinism, vision and original art
+
+All clocks use the existing 30ms tick. Repeated chain callbacks derive from the
+release timestamp, avoiding accumulated rounding drift. Released effects,
+cohorts and sight timers participate in state hashes and world snapshots.
+Flying reveals bypass terrain in the team fog arrays and preserve exploration
+memory. Their expiry invalidates the derived vision cache so stale revealed
+cells cannot survive. Rebuilds while reveals are active reset that cache only
+when source/terrain/actor changes already require a rebuild; unchanged frames
+reuse the existing result. The short-lived reveals therefore add some rebuild
+cost; there is no claim of identical Warcraft vision quantization.
+
+Four original colorful 128×128 RGBA ability paintings, descriptions, generation
+prompts, CC0 provenance and asset hashes are stored in `polyworld_art/abilities/`
+(art commit `a5e1a30`).
+The hero model and portrait remain shared project assets pending bespoke art.
+Both reference BASIC policies handle its targeted Q/W and self-cast R, with
+class-indexed bookkeeping expanded to thirteen choices.
+
+`test_stormcaller.nim` covers source stats, draft selection, all rank gates,
+constant rank damage across hero levels, passive health fractions/range/fog,
+immunity, full-damage chain bounds and visibility, staggered stun/damage, global
+cohorts, caster death, flying-reveal expiry/exploration, clone/hash restoration,
+real cancelled windups, mana/cooldown/charge spending and immune self-casting.
+Relevant roster, policy, combat, replay, network and native frontend checks
+accompany the port.
+
+Validation completed: 41 relevant test modules and the native GotA build pass.
+Scoped new-art dimensions/color, contact-sheet review, manifest hashes, unchanged
+catalog coverage and LFS checks pass.

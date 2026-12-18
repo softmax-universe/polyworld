@@ -40,8 +40,8 @@ proc physical(w:World,source,target,amount:int32,rank=0'i32) =
     damage:amount,causticRank:rank,position:point,started:w.tick-1)
   w.advanceTowerShots()
 
-echo "Checking source stats, twelve choices, rank tables and gates"
-doAssert HeroClassCount==12 and MatchPlayerCount==10
+echo "Checking source stats, at least twelve choices, rank tables and gates"
+doAssert HeroClassCount>=12 and MatchPlayerCount==10
 doAssert VenomArcher.heroSpec.name=="Venom Archer"
 doAssert VenomArcher.heroMaxHp(1)==530 and VenomArcher.heroMaxHp(25)==1385
 doAssert VenomArcher.heroMaxMana(1)==195 and VenomArcher.heroMaxMana(25)==754

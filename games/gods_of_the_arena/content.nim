@@ -38,7 +38,8 @@ type
     Warlock,
     Berserker,
     IronGuardian,
-    VenomArcher
+    VenomArcher,
+    Stormcaller
   HeroAttackStyle* = enum
     MeleeAttack,
     RangedAttack,
@@ -62,7 +63,8 @@ type
     AetherSiphon, MothHex, DreadTotem, VoidPortal,
     RageCrucible, MoltenFist, WingedBoot, VolcanicEruption,
     IronChallenge, SearingGrudge, ReprisalWhirl, SeveringVerdict,
-    CausticBolts, WitheringVenom, BarbedScales, VirulentSting
+    CausticBolts, WitheringVenom, BarbedScales, VirulentSting,
+    CircuitSurge, SkyfireBolt, Stormfield, TempestReckoning
   AbilityKind* = enum
     Strike, Heal, Restore
   ControlEffect* = enum
@@ -428,6 +430,21 @@ const
       baseDamage: 45, damagePerLevel: 2, baseMovePerTick: referenceStep(285),
       attackRange: referenceDistance(575), attackTicks: millisecondsToTicks(1700),
       abilities: [CausticBolts,WitheringVenom,BarbedScales,VirulentSting]
+    ),
+    HeroSpec(
+      name: "Stormcaller", role: "Lightning burst mage", attackStyle: RangedAttack,
+      reference: ReferenceAttributes(
+        enabled: true, primary: IntellectAttribute, daySight: 1800, nightSight: 800,
+        projectileSpeed: 1100, baseArmorHundredths: 100,
+        strength: 1900, agility: 1100, intelligence: 2000,
+        strengthGrowth: 230, agilityGrowth: 120, intelligenceGrowth: 270,
+        baseDamage: 20, damageDice: 1, damageSides: 9,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 633, turnRateHundredths: 60
+      ),
+      baseHitPoints: 511, hitPointsPerLevel: 44, baseMana: 260, maxLevelMana: 1092,
+      baseDamage: 45, damagePerLevel: 3, baseMovePerTick: referenceStep(295),
+      attackRange: referenceDistance(350), attackTicks: millisecondsToTicks(1700),
+      abilities: [CircuitSurge,SkyfireBolt,Stormfield,TempestReckoning]
     )
   ]
   BaseAbilitySpecs*: array[Ability, AbilitySpec] = [
@@ -736,6 +753,33 @@ const
       damageKind: MagicDamage, damage: 60, slowPercent: 40, castTicks: millisecondsToTicks(300),
       manaCost: 125, cooldownTicks: ticks(80), range: referenceDistance(500),
       projectileSpeed: referenceStep(1200), durationTicks: millisecondsToTicks(5100)
+    ),
+    CircuitSurge: AbilitySpec(
+      slot: PrimaryAbility, name: "Circuit Surge", icon: "circuit_surge",
+      targetKind: EnemyUnitSpellTarget, kind: Strike, casting: MeleeCast,
+      damageKind: MagicDamage, damage: 85, extraTargets: 4,
+      castTicks: millisecondsToTicks(400), effectDelayTicks: millisecondsToTicks(250),
+      manaCost: 65, cooldownTicks: millisecondsToTicks(1750), range: referenceDistance(700)
+    ),
+    SkyfireBolt: AbilitySpec(
+      slot: SecondaryAbility, name: "Skyfire Bolt", icon: "skyfire_bolt",
+      targetKind: EnemyUnitSpellTarget, kind: Strike, casting: MeleeCast,
+      damageKind: MagicDamage, damage: 100,
+      castTicks: millisecondsToTicks(400), effectDelayTicks: millisecondsToTicks(250),
+      manaCost: 75, cooldownTicks: ticks(6), range: referenceDistance(700),
+      controlTicks: millisecondsToTicks(10)
+    ),
+    Stormfield: AbilitySpec(
+      slot: PassiveAbility, name: "Stormfield", icon: "stormfield", passive: true,
+      targetKind: SelfSpellTarget, kind: Strike, casting: SelfCast,
+      damageKind: MagicDamage, bonusPercent: 5, range: referenceDistance(1025)
+    ),
+    TempestReckoning: AbilitySpec(
+      slot: UltimateAbility, name: "Tempest Reckoning", icon: "tempest_reckoning",
+      targetKind: SelfSpellTarget, kind: Strike, casting: SelfCast,
+      damageKind: MagicDamage, damage: 225,
+      castTicks: millisecondsToTicks(400), effectDelayTicks: millisecondsToTicks(250),
+      manaCost: 225, cooldownTicks: ticks(90)
     )
   ]
   ItemSpecs*: array[Item, ItemSpec] = [
@@ -874,13 +918,19 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
   case class
   of VanguardKnight, DeathKnight, IronGuardian: Frontline
   of Ranger, Crossbowman, VenomArcher: Carry
-  of Arcanist, FrostRegent: Mage
+  of Arcanist, FrostRegent, Stormcaller: Mage
   of DruidWarden, Warlock: Support
   of DemonHunter, Berserker: Fighter
 
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {CircuitSurge,SkyfireBolt,Stormfield,TempestReckoning}:
+    result.charges=if result.passive:0 else:1
+    result.rechargeTicks=result.cooldownTicks
+    result.area=FxArea(shape:CircleFootprint,radius:referenceDistance(500),height:120000)
+    result.effect=SphereShape
+    return
   if ability in {CausticBolts,WitheringVenom,BarbedScales,VirulentSting}:
     result.charges=if result.passive:0 else:1
     result.rechargeTicks=result.cooldownTicks
@@ -1105,6 +1155,26 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {CircuitSurge,SkyfireBolt,Stormfield,TempestReckoning}:
+    let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
+    case ability
+    of CircuitSurge:
+      result.damage=[85'i32,100,115,145][r]
+      result.extraTargets=[4'i32,6,8,14][r]
+      result.manaCost=65+5*r
+    of SkyfireBolt:
+      result.damage=[100'i32,175,275,350][r]
+      result.manaCost=75+20*r
+    of Stormfield:result.bonusPercent=5+2*r
+    of TempestReckoning:
+      result.damage=225+125*r
+      result.manaCost=[225'i32,325,450][r]
+    else:discard
+    if rank<=0:
+      result.charges=0
+      result.damage=0
+      result.bonusPercent=0
+    return
   if ability in {CausticBolts,WitheringVenom,BarbedScales,VirulentSting}:
     let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
     case ability

@@ -60,7 +60,8 @@ reference attribute ports. Native engine interactions still have the limits
 documented in each hero's port notes. Iron Guardian adds the eleventh traced
 attribute set with its authored 2 HP/s base regeneration. Venom Archer adds the
 twelfth: 20 + 1.9 strength, 21 + 2.5 agility (primary), 15 + 1.8 intelligence,
-and 0.25 HP/s base regeneration.
+and 0.25 HP/s base regeneration. Stormcaller adds the thirteenth: 19 + 2.3
+strength, 11 + 1.2 agility, 20 + 2.7 intelligence (primary), and 0.25 HP/s base regeneration.
 
 Attribute Bonus is a separate learnable skill in the map, not an automatic extra
 bonus on leveling. Binary ability overrides were decoded for inspection but
@@ -83,7 +84,8 @@ The shared leveling change used gameplay version 93. The subsequent
 [Nightveil](gota-reborn-nightveil.md) used version 101;
 [Embermaw](gota-reborn-embermaw.md) used version 102;
 [Iron Guardian](gota-reborn-iron-guardian.md) used version 103;
-[Venom Archer](gota-reborn-venom-archer.md) advances gameplay version to 104;
+[Venom Archer](gota-reborn-venom-archer.md) used version 104;
+[Stormcaller](gota-reborn-stormcaller.md) advances gameplay version to 105;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

@@ -245,7 +245,7 @@ Their normal movement and combat logic runs after drafting.
 
 `selfClass` is -1 until your pick. Class constants are `VanguardKnight`,
 `Ranger`, `Arcanist`, `DruidWarden`, `DemonHunter`, `DeathKnight`,
-`Crossbowman`, `FrostRegent`, `Warlock`, `Berserker`, `IronGuardian`, and `VenomArcher`, with IDs 0 through 11. `HeroClassCount` is 12; match seats remain 10.
+`Crossbowman`, `FrostRegent`, `Warlock`, `Berserker`, `IronGuardian`, `VenomArcher`, and `Stormcaller`, with IDs 0 through 12. `HeroClassCount` is 13; match seats remain 10.
 Draft queries update immediately. Other sampled self data updates next
 turn. `worldTick` includes draft ticks for action replay timing.
 
@@ -620,7 +620,7 @@ See [the port notes](../../docs/gota-reborn-embermaw.md) for engine limits.
 
 ## Iron Guardian frontline kit
 
-Iron Guardian is class ID 10. There are twelve hero choices and ten player
+Iron Guardian is class ID 10. There are thirteen hero choices and ten player
 seats; `HeroClassCount` reports the roster size. Q Iron Challenge forces
 nearby enemies to attack the caster and grants 40 armor for 1.5/2/2.5/3s.
 W Searing Grudge deals 15/21/27/33 magical damage each second for
@@ -636,7 +636,7 @@ See [the port notes](../../docs/gota-reborn-iron-guardian.md) for costs and limi
 
 ## Venom Archer poison kit
 
-Venom Archer is class ID 11; `HeroClassCount` is 12 while match seats remain 10.
+Venom Archer is class ID 11; `HeroClassCount` is 13 while match seats remain 10.
 Q Caustic Bolts is an autocast attack modifier: self-target toggles it, enemy
 selection orders one manually enhanced attack (600 range instead of 575).
 It costs 20 mana per fired attack, adds 1 physical damage, then deals
@@ -654,6 +654,25 @@ seconds. Slows affect immune units, damage does not. Afflicted allied heroes
 below 25% life can be explicitly denied. R costs 125/175/250 mana, cooldown
 80/50/30s, range 500, cast point 0.3s. Q/W/E gates are 1/3/5/7; R 6/11/16.
 See [the port notes](../../docs/gota-reborn-venom-archer.md) for engine limits.
+
+## Stormcaller lightning kit
+
+Stormcaller is class ID 12; `HeroClassCount` is 13 while match seats remain ten.
+Q Circuit Surge chains 85/100/115/145 magical damage through 5/7/9/15 visible
+units, with 500 jump radius and no repeated targets. Cast range 700, mana
+65/70/75/80, cooldown 1.75s. W Skyfire Bolt deals 100/175/275/350 delayed
+magical damage with a tiny separate stun, revealing a fixed 1000-unit area
+for three seconds. Range 700, mana 75/95/115/135, cooldown 6s. Passive E
+Stormfield shocks enemies within 1025 units for 5/7/9/11% current life when
+Q/W/R releases, including enemies in fog; buildings are excluded. R Tempest
+Reckoning is self-cast and strikes enemy heroes globally for 225/350/475 magical
+damage while revealing their locations. Mana 225/325/450, cooldown 90s.
+Q/W/R have a 0.4s cast point followed by a 0.25s native chain damage delay.
+Q/W/E rank gates are 1/3/5/7; R 6/11/16. Ordinary hero levels do not amplify
+spell damage. Spell immunity blocks damage; the self-cast R is still usable.
+See [the port notes](../../docs/gota-reborn-stormcaller.md) for native vision,
+invisibility, dummy-unit and timing limitations. The reference policies use R
+when a useful visible enemy is available; its engine target cohort is global.
 
 ## Crowd control
 

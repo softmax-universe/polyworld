@@ -596,3 +596,67 @@ block:
   w.restore(pending)
   doAssert w.applyBuyback(h.id)
   doAssert g.stateHash()==hash
+
+
+echo "Checking threshold execution triggers an active shell's full-rank burst"
+for executionRank in 1'i32 .. 3:
+  for shellRank in 1'i32 .. 4:
+    for creep in [false,true]:
+      for capacityParts in 0'i32 .. 2:
+        let w=fixture()
+        let h=w.heroes[0]
+        h.abilityLevels=[0'i32,0,0,executionRank]
+        let shieldCaster=w.heroes[2]
+        shieldCaster.class=DeathKnight;shieldCaster.level=25
+        shieldCaster.mana=10000;shieldCaster.maxMana=10000
+        shieldCaster.abilityLevels=[0'i32,shellRank,0,0]
+        w.footmen[0].position.z=referenceDistance(100)
+        let target=if creep:1000'i32 else:shieldCaster.id
+        doAssert w.applyCastTarget(shieldCaster.id,SecondaryAbility.ord.int32,target), $shieldCaster.lastActionError
+        w.advance(WitheringIdol.abilitySpec(shellRank).castTicks)
+        let capacity=WitheringIdol.abilitySpec(shellRank).damage.int64*10000
+        let threshold=SeveringVerdict.abilitySpec(executionRank).bonusPercent
+        if creep:
+          doAssert w.footmen[0].dusk.shellCaster==shieldCaster.id
+          w.footmen[0].hp=threshold
+          w.footmen[0].dusk.shellRemaining=capacity*capacityParts div 2
+          w.footmen[0].veil.graveTicks=ticks(10)
+          w.footmen[0].grove.repelTicks=ticks(10)
+        else:
+          doAssert shieldCaster.dusk.shellCaster==shieldCaster.id
+          shieldCaster.hp=threshold
+          shieldCaster.dusk.shellRemaining=capacity*capacityParts div 2
+          shieldCaster.veil.graveTicks=ticks(10)
+          shieldCaster.grove.repelTicks=ticks(10)
+        doAssert w.applyCastTarget(h.id,UltimateAbility.ord.int32,target)
+        let pending=w.clone()
+        let windup=SeveringVerdict.abilitySpec(executionRank).castTicks
+        w.advance(windup-1)
+        doAssert h.hp==10000 # Nothing explodes before the execution releases.
+        w.advance(1)
+        if creep:
+          doAssert w.footmen[0].hp<=0 and w.footmen[0].dusk.shellCaster==0, $(executionRank,shellRank,capacityParts,w.footmen[0].hp,w.footmen[0].dusk.shellCaster)
+        else:
+          doAssert shieldCaster.hp<=0 and shieldCaster.dusk.shellCaster==0
+        let expected=10000-WitheringIdol.abilitySpec(shellRank).damage*75 div 100
+        doAssert h.hp==expected # Saved full rank, even at zero remaining capacity.
+        doAssert w.heroes[1].hp==expected
+        w.advance(ticks(1))
+        doAssert h.hp==expected # No duplicate burst from the consumed shell.
+        let hash=Game(world:w).stateHash()
+        w.restore(pending);w.advance(windup+ticks(1))
+        doAssert Game(world:w).stateHash()==hash
+
+
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  let target=w.heroes[2]
+  h.abilityLevels=[0'i32,0,0,3]
+  target.hp=625
+  target.dusk=DuskStatus(shellCaster:target.id,shellRank:4,
+    shellRemaining:2000000,shellTicks:ticks(15),reclaimTicks:ticks(5))
+  doAssert w.applyCastTarget(h.id,UltimateAbility.ord.int32,target.id)
+  w.advance(SeveringVerdict.abilitySpec(3).castTicks)
+  doAssert target.hp<=0 and target.dusk.shellCaster==0
+  doAssert h.hp==10000 and w.heroes[1].hp==10000

@@ -5601,6 +5601,11 @@ proc hitTarget(
   if kind==UnitHit and cause==Execution:
     let victim=world.heroIndex(target)
     let creep=world.footmanIndex(target)
+    # NY3's huge damage enters ML3's scripted shell reaction. Its conversion
+    # guard still suppresses that reaction while Reclaimed Time is active.
+    if (victim>=0 and world.heroes[victim].dusk.reclaimTicks==0) or
+        (creep>=0 and world.footmen[creep].dusk.reclaimTicks==0):
+      world.burstShell(target)
     template cleanse(unit:untyped) =
       unit.veil.clearVeilBuffs()
       unit.dusk=DuskStatus()

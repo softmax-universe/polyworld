@@ -113,7 +113,7 @@ an owned dummy. The GotA adapter queues a lethal mitigation-free Execution hit,
 clearing its supported shields, immunity and death-prevention buffs first.
 This defeats Last Ember and Reclaim the Night in the supported status model.
 It does not model native Ghost Form/Phase Shift exceptions, every buff-removal
-side effect, or shield-detonation/event ordering during execution.
+side effect, or full native damage-event ordering during execution.
 
 The ordinary branch deals magical damage after the inherited native 0.25s
 Chain Lightning delay; spell immunity blocks that damage. The delay and native
@@ -346,3 +346,48 @@ buybacks, replays, base policies, BASIC host, controls, observations, content,
 leveling and attribute training (13 modules), plus the native client build.
 The source audit authenticated the archive hash and passed all 482 roster/stat/
 name/unlock checks. The original map and raw extracts remain ignored and untracked.
+
+
+## Severing Verdict and scripted shields — gameplay 168
+
+NY3's threshold branch removes native buffs and then applies a 100-million
+physical hit from its helper. Umbral Shell is an independent damage/timer
+trigger created by MN3, rather than a native buff cancelled by UnitRemoveBuffs.
+ML3 reacts when the stored absorption is strictly less than incoming damage,
+consumes the trigger and calls MK3/MJ3 with the saved shell rank. Every normal
+110/140/170/200 pool is below that execution hit, even when fully intact.
+An exhausted-but-active shell also reacts because zero is below a positive hit.
+ML3's explicit 4250 damage-conversion guard suppresses this reaction while
+Reclaimed Time is active. These are direct observations of the downloaded
+normal-kit scripts; no modern replacement balance values are introduced.
+
+GotA's Execution path previously erased DuskStatus during its explicit cleanse,
+so an eligible shell never burst. The path now invokes the existing shell-burst
+routine before discarding that state, provided its represented conversion guard
+is inactive. This consumes the shell first, uses its saved full rank, applies
+its existing 700-radius/visibility/immunity rules and prevents a later duplicate
+expiry burst. The mitigation-free lethal execution, threshold reward and normal
+above-threshold magical-damage path remain unchanged. Active conversion keeps
+the existing guarded no-burst behavior while execution still uses its existing
+lethal cleanse adapter.
+
+This closes the missing supported shield reaction. It does not reconstruct
+Warcraft's nested damage-event reentrancy, native dispel ordering, special
+invulnerability exceptions, every simultaneous kill interaction or the full
+100-million-damage arithmetic. Burst damage uses the existing GotA hit pipeline.
+Hero stats, rank tables, distinct names, 1/3/5/7 and 6/11/16 gates and original
+colorful spell art remain unchanged. Gameplay 168 excludes older-rule replays;
+the tape container remains 9 and no new persistent fields are introduced.
+
+The regression fails on the previous missing explosion. It casts a real shield
+and covers all three execution ranks, all four shield ranks, hero and creep
+victims, zero/half/full remaining absorption, immunity and Last Ember, no burst
+before release, full-rank magical damage to nearby enemies, exactly one burst,
+lethal execution and exact snapshot/hash reproduction. A separate active-
+conversion case verifies the guard still suppresses detonation.
+
+Validation passed: Iron Guardian, Duskwarden, Frost Regent, Veilbinder, Nightveil,
+buybacks, replays, base policies, BASIC host, controls, observations, attacks,
+content and spells (14 modules), plus the native client build. The source audit
+authenticated the archive hash and passed all 482 roster/stat/name/unlock checks.
+The archive and raw reference extracts remain ignored and untracked.

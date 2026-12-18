@@ -106,3 +106,16 @@ block stacking:
   w.tick = ticks(120) - 1
   g.tickWorld(nil)
   doAssert w.footmen.len == 0
+
+block siege:
+  let g = arena()
+  let w = g.world
+  w.camps.setLen(0)
+  w.tick = ticks(1020)
+  w.waveNumber = 6
+  g.tickWorld(nil)
+  var engines = 0
+  for mob in w.footmen:
+    if mob.siege: inc engines
+    elif mob.kind == MeleeCreep: doAssert mob.unitMaxHp == 570
+  doAssert engines == 6 and w.footmen.len == 36

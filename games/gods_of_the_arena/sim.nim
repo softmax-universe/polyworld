@@ -118,6 +118,8 @@ type
   Footman* = object
     id*: int32
     boss*: bool
+    siege*: bool
+    upgrades*: int32
     empowered*, mega*: bool
     kind*: CreepKind
     camp*: int
@@ -345,6 +347,7 @@ type
     position*: WorldPoint
 
   TowerShot* = object
+    laneShot*: bool
     sourceId*, targetId*, damage*, rimeRank*, vitalStun*: int32
     team*: Team
     previous*, position*: WorldPoint
@@ -393,6 +396,7 @@ type
     pathCache: Table[PathCacheKey, seq[PathTile]]
     pathCacheRevision: int32
     spawnIntervalTicks*: int32
+    waveNumber*: int32
     spawnTimerTicks*: int32
     gameOver*: bool
     draw*: bool
@@ -680,18 +684,22 @@ proc faction*(value: WorldObject): int32 =
 proc unitMaxHp*(unit: Footman): int32 =
   ## Returns a lane creep's health or the camp tier and leader health.
   if unit.camp == 0:
-    if unit.mega: return if unit.kind == MeleeCreep: 1270 else: 1015
-    if unit.empowered: return if unit.kind == MeleeCreep: 700 else: 475
-    return if unit.kind == MeleeCreep: FootmanHp else: 300
+    if unit.siege: return 550
+    let levels = if unit.mega: 30'i32 else: unit.upgrades
+    if unit.empowered:
+      return if unit.kind == MeleeCreep: 700 + levels * 19 else: 475 + levels * 18
+    return (if unit.kind == MeleeCreep: FootmanHp else: 300) + levels * 10
   if unit.boss: return 7500
   NeutralHealth[unit.campTier - 1] * (if unit.leader: 2 else: 1)
 
 proc unitDamage*(unit: Footman): int32 =
   ## Returns the melee damage for a lane creep or neutral camp member.
   if unit.camp == 0:
-    if unit.mega: return if unit.kind == MeleeCreep: 96 else: 131
-    if unit.empowered: return if unit.kind == MeleeCreep: 36 else: 41
-    return if unit.kind == MeleeCreep: FootmanDamage else: 21
+    if unit.siege: return 35
+    let levels = if unit.mega: 30'i32 else: unit.upgrades
+    if unit.empowered:
+      return if unit.kind == MeleeCreep: 36 + levels * 2 else: 41 + levels * 3
+    return if unit.kind == MeleeCreep: FootmanDamage + levels else: 21 + levels * 2
   if unit.boss: return 65
   NeutralDamage[unit.campTier - 1] * (if unit.leader: 3 else: 2) div 2
 
@@ -1455,6 +1463,7 @@ proc weapon(world: World, source: int32): Weapon =
   if world.buildingIndex(source) >= 0: return SiegeWeapon
   let i = world.footmanIndex(source)
   if i < 0: return HeroWeapon
+  if world.footmen[i].siege: return SiegeWeapon
   if world.footmen[i].kind == RangedCreep: PierceWeapon else: NormalWeapon
 
 proc structureDamage*(world: World, amount, source, armor: int32,
@@ -2631,10 +2640,16 @@ proc nearestNavTile(
 
 proc spawnWave(world: World) {.measure.} =
   ## Both sides keep spawning. Each enemy hall upgrades its own creep type.
+  inc world.waveNumber
+  let
+    seconds = wholeSeconds(max(0'i32, world.battleTick))
+    melee = 3 + int(seconds >= 999) + int(seconds >= 1999) + int(seconds >= 2999)
+    regular = melee + 1 + int(seconds >= 2699)
+    waveSize = regular + int(world.waveNumber mod 7 == 0)
   var
     lost: array[Team, array[3, array[bool, bool]]]
     fallen: array[Team, int]
-    count = 6 * CreepsPerBarracks
+    count = 6 * waveSize
   for hall in world.buildings:
     if hall.kind == BarracksBuilding and hall.hp <= 0:
       lost[hall.team][hall.lane][hall.rangedHall] = true
@@ -2658,10 +2673,10 @@ proc spawnWave(world: World) {.measure.} =
     let building {.cursor.} = world.buildings[buildingSlot]
     if building.kind != BarracksBuilding or building.rangedHall:
       continue
-    for unit in 0 ..< CreepsPerBarracks:
+    for unit in 0 ..< waveSize:
       let start = building.spawn + scaledPlanar(
         WorldPoint(x: building.facing.z, z: -building.facing.x),
-        int32(unit - CreepsPerBarracks div 2) * WorldScale
+        int32(unit - waveSize div 2) * WorldScale
       )
       var tile: NavTile
       if not nearestNavTile(
@@ -2676,7 +2691,8 @@ proc spawnWave(world: World) {.measure.} =
       let placed = worldPoint(pathPoint(tile.layer, tile.x, tile.z))
       var footman = Footman(
         id: world.nextFootmanId,
-        kind: (if unit < MeleeCreepsPerBarracks: MeleeCreep else: RangedCreep),
+        siege: unit == regular, upgrades: min(30'i32, seconds div 450),
+        kind: (if unit < melee: MeleeCreep else: RangedCreep),
         team: building.team, lane: building.lane,
         position: placed, facing: building.facing,
         body: bindBody(placed, building.facing, FootmanBodyRadius),
@@ -4007,7 +4023,9 @@ proc footmanAttackRange*(kind: CreepKind): int32 =
     FootmanRangedRange
 
 proc footmanAttackTicks(unit: Footman): int32 =
-  let base = if unit.camp == 0 or unit.boss: ticks(1) else: footmanAttackTicks(unit.swingClip)
+  let base = if unit.siege: millisecondsToTicks(2700)
+             elif unit.camp == 0 or unit.boss: ticks(1)
+             else: footmanAttackTicks(unit.swingClip)
   let speed = max(2000'i32, 10000 + unit.dusk.duskAttackSpeed - unit.grove.groveSlow * 100 -
     (if unit.frost.slowTicks > 0: 2000'i32 else: 0'i32))
   (base * 10000 + speed - 1) div speed
@@ -4170,6 +4188,7 @@ proc advanceTowerShots*(world: World) =
         sourceHero = world.heroIndex(shot.sourceId)
         step = if sourceHero >= 0 and world.heroes[sourceHero].class.heroSpec.reference.enabled:
           referenceStep(world.heroes[sourceHero].class.heroSpec.reference.projectileSpeed)
+        elif shot.laneShot: referenceStep(900)
         else: TowerShotStep
         hero = world.heroIndex(shot.targetId)
         creep = world.footmanIndex(shot.targetId)
@@ -4710,13 +4729,13 @@ proc updateFootman(world: World, footman: var Footman,
           within(
             footman.position,
             targetPosition,
-            footman.kind.footmanAttackRange
+            (if footman.siege: referenceDistance(690) else: footman.kind.footmanAttackRange)
           )
         elif targetBuilding >= 0:
           within(
             footman.position,
             targetPosition,
-            max(TowerSiegeRange, footman.kind.footmanAttackRange)
+            max(TowerSiegeRange, (if footman.siege: referenceDistance(690) else: footman.kind.footmanAttackRange))
           )
         else: true
     if not inRange:
@@ -4742,19 +4761,21 @@ proc updateFootman(world: World, footman: var Footman,
             origin: footman.position,
             position: targetPosition
           )
-        let roll = world.rng.below(if footman.kind == RangedCreep: 6 elif footman.empowered: 9 else: 5)
-        if targetFootman >= 0:
-          world.hitTarget(UnitHit, world.footmen[targetFootman].id,
-            footman.unitDamage + roll + footman.ranger.auraDamage, footman.id)
-        elif targetHero >= 0:
-          world.hitTarget(UnitHit, world.heroes[targetHero].id,
-            footman.unitDamage + roll + footman.ranger.auraDamage, footman.id)
-        elif targetBuilding >= 0:
-          world.hitTarget(StructureHit, world.buildings[targetBuilding].id,
-            footman.unitDamage + roll + footman.ranger.auraDamage, footman.id)
+        let roll = world.rng.below(if footman.siege: 12 elif footman.kind == RangedCreep: 6 elif footman.empowered: 9 else: 5)
+        let
+          id = if targetFootman >= 0: world.footmen[targetFootman].id
+               elif targetHero >= 0: world.heroes[targetHero].id
+               elif targetBuilding >= 0: world.buildings[targetBuilding].id
+               else: world.forts[fortIndex].id
+          damage = footman.unitDamage + roll + footman.ranger.auraDamage
+        if footman.kind == RangedCreep:
+          world.towerShots.add TowerShot(sourceId: footman.id, targetId: id,
+            damage: damage, team: footman.team, started: world.tick,
+            position: footman.position, previous: footman.position, laneShot: true)
         else:
-          world.hitTarget(GodHit, world.forts[fortIndex].id,
-            footman.unitDamage + roll + footman.ranger.auraDamage, footman.id)
+          let kind = if targetFootman >= 0 or targetHero >= 0: UnitHit
+                     elif targetBuilding >= 0: StructureHit else: GodHit
+          world.hitTarget(kind, id, damage, footman.id)
       if footman.swingTicks >= duration:
         startSwing(world, footman)
       footman.animClip = footman.swingClip
@@ -7616,6 +7637,7 @@ proc stateHash*(game: Game): uint64 =
   for ward in world.wards: hash.addHashy(ward)
   hash.addHashy(world.relicExpires)
   hash.addHashy(world.relicDrop)
+  hash.addHashy(world.waveNumber)
   hash.addHashy(world.spawnTimerTicks)
   hash.addHashy(world.heroTurnTicks)
   hash.addHashy(world.heroTurnStart)
@@ -7780,6 +7802,8 @@ proc stateHash*(game: Game): uint64 =
     let footman {.cursor.} = world.footmen[footmanSlot]
     hash.addHashy(footman.empowered)
     hash.addHashy(footman.boss)
+    hash.addHashy(footman.siege)
+    hash.addHashy(footman.upgrades)
     hash.addHashy(footman.mega)
     hash.addHashy(footman.id)
     hash.addHashy(footman.kind.ord)
@@ -7852,6 +7876,7 @@ proc stateHash*(game: Game): uint64 =
   for shot in world.towerShots:
     hash.addHashy(shot.sourceId)
     hash.addHashy(shot.targetId)
+    hash.addHashy(shot.laneShot)
     hash.addHashy(shot.damage)
     hash.addHashy(shot.rimeRank)
     hash.addHashy(shot.vitalStun)
@@ -7975,10 +8000,14 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   for footman in world.footmen.mitems:
     if footman.boss and footman.hp > 0 and elapsedMs mod 1000 < TickMilliseconds:
       footman.hp = min(footman.unitMaxHp, footman.hp + 20)
-    if footman.camp == 0 and footman.hp > 0:
+    if footman.camp == 0 and footman.hp > 0 and not footman.siege:
+      if elapsedMs > 0 and elapsedMs mod 450000 < TickMilliseconds:
+        let before = footman.unitMaxHp
+        footman.upgrades = min(30'i32, int32(elapsedMs div 450000))
+        footman.hp += footman.unitMaxHp - before
       let period = if footman.kind == MeleeCreep: 2000 else: 500
       if (world.battleTick mod period) * TickMilliseconds mod period < TickMilliseconds:
-        footman.hp = min(footman.unitMaxHp, footman.hp + 1)
+        if footman.hp < footman.unitMaxHp: inc footman.hp
     world.tickGroveStatus(footman)
     footman.ranger.splinterTicks = max(0'i32,footman.ranger.splinterTicks - 1)
     footman.ranger.slowTicks = max(0'i32,footman.ranger.slowTicks - 1)

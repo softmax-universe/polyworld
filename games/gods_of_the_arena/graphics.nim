@@ -953,7 +953,9 @@ proc runGraphics*(
 
   proc creepSize(unit: Footman): float32 =
     ## Makes the leader visibly larger without duplicating model assets.
-    if unit.leader:
+    if unit.siege or unit.boss:
+      1.75'f
+    elif unit.leader or unit.mega:
       1.35'f
     else:
       1'f

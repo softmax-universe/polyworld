@@ -114,7 +114,7 @@ type
     source*, ends*: int32
   GuardianStatus* = object
     callTicks*, tauntTicks*, tauntSource*, spinTicks*, victoryTicks*: int32
-    hungerTicks*, hungerMovePercent*, auraMilliseconds*: int32
+    hungerTicks*, hungerMovePercent*, auraMilliseconds*, auraClockStarts*: int32
   GrudgeTimer* = object
     source*, target*, rank*, started*, next*, pulses*, limit*: int32
   AttackStart* = object
@@ -2146,6 +2146,10 @@ proc applyLevelAbility*(world: World, heroId, slotId: int32): bool =
           hero.night.blurNear = false
           hero.night.blurReady = false
           hero.night.blurClockStarts = world.tick + 1
+        if hero.class == IronGuardian and slot == SecondaryAbility:
+          # N83/N73 create the movement-helper timer at first learning.
+          hero.guardian.auraMilliseconds = 0
+          hero.guardian.auraClockStarts = world.tick + 1
         if hero.class == FrostWarden and slot == PassiveAbility:
           # TF2/TE2 start the quarter-second timer on the first skill event.
           hero.winter.selfStarted = true
@@ -5135,7 +5139,8 @@ proc updateFootman(world: World, footman: var Footman,
 proc clearGuardianLifeState(hero: Hero) =
   # N73's repeating aura trigger survives death and revival. Clear temporary
   # combat buffs without restarting that independent 0.1-second clock.
-  hero.guardian=GuardianStatus(auraMilliseconds:hero.guardian.auraMilliseconds)
+  hero.guardian=GuardianStatus(auraMilliseconds:hero.guardian.auraMilliseconds,
+    auraClockStarts:hero.guardian.auraClockStarts)
 
 proc respawn(world: World, hero: Hero) =
   ## Restores a fallen hero and records the new life's resource adjustments.
@@ -6972,7 +6977,8 @@ proc updateGuardianMechanics*(world:World) =
       hero.stopHeroPath()
       hero.attackObjectId=hero.guardian.tauntSource
     if hero.class!=IronGuardian or hero.abilityLevels[SecondaryAbility]<=0:continue
-    hero.guardian.auraMilliseconds+=TickMilliseconds
+    if world.tick >= hero.guardian.auraClockStarts:
+      hero.guardian.auraMilliseconds+=TickMilliseconds
     if hero.guardian.auraMilliseconds<100:continue
     hero.guardian.auraMilliseconds-=100
     var count=0

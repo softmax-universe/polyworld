@@ -308,3 +308,41 @@ Veilbinder, buybacks, replays, base policies, BASIC host, controls, observations
 attacks, content and spells (14 modules), plus the native client build. The
 source audit authenticated the archive hash and passed all 482 roster/stat/
 name/unlock checks. The map archive and raw extracts remain ignored and untracked.
+
+
+## Searing Grudge learning-event aura clock — gameplay 166
+
+N83 starts N73 only on the first learned rank of A0S1. N73 registers N53's
+repeating 0.1-second timer. N53 counts eligible marked enemies independently
+of who supplied their curses, including while its caster is dead. Later skill
+upgrades do not create another timer or restart the existing one. These are
+observed normal-map script rules from the authoritative download.
+
+The adapter previously added 30ms during the learning command's own status
+step, allowing its first movement-helper update at 90ms rather than the first
+simulation boundary at or after 100ms. It now saves the first elapsed-time tick
+on successful first-rank training, with no elapsed contribution in the learning
+tick. The first callback lands at 120ms; later callbacks retain phase rather
+than accumulating rounded intervals. Later ranks preserve that phase.
+The clock anchor also survives real death and buyback alongside its existing
+phase, and clones/hashes with GuardianStatus. Preconfigured authoring/test
+heroes without skill-learning commands retain their sampled initialization.
+
+The regression fails with the former same-tick counter increment. It checks
+learning at tick zero and later ticks, no movement bonus before the first
+callback despite an existing marked enemy, an upgrade at 90ms without a reset,
+the +8% one-victim helper at 120ms, snapshot/hash reproduction, and preservation
+through real simulation death and buyback. Existing corpse-sampling tests
+retain the source's independent dead-caster timer behavior.
+
+The 8% increments, six-victim cap, origin/range filter, curse damage and duration,
+hero stats, spell names, 1/3/5/7 and 6/11/16 gates and original colorful icons
+remain unchanged. Native helper acquisition/linger and event priority remain
+adapters; this does not claim a complete native aura reconstruction. Gameplay
+166 excludes older-rule replays; the tape container remains 9.
+
+Validation passed: Iron Guardian, Nightveil, Rime Huntress, Frost Warden,
+buybacks, replays, base policies, BASIC host, controls, observations, content,
+leveling and attribute training (13 modules), plus the native client build.
+The source audit authenticated the archive hash and passed all 482 roster/stat/
+name/unlock checks. The original map and raw extracts remain ignored and untracked.

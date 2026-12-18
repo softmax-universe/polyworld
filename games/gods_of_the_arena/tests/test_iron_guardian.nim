@@ -551,3 +551,48 @@ block:
   let hash=Game(world:w).stateHash()
   w.restore(pending);w.advance(BoneMarionette.abilitySpec(1).castTicks)
   doAssert Game(world:w).stateHash()==hash
+
+
+echo "Checking Searing Grudge's movement clock starts at first learning"
+for learnTick in [0'i32,17,200]:
+  let w=fixture()
+  let h=w.heroes[0]
+  w.phase=Playing;w.tick=learnTick
+  h.abilityLevels=[0'i32,0,0,0]
+  # N53 counts marked enemies regardless of which caster supplied the curse.
+  w.heroes[2].guardian.hungerTicks=ticks(10)
+  doAssert w.applyLevelAbility(h.id,SecondaryAbility.ord.int32)
+  w.updateGuardianMechanics()
+  doAssert h.guardian.auraMilliseconds==0 and h.guardian.hungerMovePercent==0
+  let pending=w.clone()
+  w.advance(3)
+  doAssert h.guardian.auraMilliseconds==90 and h.guardian.hungerMovePercent==0
+  doAssert w.applyLevelAbility(h.id,SecondaryAbility.ord.int32)
+  w.advance(1)
+  doAssert h.guardian.auraMilliseconds==20 and h.guardian.hungerMovePercent==8
+  let hash=Game(world:w).stateHash()
+  w.restore(pending);w.advance(3)
+  doAssert w.applyLevelAbility(h.id,SecondaryAbility.ord.int32)
+  w.advance(1)
+  doAssert Game(world:w).stateHash()==hash
+
+
+block:
+  let g=newGame(arena,100000,MatchPlayerCount,false,ReplayData(),drafting=false)
+  let w=g.world
+  let h=w.heroes[0]
+  h.class=IronGuardian;h.level=25;h.abilityLevels=[0'i32,0,0,0]
+  h.gold=100000
+  doAssert w.applyLevelAbility(h.id,SecondaryAbility.ord.int32)
+  let starts=h.guardian.auraClockStarts
+  h.hp= -1000
+  g.tickWorld(nil)
+  doAssert h.state==Dying and h.guardian.auraClockStarts==starts
+  let phase=h.guardian.auraMilliseconds
+  let pending=w.clone()
+  doAssert w.applyBuyback(h.id)
+  doAssert h.guardian.auraClockStarts==starts and h.guardian.auraMilliseconds==phase
+  let hash=g.stateHash()
+  w.restore(pending)
+  doAssert w.applyBuyback(h.id)
+  doAssert g.stateHash()==hash

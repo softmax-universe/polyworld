@@ -1412,6 +1412,26 @@ proc negativeArmorScale*(armorHundredths:int32):int64 =
     power=power shr 1
   2*Scale-remaining
 
+type
+  Weapon* = enum HeroWeapon, NormalWeapon, PierceWeapon, SiegeWeapon
+  Defense* = enum HeroDefense, Unarmored, Fortified
+
+const AttackPercent*: array[Weapon, array[Defense, int32]] = [
+  [100'i32, 100, 50], [75'i32, 100, 70],
+  [50'i32, 150, 35], [75'i32, 100, 150]]
+
+proc weapon(world: World, source: int32): Weapon =
+  if world.buildingIndex(source) >= 0: return SiegeWeapon
+  let i = world.footmanIndex(source)
+  if i < 0: return HeroWeapon
+  if world.footmen[i].kind == RangedCreep: PierceWeapon else: NormalWeapon
+
+proc structureDamage*(world: World, amount, source, armor: int32,
+    cause: EventCause): int32 =
+  let percent = if cause == BasicAttack: AttackPercent[world.weapon(source)][Fortified]
+                else: 100'i32
+  int32(int64(amount) * percent div (100 + armor * 6))
+
 proc applyDamage[T: Hero | Footman](
     world: World,
     target: var T,
@@ -1430,6 +1450,13 @@ proc applyDamage[T: Hero | Footman](
     var armor = 0'i32
     when T is Hero:
       armor = target.class.heroArmorHundredths(target.level) + target.ranger.bonusAgility * 14
+    when T is Footman:
+      if target.camp == 0:
+        armor = (if target.kind == MeleeCreep: 200'i32 else: 0'i32)
+        if target.empowered: armor += 100
+    if cause == BasicAttack:
+      const defense = when T is Hero: HeroDefense else: Unarmored
+      scaledDamage = scaledDamage * AttackPercent[world.weapon(source)][defense] div 100
     if target.frost.armorTicks > 0:
       armor += (1 + 2 * target.frost.armorRank) * 100
       let attacker = world.heroIndex(source)
@@ -1452,7 +1479,6 @@ proc applyDamage[T: Hero | Footman](
   when T is Hero:
     if cause == AbilityEffect and detail in 0'i32 .. Ability.high.ord.int32 and
       BaseAbilitySpecs[Ability(detail)].damageKind == MagicDamage and
-      target.class.heroSpec.reference.enabled and
       not (Ability(detail) == AfterlightSickle and source == target.id):
         # Hero column of the map's active Magic/Spells damage row is 0.75.
         scaledDamage = scaledDamage * 75 div 100
@@ -1665,6 +1691,7 @@ proc damageFort(
   if damage > 0 and world.fortExposed(world.forts[index].team):
     when defined(replayEvents):
       let before = world.forts[index].hp
+    let damage = world.structureDamage(damage, source, 15, cause)
     world.forts[index].hp = max(0'i32, world.forts[index].hp - damage)
     when defined(replayEvents):
       world.damageEvent(source, world.forts[index].id, damage,
@@ -2253,6 +2280,12 @@ proc damageBuilding(
   ## Applies building damage and releases occupied tiles on the killing hit.
   when defined(replayEvents):
     let before {.cursor.} = world.buildings[index].hp
+  let
+    tower = world.buildings[index]
+    armor = if tower.kind == BarracksBuilding: 15'i32
+            elif tower.guardsGod: 30'i32
+            elif tower.tier == GateTower: 25'i32 else: 20'i32
+    damage = world.structureDamage(damage, source, armor, cause)
   world.buildings[index].hp -= damage
   when defined(replayEvents):
     world.damageEvent(source, world.buildings[index].id, damage,
@@ -7505,6 +7538,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(tower.id)
     hash.addHashy(tower.team.ord)
     hash.addHashy(tower.lane)
+    hash.addHashy(tower.rangedHall)
     hash.addHashy(tower.tier.ord)
     hash.addHashy(tower.position)
     hash.addHashy(tower.facing)

@@ -39,7 +39,8 @@ type
     Berserker,
     IronGuardian,
     VenomArcher,
-    Stormcaller
+    Stormcaller,
+    FrostWarden
   HeroAttackStyle* = enum
     MeleeAttack,
     RangedAttack,
@@ -64,7 +65,8 @@ type
     RageCrucible, MoltenFist, WingedBoot, VolcanicEruption,
     IronChallenge, SearingGrudge, ReprisalWhirl, SeveringVerdict,
     CausticBolts, WitheringVenom, BarbedScales, VirulentSting,
-    CircuitSurge, SkyfireBolt, Stormfield, TempestReckoning
+    CircuitSurge, SkyfireBolt, Stormfield, TempestReckoning,
+    GlacialBloom, RimePrison, Winterwell, Shatterstorm
   AbilityKind* = enum
     Strike, Heal, Restore
   ControlEffect* = enum
@@ -445,6 +447,20 @@ const
       baseDamage: 45, damagePerLevel: 3, baseMovePerTick: referenceStep(295),
       attackRange: referenceDistance(350), attackTicks: millisecondsToTicks(1700),
       abilities: [CircuitSurge,SkyfireBolt,Stormfield,TempestReckoning]
+    ),
+    HeroSpec(
+      name: "Frost Warden", role: "Frost control support", attackStyle: RangedAttack,
+      reference: ReferenceAttributes(
+        enabled: true, primary: IntellectAttribute, daySight: 1800, nightSight: 800,
+        projectileSpeed: 900, strength: 1600, agility: 1600, intelligence: 2100,
+        strengthGrowth: 170, agilityGrowth: 160, intelligenceGrowth: 290,
+        baseDamage: 15, damageDice: 2, damageSides: 4,
+        baseAttackMilliseconds: 1700, attackPointMilliseconds: 550, turnRateHundredths: 50
+      ),
+      baseHitPoints: 454, hitPointsPerLevel: 32, baseMana: 273, maxLevelMana: 1170,
+      baseDamage: 41, damagePerLevel: 3, baseMovePerTick: referenceStep(280),
+      attackRange: referenceDistance(600), attackTicks: millisecondsToTicks(1700),
+      abilities: [GlacialBloom,RimePrison,Winterwell,Shatterstorm]
     )
   ]
   BaseAbilitySpecs*: array[Ability, AbilitySpec] = [
@@ -780,6 +796,32 @@ const
       damageKind: MagicDamage, damage: 225,
       castTicks: millisecondsToTicks(400), effectDelayTicks: millisecondsToTicks(250),
       manaCost: 225, cooldownTicks: ticks(90)
+    ),
+    GlacialBloom: AbilitySpec(
+      slot: PrimaryAbility, name: "Glacial Bloom", icon: "glacial_bloom",
+      targetKind: PointSpellTarget, kind: Strike, casting: AreaCast,
+      damageKind: MagicDamage, damage: 100, slowPercent: 30,
+      castTicks: millisecondsToTicks(300), manaCost: 100, cooldownTicks: ticks(15),
+      range: referenceDistance(700), durationTicks: millisecondsToTicks(3500)
+    ),
+    RimePrison: AbilitySpec(
+      slot: SecondaryAbility, name: "Rime Prison", icon: "rime_prison",
+      targetKind: EnemyUnitSpellTarget, kind: Strike, casting: MeleeCast,
+      damageKind: MagicDamage, damage: 70, castTicks: millisecondsToTicks(300),
+      manaCost: 115, cooldownTicks: ticks(10), range: referenceDistance(500),
+      durationTicks: millisecondsToTicks(1500)
+    ),
+    Winterwell: AbilitySpec(
+      slot: PassiveAbility, name: "Winterwell", icon: "winterwell", passive: true,
+      targetKind: SelfSpellTarget, kind: Strike, casting: SelfCast,
+      bonusPercent: 100, range: referenceDistance(99999), durationTicks: ticks(2) # GotA aura-linger adapter.
+    ),
+    Shatterstorm: AbilitySpec(
+      slot: UltimateAbility, name: "Shatterstorm", icon: "shatterstorm",
+      targetKind: SelfSpellTarget, kind: Strike, casting: SelfCast,
+      damageKind: MagicDamage, damage: 105, slowPercent: 30,
+      castTicks: millisecondsToTicks(300), manaCost: 200, cooldownTicks: ticks(150),
+      range: referenceDistance(710), durationTicks: ticks(7)
     )
   ]
   ItemSpecs*: array[Item, ItemSpec] = [
@@ -919,12 +961,18 @@ proc heroRole*(class: HeroClass): HeroRole {.raises: [].} =
   of VanguardKnight, DeathKnight, IronGuardian: Frontline
   of Ranger, Crossbowman, VenomArcher: Carry
   of Arcanist, FrostRegent, Stormcaller: Mage
-  of DruidWarden, Warlock: Support
+  of DruidWarden, Warlock, FrostWarden: Support
   of DemonHunter, Berserker: Fighter
 
 proc abilitySpec*(ability: Ability): AbilitySpec =
   ## Returns casting, charge, effect and shape tuning for one ability.
   result = BaseAbilitySpecs[ability]
+  if ability in {GlacialBloom,RimePrison,Winterwell,Shatterstorm}:
+    result.charges=if result.passive:0 else:1
+    result.rechargeTicks=result.cooldownTicks
+    result.area=FxArea(shape:CircleFootprint,radius:referenceDistance(if ability==GlacialBloom:400 else:255),height:120000)
+    result.effect=SphereShape
+    return
   if ability in {CircuitSurge,SkyfireBolt,Stormfield,TempestReckoning}:
     result.charges=if result.passive:0 else:1
     result.rechargeTicks=result.cooldownTicks
@@ -1155,6 +1203,28 @@ proc abilityRequiredLevel*(ability: Ability, rank: int32): int32 =
 proc abilitySpec*(ability: Ability, rank: int32, heroLevel = 1): AbilitySpec =
   ## Selects the learned rank; ordinary effects do not scale with hero level.
   result = ability.abilitySpec
+  if ability in {GlacialBloom,RimePrison,Winterwell,Shatterstorm}:
+    let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
+    case ability
+    of GlacialBloom:
+      result.damage=100+50*r
+      result.manaCost=100+20*r
+      result.durationTicks=millisecondsToTicks(3500+500*r)
+    of RimePrison:
+      result.manaCost=[115'i32,125,140,150][r]
+      result.durationTicks=millisecondsToTicks(1500+500*r)
+    of Winterwell:result.bonusPercent=100+50*r # Hundredths of mana per second.
+    of Shatterstorm:
+      result.damage=[105'i32,170,250][r]
+      result.manaCost=200+200*r
+      result.cooldownTicks=ticks(150-30*r)
+    else:discard
+    result.rechargeTicks=result.cooldownTicks
+    if rank<=0:
+      result.charges=0
+      result.damage=0
+      result.bonusPercent=0
+    return
   if ability in {CircuitSurge,SkyfireBolt,Stormfield,TempestReckoning}:
     let r=clamp(rank,1'i32,result.slot.abilityMaxLevel)-1
     case ability

@@ -1,0 +1,168 @@
+# Frost Warden: normal 6.78c frost support
+
+The approved Crystal Maiden mapping becomes **Frost Warden**, class ID 13,
+with **Glacial Bloom**, **Rime Prison**, **Winterwell** and **Shatterstorm**.
+There are now 14 draft choices / 56 core abilities and ten match seats.
+Existing enum IDs stay unchanged. Gameplay version is 106, container version 9.
+The hero currently shares Polyworld's own Arcanist model and portrait.
+
+## Authority and source traces
+
+All authored balance values come from the ignored `tmp/dota-6.78c/DotA v6.78c.w3x`,
+SHA-256 `ecff987f7df6cbb3c5b1cc82c8eab32b3f96ac2e95b86789d02e6b5fbdd7b087`.
+The archive, extracted scripts/tables and reference terrain/art remain outside
+git. Functional rules are independently implemented over our generated maps.
+Normal ranks are covered; Scepter and extended ranks are excluded.
+
+The active hero **Hjai** has A1E9, A04C, AHab and A03R. UnitBalance,
+UnitWeapons, UnitData, UnitAbilities and CampaignUnitFunc supply its stats.
+A01D is the nova helper; A10T is the ordinary ultimate's slow helper.
+T52/T62/T72/T92, TB2 and TD2/TE2/TF2 implement the scripted parts.
+
+| Property | Reference value |
+| --- | --- |
+| Strength | 16 + 1.7 per level |
+| Agility | 16 + 1.6 per level |
+| Intelligence, primary | 21 + 2.9 per level |
+| Base HP / regeneration | 150 / 0.25 HP/s, before strength |
+| Base attack | 15 + 2d4, plus intelligence; level-one 38–44 |
+| Attack interval / point | 1.7 / 0.55 seconds |
+| Cast point / backswing | 0.3 / 2.4 seconds |
+| Attack range / projectile speed | 600 / 900 Warcraft units per second |
+| Movement / turn rate / collision | 280 units per second / 0.5 / 24 |
+| Day / night sight | 1800 / 800 |
+| Level-one / level-25 HP | 454 / 1214 |
+| Level-one / level-25 mana | 273 / 1170 |
+| Level-one / level-25 average attack | 41 / 110 |
+| Level-one armor | 1.24, from agility and shared hero offset |
+
+All ordinary skills train at hero levels **1/3/5/7**; ultimate at **6/11/16**.
+Hero levels grant attributes and primary-attribute attack damage. Spell damage
+follows skill rank, without automatic hero-level amplification. Shared engine
+limits on exact turning, animation backswing and order cancellation remain.
+
+## Glacial Bloom — Crystal Nova, A1E9 / A01D
+
+The active ground-targeted order has **700 range**, **400 area**, mana
+**100/120/140/160** and **15s cooldown**. TB2 creates a dummy at the selected
+point, gives it A01D at the learned rank and orders it to nova itself.
+The helper's area damage is **100/150/200/250 magical damage**, with
+**3.5/4/4.5/5s** frost duration. It does not add a primary-target bonus to the
+enemies around the dummy. Neither active nor helper has binary overrides.
+
+The map's `FrostMoveSpeedDecrease=0.3` and `FrostAttackSpeedDecrease=0.2`
+supply **30% movement / 20% attack slow**. The implementation uses a shared
+frost category with the existing Frost Regent slow and the ordinary channel
+slow, rather than adding identical frost penalties together. It supports casts
+into fog, excludes allies/buildings, and blocks damage/slows on immune units.
+Exact native buff priority with every other slow remains a shared adapter.
+
+## Rime Prison — Frostbite, A04C / AEer
+
+The active native Entangling Roots row supplies **70 magical damage per second**,
+**500 range**, **10s cooldown**, mana **115/125/140/150**, hero duration
+**1.5/2/2.5/3s** and ordinary nonhero duration **10s**. No binary override replaces
+those values. The target cannot move or perform ordinary attacks, but can cast
+in-range spells. Disarm is separate from silence; no silence flag is applied.
+Both hero and creep attack planning respect that disarm.
+
+The native periodic-damage clock is adapted as an initial 70-damage pulse and
+one-second pulses strictly before expiry: 140/140/210/210 raw hero damage and
+700 against an ordinary creep. The later 0.5-second/50-damage implementation is
+not used. The legacy interval interpretation is supported by the
+[6.82 change report](https://howdoiplay.com/warding/682.pdf); the map supplies
+DPS and durations. Exact native timer/expiry ordering is not established by
+that report and remains an engine adapter.
+
+Recasting replaces the victim's previous binding. Supported dispels and magic
+immunity remove it; its released damage persists if the caster dies. The
+existing shared RootControl interrupts portal scrolls. Native entangle/ensnare
+buff incompatibilities, ancient immunity, spell resistance of level-six-plus
+creeps, invisibility and special unit categories are not fully modeled. GotA's
+current creep actors lack those reference levels/categories; the ten-second
+rule applies to its ordinary creep actors rather than inventing camp levels.
+
+## Winterwell — Brilliance Aura, AHab and TD2/TE2/TF2
+
+AHab supplies a flat **1/1.5/2/2.5 mana per second** and **99999 radius**,
+including allies and self. It is a flat bonus, not a percentage multiplier.
+GotA applies the strongest living allied provider's rank globally to heroes.
+Its current creeps have no mana pool; mana-bearing reference summons/creeps
+are not introduced by this port. Multiple providers do not stack their aura.
+
+The extra self regeneration is scripted. On first learning AHab, TE2 starts a
+**0.25s repeating timer**. TD2 re-reads rank and, while the hero lives, adds
+`(0.5 + 0.5 × rank) × 0.25` mana. This exactly doubles the normal-rank aura on
+her own hero: **2/3/4/5 mana per second** total, before ordinary regeneration.
+The timer phase survives death; dead callbacks do not restore mana. A weaker
+caster can receive a stronger allied aura while retaining her own extra pulse.
+Fractional pulse credit is preserved in the deterministic integer mana model.
+
+Native aura refresh/linger is not supplied as an authored field in this row.
+The port uses an explicit **GotA adapter: immediate acquisition and two-second
+linger** after a provider disappears, retaining the strongest lingering rank
+before falling back to a weaker source. It is not claimed to reproduce the
+native 2–4 second refresh-dependent behavior; see the
+[legacy aura discussion](https://www.hiveworkshop.com/threads/remove-aura-now.252394/).
+The fixed linger is an implementation choice, not a number extracted from AHab.
+The first scripted callback phase is quantized from the first simulation step
+that observes the learned skill rather than the original native skill event.
+
+## Shatterstorm — Freezing Field, A03R and T52/T62/T72/T92
+
+Normal A03R is a **seven-second channel**, costing **200/400/600 mana** with
+**150/120/90s cooldown**. T92 snapshots rank and starts a **0.10s timer**.
+T72 visits rotating quadrants: its first evaluation chooses **90–180 degrees**,
+then 180–270, 270–360 and 0–90. Each callback samples angle uniformly within
+that quadrant and distance uniformly from **140 to 710**, not uniformly by area.
+The explosion center follows the caster's actual position at each callback.
+
+T52 deals **105/170/250 magical damage** to eligible enemies within **230+25 =
+255 radius** of each explosion. This is per explosion, not total damage or
+DPS. T72 also refreshes a slow on enemies within **710** of the caster. The
+ordinary helper A10T rank one supplies **30% movement / 20% attack slow** with
+**one-second duration**. A2S6 and the fourth 310-damage explosion row are upgraded
+paths and are not used. Script filters exclude structures, A04R dummy actors
+and most ancient units; the unsupported category exceptions remain noted above.
+
+The adapter emits 70 scheduled explosions, rounding callbacks from the original
+release timestamp to 30ms steps without accumulated period drift. At the exact
+seven-second boundary, native endcast-versus-timer priority could yield a
+different final callback; this adapter deliberately resolves the scheduled
+seventieth callback before natural completion. Native endcast also runs the slow
+and random-selection preamble without creating an explosion; that final cleanup
+refresh/RNG consumption is not reproduced. Polyworld's deterministic RNG and
+fixed-point angle table do not match Warcraft's random sequence or float math.
+
+The channel holds the hero in its casting state. Movement/attack/stop orders,
+recasting, stun, silence, taunt and death end it. Root alone does not silence the
+hero or automatically end this adapter's channel. Costs are spent once at
+successful release and are not refunded on interruption. Self-casting is allowed
+while immune, while enemy immunity still blocks damage and slow. Both BASIC
+interfaces expose the remaining channel through their existing channel field;
+the reference policies therefore wait rather than issuing a fresh combat order.
+Native item-specific noninterrupting cast rules and exact endcast event ordering
+remain shared engine limits. One-second slow lingers after interruption.
+
+## Original art and validation
+
+Four original colorful 128×128 RGBA paintings, descriptions, generation prompts,
+CC0 provenance and manifest hashes are in `polyworld_art/abilities/`
+(art commit `fad2f38`).
+The hero model and portrait remain shared project assets pending bespoke art.
+
+`test_frost_warden.nim` checks stats, draft selection, rank gates, nova boundaries,
+fog and frost-category stacking, hero/creep bindings, damage clocks, dispels and
+immunity, global aura rank/linger, source death and fractional self pulses,
+rotating quadrants and radius limits, deterministic replay state, all 70
+explosions, interruption and immunity, real cast costs and stop orders.
+Live simulation tests prove that a bound hero can cast while basic attacks are
+blocked, and compare actual allied/self mana gains against otherwise identical
+control games. Replay/hash state includes bindings, pulse phases and channel
+state. Relevant roster, bot, combat, replay, network and native frontend checks
+accompany the port.
+
+Validation completed: 42 relevant test modules and the native GotA build pass.
+The tooltip test now permits constant damage across ranks when upgrades change
+duration/cost, with explicit Rime Prison coverage. Scoped art color/dimensions,
+visual review, manifest hashes, unchanged catalog coverage and LFS checks pass.

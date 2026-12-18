@@ -510,7 +510,7 @@ proc refreshOwnStructures*(game: Game, index: int) =
   own("respawnTicks", hero.respawnTicks())
   own("abilityPoints", hero.abilityPoints())
   own("portalCooldownTicks", max(0'i32, hero.portalCooldownEnds - world.tick))
-  own("channelTicks", max(0'i32, hero.portalEnds - world.tick))
+  own("channelTicks", world.heroChannelTicks(hero))
   own("canShop", world.phase != Drafting and hero.canShop)
   own("inOwnSpawn", hero.inOwnSpawn)
   own("buybackPrice", world.buybackPrice(hero.id))

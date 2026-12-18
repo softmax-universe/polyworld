@@ -51,7 +51,10 @@ for ability in Ability:
   doAssert upgrade.subtitle.startsWith("Rank 2 /")
   if spec.damage > 0:
     doAssert ("Enemy damage", $spec.damage) in upgrade.rows
-    doAssert ("Enemy damage", $spec.damage) notin current.rows
+    if ability.abilitySpec(1,10).damage != spec.damage:
+      doAssert ("Enemy damage", $spec.damage) notin current.rows
+    else:
+      doAssert ("Enemy damage", $spec.damage) in current.rows
   if spec.heal > 0:
     if ability == GolemSeed:
       doAssert ("Regeneration","25 HP/s") in current.rows
@@ -60,6 +63,12 @@ for ability in Ability:
     else:
       doAssert ("Healing", $spec.heal & " HP") in upgrade.rows
       doAssert ("Healing", $spec.heal & " HP") notin current.rows
+
+echo "Frost binding upgrades duration and cost while damage per second stays fixed."
+doAssert RimePrison.abilitySpec(1).damage==RimePrison.abilitySpec(4).damage
+doAssert abilityDetails(RimePrison,1).rows != abilityDetails(RimePrison,4).rows
+doAssert ("Hero duration","1.5s") in abilityDetails(RimePrison,1).rows
+doAssert ("Hero duration","3s") in abilityDetails(RimePrison,4).rows
 
 echo "Reference melee spell cards distinguish passive and timed effects."
 doAssert "Passive" in abilityDetails(LionGuard, 4).subtitle

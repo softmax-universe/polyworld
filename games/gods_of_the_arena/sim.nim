@@ -87,6 +87,12 @@ type
     startLayer, startX, startZ, finishLayer, finishX, finishZ: int
     tieOrder: PathTieOrder
 
+  WinterStatus* = object
+    novaTicks*, fieldTicks*, bindTicks*, auraRank*, auraTicks*: int32
+    selfMilliseconds*, selfRemainder*, channelEnds*: int32
+    selfStarted*: bool
+  WinterBind* = object
+    source*, target*, started*, next*, ends*, pulses*, serial*: int32
   StormSight* = object
     team*: Team
     position*: WorldPoint
@@ -182,6 +188,7 @@ type
     ember*: EmberStatus
     guardian*: GuardianStatus
     venom*: VenomStatus
+    winter*: WinterStatus
     controls*: array[ControlEffect, ControlTimer]
 
   HeroOrder* = object
@@ -270,6 +277,7 @@ type
     ember*: EmberStatus
     guardian*: GuardianStatus
     venom*: VenomStatus
+    winter*: WinterStatus
     vitalFailures*: int32
     cinder*: CinderStatus
     controls*: array[ControlEffect, ControlTimer]
@@ -402,6 +410,7 @@ type
     grudges*: seq[GrudgeTimer]
     guardianStarts*: seq[AttackStart]
     venomPoisons*: seq[VenomPoison]
+    winterBinds*: seq[WinterBind]
     stormSights*: seq[StormSight]
     stormVisionActive: bool
     itemUses*: seq[ItemUse]
@@ -1443,6 +1452,11 @@ proc updateGroveAura*(world:World) =
   for creep in world.footmen.mitems:
     if not world.returning(creep): receive(creep,creep.faction)
 
+proc heroChannelTicks*(world:World,hero:Hero):int32 =
+  result=max(0'i32,hero.portalEnds-world.tick)
+  if hero.winter.channelEnds==hero.castPoseUntil:
+    result=max(result,hero.winter.channelEnds-world.tick)
+
 proc heroCastTicks*(world: World, hero: Hero): int32 =
   ## The due release is processed after bot decisions and unit planning.
   ## Keep that boundary tick busy until release or cancellation is resolved.
@@ -1460,6 +1474,9 @@ proc burstShell*(world: World, targetId: int32)
 
 proc dispelDuskDebuffs[T: Hero | Footman](target: var T) =
   ## The map removes negative engine buffs and its custom disable abilities.
+  target.winter.novaTicks=0
+  target.winter.fieldTicks=0
+  target.winter.bindTicks=0
   inc target.venom.dispelSerial
   target.controls = default(typeof(target.controls))
   target.frost.slowTicks = 0
@@ -2031,7 +2048,7 @@ proc cinderMovePercent(hero: Hero): int32 =
 proc heroAttackTicks*(world: World, hero: Hero): int32 =
   ## Returns the hero class's current basic-attack cadence.
   let base = heroAttackTicks(hero.class)
-  let slow = if hero.frost.slowTicks > 0: 2000'i32 else: 0'i32
+  let slow = if hero.frost.slowTicks>0 or hero.winter.novaTicks>0 or hero.winter.fieldTicks>0: 2000'i32 else: 0'i32
   if hero.class.heroSpec.reference.enabled:
     let milliseconds = hero.class.heroSpec.reference.baseAttackMilliseconds
     let speed = clamp(10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed + hero.nightAttackSpeed + hero.emberAttackSpeed - hero.grove.groveSlow * 100 - hero.venom.attackSlow * 100 - slow,2000'i32,50000'i32)
@@ -2042,7 +2059,7 @@ proc heroAttackTicks*(world: World, hero: Hero): int32 =
 proc heroHitTicks*(world: World, hero: Hero): int32 =
   ## Returns the basic-attack impact tick shared with its visual animation.
   if hero.class.heroSpec.reference.enabled:
-    let slow = if hero.frost.slowTicks > 0: 2000'i32 else: 0'i32
+    let slow = if hero.frost.slowTicks>0 or hero.winter.novaTicks>0 or hero.winter.fieldTicks>0: 2000'i32 else: 0'i32
     let speed = clamp(10000 + hero.rangerAgility + hero.dusk.duskAttackSpeed + hero.cinderAttackSpeed + hero.nightAttackSpeed + hero.emberAttackSpeed - hero.grove.groveSlow * 100 - hero.venom.attackSlow * 100 - slow,2000'i32,50000'i32)
     return millisecondsToTicks((int64(hero.class.heroSpec.reference.attackPointMilliseconds) *
       10000 + speed - 1) div speed)
@@ -2070,7 +2087,7 @@ proc heroMoveSpeed*(hero: Hero): int32 =
     (if hero.ember.shockTicks>0:hero.ember.shockPercent else:0) +
     hero.guardian.hungerMovePercent - (if hero.guardian.hungerTicks>0:8 else:0) +
     (if hero.guardian.victoryTicks>0:25 else:0) + (if hero.knight.rallyTicks > 0: 12 else: 0) -
-    (if hero.frost.slowTicks > 0: 30 else: 0)
+    (if hero.frost.slowTicks>0 or hero.winter.novaTicks>0 or hero.winter.fieldTicks>0:30 else:0)
   result = result * speedPercent div 100
   if hero.class.heroSpec.reference.enabled:
     result = clamp(result,referenceStep(100),referenceStep(522))
@@ -2579,7 +2596,7 @@ proc tryMove(
         (if footman.night.slowTicks>0:50 else:0) -
         (if footman.ember.shockTicks>0:footman.ember.shockPercent else:0) -
         (if footman.guardian.hungerTicks>0:8 else:0) + footman.dusk.duskMovePercent + (if footman.knight.rallyTicks > 0: 12 else: 0) -
-       (if footman.frost.slowTicks > 0: 30 else: 0)) div 100,
+       (if footman.frost.slowTicks>0 or footman.winter.novaTicks>0 or footman.winter.fieldTicks>0:30 else:0)) div 100,
        referenceStep(100),referenceStep(522)), WorldScale),
     BodyTurnRate,
     tilesWalkable
@@ -4159,7 +4176,7 @@ proc footmanAttackRange*(kind: CreepKind): int32 =
 proc footmanAttackTicks(unit: Footman): int32 =
   let base = footmanAttackTicks(unit.swingClip)
   let speed = max(2000'i32, 10000 + unit.dusk.duskAttackSpeed - unit.grove.groveSlow * 100 - unit.venom.attackSlow * 100 -
-    (if unit.frost.slowTicks > 0: 2000'i32 else: 0'i32))
+    (if unit.frost.slowTicks>0 or unit.winter.novaTicks>0 or unit.winter.fieldTicks>0:2000'i32 else:0'i32))
   (base * 10000 + speed - 1) div speed
 
 proc footmanHitTicks(unit: Footman): int32 =
@@ -4652,6 +4669,9 @@ proc updateNeutral(world: World, unit: var Footman,
       unit.animClip = runClip
       world.followCreepPath(unit, unit.home)
     return
+  if unit.winter.bindTicks>0:
+    unit.swingTicks= -1
+    return
   if camp.state != FightingCamp:
     unit.state = Marching
     unit.swingTicks = -1
@@ -4740,7 +4760,7 @@ proc updateFootman(world: World, footman: var Footman,
 
   if footman.camp == 0:
     footman.advanceWaypoints()
-  if footman.controls[StunControl].ends > world.tick:
+  if footman.controls[StunControl].ends > world.tick or footman.winter.bindTicks>0:
     footman.animClip = idleClip
     inc footman.animTicks
     return
@@ -5240,7 +5260,7 @@ proc regenHeroMana(world: World, hero: Hero, tick: int32) =
   if hero.class.heroSpec.reference.enabled:
     let r = hero.class.heroSpec.reference
     let intelligence = referenceAttribute(r.intelligence, r.intelligenceGrowth, hero.level)
-    let amount = fractionalRegen(1 + intelligence div 100 * 4 + (if hero.class==IronGuardian and hero.abilityLevels[PassiveAbility]>0:1 else:0), tick)
+    let amount = fractionalRegen(1 + intelligence div 100 * 4 + (if hero.class==IronGuardian and hero.abilityLevels[PassiveAbility]>0:1 else:0) + (if hero.winter.auraRank>0:Winterwell.abilitySpec(hero.winter.auraRank).bonusPercent else:0), tick)
     if amount > 0: world.restoreMana(hero, amount, hero.id, Regeneration, 0)
     return
   if rateDelta(4, tick) > 0 and hero.mana < hero.maxMana:
@@ -6784,12 +6804,15 @@ proc advanceSeveringVerdict(world:World,spell:var SpellCast) =
       world.hitTarget(UnitHit,target.id,spec.damage,hero.id,AbilityEffect,SeveringVerdict.ord.int32)
     spell.resolved=true
 
+proc resolveWinterSpell(world:World,spell:var SpellCast):bool
+
 proc resolveSpell(world: World, spell: var SpellCast) =
   ## Resolves one area or single-target impact exactly once.
   spell.resolved = true
   if spell.ability==GaleSlash:
     world.resolveUmbralStep(spell)
     return
+  if world.resolveWinterSpell(spell):return
   if world.resolveGuardianSpell(spell):return
   if world.resolveEmberSpell(spell):return
   if world.resolveVeilSpell(spell):return
@@ -6981,6 +7004,144 @@ proc advanceGroundShot(world: World, spell: var SpellCast) =
   elif world.tick >= spell.impact:
     spell.resolved = true
 
+proc updateWinterMechanics*(world:World) =
+  var best:array[Team,int32]
+  for hero in world.heroes:
+    if hero.class==FrostWarden and hero.hp>0 and hero.state!=Dying:
+      best[hero.team]=max(best[hero.team],hero.abilityLevels[PassiveAbility])
+  for hero in world.heroes:
+    hero.winter.novaTicks=max(0'i32,hero.winter.novaTicks-1)
+    hero.winter.fieldTicks=max(0'i32,hero.winter.fieldTicks-1)
+    hero.winter.bindTicks=0
+    if world.spellImmune(hero.id):
+      hero.winter.novaTicks=0;hero.winter.fieldTicks=0
+    hero.winter.auraTicks=max(0'i32,hero.winter.auraTicks-1)
+    if hero.winter.auraTicks==0:hero.winter.auraRank=0
+    if hero.hp>0 and best[hero.team]>=hero.winter.auraRank and best[hero.team]>0:
+      hero.winter.auraRank=best[hero.team]
+      hero.winter.auraTicks=ticks(2)
+    if hero.hp<=0:
+      hero.winter.novaTicks=0;hero.winter.fieldTicks=0
+      hero.winter.auraRank=0;hero.winter.auraTicks=0
+    if hero.class==FrostWarden:
+      let rank=hero.abilityLevels[PassiveAbility]
+      if rank>0:hero.winter.selfStarted=true
+      if hero.winter.selfStarted:
+        hero.winter.selfMilliseconds+=TickMilliseconds
+        while hero.winter.selfMilliseconds>=250:
+          hero.winter.selfMilliseconds-=250
+          if hero.hp>0 and hero.state!=Dying and rank>0:
+            hero.winter.selfRemainder+=(rank+1)*1250
+            let mana=hero.winter.selfRemainder div 10000
+            hero.winter.selfRemainder=hero.winter.selfRemainder mod 10000
+            if mana>0:world.restoreMana(hero,mana,hero.id,AbilityEffect,Winterwell.ord.int32)
+  for creep in world.footmen.mitems:
+    creep.winter.novaTicks=max(0'i32,creep.winter.novaTicks-1)
+    creep.winter.fieldTicks=max(0'i32,creep.winter.fieldTicks-1)
+    creep.winter.bindTicks=0
+    if world.spellImmune(creep.id):
+      creep.winter.novaTicks=0;creep.winter.fieldTicks=0
+  var write=0
+  var hits:seq[tuple[source,target:int32]]
+  for original in world.winterBinds:
+    var binding=original
+    let h=world.heroIndex(binding.target)
+    let c=world.footmanIndex(binding.target)
+    if h<0 and c<0:continue
+    if world.spellBlocked(binding.target,RimePrison):
+      if h>=0 and world.heroes[h].controls[RootControl].ends==binding.ends:
+        world.heroes[h].controls[RootControl]=ControlTimer()
+      elif c>=0 and world.footmen[c].controls[RootControl].ends==binding.ends:
+        world.footmen[c].controls[RootControl]=ControlTimer()
+      continue
+    let life=if h>=0:world.heroes[h].hp else:world.footmen[c].hp
+    let serial=if h>=0:world.heroes[h].venom.dispelSerial else:world.footmen[c].venom.dispelSerial
+    if life<=0 or serial!=binding.serial:continue
+    while world.tick>=binding.next and binding.next<binding.ends:
+      hits.add (binding.source,binding.target)
+      inc binding.pulses
+      binding.next=binding.started+millisecondsToTicks(1000*(binding.pulses+1))
+    if world.tick>=binding.ends:continue
+    if h>=0:world.heroes[h].winter.bindTicks=binding.ends-world.tick
+    else:world.footmen[c].winter.bindTicks=binding.ends-world.tick
+    world.winterBinds[write]=binding
+    inc write
+  world.winterBinds.setLen(write)
+  for hit in hits:world.hitTarget(UnitHit,hit.target,70,hit.source,AbilityEffect,RimePrison.ord.int32)
+
+proc resolveWinterSpell(world:World,spell:var SpellCast):bool =
+  if spell.ability notin {GlacialBloom,RimePrison}:return false
+  result=true
+  let caster=world.heroIndex(spell.heroId)
+  if caster<0:return
+  let team=world.heroes[caster].team
+  let spec=spell.ability.abilitySpec(spell.level)
+  if spell.ability==GlacialBloom:
+    template nova(unit:untyped,enemy:bool) =
+      if enemy and unit.hp>0 and unit.state!=Dying and
+          within(spell.position,unit.position,referenceDistance(400)) and not world.spellBlocked(unit.id,GlacialBloom):
+        unit.winter.novaTicks=max(unit.winter.novaTicks,spec.durationTicks)
+        world.hitTarget(UnitHit,unit.id,spec.damage,spell.heroId,AbilityEffect,GlacialBloom.ord.int32)
+    for hero in world.heroes:nova(hero,hero.team!=team)
+    for creep in world.footmen.mitems:nova(creep,creep.faction!=team.ord.int32)
+  else:
+    let h=world.heroIndex(spell.targetId)
+    let c=world.footmanIndex(spell.targetId)
+    if (h<0 and c<0) or world.spellBlocked(spell.targetId,RimePrison):return
+    let duration=if h>=0:spec.durationTicks else:ticks(10)
+    let serial=if h>=0:world.heroes[h].venom.dispelSerial else:world.footmen[c].venom.dispelSerial
+    for i in countdown(world.winterBinds.high,0):
+      if world.winterBinds[i].target==spell.targetId:world.winterBinds.delete(i)
+    world.winterBinds.add WinterBind(source:spell.heroId,target:spell.targetId,started:world.tick,
+      next:world.tick+millisecondsToTicks(1000),ends:world.tick+duration,serial:serial)
+    if h>=0:world.heroes[h].winter.bindTicks=duration
+    else:world.footmen[c].winter.bindTicks=duration
+    world.applyControl(spell.targetId,RootControl,duration,spell.heroId,RimePrison.ord.int32)
+    world.hitTarget(UnitHit,spell.targetId,70,spell.heroId,AbilityEffect,RimePrison.ord.int32)
+
+proc winterExplosionPoint*(world:World,center:WorldPoint,step:int32):WorldPoint =
+  # Source first timer evaluation is quadrant 2, then 3, 4, 1.
+  let milliDegrees=(step mod 4)*90000+world.rng.below(90000)
+  let angle=Fixed(int32(int64(milliDegrees)*int32(FixedPi) div 180000))
+  let dir=motions.direction(angle)
+  let radius=int64(140000+world.rng.below(570001))*WorldScale div 128000
+  result=center
+  result.x+=int32(int64(int32(dir.x))*radius div 65536)
+  result.z+=int32(int64(int32(dir.y))*radius div 65536)
+
+proc advanceShatterstorm(world:World,spell:var SpellCast) =
+  let i=world.heroIndex(spell.heroId)
+  if i<0:
+    spell.resolved=true
+    return
+  let hero=world.heroes[i]
+  let deadline=spell.effectStarted+ticks(7)
+  template finish() =
+    spell.resolved=true
+    spell.ends=world.tick+12
+    if hero.winter.channelEnds==deadline:hero.winter.channelEnds=0
+    if hero.castPoseUntil==deadline:hero.castPoseUntil=0
+  if hero.hp<=0 or hero.state==Dying or hero.castSerial!=spell.serial or
+      hero.castPoseUntil!=deadline or hero.controls[StunControl].ends>world.tick or
+      hero.controls[SilenceControl].ends>world.tick or hero.guardian.tauntTicks>0:
+    finish()
+    return
+  while spell.effectStep<70 and world.tick>=spell.effectStarted+millisecondsToTicks((spell.effectStep+1)*100):
+    inc spell.effectStep
+    let point=world.winterExplosionPoint(hero.position,spell.effectStep)
+    spell.position=point
+    template strike(unit:untyped,enemy:bool) =
+      if enemy and unit.hp>0 and unit.state!=Dying and not world.spellBlocked(unit.id,Shatterstorm):
+        if within(hero.position,unit.position,referenceDistance(710)):
+          unit.winter.fieldTicks=ticks(1)
+        if within(point,unit.position,referenceDistance(255)):
+          world.hitTarget(UnitHit,unit.id,spell.ability.abilitySpec(spell.level).damage,
+            hero.id,AbilityEffect,Shatterstorm.ord.int32)
+    for enemy in world.heroes:strike(enemy,enemy.team!=hero.team)
+    for creep in world.footmen.mitems:strike(creep,creep.faction!=hero.team.ord.int32)
+  if world.tick>=deadline:finish()
+  else:spell.ends=deadline+12
+
 proc releaseStormSpell*(world:World,spell:var SpellCast) =
   if spell.ability notin {CircuitSurge,SkyfireBolt,TempestReckoning}:return
   let index=world.heroIndex(spell.heroId)
@@ -7102,7 +7263,7 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     var target: WorldObject
     if not world.spellTarget(spell.targetId,target) or not target.alive or
         not world.visible(hero.team,target.position) or hero.mana < spec.manaCost or
-        (spell.ability!=TempestReckoning and world.spellBlocked(spell.targetId,spell.ability)):
+        (spell.ability notin {TempestReckoning,Shatterstorm} and world.spellBlocked(spell.targetId,spell.ability)):
       spell.resolved = true
       hero.castPoseUntil = 0
       return false
@@ -7121,6 +7282,10 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   spell.released = true
   spell.effectStarted=world.tick
   world.releaseStormSpell(spell)
+  if spell.ability==Shatterstorm:
+    hero.winter.channelEnds=world.tick+ticks(7)
+    hero.castPoseUntil=hero.winter.channelEnds
+    spell.ends=hero.winter.channelEnds+12
   if spell.ability==MothHex:world.venomSlow(spell.targetId,33)
   if spell.ability in {FrostLance, MeteorStrike, ArcaneMeteor}: hero.kindle()
   if spell.ability == FrostLance:
@@ -7236,7 +7401,9 @@ proc advanceSpells*(world: World) =
             world.casts[write] = spell
             inc write
           continue
-      if spell.ability in {CircuitSurge,SkyfireBolt,TempestReckoning}:
+      if spell.ability==Shatterstorm:
+        world.advanceShatterstorm(spell)
+      elif spell.ability in {CircuitSurge,SkyfireBolt,TempestReckoning}:
         world.advanceStormSpell(spell)
       elif spell.ability==VirulentSting:
         world.advanceVirulentSting(spell)
@@ -7292,7 +7459,7 @@ proc aimAbility*(
     if selected == 0 or not world.spellTarget(selected, target) or not target.alive:
       return ActionTargetUnavailable
     let ally = target.faction == hero.team.ord.int32
-    if ability!=TempestReckoning and world.spellBlocked(selected,ability): return ActionTargetUnavailable
+    if ability notin {TempestReckoning,Shatterstorm} and world.spellBlocked(selected,ability): return ActionTargetUnavailable
     if not spec.canTarget(ally): return ActionTargetUnavailable
     let creep = world.footmanIndex(selected)
     let unit = world.heroIndex(selected)
@@ -7916,6 +8083,12 @@ proc updateHero(world: World, hero: Hero) =
     world.regenHeroMana(hero, world.tick)
     return
 
+  if hero.winter.bindTicks>0:
+    hero.swingTicks= -1
+    hero.animClip=heroIdleClip
+    world.regenHeroMana(hero,world.tick)
+    return
+
   if hero.hasOrder and hero.activeOrder.kind == ActionAttackTarget:
     var target: WorldObject
     if not world.isAttackTarget(hero, hero.activeOrder.first) or
@@ -8242,6 +8415,8 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.heroTurnStart)
   hash.addHashy(world.rng)
   hash.addHashy(world.matchSeed)
+  hash.addHashy(world.winterBinds.len)
+  for binding in world.winterBinds:hash.addHashy(binding)
   hash.addHashy(world.stormSights.len)
   for sight in world.stormSights:hash.addHashy(sight)
   hash.addHashy(world.venomPoisons.len)
@@ -8309,6 +8484,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(hero.night)
     hash.addHashy(hero.ember)
     hash.addHashy(hero.guardian)
+    hash.addHashy(hero.winter)
     hash.addHashy(hero.venom)
     hash.addHashy(hero.mana)
     hash.addHashy(hero.maxMana)
@@ -8427,6 +8603,7 @@ proc stateHash*(game: Game): uint64 =
     hash.addHashy(footman.night)
     hash.addHashy(footman.ember)
     hash.addHashy(footman.guardian)
+    hash.addHashy(footman.winter)
     hash.addHashy(footman.venom)
     hash.addHashy(footman.hp)
     hash.addHashy(footman.state.ord)
@@ -8599,6 +8776,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   world.updateEmberMechanics()
   world.updateGuardianMechanics()
   world.updateVenomMechanics()
+  world.updateWinterMechanics()
   var stormWrite=0
   for sight in world.stormSights:
     if world.tick<sight.ends:

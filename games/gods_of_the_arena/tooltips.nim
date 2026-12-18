@@ -82,6 +82,22 @@ proc abilityDetails*(ability: Ability, rank: int32,
         "Locks onto the aimed map position. Affects targets in the area " &
           "at impact."
   case ability
+  of GlacialBloom:
+    result.subtitle=rankLabel & " / Ground area / Frost burst"
+    result.description="Blasts enemies within 400 reference units for magical damage, slowing movement by 30% and attacks by 20%. May be cast into fog."
+    result.rows.add ("Slow duration",seconds(spec.durationTicks))
+  of RimePrison:
+    result.subtitle=rankLabel & " / Selected enemy / Root and disarm"
+    result.description="Prevents movement and ordinary attacks while dealing 70 magical damage per second. The victim can still cast spells. Regular creeps are bound for ten seconds."
+    result.rows.add ("Hero duration",seconds(spec.durationTicks))
+  of Winterwell:
+    result.subtitle=rankLabel & " / Passive / Global mana support"
+    result.description="Allied heroes gain flat mana regeneration across the arena. You gain a second equal amount in quarter-second pulses. Multiple auras use the strongest rank."
+    result.rows.add ("Allied mana per second",$(spec.bonusPercent div 100) & (if spec.bonusPercent mod 100>0:".5" else:""))
+  of Shatterstorm:
+    result.subtitle=rankLabel & " / Self cast / Seven-second channel"
+    result.description="Channels repeated random icy explosions around you. Each explosion damages enemies within 255 reference units. Enemies within 710 are slowed by 30% movement and 20% attack speed. Moving, stopping, recasting, stun, silence or death ends the channel."
+    result.rows.add ("Damage per explosion",$spec.damage)
   of CircuitSurge:
     result.subtitle=rankLabel & " / Selected enemy / Chained lightning"
     result.description="Strikes the selected enemy, then jumps to nearby visible enemies within 500 reference units. Each enemy is hit once for full magical damage. Each jump takes a quarter second."

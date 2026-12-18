@@ -245,7 +245,7 @@ Their normal movement and combat logic runs after drafting.
 
 `selfClass` is -1 until your pick. Class constants are `VanguardKnight`,
 `Ranger`, `Arcanist`, `DruidWarden`, `DemonHunter`, `DeathKnight`,
-`Crossbowman`, `FrostRegent`, `Warlock`, `Berserker`, `IronGuardian`, `VenomArcher`, and `Stormcaller`, with IDs 0 through 12. `HeroClassCount` is 13; match seats remain 10.
+`Crossbowman`, `FrostRegent`, `Warlock`, `Berserker`, `IronGuardian`, `VenomArcher`, `Stormcaller`, and `FrostWarden`, with IDs 0 through 13. `HeroClassCount` is 14; match seats remain 10.
 Draft queries update immediately. Other sampled self data updates next
 turn. `worldTick` includes draft ticks for action replay timing.
 
@@ -620,7 +620,7 @@ See [the port notes](../../docs/gota-reborn-embermaw.md) for engine limits.
 
 ## Iron Guardian frontline kit
 
-Iron Guardian is class ID 10. There are thirteen hero choices and ten player
+Iron Guardian is class ID 10. There are fourteen hero choices and ten player
 seats; `HeroClassCount` reports the roster size. Q Iron Challenge forces
 nearby enemies to attack the caster and grants 40 armor for 1.5/2/2.5/3s.
 W Searing Grudge deals 15/21/27/33 magical damage each second for
@@ -636,7 +636,7 @@ See [the port notes](../../docs/gota-reborn-iron-guardian.md) for costs and limi
 
 ## Venom Archer poison kit
 
-Venom Archer is class ID 11; `HeroClassCount` is 13 while match seats remain 10.
+Venom Archer is class ID 11; `HeroClassCount` is 14 while match seats remain 10.
 Q Caustic Bolts is an autocast attack modifier: self-target toggles it, enemy
 selection orders one manually enhanced attack (600 range instead of 575).
 It costs 20 mana per fired attack, adds 1 physical damage, then deals
@@ -657,7 +657,7 @@ See [the port notes](../../docs/gota-reborn-venom-archer.md) for engine limits.
 
 ## Stormcaller lightning kit
 
-Stormcaller is class ID 12; `HeroClassCount` is 13 while match seats remain ten.
+Stormcaller is class ID 12; `HeroClassCount` is 14 while match seats remain ten.
 Q Circuit Surge chains 85/100/115/145 magical damage through 5/7/9/15 visible
 units, with 500 jump radius and no repeated targets. Cast range 700, mana
 65/70/75/80, cooldown 1.75s. W Skyfire Bolt deals 100/175/275/350 delayed
@@ -673,6 +673,27 @@ spell damage. Spell immunity blocks damage; the self-cast R is still usable.
 See [the port notes](../../docs/gota-reborn-stormcaller.md) for native vision,
 invisibility, dummy-unit and timing limitations. The reference policies use R
 when a useful visible enemy is available; its engine target cohort is global.
+
+## Frost Warden support kit
+
+Frost Warden is class ID 13; `HeroClassCount` is 14 with ten match seats.
+Q Glacial Bloom is a ground-targeted 400-radius burst for 100/150/200/250 magical
+damage, slowing movement 30% and attacks 20% for 3.5/4/4.5/5s. Range 700, mana
+100/120/140/160, cooldown 15s. W Rime Prison roots and disarms an enemy while
+allowing spells, dealing 70 magical damage per second. Hero duration
+1.5/2/2.5/3s; regular creeps ten seconds. Range 500, mana 115/125/140/150,
+cooldown 10s. Passive E Winterwell grants allies globally 1/1.5/2/2.5 mana per
+second, with an equal additional amount on the caster through quarter-second
+pulses. The strongest allied aura applies; their flat regeneration does not stack.
+R Shatterstorm channels seven seconds of random explosions every 0.1s, each
+hitting a 255-radius area for 105/170/250 magical damage. Explosion centers are
+140–710 units away in rotating quadrants. Enemies within 710 are slowed 30%
+in movement and 20% in attacks. Mana 200/400/600, cooldown 150/120/90s.
+Q/W/E gates are 1/3/5/7; R 6/11/16. Active skills use the 0.3s cast point.
+The existing channel field now also reports the ultimate; policies should wait
+or deliberately cancel it with an order. Stun, silence and death interrupt it.
+See [the port notes](../../docs/gota-reborn-frost-warden.md) for native aura timing,
+creep categories, root pulse clocks and final channel callback approximations.
 
 ## Crowd control
 

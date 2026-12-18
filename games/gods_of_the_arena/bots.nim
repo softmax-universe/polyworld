@@ -1051,7 +1051,7 @@ proc runHeroScript(game: Game, index: int) =
       vm.runtime.setData(heroDataIds[DataSelfPortalCooldown],
         max(0'i32, hero.portalCooldownEnds - game.world.tick))
       vm.runtime.setData(heroDataIds[DataSelfChannelTicks],
-        max(0'i32, hero.portalEnds - game.world.tick))
+        game.world.heroChannelTicks(hero))
       vm.runtime.setData(heroDataIds[DataSelfStunTicks],
         max(0'i32, hero.controls[StunControl].ends - game.world.tick))
       vm.runtime.setData(heroDataIds[DataSelfSilenceTicks],

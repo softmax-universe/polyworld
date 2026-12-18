@@ -1,8 +1,40 @@
 import
-  std/[os, strutils, tempfiles],
-  polyworld/tapes,
-  ../[bots, content, controls, game, multiplayer, presets, replaystores,
+  std/[json, os, strutils, tempfiles],
+  polyworld/[recordings, tapes],
+  ../[bots, content, controls, game, multiplayer, presets, recordingexports, replaystores,
     replays, sim]
+
+proc testPrivateExport(directory: string, partial: ReplayData) =
+  let
+    path = directory / "match.replay"
+    target = directory / "export"
+    request = RecordingRequest(matchId: "test", startedAtMs: 1_800_000_000_000,
+      seats: @[RecordingSeat.Human, RecordingSeat.Basic])
+  saveReplay(path, partial)
+  let id = exportRecording(path, target, request, verifyLvd)
+  doAssert verifyRecording(target, verifyLvd) == id
+  doAssert readFile(target / "lvd.replay") == readFile(path)
+  let
+    manifest = readFile(target / "manifest.json")
+    events = readFile(target / "events.ndjson")
+    summary = parseJson(manifest)["game"]
+  doAssert summary["outcome"].getStr() == "truncated"
+  doAssert summary["stateHashCoverage"]["verifiedThroughTick"].getInt() == partial.hashes.len
+  for projection in [manifest, events]:
+    for player in partial.config.players:
+      doAssert player.name notin projection
+    for action in partial.actions:
+      if action.kind == ActionChat:
+        doAssert action.text notin projection
+
+  writeFile(target / "events.ndjson", "")
+  var rejected = false
+  try:
+    discard exportRecording(path, target, request, verifyLvd)
+  except ReplayError:
+    rejected = true
+  doAssert rejected, "A retry must detect a conflicting export."
+  doAssert readFile(target / "events.ndjson").len == 0
 
 proc testRecordingLibrary() =
   ## Saves a real match and retains its complete actions and metrics on rewind.
@@ -125,6 +157,7 @@ proc testRecordingLibrary() =
   except ReplayError:
     rejected = true
   doAssert rejected, "An absent match must be reported before saving."
+  testPrivateExport(directory, partial)
 
 testRecordingLibrary()
 echo "LvD match recording, library playback, rewind retention, and errors passed."

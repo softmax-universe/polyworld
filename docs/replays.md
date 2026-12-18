@@ -56,3 +56,82 @@ Shared behavior tests live in `tests/test_replaysettings.nim`,
 `tests/test_replay_browser.nim`.
 Each game's tests retain coverage of its actual
 recording, save/load, replay hashes, and native menu rendering.
+
+## Offline match recordings
+
+Polyworld owns the evidence of what happened in a game. A game adapter
+validates its native replay, reconstructs the match with the matching game
+version, and checks every recorded tick before exporting a recording. A
+valid replay can end early when someone leaves. Keep its recorded extent
+separate from the question of whether the game reached an outcome.
+
+Export is an explicit local operation on a saved replay. It runs outside
+simulation, controller, networking, and reconnect loops. Ordinary saves,
+playback, and browser storage keep their existing formats and behavior. A
+host pinned to another game version must verify its tapes with that version.
+
+The recording binds an exact replay artifact to a match and producer, with
+byte length and SHA-256 for integrity. Use the same match and producer IDs
+when retrying an export. Separate matches can have identical replay bytes.
+Use the tape order to distinguish actions at the same tick and keep silent
+seats in the roster. A tape alone cannot establish a controller's identity,
+the contents of a model request, or whether anyone read a message.
+
+Treat the recording as private. A native replay can contain names, bot
+file names, and direct chat. The projection omits these fields. The exporter
+does not send recordings or carry service credentials. A separate authorized
+importer is responsible for consent, participant bindings, and delivery to
+Traces. Traces owns ingestion and storage. Dataset releases select evidence
+from Traces under their own access rules.
+
+### Export and check a recording
+
+Build the command-line tool from the repository root. This example uses a
+four-second Light vs Dark game with two BASIC players.
+
+```sh
+nim c -d:headless -o:tmp/lvd games/light_vs_dark/lvd.nim
+nim c -d:headless -o:tmp/recording tools/recording.nim
+match=$(uuidgen)
+started=$(date +%s)000
+tmp/lvd --bot games/light_vs_dark/players/base.bas:2 --seconds 4 --record "tmp/$match.replay"
+tmp/recording export "tmp/$match.replay" "tmp/$match" \
+  --match "$match" --started-at-ms "$started" --seats basic,basic
+tmp/recording verify "tmp/$match"
+```
+
+Use a new opaque ID for each match. Supply its original Unix start time in
+milliseconds and one controller kind per seat in native order. The allowed
+kinds are `human`, `basic`, `agent`, `aide`, and `cogent`. These declarations
+do not attest identity or permission. Start time anchors a simulation
+clock. For Cards and Casters, each tick counts an action, so event times
+stay at that anchor and sequence numbers preserve order.
+
+The exporter supports current Light vs Dark, Gods of the Arena, and Cards
+and Casters replays up to 25 MiB. It rejects zero-tick, incompatible, or
+divergent tapes. It writes a new directory containing the original
+`.replay`, `events.ndjson`, and `manifest.json`. A repeated export reuses
+identical files and refuses conflicting contents. Verification replays the
+native bytes and checks the reconstructed projection and manifest. This
+checks consistency. It cannot authenticate the person who supplied a file.
+
+The optional [Traces CLI](https://github.com/softmax-universe/trace-factory)
+can independently check file integrity offline with
+`tracesctl verify-recording "tmp/$match"`. Use Polyworld’s `recording verify`
+for deterministic game playback.
+
+`manifest.json` version 1 binds the native artifact and the version 2
+Traces events to the same `rec_<match>`. A report of complete hash coverage
+means every saved tick checked out. An unfinished game still has a
+`truncated` outcome. Each `native_actions` event holds up to 1,024 rows
+ordered by the original zero-based action index starting at `startIndex`.
+Each row contains a tick, zero-based seat, and native numeric action kind.
+Seat `-1` denotes a system notice. The recorded game and tape versions
+identify the matching action definitions. Only the native artifact contains
+the full payloads.
+
+To support another game, add a game-owned `recordingexports.nim` adapter
+and register the existing replay header identifier in `tools/recording.nim`.
+The adapter must reject leftover actions, missing ticks, and state hash
+mismatches before returning a `VerifiedReplay`. Shared projection, bounds,
+file integrity, and publication live in `polyworld/recordings.nim`.

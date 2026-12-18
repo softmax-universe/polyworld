@@ -529,168 +529,92 @@
       </div>
 
       <div class="roster">
-        <!-- Vanguard Knight -->
+        <!-- Stormbound Knight -->
         <article class="hero-card" id="vanguard-knight">
           <div class="hero-head">
             <div class="portrait blue">
-              <img src="../../../../polyworld_art/characters/chargen/portraits/vanguard_knight.profile.png" alt="Vanguard Knight">
-              <div class="lvl">1-20</div>
+              <img src="../../../../polyworld_art/characters/chargen/portraits/vanguard_knight.profile.png" alt="Stormbound Knight">
+              <div class="lvl">1–25</div>
             </div>
             <div>
               <div class="team blue">BLUE TEAM</div>
-              <h3>VANGUARD KNIGHT</h3>
-              <div class="role" style="color:var(--blue)">MELEE · FRONTLINE PROTECTOR</div>
+              <h3>STORMBOUND KNIGHT</h3>
+              <div class="role" style="color:var(--blue)">MELEE · ARMORED INITIATOR</div>
               <div class="stats">
-                <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>451 → 4745</b><span class="muted">HP +226/LVL</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/mana.png" alt=""><div><b>107 → 401</b><span class="muted">MANA · LEVEL 1 → 20</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>33 → 261</b><span class="muted">BASIC DAMAGE +12/LVL</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>1.17</b><span class="muted">RANGE</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>2.27 → 2.57</b><span class="muted">MOVE</span></div></div>
-                <div class="stat"><img src="../../../../polyworld_art/icons/damage.png" alt=""><div><b>0.89</b><span class="muted">ATTACKS / S</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>587 → 1803</b><span class="muted">HP · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/mana.png" alt=""><div><b>182 → 585</b><span class="muted">MANA · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>55 → 119</b><span class="muted">AVERAGE BASIC DAMAGE · LEVEL 1 → 25</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>128</b><span class="muted">MELEE RANGE · REFERENCE UNITS</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>295</b><span class="muted">REFERENCE UNITS / S</span></div></div>
+                <div class="stat"><img src="../../../../polyworld_art/icons/damage.png" alt=""><div><b>1.7s</b><span class="muted">BASE ATTACK TIME · BEFORE HASTE</span></div></div>
               </div>
-              <div class="bars">
-                <div class="bar hp"><i style="width:100%"></i><div class="bar-label"><span>HEALTH</span><span>451 → 4745</span></div></div>
-                <div class="bar mp"><i style="width:48%"></i><div class="bar-label"><span>MANA</span><span>107 → 401</span></div></div>
-              </div>
+              <p>Primary strength 23 + 2.7/level · Agility 21 + 2/level · Intelligence 14 + 1.3/level. Level-one armor 1.94. Base health regeneration 0.25 HP/s before attributes.</p>
+              <p>Spend skill points: Q/W/E ranks unlock at levels 1/3/5/7, R at 6/11/16. Spell strength follows learned rank. Distances use reference units (128 per terrain tile). Active skills have a 0.3s cast point; scheduled callbacks resolve on 30ms simulation steps.</p>
             </div>
           </div>
           <div class="abilities">
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/firebrand_sword.png" alt="" loading="lazy">
-                  <kbd class="key">Q</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="11"/><path class="icon-line" d="M24 5v10m0 18v10M5 24h10m18 0h10"/><circle class="icon-core" cx="24" cy="24" r="3"/></svg>
-                  <div><span>Affects</span><b>Single target</b></div>
-                </div>
-              </div>
-              <h4>Firebrand Sword</h4>
-              <p class="cast-type">Melee</p>
-              <p>Stuns enemy heroes and creeps for 0.5 seconds. Duration does not scale with rank.</p>
-              <table class="ability-levels" aria-label="Firebrand Sword spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/thunderbrand.png" alt="Thunderbrand" loading="lazy"><kbd class="key">Q</kbd></div></div>
+              <h4>Thunderbrand</h4>
+              <p class="cast-type">Selected enemy / homing area stun</p>
+              <table class="ability-levels" aria-label="Thunderbrand ranks">
+                <caption>Learned rank values · damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Magical damage</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>37</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>55</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>74</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>92</td></tr>
+                  <tr><th scope="row">1</th><td>1</td><td>100</td></tr>
+                  <tr><th scope="row">2</th><td>3</td><td>175</td></tr>
+                  <tr><th scope="row">3</th><td>5</td><td>250</td></tr>
+                  <tr><th scope="row">4</th><td>7</td><td>325</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>20</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>3</span><span class="ability-charge-pips" aria-hidden="true"><span></span><span></span><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>2s</dd></div>
-                <div><dt>Recharge</dt><dd>12s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>Instant</dd></div>
-                <div><dt>Cast range</dt><dd>2 tiles</dd></div>
-              </dl>
-              <p class="bonus">Strike one enemy at close range. Aim at empty ground to swing into space.</p>
+              <p class="bonus">140 mana, 15s cooldown, 600 cast range. On impact, damages and stuns enemies within 280 of the selected target for 2s. Follows its target even after that target dies, so nearby survivors can still be hit. Excludes allies and buildings.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/inferno_aegis.png" alt="" loading="lazy">
-                  <kbd class="key">W</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="18"/></svg>
-                  <div><span>Footprint</span><b>Circle</b></div>
-                </div>
-              </div>
-              <h4>Inferno Aegis</h4>
-              <p class="cast-type">Area cast</p>
-              <table class="ability-levels" aria-label="Inferno Aegis spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Healing</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/sweeping_edge.png" alt="Sweeping Edge" loading="lazy"><kbd class="key">W</kbd></div></div>
+              <h4>Sweeping Edge</h4>
+              <p class="cast-type">Passive melee cleave</p>
+              <table class="ability-levels" aria-label="Sweeping Edge ranks">
+                <caption>Learned rank values · damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Attack damage splashed</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>50 HP</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>75 HP</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>100 HP</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>125 HP</td></tr>
+                  <tr><th scope="row">1</th><td>1</td><td>20%</td></tr>
+                  <tr><th scope="row">2</th><td>3</td><td>35%</td></tr>
+                  <tr><th scope="row">3</th><td>5</td><td>50%</td></tr>
+                  <tr><th scope="row">4</th><td>7</td><td>65%</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>35</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>10s</dd></div>
-                <div><dt>Recharge</dt><dd>10s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>0.5s</dd></div>
-                <div><dt>Cast range</dt><dd>2.33 tiles</dd></div>
-                <div><dt>Radius</dt><dd>2.33 tiles</dd></div>
-                <div><dt>Visual effect</dt><dd>Circle</dd></div>
-              </dl>
-              <p class="bonus">Centered on you. Heals all allied heroes in the circle at impact.</p>
+              <p class="bonus">Ordinary melee hits splash enemies in a 300-radius circle ahead of the attacker. Ignores secondary armor and excludes the primary victim, allies and buildings. No cast command or mana cost.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/lion_guard.png" alt="" loading="lazy">
-                  <kbd class="key">E</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><circle class="icon-core" cx="24" cy="24" r="4"/></svg>
-                  <div><span>Affects</span><b>Self</b></div>
-                </div>
-              </div>
-              <h4>Lion Guard</h4>
-              <p class="cast-type">Self cast</p>
-              <table class="ability-levels" aria-label="Lion Guard spell levels">
-                <caption>Base rank values · 4 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Healing</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/rallying_cry.png" alt="Rallying Cry" loading="lazy"><kbd class="key">E</kbd></div></div>
+              <h4>Rallying Cry</h4>
+              <p class="cast-type">Self cast / nearby allied units</p>
+              <table class="ability-levels" aria-label="Rallying Cry ranks">
+                <caption>Learned rank values · damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Armor</th><th scope="col">Cooldown</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>1</td><td>28 HP</td></tr>
-                  <tr><th scope="row">2</th><td>3</td><td>42 HP</td></tr>
-                  <tr><th scope="row">3</th><td>5</td><td>56 HP</td></tr>
-                  <tr><th scope="row">4</th><td>7</td><td>70 HP</td></tr>
+                  <tr><th scope="row">1</th><td>1</td><td>4</td><td>36s</td></tr>
+                  <tr><th scope="row">2</th><td>3</td><td>8</td><td>30s</td></tr>
+                  <tr><th scope="row">3</th><td>5</td><td>12</td><td>24s</td></tr>
+                  <tr><th scope="row">4</th><td>7</td><td>16</td><td>18s</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>0</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>8s</dd></div>
-                <div><dt>Recharge</dt><dd>8s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>Instant</dd></div>
-              </dl>
-              <p class="bonus">Restores your health.</p>
+              <p class="bonus">25 mana. Grants you and living allied heroes and creeps within 925 the listed armor and 12% movement for seven seconds.</p>
             </article>
             <article class="ability">
-              <div class="ability-head">
-                <div class="ability-art">
-                  <img src="../../../../polyworld_art/abilities/blazing_blade.png" alt="" loading="lazy">
-                  <kbd class="key">R</kbd>
-                </div>
-                <div class="footprint">
-                  <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 41L6 10a36 36 0 0 1 36 0Z"/></svg>
-                  <div><span>Footprint</span><b>Sector</b></div>
-                </div>
-              </div>
-              <h4>Blazing Blade</h4>
-              <p class="cast-type">Area cast</p>
-              <p>Stuns enemy heroes and creeps for 1 second. Duration does not scale with rank.</p>
-              <table class="ability-levels" aria-label="Blazing Blade spell levels">
-                <caption>Base rank values · 3 ranks · before hero-level bonus</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Damage</th></tr></thead>
+              <div class="ability-head"><div class="ability-art"><img src="../../../../polyworld_art/abilities/titans_might.png" alt="Titan's Might" loading="lazy"><kbd class="key">R</kbd></div></div>
+              <h4>Titan's Might</h4>
+              <p class="cast-type">Self cast / temporary attack damage</p>
+              <table class="ability-levels" aria-label="Titan's Might ranks">
+                <caption>Learned rank values · damage before mitigation</caption>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Hero level</th><th scope="col">Bonus base attack damage</th><th scope="col">Mana</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">1</th><td>6</td><td>204</td></tr>
-                  <tr><th scope="row">2</th><td>12</td><td>306</td></tr>
-                  <tr><th scope="row">3</th><td>18</td><td>408</td></tr>
+                  <tr><th scope="row">1</th><td>6</td><td>100%</td><td>100</td></tr>
+                  <tr><th scope="row">2</th><td>11</td><td>150%</td><td>150</td></tr>
+                  <tr><th scope="row">3</th><td>16</td><td>200%</td><td>200</td></tr>
                 </tbody>
               </table>
-              <dl class="ability-stats">
-                <div><dt>Mana cost</dt><dd>70</dd></div>
-                <div><dt>Charges</dt><dd class="ability-charges"><span>1</span><span class="ability-charge-pips" aria-hidden="true"><span></span></span></dd></div>
-                <div><dt>Cast cooldown</dt><dd>20s</dd></div>
-                <div><dt>Recharge</dt><dd>20s / charge</dd></div>
-                <div><dt>Cast delay</dt><dd>0.25s</dd></div>
-                <div><dt>Cast range</dt><dd>3 tiles</dd></div>
-                <div><dt>Radius</dt><dd>3 tiles</dd></div>
-                <div><dt>Angle</dt><dd>120°</dd></div>
-                <div><dt>Visual effect</dt><dd>Arc</dd></div>
-              </dl>
-              <p class="bonus">Starts at your position, facing your aim. Hits all enemies in the sector at impact.</p>
+              <p class="bonus">80s cooldown, 25s duration from release. Bonus begins after a scripted 0.31s delay. Multiplies rolled base damage and primary-attribute damage; flat item damage is added afterward. Does not stun or deal area spell damage.</p>
             </article>
           </div>
         </article>

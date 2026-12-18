@@ -87,7 +87,8 @@ Validation includes the dedicated Stormbound Knight tests, content, spells,
 controls, progression, shared leveling, base bot, Frost Regent, drafts,
 tooltips and replay tests, plus a native client build. Replay-event builds also
 exercise the event path; an invalid old sacrifice event identifier was corrected
-to the existing Death event. Gameplay replay version is 94; tape format stays 9.
+to the existing Death event. The original port used gameplay replay version 94; the projectile follow-up
+uses 113. Tape format stays 9.
 
 The current color paintings pass ability-art dimension, substantive-color and
 matching-description checks. The complete square paintings were visually
@@ -106,5 +107,44 @@ preserves fractional cleave damage at 1/10000 HP precision.
 The turn-rate scalar uses GotA steering. Native transformation visual timing,
 dispels, spell block, illusions, spell immunity and special Warcraft target
 categories are not fully modeled. Attribute Bonus training and reference item
-stats remain separate migrations. The other eight unported heroes retain
-GotA's temporary stat tables; this commit does not invent their reference data.
+stats remain separate migrations. All fifteen approved core hero kits have
+since been ported; this does not establish complete engine or match parity.
+
+## Scripted projectile follow-up — gameplay 113
+
+HS3 registers HN3 on a repeating **0.035-second** timer and snapshots rank.
+HN3 moves the projectile **1000 × 0.035 = 35 reference units** toward the
+selected unit, then checks whether the new position is within one such step.
+Arrival is therefore a post-movement check, not a 30ms native missile step.
+The adapter now derives callback count from elapsed time since release,
+resolving due callbacks on 30ms steps without accumulated interval drift.
+A target 100 units away resolves on callback two (70ms, observed at 90ms).
+
+JYI/JWI retain and retrieve the selected unit handle without a life filter;
+HN3 likewise does not cancel for target death. Released hammers now continue
+toward dead hero or creep actors and run HM3's area blast at that target's
+current position. Dead targets take no damage, but eligible living neighbors
+still receive the authored full damage and stun. Caster death also does not
+cancel the released projectile. This does not permit beginning a new cast on
+a dead target. Ironbolt's separately inherited projectile keeps its prior rule.
+
+Target positions are sampled on GotA simulation steps; several callbacks
+caught up in one step observe the same published position. Fixed-point vector
+rounding, removed actor handles, native spell-block snapshot behavior and
+historical callback ordering remain adapters, not asserted Warcraft runtime
+parity. No later-patch numbers or reference terrain/artwork are introduced.
+
+The reference card and bot guide now show Stormbound Knight's actual renamed
+kit, stats, costs and gates. Obsolete claims that Thunderbrand stuns for 0.5s
+or that Titan's Might deals a damaging stun have been removed. Existing original
+colorful icons remain in use.
+
+Follow-up validation: the new flight regression failed on the old 30ms movement
+path and passes at all four Q ranks. It checks no movement before the first
+35ms callback, post-move arrival, a longer flight without interval drift, moving
+targets, dead hero/creep targets, surviving neighbors, caster death and snapshot/
+hash reproduction. Stormbound Knight, content, base, spells, abilities, replays,
+host, controls, tooltips, observations and Ironbolt passed (11 modules total),
+as did the native GotA build. The authoritative archive hash, script movement/
+arrival ordering, card image paths and embedded guide were verified. Reference
+archives and extracted source remain ignored and untracked.

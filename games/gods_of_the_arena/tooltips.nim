@@ -313,7 +313,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Automatic threshold", "Below 400 HP")
   of FirebrandSword:
     result.subtitle = rankLabel & " / Selected enemy"
-    result.description = "Throws a homing hammer. On impact it damages and stuns enemies around its target. Does not hit structures."
+    result.description = "Throws a homing hammer. On impact it damages and stuns enemies around its target. Keeps following a target that dies, so nearby survivors can still be hit. Does not hit structures."
     result.rows.add ("Blast radius", tiles(referenceDistance(280)))
   of LionGuard:
     result.subtitle = rankLabel & " / Passive / On basic melee hits"

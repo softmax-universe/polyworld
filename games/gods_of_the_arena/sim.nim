@@ -6365,6 +6365,26 @@ proc resolveKnightSpell(world: World, spell: var SpellCast): bool =
   else: discard
 
 proc advanceThunderbrand(world: World, spell: var SpellCast) =
+  # HN3 moves 1000 * 0.035 units, then checks arrival against that same step.
+  # It retains the selected unit handle without testing whether it is alive.
+  var target: WorldObject
+  if not world.spellTarget(spell.targetId, target):
+    spell.resolved = true
+    return
+  spell.ends = world.tick + ticks(1)
+  let callbacks = max(0'i32, world.tick - spell.effectStarted) * TickMilliseconds div 35
+  let step = referenceDistance(35)
+  while spell.effectStep < callbacks:
+    inc spell.effectStep
+    spell.position = spell.position + scaledPlanar(target.position - spell.position, step)
+    if within(spell.position, target.position, step):
+      discard world.resolveKnightSpell(spell)
+      spell.resolved = true
+      spell.impact = world.tick
+      spell.ends = world.tick + 12
+      break
+
+proc advanceFinalVerdict(world: World, spell: var SpellCast) =
   ## Homing projectile; the blast follows its victim instead of a frozen aim point.
   var target: WorldObject
   if not world.spellTarget(spell.targetId, target) or not target.alive:
@@ -6374,10 +6394,7 @@ proc advanceThunderbrand(world: World, spell: var SpellCast) =
   let step = referenceStep(1000)
   if within(spell.position, target.position, step):
     spell.position = target.position
-    if spell.ability == ClockworkCharge:
-      world.hitSpellTarget(spell,spell.targetId)
-    else:
-      discard world.resolveKnightSpell(spell)
+    world.hitSpellTarget(spell,spell.targetId)
     spell.resolved = true
     spell.impact = world.tick
     spell.ends = world.tick + 12
@@ -7643,8 +7660,10 @@ proc advanceSpells*(world: World) =
         world.advanceEmberwake(spell)
       elif spell.ability == SiegeScarab:
         world.advanceSplinterRain(spell)
-      elif spell.ability in {FirebrandSword, ClockworkCharge}:
+      elif spell.ability == FirebrandSword:
         world.advanceThunderbrand(spell)
+      elif spell.ability == ClockworkCharge:
+        world.advanceFinalVerdict(spell)
       elif spell.ability == BoundVoid:
         world.advanceWinterChain(spell)
       elif spell.ability.abilitySpec.casting == ProjectileCast and

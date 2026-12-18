@@ -210,4 +210,74 @@ block:
   doAssert secondary.hp == 10000 - primaryDamage * 65 div 100
   doAssert w.casts.len == 0
 
+echo "Checking authored 35ms projectile callbacks and post-move arrival"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  let hero=w.heroes[0]
+  hero.abilityLevels[PrimaryAbility]=rank
+  w.heroes[1].position=WorldPoint(x:referenceDistance(100))
+  w.heroes[3].position=WorldPoint(x:referenceDistance(350))
+  doAssert w.invoke(PrimaryAbility,105)
+  w.advance(millisecondsToTicks(300))
+  let launch=w.tick
+  doAssert w.casts[0].released and w.casts[0].effectStep==0
+  w.advance(1) # 30ms: no authored 35ms callback yet.
+  doAssert w.casts[0].position==hero.position and w.casts[0].effectStep==0
+  w.advance(1) # 60ms: first callback moved 35 reference units.
+  doAssert w.casts[0].effectStep==1 and not w.casts[0].resolved
+  doAssert w.casts[0].position.x==referenceDistance(35)
+  doAssert w.heroes[1].hp==10000
+  let snapshot=w.clone()
+  w.advance(1) # 90ms: second callback, distance 30 after moving to 70.
+  doAssert w.casts[0].resolved and w.casts[0].effectStep==2
+  doAssert w.casts[0].impact==launch+3
+  let damage=FirebrandSword.abilitySpec(rank).damage*75 div 100
+  doAssert w.heroes[1].hp==10000-damage and w.heroes[3].hp==10000-damage
+  doAssert w.heroes[1].controls[StunControl].ends>w.tick
+  let hash=Game(world:w).stateHash()
+  w.restore(snapshot);w.advance(1)
+  doAssert Game(world:w).stateHash()==hash
+
+block:
+  let w=fixture()
+  w.heroes[1].position=WorldPoint(x:referenceDistance(600))
+  doAssert w.invoke(PrimaryAbility,105)
+  w.advance(millisecondsToTicks(300))
+  w.advance(19) # 570ms contains sixteen 35ms callbacks, not nine 60ms ones.
+  doAssert not w.casts[0].resolved and w.casts[0].effectStep==16
+  doAssert w.heroes[1].hp==10000
+  w.advance(1)
+  doAssert w.casts[0].resolved and w.casts[0].effectStep==17
+block:
+  let w=fixture()
+  w.heroes[1].position=WorldPoint(x:referenceDistance(100))
+  doAssert w.invoke(PrimaryAbility,105)
+  w.advance(millisecondsToTicks(300))
+  w.advance(2)
+  w.heroes[1].position=WorldPoint(x:referenceDistance(200))
+  w.advance(1)
+  doAssert not w.casts[0].resolved and w.casts[0].effectStep==2
+  w.advance(3)
+  doAssert w.casts[0].resolved and w.casts[0].effectStep==5
+
+echo "Checking released hammer follows dead hero and creep handles"
+for creepTarget in [false,true]:
+  let w=fixture()
+  w.heroes[1].position=WorldPoint(x:referenceDistance(100))
+  w.heroes[3].position=WorldPoint(x:referenceDistance(200))
+  w.footmen.add Footman(id:1000,team:BlueTeam,hp:1000,
+    position:WorldPoint(x:referenceDistance(100)))
+  let id=if creepTarget:1000'i32 else:105'i32
+  doAssert w.invoke(PrimaryAbility,id)
+  w.advance(millisecondsToTicks(300))
+  if creepTarget:w.footmen[0].hp=0;w.footmen[0].state=Dying
+  else:w.heroes[1].hp=0;w.heroes[1].state=Dying
+  w.heroes[0].hp=0 # Release also survives the caster's death.
+  w.advance(3)
+  doAssert w.casts[0].resolved and w.casts[0].effectStep==2
+  doAssert w.heroes[3].hp==10000-325*75 div 100
+  doAssert w.heroes[3].controls[StunControl].ends>w.tick
+  if creepTarget:doAssert w.footmen[0].hp==0
+  else:doAssert w.heroes[1].hp==0
+
 echo "Stormbound Knight checks passed"

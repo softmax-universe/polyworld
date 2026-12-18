@@ -595,6 +595,31 @@ if selfRespawnTicks > 0 then
 end if
 ```
 
+## Stormbound Knight melee kit
+
+Stormbound Knight uses stable class token `VanguardKnight` (ID 0). Primary
+strength is 23 + 2.7/level, agility 21 + 2 and intelligence 14 + 1.3. At levels
+1/25, HP is 587/1803, mana 182/585 and average ordinary attack damage 55/119.
+Movement is 295 reference units/s and melee attack range 128 reference units.
+
+Q Thunderbrand costs 140 mana with a 15s cooldown and 600 range. Its homing
+projectile deals 100/175/250/325 magical damage and a two-second stun to
+eligible enemies within 280 of the selected target. It keeps following that
+target after death and can still hit nearby survivors. The scripted projectile
+moves 35 reference units per 35ms callback, checking arrival after movement;
+these callbacks quantize to the 30ms simulation clock without interval drift.
+W Sweeping Edge is passive: ordinary melee hits splash 20/35/50/65% damage
+in a 300-radius circle ahead of the attacker, ignoring secondary armor and
+excluding the primary victim, allies and structures. E Rallying Cry grants
+living allies within 925, including self and creeps, 4/8/12/16 armor and 12%
+movement for seven seconds. Mana is 25, cooldown 36/30/24/18s. R Titan's
+Might adds 100/150/200% rolled base/primary-attribute attack damage for 25s
+from release, with the bonus starting after 0.31s. Mana is 100/150/200 and
+cooldown 80s. Flat item damage is added afterward; R does not stun.
+Active skills use a 0.3s cast point. Q/W/E rank gates are 1/3/5/7, R 6/11/16.
+Hero levels grant attributes and ordinary damage without automatic spell damage
+amplification. See [port notes](../../docs/gota-reborn-stormbound-knight.md).
+
 ## Duskwarden protective melee kit
 
 Duskwarden uses stable class token `DeathKnight` (ID 5). Primary strength is
@@ -775,8 +800,7 @@ pause, transformation, mana overflow, visibility and unit-category limitations.
 
 | Hero | Ability | Effect | Base rank-one damage, before hero-level bonus |
 | --- | --- | --- | --- |
-| Vanguard | Q: Firebrand Sword | Stun for 0.5 seconds | 37 |
-| Vanguard | R: Blazing Blade | Stun for 1 second | 204 |
+| Stormbound Knight | Q: Thunderbrand | Area stun for 2 seconds | 100 |
 | Warlock | W: Dread Pact | Silence for 2 seconds | 84 |
 | Druid | R: Golem Seed | Root for 2 seconds | 49 |
 | Lich | W: Bone Marionette | Root for 1.5 seconds | 49 |

@@ -15,6 +15,7 @@ import
   test_buybacks,
   test_cameras,
   test_camps,
+  test_neutral_guards,
   test_boss_progression,
   test_boss_combat,
   test_backdoor,

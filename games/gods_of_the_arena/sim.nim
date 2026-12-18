@@ -762,7 +762,8 @@ const
   BarracksObjectKind = 5'i32
   NeutralObjectKind* = 6'i32
   NeutralAggroTiles* = 2'i32
-  NeutralLeash* = 12 * WorldScale
+  NeutralLeash* = referenceDistance(600) # war3mapMisc MaxGuardDistance
+  BossLeash* = 12 * WorldScale # Existing scripted boss-region adapter.
   CampRespawnRadius* = 3 * WorldScale
   CampRespawnTicks* = ticks(60)
   NeutralHealth* = [100'i32, 180, 300]
@@ -838,8 +839,20 @@ proc unitDamage*(unit: Footman): int32 =
   NeutralDamage[unit.campTier - 1] * (if unit.leader: 3 else: 2) div 2
 
 proc returning*(world: World, unit: Footman): bool =
-  ## Returning camp members cannot be damaged or interrupted.
+  ## Reports guard movement, independently of damage/target eligibility.
   unit.camp > 0 and world.camps[unit.camp - 1].state == ReturningCamp
+
+proc protectedReturn(world: World, unit: Footman): bool =
+  ## Preserve the separate scripted-boss adapter; ordinary guards stay vulnerable.
+  unit.boss and world.returning(unit)
+
+proc guardRange*(camp: Camp): int32 =
+  if camp.boss: BossLeash else: NeutralLeash
+
+proc guardHomeRadius(unit: Footman): int32 =
+  # Arrival tolerates the actor footprint around the generated home cell.
+  # Keep the separate boss-region adapter unchanged.
+  WorldScale div 2 + (if unit.boss: 0'i32 else: tilesToWorld(unit.body.radius, WorldScale))
 
 proc detects*(world: World, team: Team, point: WorldPoint): bool
 
@@ -852,7 +865,8 @@ proc hostile*(world: World, unit: Footman, team: Team,
   if unit.camp == 0:
     return unit.team != team
   let state = world.camps[unit.camp - 1].state
-  state == FightingCamp or (engageResting and state == RestingCamp)
+  state == FightingCamp or (state == ReturningCamp and not unit.boss) or
+    (engageResting and state == RestingCamp)
 
 proc startingForts(map: MapData): array[2, Fort] =
   ## Places both gods at the selected layout's fort centers.
@@ -1636,7 +1650,7 @@ proc applyRimeSlow(world: World, targetId, rank: int32) =
     world.heroes[hero].ranger.slowRank = rank
     world.heroes[hero].ranger.slowTicks = millisecondsToTicks(1500)
   elif creep >= 0 and world.footmen[creep].hp > 0 and world.footmen[creep].state != Dying and
-      not world.returning(world.footmen[creep]):
+      not world.protectedReturn(world.footmen[creep]):
     world.footmen[creep].ranger.slowRank = rank
     world.footmen[creep].ranger.slowTicks = ticks(7)
 
@@ -1703,7 +1717,7 @@ proc updateGroveAura*(world:World) =
         unit.grove.auraTicks=ticks(4)
   for hero in world.heroes: receive(hero,hero.team.ord.int32)
   for creep in world.footmen.mitems:
-    if not world.returning(creep): receive(creep,creep.faction)
+    if not world.protectedReturn(creep): receive(creep,creep.faction)
 
 proc heroChannelTicks*(world:World,hero:Hero):int32 =
   result=max(0'i32,hero.portalEnds-world.tick)
@@ -1780,7 +1794,7 @@ proc applyEffect*(world: World, target: int32, effect: UnitEffect, duration: int
       world.interruptPortal(hero)
     receive(hero)
   let c = world.footmanIndex(target)
-  if c >= 0 and not world.returning(world.footmen[c]): receive(world.footmen[c])
+  if c >= 0 and not world.protectedReturn(world.footmen[c]): receive(world.footmen[c])
 
 proc dispelEffects*(world: World, target: int32, strength: DispelStrength,
     positive = true, negative = true): int =
@@ -1999,7 +2013,7 @@ proc scarDamage*(world:World,source,target:int32):int32 =
   let c=world.footmanIndex(target)
   if (h>=0 and (world.heroes[h].team==hero.team or world.heroes[h].hp<=0)) or
       (c>=0 and (world.footmen[c].faction==hero.team.ord.int32 or
-        world.footmen[c].hp<=0 or world.returning(world.footmen[c]))) or
+        world.footmen[c].hp<=0 or world.protectedReturn(world.footmen[c]))) or
       (h<0 and c<0):return
   let spec=RageCrucible.abilitySpec(hero.abilityLevels[PassiveAbility])
   var index= -1
@@ -3186,7 +3200,7 @@ proc applyForcedMovement*(world: World, target: int32, destination: WorldPoint,
     world.interruptPortal(hero)
     receive(hero)
   let c = world.footmanIndex(target)
-  if c >= 0 and not world.returning(world.footmen[c]): receive(world.footmen[c])
+  if c >= 0 and not world.protectedReturn(world.footmen[c]): receive(world.footmen[c])
 
 proc updateExtendedEffects*(world: World) =
   navigationWorld = world
@@ -4286,7 +4300,7 @@ proc applyControl*(
       world.interruptPortal(hero)
     return
   let creep = world.footmanIndex(targetId)
-  if creep >= 0 and not world.returning(world.footmen[creep]):
+  if creep >= 0 and not world.protectedReturn(world.footmen[creep]):
     affect(world.footmen[creep])
 
 proc heroActionError(world: World, hero: Hero, movement = false): ActionError =
@@ -5371,7 +5385,7 @@ proc campCanSee(unit: Footman, point: WorldPoint, radius: int32): bool =
   )
 
 proc returnCamp(world: World, index: int) =
-  ## Clears combat and control effects before the survivors walk home.
+  ## Clears combat before walking home; only the boss adapter clears controls.
   world.camps[index].state = ReturningCamp
   world.camps[index].targetId = 0
   for unit in world.footmen.mitems:
@@ -5380,7 +5394,7 @@ proc returnCamp(world: World, index: int) =
       unit.targetHeroId = 0
       unit.swingTicks = -1
       unit.damageLanded = false
-      unit.controls = default(typeof(unit.controls))
+      if world.camps[index].boss: unit.controls = default(typeof(unit.controls))
       unit.moveRevision = -1
   when defined(replayEvents):
     world.emit GameEvent(kind: CampReturning, detail: index.int32,
@@ -5396,7 +5410,7 @@ proc provokeCamp(world: World, index: int,
     best = int64.high
   template consider(candidateId: int32, point: WorldPoint) =
     ## Finds the closest visible intruder to any living camp member.
-    if within(point, camp.center, NeutralLeash):
+    if not camp.boss or within(point, camp.center, camp.guardRange):
       for unitSlot in targets.nearby(
         point.x,
         point.z,
@@ -5425,7 +5439,7 @@ proc provokeCamp(world: World, index: int,
   for unitSlot in targets.nearby(
     camp.center.x,
     camp.center.z,
-    NeutralLeash,
+    camp.guardRange,
     world.footmen.len
   ):
     let unit {.cursor.} = world.footmen[unitSlot]
@@ -5450,7 +5464,7 @@ proc blockedCamp(world: World, point: WorldPoint): bool =
     if within(ward.position, point, CampRespawnRadius): return true
 
 proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
-  ## Handles whole-group leashes, full resets, and delayed full-camp respawns.
+  ## Handles group guard returns, arrival and full-camp respawn deadlines.
   var activity = newSeq[tuple[alive: int, away, outside: bool]](
     world.camps.len)
   for unitSlot in 0 ..< world.footmen.len:
@@ -5460,9 +5474,10 @@ proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
     let index = unit.camp - 1
     inc activity[index].alive
     activity[index].away = activity[index].away or
-      not within(unit.position, unit.home, WorldScale div 2)
+      not within(unit.position, unit.home, unit.guardHomeRadius)
     activity[index].outside = activity[index].outside or
-      not within(unit.position, world.camps[index].center, NeutralLeash)
+      not within(unit.position, (if unit.boss: world.camps[index].center else: unit.home),
+        world.camps[index].guardRange)
   for index in 0 ..< world.camps.len:
     let camp = world.camps[index]
     let
@@ -5497,11 +5512,12 @@ proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
     elif camp.state == ReturningCamp and home:
       for unit in world.footmen.mitems:
         if unit.camp == index + 1 and unit.hp > 0:
-          when defined(replayEvents):
-            world.valueEvent(Healing, unit.id, unit.id, CampReset, 0,
-              unit.hp, unit.unitMaxHp, unit.unitMaxHp - unit.hp)
-          unit.hp = unit.unitMaxHp
-          unit.damageRemainder = 0
+          if camp.boss:
+            when defined(replayEvents):
+              world.valueEvent(Healing, unit.id, unit.id, CampReset, 0,
+                unit.hp, unit.unitMaxHp, unit.unitMaxHp - unit.hp)
+            unit.hp = unit.unitMaxHp
+            unit.damageRemainder = 0
           unit.movePath.setLen(0)
           unit.state = Marching
           unit.animClip = idleClip
@@ -5510,7 +5526,7 @@ proc updateCamps(world: World, targets: TargetSpace) {.measure.} =
       var target: WorldObject
       if outside or not world.spellTarget(camp.targetId, target) or
         not target.alive or target.faction == 2 or
-        not within(target.position, camp.center, NeutralLeash):
+        (camp.boss and not within(target.position, camp.center, camp.guardRange)):
           world.returnCamp(index)
       else:
         var seen = false
@@ -5537,7 +5553,7 @@ proc updateNeutral(world: World, unit: var Footman,
   inc unit.animTicks
   if camp.state == ReturningCamp:
     unit.state = Marching
-    if not within(unit.position, unit.home, WorldScale div 2):
+    if not within(unit.position, unit.home, unit.guardHomeRadius):
       unit.animClip = runClip
       world.followCreepPath(unit, unit.home)
     return
@@ -5555,7 +5571,7 @@ proc updateNeutral(world: World, unit: var Footman,
   template consider(id: int32, at: WorldPoint) =
     ## Chooses the nearest visible hero or lane creep while defending a camp.
     let radius = if id == camp.targetId: 12'i32 else: 5'i32
-    if within(at, camp.center, NeutralLeash) and unit.campCanSee(at, radius):
+    if (not camp.boss or within(at, camp.center, camp.guardRange)) and unit.campCanSee(at, radius):
       let distance = distanceSquared(unit.position, at)
       if distance < best or (distance == best and
         targetBefore(at, id, point, targetId, unit.team)):
@@ -6441,7 +6457,7 @@ proc hitTarget(
   of UnitHit:
     let creep = world.footmanIndex(target)
     if creep >= 0:
-      if world.footmen[creep].hp > 0 and not world.returning(world.footmen[creep]):
+      if world.footmen[creep].hp > 0 and not world.protectedReturn(world.footmen[creep]):
         let
           attacker = world.heroIndex(source)
           deny = attacker >= 0 and world.footmen[creep].camp == 0 and
@@ -6451,15 +6467,23 @@ proc hitTarget(
           return
         let camp {.cursor.} = world.footmen[creep].camp
         if camp > 0:
-          if world.camps[camp - 1].state == RestingCamp:
-            when defined(replayEvents):
-              world.emit GameEvent(kind: CampEngaged,
-                actor: world.eventEntity(source),
-                target: world.eventEntity(target),
-                detail: (camp - 1).int32, cause: cause, related: -1)
-          world.camps[camp - 1].state = FightingCamp
-          world.camps[camp - 1].targetId = source
-          world.camps[camp - 1].lastSeenTick = world.tick
+          var engage = true
+          if world.camps[camp - 1].state == ReturningCamp and not world.footmen[creep].boss:
+            var aggressor: WorldObject
+            let unit {.cursor.} = world.footmen[creep]
+            engage = within(unit.position, unit.home, NeutralLeash) and
+              world.spellTarget(source, aggressor) and aggressor.alive and
+              within(aggressor.position, unit.home, NeutralLeash)
+          if engage:
+            if world.camps[camp - 1].state != FightingCamp:
+              when defined(replayEvents):
+                world.emit GameEvent(kind: CampEngaged,
+                  actor: world.eventEntity(source),
+                  target: world.eventEntity(target),
+                  detail: (camp - 1).int32, cause: cause, related: -1)
+            world.camps[camp - 1].state = FightingCamp
+            world.camps[camp - 1].targetId = source
+            world.camps[camp - 1].lastSeenTick = world.tick
         world.winterImpact(world.footmen[creep], source, cause)
         let bonus=if cause==BasicAttack:world.scarDamage(source,target) else:0
         world.applyDamage(world.footmen[creep], damage+bonus, source, cause, detail, fraction)
@@ -6547,7 +6571,7 @@ proc applyKnightCleave*(world: World, hero: Hero, damage, targetId: int32,
   for other in world.footmen:
     cleave(other.id, other.position, tilesToWorld(other.body.radius, WorldScale),
       other.faction != hero.team.ord.int32,
-      other.hp > 0 and other.state != Dying and not world.returning(other))
+      other.hp > 0 and other.state != Dying and not world.protectedReturn(other))
 
 proc applyHeroHit(
     world: World,
@@ -7163,7 +7187,7 @@ proc spellTarget*(world: World, id: int32, value: var WorldObject): bool =
       kind: (if target.camp > 0: NeutralObjectKind else: FootmanObjectKind),
       team: target.team, position: target.position, hp: target.hp,
       alive: target.hp > 0 and target.state != Dying and
-        not world.returning(target))
+        not world.protectedReturn(target))
     return true
   let tower = buildingIndex(world, id)
   if tower >= 0:
@@ -7256,7 +7280,7 @@ proc resolveFrostSpell(world: World, spell: var SpellCast): bool =
     for i in 0 ..< world.footmen.len:
       let other = world.footmen[i]
       blast(other.id, other.position, other.faction != hero.team.ord.int32,
-        other.hp > 0 and other.state != Dying and not world.returning(other))
+        other.hp > 0 and other.state != Dying and not world.protectedReturn(other))
   of FrostSigil:
     let index = world.heroIndex(spell.targetId)
     let creep = world.footmanIndex(spell.targetId)
@@ -7363,7 +7387,7 @@ proc burstShell*(world: World, targetId: int32) =
     blast(other.id, other.position, other.team != team, other.hp > 0 and other.state != Dying)
   for other in world.footmen:
     blast(other.id, other.position, other.faction != team.ord.int32,
-      other.hp > 0 and other.state != Dying and not world.returning(other))
+      other.hp > 0 and other.state != Dying and not world.protectedReturn(other))
 
 proc resolveDuskSpell(world: World, spell: var SpellCast): bool =
   if spell.ability notin {AfterlightSickle, WitheringIdol, DarkEclipse}: return false
@@ -7432,7 +7456,7 @@ proc resolveKnightSpell(world: World, spell: var SpellCast): bool =
       blast(other.id, other.position, other.team != hero.team, other.hp > 0 and other.state != Dying)
     for other in world.footmen:
       blast(other.id, other.position, other.faction != hero.team.ord.int32,
-        other.hp > 0 and other.state != Dying and not world.returning(other))
+        other.hp > 0 and other.state != Dying and not world.protectedReturn(other))
   of InfernoAegis:
     template rally(unit: untyped) =
       if unit.hp > 0 and unit.state != Dying and
@@ -7499,7 +7523,7 @@ proc resolveHushfield(world: World, spell: SpellCast) =
     hush(hero.id,hero.position,hero.team != team,hero.hp > 0 and hero.state != Dying)
   for creep in world.footmen:
     hush(creep.id,creep.position,creep.faction != team.ord.int32,
-      creep.hp > 0 and creep.state != Dying and not world.returning(creep))
+      creep.hp > 0 and creep.state != Dying and not world.protectedReturn(creep))
 
 proc advanceSplinterRain(world: World, spell: var SpellCast) =
   let caster = world.heroIndex(spell.heroId)
@@ -7530,7 +7554,7 @@ proc advanceSplinterRain(world: World, spell: var SpellCast) =
     for hero in world.heroes:
       pulse(hero, hero.team != team)
     for creep in world.footmen.mitems:
-      if not world.returning(creep): pulse(creep, creep.faction != team.ord.int32)
+      if not world.protectedReturn(creep): pulse(creep, creep.faction != team.ord.int32)
     for building in world.buildings:
       if building.team != team and building.hp > 0 and world.buildingExposed(building) and
           within(spell.position,building.position,referenceDistance(425)):
@@ -7710,7 +7734,7 @@ proc resolveVeilSpell(world:World,spell:SpellCast):bool =
         world.hitTarget(UnitHit,enemy.id,spec.damage,hero.id,AbilityEffect,AetherSiphon.ord.int32)
     for enemy in world.heroes:burst(enemy,enemy.team!=hero.team)
     for enemy in world.footmen:
-      if not world.returning(enemy):burst(enemy,enemy.faction!=hero.team.ord.int32)
+      if not world.protectedReturn(enemy):burst(enemy,enemy.faction!=hero.team.ord.int32)
   proc nextPatient(point:WorldPoint):int32 =
     var candidates:seq[int32]
     for unit in world.heroes:
@@ -7719,7 +7743,7 @@ proc resolveVeilSpell(world:World,spell:SpellCast):bool =
         candidates.add unit.id
     for unit in world.footmen:
       if unit.faction==hero.team.ord.int32 and unit.hp>0 and unit.state!=Dying and unit.id notin visited and
-          not world.returning(unit) and world.visible(hero.team,unit.position) and
+          not world.protectedReturn(unit) and world.visible(hero.team,unit.position) and
           within(point,unit.position,referenceDistance(500)):candidates.add unit.id
     candidates.sort()
     var selectedLife:int64
@@ -7769,7 +7793,7 @@ proc resolveGroveSpell(world:World,spell:SpellCast):bool =
         unit.grove.regeneration=0
     for ally in world.heroes: protect(ally,ally.team==hero.team)
     for creep in world.footmen.mitems:
-      if not world.returning(creep): protect(creep,creep.faction==hero.team.ord.int32)
+      if not world.protectedReturn(creep): protect(creep,creep.faction==hero.team.ord.int32)
     return
   var target:WorldObject
   if not world.spellTarget(spell.targetId,target) or not target.alive or
@@ -7792,7 +7816,7 @@ proc resolveGroveSpell(world:World,spell:SpellCast):bool =
         world.hitTarget(UnitHit,unit.id,spec.damage,hero.id,AbilityEffect,HealingBloom.ord.int32)
     for enemy in world.heroes: burst(enemy,enemy.team!=hero.team)
     for enemy in world.footmen:
-      if not world.returning(enemy): burst(enemy,enemy.faction!=hero.team.ord.int32)
+      if not world.protectedReturn(enemy): burst(enemy,enemy.faction!=hero.team.ord.int32)
   else:
     # AMS removes ordinary positive and negative buffs as immunity is applied.
     world.burstShell(spell.targetId)
@@ -7833,7 +7857,7 @@ proc resolveEmberSpell(world:World,spell:SpellCast):bool =
         unit.ember.shockPercent=spec.slowPercent
     for unit in world.heroes:shock(unit,unit.team!=hero.team)
     for unit in world.footmen.mitems:
-      if not world.returning(unit):shock(unit,unit.faction!=hero.team.ord.int32)
+      if not world.protectedReturn(unit):shock(unit,unit.faction!=hero.team.ord.int32)
   of WingedBoot:
     hero.ember.tempoTicks=spec.durationTicks
     hero.ember.tempoStarts=0
@@ -7913,7 +7937,7 @@ proc guardianAttackStart*(world:World,source,target:int32) =
       world.hitTarget(UnitHit,unit.id,spec.damage,hero.id,AbilityEffect,ReprisalWhirl.ord.int32)
   for unit in world.heroes:spin(unit,unit.team!=hero.team)
   for unit in world.footmen:
-    if not world.returning(unit):spin(unit,unit.faction!=hero.team.ord.int32)
+    if not world.protectedReturn(unit):spin(unit,unit.faction!=hero.team.ord.int32)
 
 proc resolveGuardianSpell(world:World,spell:SpellCast):bool =
   if spell.ability notin {IronChallenge,SearingGrudge}:return false
@@ -7932,7 +7956,7 @@ proc resolveGuardianSpell(world:World,spell:SpellCast):bool =
       taunt(unit,unit.team!=hero.team)
       if unit.guardian.tauntTicks>0:world.interruptPortal(unit)
     for unit in world.footmen.mitems:
-      if not world.returning(unit):
+      if not world.protectedReturn(unit):
         taunt(unit,unit.faction!=hero.team.ord.int32)
         if unit.guardian.tauntTicks>0 and unit.camp>0:
           world.camps[unit.camp-1].state=FightingCamp
@@ -8003,7 +8027,7 @@ proc resolveSpell(world: World, spell: var SpellCast) =
         world.hitSpellTarget(spell,unit.id)
     for hero in world.heroes: flare(hero,hero.team != team)
     for creep in world.footmen:
-      if not world.returning(creep): flare(creep,creep.faction != team.ord.int32)
+      if not world.protectedReturn(creep): flare(creep,creep.faction != team.ord.int32)
     return
   if spell.ability == RicochetDisc:
     world.resolveHushfield(spell)
@@ -8105,7 +8129,7 @@ proc advanceEmberwake(world: World, spell: var SpellCast) =
   if remaining>0:
     for hero in world.heroes: collect(hero,hero.team != team)
     for creep in world.footmen:
-      if not world.returning(creep): collect(creep,creep.faction != team.ord.int32)
+      if not world.protectedReturn(creep): collect(creep,creep.faction != team.ord.int32)
   if victims.len>0:
     # AOsh shares a frame's remaining nominal budget across its new victims.
     # Spend before mitigation; shields/resistance do not refund wave capacity.

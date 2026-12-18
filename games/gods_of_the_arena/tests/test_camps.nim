@@ -113,16 +113,19 @@ for team in Team:
   world.applyControl(unit.id, RootControl, 100)
   doAssert world.footmen[index].controls[RootControl].ends > world.tick
   hero.place(world.forts[hero.team.ord].center)
+  var outside = world.footmen[index].home
+  outside.x += NeutralLeash + 1
+  world.footmen[index].place(outside)
   game.tickWorld(nil)
   doAssert world.camps[0].state in {ReturningCamp, RestingCamp}
   if world.camps[0].state == ReturningCamp:
     world.applyControl(unit.id, StunControl, 100)
-    doAssert world.footmen[index].controls[StunControl].ends == 0
+    doAssert world.footmen[index].controls[StunControl].ends > world.tick
   for tick in 0 ..< ticks(10):
     game.tickWorld(nil)
-  doAssert world.camps[0].state == RestingCamp
-  doAssert world.footmen[index].hp == unit.unitMaxHp
-  doAssert before < world.footmen[index].hp
+  doAssert world.camps[0].state == RestingCamp,
+    "Guards should settle after controls expire and they walk home"
+  doAssert world.footmen[index].hp == before
 
 echo "Testing proximity wakes camps for heroes and creeps on either team"
 for team in Team:
@@ -277,13 +280,13 @@ block:
   game.tickWorld(nil)
   doAssert world.camps[0].state == FightingCamp
 
-echo "Testing the exact twelve-tile leash boundary"
+echo "Testing the exact 600-reference-unit guard boundary"
 block:
   let
     game = campGame()
     world = game.world
     index = world.member(0)
-    center = world.camps[0].center
+    center = world.footmen[index].home
     hero = game.awaken(0, center)
   world.camps[0].state = FightingCamp
   world.camps[0].targetId = hero.id
@@ -299,7 +302,7 @@ block:
   world.footmen[index].place(point)
   game.tickWorld(nil)
   doAssert world.camps[0].state == ReturningCamp
-  doAssert world.footmen[index].controls[StunControl].ends == 0
+  doAssert world.footmen[index].controls[StunControl].ends > world.tick
 
 echo "Testing contested neutral rewards reserve 15 percent for the last hit"
 block:
@@ -407,7 +410,7 @@ block:
       doAssert other.hp == other.unitMaxHp and not other.leader
   doAssert survivors == world.camps[unit.camp - 1].count - 1
 
-echo "Testing returning immunity and tower last hits share XP without gold"
+echo "Testing vulnerable returns and tower last hits share XP without gold"
 block:
   let
     game = campGame()
@@ -422,10 +425,10 @@ block:
   world.camps[0].state = ReturningCamp
   hero.attackObjectId = unit.id
   let hp = world.footmen[index].hp
-  doAssert not world.applyTargetHit(hero.id, 35)
-  doAssert world.footmen[index].hp == hp
+  doAssert world.applyTargetHit(hero.id, 35)
+  doAssert world.footmen[index].hp < hp
   world.applyControl(unit.id, StunControl, 100)
-  doAssert world.footmen[index].controls[StunControl].ends == 0
+  doAssert world.footmen[index].controls[StunControl].ends > world.tick
   world.camps[0].state = FightingCamp
   world.footmen[index].hp = 1
   var tower = Building(id: 777, team: RedTeam, tier: OuterTower,

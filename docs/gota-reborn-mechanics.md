@@ -39,6 +39,12 @@ bounty, shutdown bonus, first blood and nearby ally gold. See the
 [hero-kill economy trace and limits](gota-reborn-hero-kill-economy.md). Hero-kill
 XP and unattributed team-unit kill distribution remain separate work.
 
+## Boss progression follow-up
+
+Gameplay 172 adds the map-derived five-minute River Guardian health, attack
+and self-armor progression, including elapsed scaling on respawn. See the
+[boss progression trace and adapters](gota-reborn-boss-progression.md).
+
 ## Reference and adaptation notes
 
 | System | Implemented behavior and limits |
@@ -50,7 +56,7 @@ XP and unattributed team-unit kill distribution remain separate work.
 | Towers and ancient | The map's etol and unpl balance records both give 4250 HP, 15 armor and 3 HP/s. Towers use the audited roll ranges and attack intervals rounded up to simulation ticks. Barracks armor is provisional. |
 | Death and buyback | Four seconds per level, six-minute buyback cooldown and next-50 price buckets from the audit. Special hero and item exceptions remain separate. |
 | Vision | Timed vision and detection wards use GotA prices and radii. Detection covers concealment and wards. Removal uses proximity instead of a targetable ward health bar. |
-| Boss | n00L supplies 7500 HP, 20 HP/s, 3 armor and 65 damage. The new camp uses a generated walkable position, normal neutral targeting and a ten-minute respawn. Automatic relic pickup, boss abilities, growth and later drops do not reproduce the full encounter. |
+| Boss | n00L supplies 7500 HP, 20 HP/s, 3 base armor and 65 base damage. R00F adds 500 HP and 10 base damage every five minutes, capped at ten research levels; A142 adds 0.5–5 self armor. Respawns inherit elapsed growth. The camp retains generated placement, normal neutral targeting and a ten-minute respawn. Automatic relic pickup, boss abilities and later drops do not reproduce the full encounter. |
 | Jungle | The map registers the opening 30-second event and recurring minute event near script line 25990. GotA uses circular three-tile spawn checks and shared group leashes. |
 | Siege and growth | Siege on every seventh wave. Normal upgrades every 450 seconds. The script count timers use battle seconds 999, 1999, 2699 and 2999. Effects on existing units and the exact first affected wave are interpretations. Siege uses enlarged ranged art and one weapon. Choose a longer match to see late growth beyond the default 20 minutes. |
 | XP and denies | The map's RD1 and RE1 routines near line 13045 divide 36 melee or 18 ranged XP by nearby recipients at range 1225. Ordinary 62/41/88 XP and siege bounty are provisional pending engine verification. Neutral rewards retain GotA's last-hit bonus. |

@@ -777,6 +777,14 @@ proc faction*(value: WorldObject): int32 =
   else:
     value.team.ord.int32
 
+proc bossUpgradeLevel*(battleTicks: int32): int32 =
+  ## RO1/R00F: one research level every five battle minutes, ten levels.
+  int32(clamp(battleTicks.int64 * TickMilliseconds div 300000, 0'i64, 10'i64))
+
+proc bossArmorHundredths*(unit: Footman): int32 =
+  ## n00L base armor plus A142's self-only half-point steps (levels 1–10).
+  300 + 50 * (1 + min(9'i32, max(0'i32, unit.upgrades)))
+
 proc unitMaxHp*(unit: Footman): int32 =
   ## Returns a lane creep's health or the camp tier and leader health.
   if unit.camp == 0:
@@ -786,7 +794,7 @@ proc unitMaxHp*(unit: Footman): int32 =
     if unit.empowered:
       return if unit.kind == MeleeCreep: 700 + levels * 19 else: 475 + levels * 18
     return (if unit.kind == MeleeCreep: FootmanHp else: 300) + levels * 10
-  if unit.boss: return 7500
+  if unit.boss: return 7500 + 500 * unit.upgrades
   NeutralHealth[unit.campTier - 1] * (if unit.leader: 2 else: 1)
 
 proc unitDamage*(unit: Footman): int32 =
@@ -798,7 +806,7 @@ proc unitDamage*(unit: Footman): int32 =
     if unit.empowered:
       return if unit.kind == MeleeCreep: 36 + levels * 2 else: 41 + levels * 3
     return if unit.kind == MeleeCreep: FootmanDamage + levels else: 21 + levels * 2
-  if unit.boss: return 65
+  if unit.boss: return 65 + 10 * unit.upgrades
   NeutralDamage[unit.campTier - 1] * (if unit.leader: 3 else: 2) div 2
 
 proc returning*(world: World, unit: Footman): bool =
@@ -1878,7 +1886,7 @@ proc applyDamage[T: Hero | Footman](
       armor = target.class.heroArmorHundredths(target.level) +
         (target.ranger.bonusAgility + target.trainedAttributes + gear.agility) * 14 + gear.armor * 100
     when T is Footman:
-      if target.boss: armor = 300
+      if target.boss: armor = target.bossArmorHundredths
       if target.camp == 0:
         armor = (if target.kind == MeleeCreep: 200'i32 else: 0'i32)
         if target.empowered: armor += 100
@@ -4897,6 +4905,16 @@ proc initCamps(world: World, map: MapData) =
     world.camps.add Camp(boss: true, tier: 3, count: 1, appearance: 5,
       center: worldPoint(pathPoint(pit.layer, pit.x, pit.z)))
 
+proc updateBossProgression*(world: World) =
+  ## Uses elapsed battle time so catch-up does not lose research callbacks.
+  let level = bossUpgradeLevel(world.battleTick)
+  for unit in world.footmen.mitems:
+    if unit.boss and unit.hp > 0 and level > unit.upgrades:
+      let previous = unit.unitMaxHp
+      unit.upgrades = level
+      # Match the existing live-upgrade adapter: preserve absolute missing HP.
+      unit.hp += unit.unitMaxHp - previous
+
 proc spawnCamp(world: World, index: int, targets: TargetSpace) =
   ## Places a mirrored group on open camp tiles with fresh lifetime IDs.
   let
@@ -4938,7 +4956,8 @@ proc spawnCamp(world: World, index: int, targets: TargetSpace) =
     let leader = slot == 0 and (camp.boss or camp.count > 1)
     var unit = Footman(
       id: world.nextFootmanId + slot.int32,
-      boss: camp.boss, camp: index + 1, campTier: camp.tier, appearance: camp.appearance,
+      boss: camp.boss, upgrades: (if camp.boss: bossUpgradeLevel(world.battleTick) else: 0),
+      camp: index + 1, campTier: camp.tier, appearance: camp.appearance,
       leader: leader, team: team, kind: MeleeCreep,
       position: point, home: point, navLayer: tile.layer.int32,
       surfaceHint: point.y, state: Marching, animClip: idleClip,
@@ -9930,6 +9949,7 @@ proc tickWorld*(game: Game, onHeroTurn: proc() {.closure.}) {.measure.} =
   world.updateCouriers()
   world.updateWards()
   let elapsedMs = world.battleTick.int64 * TickMilliseconds
+  world.updateBossProgression()
   if elapsedMs > 0 and elapsedMs mod 1000 < TickMilliseconds:
     for fort in world.forts.mitems:
       if fort.hp > 0: fort.hp = min(FortHp, fort.hp + 3)

@@ -13,6 +13,7 @@ import
   test_buybacks,
   test_cameras,
   test_camps,
+  test_boss_progression,
   test_content,
   test_cli,
   test_cogas,

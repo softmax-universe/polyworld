@@ -107,6 +107,7 @@ type
   VenomPoison* = object
     source*, target*, rank*, started*, next*, ends*, pulses*, dispelSerial*: int32
     kind*: Ability
+    awaitsRevival*: bool # Retaliation registered after the recipient was already dead.
   VenomBonusClear* = object
     source*, ends*: int32
   GuardianStatus* = object
@@ -1322,10 +1323,10 @@ proc abilityToggled*(hero: Hero, slot: HeroAbilitySlot): bool =
 proc rangerAgility*(hero: Hero): int32 =
   hero.class.heroAgility(hero.level) + hero.ranger.bonusAgility * 100
 
-proc clearVenomTarget(world:World,id:int32) =
+proc clearVenomTarget(world:World,id:int32,keepPosthumous=false) =
   var write=0
   for poison in world.venomPoisons:
-    if poison.target!=id:
+    if poison.target!=id or (keepPosthumous and poison.kind==BarbedScales and poison.awaitsRevival):
       world.venomPoisons[write]=poison
       inc write
   world.venomPoisons.setLen(write)
@@ -5055,7 +5056,7 @@ proc respawn(world: World, hero: Hero) =
   hero.guardian=GuardianStatus()
   hero.hexState=HexState()
   hero.venom=VenomStatus()
-  world.clearVenomTarget(hero.id)
+  world.clearVenomTarget(hero.id,keepPosthumous=true)
   hero.controls = default(typeof(hero.controls))
   hero.recoveryItems = default(typeof(hero.recoveryItems))
   hero.recoverySources = default(typeof(hero.recoverySources))
@@ -7686,7 +7687,10 @@ proc applyVenomPoison*(world:World,kind:Ability,source,target,rank:int32) =
       return
   world.venomPoisons.add VenomPoison(source:source,target:target,rank:rank,kind:kind,
     started:world.tick,next:world.tick+millisecondsToTicks(1000),
-    ends:world.tick+spec.durationTicks,dispelSerial:serial)
+    ends:world.tick+spec.durationTicks,dispelSerial:serial,
+    awaitsRevival:kind==BarbedScales and
+      (if h>=0:world.heroes[h].hp<=0 or world.heroes[h].state==Dying
+       else:world.footmen[c].hp<=0 or world.footmen[c].state==Dying))
 
 proc venomRetaliate(world:World,victim,source:int32) =
   let index=world.heroIndex(victim)
@@ -7695,8 +7699,9 @@ proc venomRetaliate(world:World,victim,source:int32) =
   let c=world.footmanIndex(source)
   if (h<0 and c<0) or world.spellImmune(source):return
   let team=world.heroes[index].team
-  if (h>=0 and (world.heroes[h].team==team or world.heroes[h].hp<=0)) or
-      (c>=0 and (world.footmen[c].faction==team.ord.int32 or world.footmen[c].hp<=0)):return
+  # SC4 excludes allies/structures/immunity, but does not require a living source.
+  if (h>=0 and world.heroes[h].team==team) or
+      (c>=0 and world.footmen[c].faction==team.ord.int32):return
   world.applyVenomPoison(BarbedScales,victim,source,world.heroes[index].abilityLevels[PassiveAbility])
 
 proc updateVenomMechanics*(world:World) =
@@ -7723,7 +7728,13 @@ proc updateVenomMechanics*(world:World) =
     var poison=world.venomPoisons[read]
     let h=world.heroIndex(poison.target)
     let c=world.footmanIndex(poison.target)
-    if (h<0 and c<0) or (h>=0 and world.heroes[h].hp<=0) or (c>=0 and world.footmen[c].hp<=0):continue
+    if h<0 and c<0:continue
+    let alive=if h>=0:world.heroes[h].hp>0 and world.heroes[h].state!=Dying
+      else:world.footmen[c].hp>0 and world.footmen[c].state!=Dying
+    if not alive and not poison.awaitsRevival:continue
+    if alive:poison.awaitsRevival=false
+    # SA4 registers for future deaths. A timer created on a corpse keeps its
+    # original pulse phase, but does not apply a movement status to the corpse.
     let serial=if h>=0:world.heroes[h].venom.dispelSerial else:world.footmen[c].venom.dispelSerial
     if poison.kind==CausticBolts and (serial!=poison.dispelSerial or world.spellImmune(poison.target)):continue
     let spec=poison.kind.abilitySpec(poison.rank)
@@ -7744,8 +7755,9 @@ proc updateVenomMechanics*(world:World) =
       unit.venom.moveSlow+=slow
       unit.venom.attackSlow+=slow
       if poison.kind==VirulentSting:unit.venom.strikeTicks=max(0'i32,poison.ends-world.tick)
-    if h>=0:status(world.heroes[h])
-    elif c>=0:status(world.footmen[c])
+    if alive:
+      if h>=0:status(world.heroes[h])
+      elif c>=0:status(world.footmen[c])
     world.venomPoisons[write]=poison
     inc write
   world.venomPoisons.setLen(write)

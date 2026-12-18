@@ -172,10 +172,10 @@ block:
   doAssert hero.state == Marching and hero.deathTicks == 0
   doAssert not hero.hasMoveTarget and hero.attackObjectId == 0
   doAssert hero.inventory[0] == ManaPotion and hero.itemCounts[0] == 2
-  doAssert hero.cooldowns[PrimaryAbility] == 0
-  doAssert hero.recharges[PrimaryAbility] == 0
-  doAssert hero.charges[PrimaryAbility] ==
-    heroAbility(hero.class, PrimaryAbility).abilitySpec.charges
+  # Reference heroes retain spent ability resources through death and buyback.
+  doAssert hero.cooldowns[PrimaryAbility] == 200
+  doAssert hero.recharges[PrimaryAbility] == 100
+  doAssert hero.charges[PrimaryAbility] == 0
   doAssert hero.abilityLevels == levels and hero.abilityPoints == 0
   doAssert hero.charges[UltimateAbility] == 0
   doAssert hero.controls == default(typeof(hero.controls))

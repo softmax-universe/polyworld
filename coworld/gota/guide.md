@@ -913,7 +913,10 @@ enemy nonbuilding damage sources receive 10/15/20/25 magical damage per second
 and matching attack/movement slows. Refresh preserves the first source/rank.
 The shared scheduler processes all due pulses before expiry. Retaliation uses
 its existing strict deadline: a pulse at four seconds is allowed, with cleanup
-on the following callback when no refresh has extended it.
+on the following callback when no refresh has extended it. Retaliation created
+by damage from an already-dead attacker keeps its timer: dead pulses are lost,
+and an early revival or buyback receives only the remaining pulses. A later
+death cancels it.
 R Virulent Sting is a homing projectile: five one-second pulses of 60/100/145
 magical damage, initial 40/60/80% attack/movement slow recovering over five
 seconds. Slows affect immune units, damage does not. Afflicted allied heroes

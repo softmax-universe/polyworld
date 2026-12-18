@@ -386,4 +386,86 @@ block:
   doAssert h.venom.bonusTicks==0 and h.venom.bonusDamage==0
   doAssert g.world.venomBonusClears.len==0
 
+echo "Checking posthumous damage creates a retaliation timer on the dead source"
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=rank
+  w.heroes[1].hp=0;w.heroes[1].state=Dying
+  w.magic(101,100)
+  doAssert w.venomPoisons.len==1 and w.venomPoisons[0].awaitsRevival
+  let snapshot=w.clone()
+  let hash=Game(world:w).stateHash()
+  w.venomPoisons[0].awaitsRevival=false
+  doAssert Game(world:w).stateHash()!=hash
+  doAssert Game(world:snapshot).stateHash()==hash
+  w.restore(snapshot)
+  let started=w.tick
+  w.advance(millisecondsToTicks(1000))
+  doAssert w.venomPoisons.len==1 and w.venomPoisons[0].pulses==1
+  doAssert w.heroes[1].hp==0 and w.heroes[1].venom.moveSlow==0
+  w.heroes[1].hp=10000;w.heroes[1].state=Marching
+  w.advance(started+millisecondsToTicks(2000)-w.tick)
+  let damage=BarbedScales.abilitySpec(rank).damage
+  doAssert w.heroes[1].hp==10000-damage*75 div 100
+  doAssert w.heroes[1].venom.moveSlow==damage
+  doAssert not w.venomPoisons[0].awaitsRevival
+  w.heroes[1].hp=0;w.heroes[1].state=Dying
+  w.advance(1)
+  doAssert w.venomPoisons.len==0 # A later death cancels the registered timer.
+  w.restore(snapshot)
+  w.advance(millisecondsToTicks(1000))
+  w.heroes[1].hp=10000;w.heroes[1].state=Marching
+  w.advance(started+millisecondsToTicks(5000)-w.tick)
+  doAssert w.heroes[1].hp==10000-3*damage*75 div 100
+  doAssert w.venomPoisons.len==0 # Only the three remaining pulses can land.
+block:
+  let w=fixture()
+  w.heroes[1].hp=0;w.heroes[1].state=Dying
+  w.magic(101,100)
+  w.advance(millisecondsToTicks(5000))
+  doAssert w.venomPoisons.len==0 and w.heroes[1].hp==0
+block:
+  let g=battle()
+  let w=g.world
+  let h=w.heroes[0]
+  let e=w.heroes[5]
+  h.abilityLevels=[0'i32,0,4,0]
+  e.hp=0
+  e.gold=100000
+  g.tickWorld(nil)
+  doAssert e.state==Dying
+  w.magic(e.id,h.id)
+  doAssert w.venomPoisons.len==1
+  let started=w.tick
+  let pending=w.clone()
+  w.advance(millisecondsToTicks(1000))
+  doAssert w.applyBuyback(e.id)
+  let revived=w.heroes[5].hp
+  w.advance(started+millisecondsToTicks(2000)-w.tick)
+  doAssert w.heroes[5].hp==revived-25*75 div 100
+  let hash=g.stateHash()
+  w.restore(pending)
+  w.advance(millisecondsToTicks(1000))
+  doAssert w.applyBuyback(e.id)
+  w.advance(started+millisecondsToTicks(2000)-w.tick)
+  doAssert g.stateHash()==hash
+
+block:
+  let w=fixture()
+  w.footmen[0].hp=0;w.footmen[0].state=Dying
+  w.physical(1000,100,100)
+  doAssert w.venomPoisons.len==1 and w.venomPoisons[0].awaitsRevival
+  let started=w.tick
+  w.advance(millisecondsToTicks(500))
+  w.footmen[0].hp=FootmanHp;w.footmen[0].state=Marching
+  w.advance(started+millisecondsToTicks(1000)-w.tick)
+  doAssert w.footmen[0].hp==FootmanHp-25
+  doAssert not w.venomPoisons[0].awaitsRevival
+for kind in [CausticBolts,VirulentSting]:
+  let w=fixture()
+  w.heroes[1].hp=0;w.heroes[1].state=Dying
+  w.applyVenomPoison(kind,100,101,1)
+  w.advance(1)
+  doAssert w.venomPoisons.len==0
+
 echo "Venom Archer tests passed"

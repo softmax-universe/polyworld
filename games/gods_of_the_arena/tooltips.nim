@@ -139,7 +139,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Maximum hero bonus",$spec.bonusPercent)
   of BarbedScales:
     result.subtitle=rankLabel & " / Passive / Damage retaliation"
-    result.description="Enemy units that damage you become poisoned and slowed in movement and attack speed. Towers do not trigger it; spell-immune attackers are excluded. Also grants extra magic resistance, multiplying with ordinary hero resistance."
+    result.description="Enemy units that damage you become poisoned and slowed in movement and attack speed. Released damage can poison an already-dead attacker; an early revival receives the remaining pulses. Towers do not trigger it; spell-immune attackers are excluded. Also grants extra magic resistance, multiplying with ordinary hero resistance."
     result.rows.add ("Extra magic resistance",$spec.bonusPercent & "%")
     result.rows.add ("Retaliation damage per second",$spec.damage)
   of VirulentSting:

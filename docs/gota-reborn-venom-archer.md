@@ -219,3 +219,43 @@ replays, host, controls, tooltips, observations, attacks, Rime Huntress and
 Nightveil (13 modules), plus the native GotA build. Archive SHA-256 and embedded
 guide synchronization were verified. No reference archive or extracted source
 is tracked.
+
+
+## Posthumous retaliation follow-up — gameplay 141
+
+SC4 excludes allied/structure and immune damage sources, but does not require
+a living source. SB4 registers SA4 for a future death and a repeating one-second
+clock. SA4 cancels on that death event, expiry or immunity; it has no ordinary
+life check before MQI. A timer created after an attacker has already died is
+therefore different from a timer whose recipient dies later.
+
+The port now permits retaliation from a dead attacker's released damage. Such
+a newly registered timer retains its original pulse clock while the recipient
+is dead. Dead pulses deal no damage and are not banked for revival. An early
+revival receives only remaining pulses and supported slowing. Once observed
+alive, a later death removes the timer normally. Buyback/respawn preserves only
+these posthumously registered timers; ordinary incoming poison is still cleared.
+Removed recipients are discarded and a timer expires if no revival happens.
+
+The per-timer revival state is cloned and hashed. Damage ranks, strict deadline,
+pinned source/rank, immunity, resistance, stats and level gates are unchanged.
+Existing colorful original art is reused. Gameplay version 141 excludes older-
+rule replays; the tape container remains 9. Exact native death/registration event
+priority, buff presentation on corpses and resurrection-specific helper/aura
+refresh remain unverified; the existing status/timing adapter is retained.
+
+Regressions cover all four ranks, posthumous hero damage, an inactive corpse,
+early revival with no accumulated damage, all remaining pulses, cancellation
+on a later death, expiry without revival, a dead creep source, and unchanged
+removal for ordinary poison. A real death and buyback flow verifies preservation
+through respawn, with exact snapshot replay. Tests also verify revival-flag hash
+sensitivity and snapshot independence. The registration regression fails on the
+old dead-source rejection and passes after this change.
+
+Posthumous-retaliation validation passed: Venom Archer, content, base, spells,
+abilities, replays, host, controls, tooltips, observations, attacks, Rime
+Huntress, Nightveil and buybacks (14 modules), plus the native GotA build.
+The buyback fixture now expects the already implemented reference cooldown,
+recharge and spent-charge preservation; its affected checks passed on rerun.
+Archive SHA-256 and embedded guide synchronization were verified. No reference
+archive or extracted source is tracked.

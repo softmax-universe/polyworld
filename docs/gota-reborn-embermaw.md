@@ -152,8 +152,8 @@ after resources are committed and before the triggering spell's instant effects
 resolve. Native ordering relative to other damage/heal handlers has not been
 measured. New Vital Furnace activation remains zero until its first quarter-
 second tick; whether a newly registered JE3 participates in that same native
-dispatch is unresolved. Current native item/manual-arrow event semantics are
-not routed here. Hidden helper-unit casts are not synthesized as additional
+dispatch is unresolved. At gameplay 119, item/manual-arrow events were not routed here; potion
+activation is bridged in the gameplay-149 follow-up below. Hidden helper-unit casts are not synthesized as additional
 global native spell events. This is a source-backed global-event condition
 within the supported release paths, not exact Warcraft callback-order parity.
 
@@ -204,3 +204,51 @@ Release-budget validation passed: Embermaw, content, base, spells, abilities,
 replays, host, controls, tooltips, observations, attacks and Stormcaller
 (12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
 synchronization were verified. No reference archive or extracted source is tracked.
+
+
+## Potion spell-effect bridge — gameplay 149
+
+JG3 subscribes JE3 to global `EVENT_PLAYER_UNIT_SPELL_EFFECT`, not merely the
+active hero's own learned abilities. JE3's ordinary branch samples current
+life and learned A0LC rank and applies `floor(life × (0.04 + 0.01 × rank))`
+through B61. The existing nine-bit helper adapter, fractional-life sampling,
+5/6/7% normal ranks and independent quarter-second timer are unchanged.
+
+GotA now bridges successful Health Potion, Vitality Elixir, Mana Elixir,
+Mana Potion and Poison Potion activations into that existing global refresh.
+Self, allied and enemy users all qualify without a distance restriction. The
+notification occurs only after validation succeeds and before the supported
+item's heal, restoration or strike, matching GotA's existing hero-release
+ordering adapter. Starting a recovery potion notifies once; its later recovery
+ticks are not additional spell-effect activations. Rejected uses do not refresh.
+This does not alter potion effects, prices, recovery or cooldown rules, and
+those GotA items are not asserted to be numerical ports of reference items.
+
+The active ultimate's remaining duration and quarter-second phase are preserved;
+no extra state is introduced. The native JASS global subscription and formula
+are source facts. Translating these existing GotA consumable activations to
+that event, before their supported effects, is an explicit event integration
+adapter; exact Warcraft item ability/event priority has not been measured.
+Portal-scroll channel timing, manual-arrow events and hidden helper casts
+remain separate work. No new purge ability is introduced by these potions.
+
+Hero stats, 1/3/5/7 and 6/11/16 gates, spell names, normal-rank values and the
+existing original colorful icons remain unchanged. Gameplay version 149 rejects
+older-rule replays; tape container remains 9. Reference files stay ignored.
+
+The new regression fails before the bridge and passes afterward. It covers
+all three R ranks, five consumables and own/allied/enemy users, fractional life,
+pre-heal bonus sampling, unchanged phase/duration, actual item consumption and
+snapshot/hash reproduction. Invalid slots, empty slots, full health/mana,
+missing poison-strike targets and potion cooldowns do not notify the effect.
+
+Potion-bridge validation passed: Embermaw, potions, content, base, spells,
+abilities, replays, host, controls, tooltips, observations, attacks and Rime
+Huntress (13 modules), plus the native GotA build. The potion integration test
+had outdated flat-regeneration assumptions; it now compares a cloned match
+without recovery potions, preserving exact potion-total assertions independently
+of attribute regeneration. Its BASIC replay probe casts once so the normal
+windup completes instead of repeatedly cancelling it. These are test-only
+expectation/fixture corrections, not regeneration or cast-rule changes.
+The archive SHA-256, JG3/JE3 registration/formula/purge branch and embedded guide
+synchronization were verified. No reference map or extracted content is tracked.

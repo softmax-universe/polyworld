@@ -5940,6 +5940,9 @@ proc applyUseItem*(
         targetId,
         ActionFullHealth
       )
+    # Successful potion activations bridge to JG3's global spell-effect path
+    # before their effects, matching the supported hero-release event adapter.
+    world.refreshEmberSpellEffects()
     if spec.recoveryTicks == 0:
       world.healHero(recipient, spec.heal, heroId, ItemEffect, item.ord.int32)
   elif spec.restore > 0:
@@ -5952,6 +5955,7 @@ proc applyUseItem*(
         targetId,
         ActionFullMana
       )
+    world.refreshEmberSpellEffects()
     if spec.recoveryTicks == 0:
       world.restoreMana(recipient, spec.restore, heroId, ItemEffect, item.ord.int32)
   elif spec.strike > 0:
@@ -6006,6 +6010,7 @@ proc applyUseItem*(
       elif targetHero >= 0: world.heroes[targetHero].position
       elif targetBuilding >= 0: world.buildings[targetBuilding].position
       else: world.forts[fortIndex].center
+    world.refreshEmberSpellEffects()
     applyHeroHit(
       world,
       world.heroes[index],

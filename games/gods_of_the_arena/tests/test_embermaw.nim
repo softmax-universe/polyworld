@@ -318,4 +318,53 @@ for rank in 2'i32 .. 4:
     g.tickWorld(nil)
   doAssert g.stateHash()==hash
 
+echo "Checking successful consumable effects refresh every active furnace before item effects"
+for rank in 1'i32 .. 3:
+  for actor in 0 .. 2:
+    for item in [HealthPotion,VitalityElixir,ManaElixir,ManaPotion,PoisonPotion]:
+      let w=fixture()
+      let h=w.heroes[0]
+      h.abilityLevels[UltimateAbility]=rank
+      doAssert w.applyCastTarget(h.id,UltimateAbility.ord.int32,h.id)
+      w.advance(9)
+      let caster=w.heroes[actor]
+      for unit in w.heroes:unit.position=WorldPoint()
+      caster.mana=1000;caster.maxMana=10000
+      caster.hp=1000;caster.maxHp=10000
+      caster.inventory[0]=item;caster.itemCounts[0]=1
+      caster.attackObjectId=if actor==2:h.id else:w.heroes[2].id
+      h.hp=1500;h.damageRemainder=5000
+      h.ember.furnaceMilliseconds=100
+      let duration=h.ember.furnaceTicks
+      let expected=int32(14995000'i64*(4+rank) div 1000000)
+      let pending=w.clone()
+      doAssert w.applyUseItem(caster.id,0)
+      doAssert h.ember.furnaceDamage==expected
+      doAssert h.ember.furnaceMilliseconds==100 and h.ember.furnaceTicks==duration
+      doAssert caster.inventory[0]==NoItem and caster.itemCounts[0]==0
+      if item==VitalityElixir and actor==0:
+        doAssert h.hp==1590 # Refresh preceded this heal rather than sampling it.
+      let hash=Game(world:w).stateHash()
+      w.restore(pending)
+      doAssert w.applyUseItem(w.heroes[actor].id,0)
+      doAssert Game(world:w).stateHash()==hash
+
+for failure in 0 .. 5:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.ember.furnaceTicks=ticks(15);h.ember.furnaceDamage=70;h.ember.furnaceMilliseconds=100
+  h.hp=1500
+  h.inventory[0]=HealthPotion;h.itemCounts[0]=1
+  var slot=0'i32
+  case failure
+  of 0:slot = -1
+  of 1:h.inventory[0]=NoItem
+  of 2:h.hp=h.maxHp;h.inventory[0]=VitalityElixir
+  of 3:h.mana=h.maxMana;h.inventory[0]=ManaElixir
+  of 4:h.inventory[0]=PoisonPotion;h.attackObjectId=0
+  else:h.potionCooldownEnds[HealthRecovery]=w.tick+ticks(10)
+  doAssert not w.applyUseItem(h.id,slot)
+  doAssert h.ember.furnaceDamage==70 and h.ember.furnaceMilliseconds==100
+  doAssert h.ember.furnaceTicks==ticks(15)
+
 echo "Embermaw tests passed"

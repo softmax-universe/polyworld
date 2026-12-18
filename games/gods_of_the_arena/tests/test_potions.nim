@@ -48,6 +48,21 @@ proc enter(hero: Hero, area: BaseArea) =
         return
   doAssert false, "No open floor in " & $area
 
+proc stepWithBaseline(game: Game, count: int, heroIndex = 0, outsideSpawn = false): tuple[health, mana: int32] =
+  ## Compare against the same live match without recovery potions. This keeps
+  ## potion assertions independent of each reference hero's natural regeneration.
+  let baseline = newGame(game.map, 100_000, 10, false, ReplayData(), drafting = false)
+  baseline.world = game.world.clone()
+  for hero in baseline.world.heroes:
+    hero.recoveryItems = default(typeof(hero.recoveryItems))
+  let hero = baseline.world.heroes[heroIndex]
+  if outsideSpawn: hero.enter(OutsideBase)
+  let health = hero.hp
+  let mana = hero.mana
+  baseline.step(count)
+  result = (hero.hp - health, hero.mana - mana)
+  game.step(count)
+
 echo "Testing purchases and spawn recovery use the exact own base floors"
 for size in [defaultConfig().mapSize]:
   for team in Team:
@@ -72,19 +87,19 @@ for size in [defaultConfig().mapSize]:
       doAssert hero.gold == gold and hero.itemCounts[0] == 2
       hero.hp = 1
       hero.mana = 0
-      game.step(ticks(1))
-      doAssert hero.hp == 1 and hero.mana == 4
+      let natural = game.stepWithBaseline(ticks(1), team.ord * 5)
+      doAssert hero.hp == 1 + natural.health and hero.mana == natural.mana
     hero.enter(keep)
     doAssert hero.canShop and not hero.inOwnSpawn
     doAssert world.applyBuyItem(hero.id, ManaPotion.ord.int32)
     hero.hp = 1
-    game.step(ticks(1))
-    doAssert hero.hp == 1
+    let keepRecovery = game.stepWithBaseline(ticks(1), team.ord * 5)
+    doAssert hero.hp == 1 + keepRecovery.health
     hero.enter(spawn)
     hero.hp = 1
     hero.mana = 0
-    game.step(ticks(1))
-    doAssert abs(hero.hp - (1 + hero.maxHp * ticks(1) div ticks(SpawnRecoverySeconds))) <= 1
+    let spawnNatural = game.stepWithBaseline(ticks(1), team.ord * 5, outsideSpawn = true)
+    doAssert abs(hero.hp - (1 + spawnNatural.health + hero.maxHp * ticks(1) div ticks(SpawnRecoverySeconds))) <= 1
     doAssert hero.mana >= hero.maxMana div SpawnRecoverySeconds
     game.step(ticks(4))
     doAssert hero.hp == hero.maxHp and hero.mana == hero.maxMana
@@ -130,12 +145,12 @@ for item in [HealthPotion, VitalityElixir, ManaPotion, ManaElixir]:
   else:
     doAssert hero.hp == 1 + spec.heal
     doAssert hero.mana == spec.restore
-  game.step(PotionCooldownTicks - 1)
+  let firstRecovery = game.stepWithBaseline(PotionCooldownTicks - 1)
   doAssert hero.itemCooldown(0, world.tick) == 1
   doAssert not world.applyUseItem(hero.id, 0)
-  game.step(1)
-  doAssert hero.hp == 1 + spec.heal
-  doAssert hero.mana == spec.restore + 40
+  let lastRecovery = game.stepWithBaseline(1)
+  doAssert hero.hp == 1 + spec.heal + firstRecovery.health + lastRecovery.health
+  doAssert hero.mana == spec.restore + firstRecovery.mana + lastRecovery.mana
   doAssert hero.recoveryItems[kind] == NoItem
   doAssert hero.itemCooldown(0, world.tick) == 0
   doAssert world.applyUseItem(hero.id, 0)
@@ -157,8 +172,8 @@ block:
   hero.mana = 0
   doAssert world.applyUseItem(hero.id, 0)
   doAssert world.applyUseItem(hero.id, 1)
-  game.step(ticks(1))
-  doAssert hero.hp == 112
+  let natural = game.stepWithBaseline(ticks(1))
+  doAssert hero.hp == 112 + natural.health
   let saved = world.clone()
   let savedHash = game.stateHash()
   hero.recoveryItems[HealthRecovery] = NoItem
@@ -187,8 +202,8 @@ block:
   attacker.state = Dying
   attacker.deathTicks = -100_000
   let hp = target.hp
-  game.step(ticks(1))
-  doAssert target.hp == hp
+  let afterDamageRecovery = game.stepWithBaseline(ticks(1))
+  doAssert target.hp == hp + afterDamageRecovery.health
 
 echo "Testing targeted potions validate allies and spend the owner's stack"
 for item in [HealthPotion, VitalityElixir, ManaPotion, ManaElixir]:
@@ -234,9 +249,10 @@ for item in [HealthPotion, VitalityElixir, ManaPotion, ManaElixir]:
   doAssert ally.potionCooldownEnds[kind] == 0
   if spec.recoveryTicks > 0:
     doAssert ally.recoverySources[kind] == hero.id
-    game.step(ticks(1))
-    doAssert ally.hp == 100 + spec.heal div 10
-    doAssert ally.mana == spec.restore div 10 + 4
+    let natural = game.stepWithBaseline(ticks(1), 1)
+    let earned = (if spec.heal > 0: spec.heal else: spec.restore) * ticks(1) div spec.recoveryTicks
+    doAssert ally.hp == 100 + (if spec.heal > 0: earned else: 0) + natural.health
+    doAssert ally.mana == (if spec.restore > 0: earned else: 0) + natural.mana
     when defined(replayEvents):
       var found = false
       for event in world.events:
@@ -322,7 +338,10 @@ end if
 count = itemCount(0)
 remaining = itemCooldown(0)
 invalid = itemCooldown(-1) + itemCooldown(99)
-castPoint(0, selfX, selfY)
+if castStarted = 0 then
+  castPoint(0, selfX, selfY)
+  castStarted = 1
+end if
 """)
   game.loadBots([BotGroup(path: path, count: 10)])
   game.recorder = initReplayRecorder(game.currentSetup(300), game.map.preset)

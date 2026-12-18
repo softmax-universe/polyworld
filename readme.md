@@ -22,6 +22,9 @@ Games built on the engine include:
 
 ## AI research
 
+[Live players](docs/agent-players.md) can join Light vs Dark, Gods of the Arena
+and Cards and Casters through a local socket, MCP or AIDE 2.
+
 AI agents control players through BASIC scripts using each game's observations
 and commands. Headless matches run without graphics for fast evaluation.
 Seeded maps, saved configurations, and action replays make runs reproducible.

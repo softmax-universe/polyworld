@@ -9,6 +9,9 @@ import
   cogentchat, cogentopponents, cogentpanels, cogentreplays, reconnectstore,
   replaymenus, replaysettings, replaystores
 
+when defined(cogent) or defined(agentServer):
+  import localagents
+
 from polyworld/cli import WindowSizeFlag, BotFlag, PlayerFlag, RecordFlag,
   SeedFlag, DurationFlags, ServerFlag, RoomFlag
 
@@ -823,7 +826,7 @@ proc runFrontend*() =
           for i in 0 ..< config.playerCount:
             let occupied =
               if online: i < snapshot.seats.len and snapshot.seats[i].owner != 0
-              else: i == humanSeat or localPolicies[i].bytes.len > 0
+              else: i == humanSeat or localPolicies[i].bytes.len > 0 or localPolicies[i].driver != BasicPlayer
             if occupied:
               occupiedSeats.add i
           sk.lvdRosterPanel(layout, config.diplomacySettings.enabled)
@@ -841,7 +844,8 @@ proc runFrontend*() =
               i = card.seat
               seat = if online and i < snapshot.seats.len: snapshot.seats[i] else: Seat()
               empty = if online: seat.owner == 0
-                else: i != humanSeat and localPolicies[i].bytes.len == 0
+                else: i != humanSeat and localPolicies[i].bytes.len == 0 and
+                    localPolicies[i].driver == BasicPlayer
               mine = not online or seat.owner == client.participant
               human = if online: seat.kind == HumanSeat else: i == humanSeat
             var
@@ -929,7 +933,8 @@ proc runFrontend*() =
                       networkPolicies[i] = chosenPolicy
                       client.send(RoomMessage(kind: ClaimSeat, seat: uint32(i),
                         name: chosenPolicy.name, seatKind: BotSeat))
-                  elif i != humanSeat and localPolicies[i].bytes.len == 0:
+                  elif i != humanSeat and localPolicies[i].bytes.len == 0 and
+                    localPolicies[i].driver == BasicPlayer:
                     localPolicies[i] = chosenPolicy
             if sk.lobbyButton("Shuffle players",
               fill + vec2(700, 0), layout.leftWidth - 744, "shuffle",
@@ -1020,12 +1025,24 @@ proc runFrontend*() =
           ):
             replayPreferences.saveReplayPreferences()
           let selectedSeat = lobbyUi.selectedSeat
+          var drivers: set[LocalDriver]
+          if not online:
+            when defined(cogent):
+              if cogentConnected(): drivers.incl AidePlayer
+            when defined(agentServer):
+              if getEnv("POLYWORLD_AGENT_TOKEN").len >= 24: drivers.incl ExternalPlayer
+            for index, policy in localPolicies:
+              if index != selectedSeat: drivers.excl policy.driver
           let choice =
             if modal and not contextBlocked and lobbyUi.selectedSeat >= 0:
-              sk.seatPicker(window, lobbyUi, bots)
+              sk.seatPicker(window, lobbyUi, bots, drivers)
             else: SlotChoice()
           if choice.chosen:
-            var selected = if choice.file: selectPolicy()
+            var selected = if choice.driver == AidePlayer:
+                LocalPolicy(name: "AIDE player", driver: AidePlayer)
+              elif choice.driver == ExternalPlayer:
+                LocalPolicy(name: "External player", driver: ExternalPlayer)
+              elif choice.file: selectPolicy()
               elif choice.human or choice.clear: LocalPolicy()
               else: bots[choice.bot]
             if not choice.file or selected.bytes.len > 0:
@@ -1281,7 +1298,18 @@ proc runFrontend*() =
           if humanSeat >= 0:
             config.players[humanSeat].name = preferences.name
           initializeLocalMatch(config, sources)
-          runGraphics(autoSaveReplay = automaticReplaySave())
+          block:
+            when defined(cogent) or defined(agentServer):
+              defer:
+                when defined(cogent): setDirectSeat(nil)
+                closePlayers()
+              for i, policy in localPolicies:
+                if policy.driver == BasicPlayer or i == humanSeat: continue
+                let seat = localPlayer(run, i, policy.driver == ExternalPlayer)
+                when defined(cogent):
+                  if policy.driver == AidePlayer: setDirectSeat(seat)
+                else: discard seat
+            runGraphics(autoSaveReplay = automaticReplaySave())
           if matchExitAction == WatchReplay:
             discard playCompletedReplay()
           preferences = effectivePreferences(

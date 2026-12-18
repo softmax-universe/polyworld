@@ -1,4 +1,4 @@
-## Human overlord commands for Light vs Dark.
+## Player commands for Light vs Dark.
 ##
 ## Graphics queues intents. The decide tick applies them through the Game
 ## `apply*` wrappers that also record the tape.
@@ -10,7 +10,7 @@ import
 type
   PurchaseShortfall* = tuple[gold, wood: int64]
 
-  PlayerCommandKind = enum
+  PlayerCommandKind* = enum
     CommandMove
     CommandAttackMove
     CommandAttack
@@ -37,15 +37,15 @@ type
     CommandCancelResearch
     CommandUpgradeTower
 
-  PlayerCommand = object
-    kind: PlayerCommandKind
-    player: int32
-    entityId: int32
-    first: int32
-    second: int32
-    third: int32
-    append: bool
-    offset: FixedVec2
+  PlayerCommand* = object
+    kind*: PlayerCommandKind
+    player*: int32
+    entityId*: int32
+    first*: int32
+    second*: int32
+    third*: int32
+    append*: bool
+    offset*: FixedVec2
 
   ProductionReservation = object
     world: World
@@ -702,7 +702,7 @@ proc queueSelectedUntrain*(world: World, player: int32, selected: openArray[int3
   queueCancelTraining(player, bestBuilding, bestTicket)
   true
 
-proc applyCommand(game: Game, command: PlayerCommand): bool =
+proc applyCommand*(game: Game, command: PlayerCommand): bool =
   ## Applies one queued command through the recording wrappers.
   case command.kind
   of CommandMove:

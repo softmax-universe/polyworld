@@ -11,7 +11,7 @@ import
   test_measurements, test_upload_plans, test_target_plans, test_hashes,
   test_rngs, test_mailboxes,
   test_tapes, test_replaysaves, test_replaylibraries,
-  test_rooms, test_roomclients, test_generic_relay, test_cosmetic_ready,
+  test_rooms, test_roomclients, test_agentseats, test_generic_relay, test_cosmetic_ready,
   test_room_codes, test_room_resize, test_sparse_rooms, test_opaque_setup,
   test_relay_async_hashes, test_relay_readiness, test_start_intent,
   test_client_loading_gap,

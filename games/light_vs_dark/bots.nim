@@ -595,6 +595,11 @@ proc buildSnapshot(w: World, player: int32) =
 
   appendObservedBuf(corpsesBuf)
 
+proc playerSnapshot*(world: World, player: int32): lent seq[Observed] =
+  ## Borrow the same fog-filtered view as a BASIC decision until the next snapshot.
+  buildSnapshot(world, player)
+  snapshot
+
 ## Host surface
 
 proc overlordLimits*(): Limits =

@@ -53,8 +53,11 @@ type
     uiScaleMode*: UiScaleMode
     uiScalePercent*: int = 100
     uiScaleInPoints*: bool
+  LocalDriver* = enum
+    BasicPlayer, AidePlayer, ExternalPlayer
   LocalPolicy* = object
     name*, bytes*: string
+    driver*: LocalDriver
   ControlBinding* = object
     ## One visible action, in the game's preferred order and terminology.
     action*: InputAction

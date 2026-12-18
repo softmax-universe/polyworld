@@ -422,6 +422,13 @@ proc submitAction*(session: NetworkMatch, action: ReplayAction): bool =
   session != nil and action.playerId.int == session.humanSeat and
     session.queueAction(action)
 
+proc submitBotAction*(session: NetworkMatch, action: ReplayAction): bool =
+  ## A direct player may only drive a bot seat without a local VM.
+  let player = action.playerId.int
+  session != nil and player in 0..<session.bots.len and session.bots[player] == nil and
+    session.roomSeats[session.playerSlots[player]].kind == BotSeat and
+    session.queueAction(action)
+
 proc pumpBots*(session: NetworkMatch) =
   ## Decide once per accepted action, after catch-up, only on the bot's owner.
   if session == nil or not session.started or session.finished or

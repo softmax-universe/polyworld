@@ -34,10 +34,8 @@ proc itemWorld(): World =
     result.teamVisible[team.ord] = newSeq[uint8](GridTiles * GridTiles)
     for cell in result.teamVisible[team.ord].mitems:
       cell = 255
-  result.heroes[0].inventory[0] = PoisonPotion
-  result.heroes[0].itemCounts[0] = 3
 
-echo "Testing poison range boundaries for every hero class"
+echo "Testing targeted hit range boundaries for every hero class"
 for class in HeroClass:
   let
     world = itemWorld()
@@ -48,18 +46,13 @@ for class in HeroClass:
   hero.attackObjectId = target.id
   target.position.x = range + 1
   let hp = target.hp
-  doAssert not world.applyUseItem(hero.id, 0)
-  doAssert target.hp == hp and hero.itemCounts[0] == 3
-  doAssert world.itemUses.len == 0
+  doAssert not world.applyTargetHit(hero.id, 35)
+  doAssert target.hp == hp
   target.position.x = range
-  doAssert world.applyUseItem(hero.id, 0)
-  doAssert target.hp == hp - PoisonPotion.itemSpec.strike
-  doAssert hero.itemCounts[0] == 2
-  doAssert world.itemUses.len == 1
-  doAssert world.itemUses[0].origin == hero.position
-  doAssert world.itemUses[0].position == target.position
+  doAssert world.applyTargetHit(hero.id, 35)
+  doAssert target.hp == hp - 35'i32
 
-echo "Testing poison rejects hidden, dead and friendly targets"
+echo "Testing targeted hit rejects hidden, dead and friendly targets"
 block:
   let
     world = itemWorld()
@@ -68,21 +61,20 @@ block:
   hero.attackObjectId = target.id
   for cell in world.teamVisible[RedTeam.ord].mitems:
     cell = 0
-  doAssert not world.applyUseItem(hero.id, 0)
+  doAssert not world.applyTargetHit(hero.id, 35)
   for cell in world.teamVisible[RedTeam.ord].mitems:
     cell = 255
   target.hp = 0
-  doAssert not world.applyUseItem(hero.id, 0)
+  doAssert not world.applyTargetHit(hero.id, 35)
   target.hp = 100
   target.state = Dying
-  doAssert not world.applyUseItem(hero.id, 0)
+  doAssert not world.applyTargetHit(hero.id, 35)
   hero.attackObjectId = world.heroes[2].id
-  doAssert not world.applyUseItem(hero.id, 0)
+  doAssert not world.applyTargetHit(hero.id, 35)
   hero.attackObjectId = 999_999
-  doAssert not world.applyUseItem(hero.id, 0)
-  doAssert hero.itemCounts[0] == 3
+  doAssert not world.applyTargetHit(hero.id, 35)
 
-echo "Testing poison respects tower order and God protection"
+echo "Testing targeted hit respects tower order and God protection"
 block:
   let
     world = itemWorld()
@@ -105,26 +97,26 @@ block:
       hp: 1950
     )
   hero.attackObjectId = 11
-  doAssert not world.applyUseItem(hero.id, 0)
+  doAssert not world.applyTargetHit(hero.id, 35)
   hero.attackObjectId = 2
-  doAssert not world.applyUseItem(hero.id, 0)
+  doAssert not world.applyTargetHit(hero.id, 35)
   world.buildings[0].hp = 0
   hero.attackObjectId = 11
-  doAssert world.applyUseItem(hero.id, 0)
-  doAssert world.buildings[1].hp == 800 - PoisonPotion.itemSpec.strike
+  doAssert world.applyTargetHit(hero.id, 35)
+  doAssert world.buildings[1].hp == 800 - world.structureDamage(35, hero.id, 20, ItemEffect) div 4
   world.buildings[1].hp = 0
   hero.attackObjectId = 2
-  doAssert not world.applyUseItem(hero.id, 0)
+  doAssert not world.applyTargetHit(hero.id, 35)
   world.buildings[4].hp = 0
-  doAssert not world.applyUseItem(hero.id, 0)
+  doAssert not world.applyTargetHit(hero.id, 35)
   world.buildings[5].hp = 0
   world.forts[1].center.x = heroAttackRange(hero.class) + 1
-  doAssert not world.applyUseItem(hero.id, 0)
+  doAssert not world.applyTargetHit(hero.id, 35)
   world.forts[1].center.x -= 1
-  doAssert world.applyUseItem(hero.id, 0)
-  doAssert world.forts[1].hp == FortHp - PoisonPotion.itemSpec.strike
+  doAssert world.applyTargetHit(hero.id, 35)
+  doAssert world.forts[1].hp == FortHp - world.structureDamage(35, hero.id, 15, ItemEffect) div 4
 
-echo "Testing poison pays a creep bounty only once"
+echo "Testing targeted hit pays a creep bounty only once"
 block:
   let
     world = itemWorld()
@@ -132,10 +124,11 @@ block:
     gold = hero.gold
   hero.attackObjectId = 1000
   world.footmen[0].hp = 1
-  doAssert world.applyUseItem(hero.id, 0)
-  doAssert hero.gold == gold + 15
-  doAssert not world.applyUseItem(hero.id, 0)
-  doAssert hero.gold == gold + 15 and hero.itemCounts[0] == 2
+  doAssert world.applyTargetHit(hero.id, 35)
+  let paid = hero.gold
+  doAssert paid - gold in 38..48
+  doAssert not world.applyTargetHit(hero.id, 35)
+  doAssert hero.gold == paid
 
 echo "Testing zero-HP heroes cannot resurrect with consumables or equipment"
 for hp in [0'i32, -10'i32]:
@@ -144,9 +137,10 @@ for hp in [0'i32, -10'i32]:
     hero = world.heroes[0]
     gold = hero.gold
   hero.hp = hp
-  hero.inventory[0] = VitalityElixir
-  doAssert not world.applyUseItem(hero.id, 0)
-  doAssert not world.applyBuyItem(hero.id, int32(KnightArmor.ord))
+  hero.inventory[0] = DewBalm
+  hero.itemCounts[0] = 3
+  doAssert not world.applyUseItem(hero.id, 0.int32)
+  doAssert not world.applyBuyItem(hero.id, int32(BriarCrown.ord))
   doAssert hero.hp == hp and hero.itemCounts[0] == 3
   doAssert hero.gold == gold and hero.inventory[1] == NoItem
 

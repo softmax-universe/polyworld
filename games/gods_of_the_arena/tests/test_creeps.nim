@@ -64,11 +64,9 @@ proc reveal(world: World) =
 
 proc lastHit(game: Game, hero: Hero) =
   ## Kills the first creep through the public item damage path.
-  hero.inventory[0] = PoisonPotion
-  hero.itemCounts[0] = 1
   hero.attackObjectId = game.world.footmen[0].id
   game.world.reveal()
-  doAssert game.world.applyUseItem(hero.id, 0)
+  doAssert game.world.applyTargetHit(hero.id, 35)
   doAssert game.world.footmen[0].hp <= 0
 
 echo "Testing reference tower health and damage at every tier"
@@ -138,7 +136,7 @@ block:
   doAssert game.world.heroes[1].totalXp == 0
   doAssert game.world.stats.values[0][GoldMetric] in 38..48
   doAssert game.world.stats.values[2][GoldMetric] == 0
-  doAssert not game.world.applyUseItem(killer.id, 0)
+  doAssert not game.world.applyTargetHit(killer.id, 35)
   doAssert killer.totalXp == 31
 
 echo "Testing the shared XP pool and fractional equal shares"

@@ -77,7 +77,7 @@ doAssert ("Bonus armor", "16") in abilityDetails(InfernoAegis, 4).rows
 doAssert ("Bonus base damage", "200%") in abilityDetails(BlazingBlade, 3).rows
 
 echo "All inventory items explain their real effects."
-for item in HealthPotion .. Item.high:
+for item in DewBalm .. Item.high:
   let card = itemDetails(item)
   doAssert card.title == item.itemSpec.name
   doAssert card.description.len > 0
@@ -87,34 +87,22 @@ for item in HealthPotion .. Item.high:
     doAssert ("Health regen", "+" & $spec.healthRegen & " HP/s") in card.rows
     doAssert "stacks with other equipment" in card.description
     doAssert "continues in combat" in card.description
-  if spec.manaRegen > 0:
-    doAssert ("Mana regen", "+" & $spec.manaRegen & " mana/s") in card.rows
+  if spec.manaRegenPercent > 0:
+    doAssert ("Mana regen", "+" & $spec.manaRegenPercent & "%") in card.rows
     doAssert "stacks with other equipment" in card.description
     doAssert "continues in combat" in card.description
-doAssert "takes damage" in itemDetails(HealthPotion).description
-doAssert "current attack target" in itemDetails(PoisonPotion).description
-doAssert "Stuns and roots" in itemDetails(PortalScroll).description
+doAssert "takes damage" in itemDetails(DewBalm).description
+doAssert "all three attributes" in itemDetails(SunSprig).description
+doAssert "Stuns and roots" in itemDetails(HearthMap).description
 doAssert ("Stun", "2.01s") in abilityDetails(FirebrandSword, 4).rows
 doAssert ("Healing", "360 HP") in abilityDetails(HealingBloom, 4).rows
 
-for item in [BattleAxe, RuneCrossbow, SunsteelLongsword, RangerBow]:
-  let card = itemDetails(item)
-  let eligibility = if item in [BattleAxe, SunsteelLongsword]:
-    "Melee heroes only" else: "Ranged heroes only"
-  doAssert ("Requires", eligibility) in card.rows
-  doAssert ("Attack damage", "+" & $item.itemSpec.damage) in card.rows
-  doAssert "basic attacks only" in card.description
-  doAssert "any inventory slot" in card.description
-  doAssert "not increase attack range" in card.description
-
+doAssert ("Attack damage", "+46") in itemDetails(RiftCleaver).rows
+doAssert ("Attack speed", "+55") in itemDetails(FrenzyWheel).rows
+doAssert ("Mana pulse", "+135") in itemDetails(Tidewalkers).rows
+doAssert ("Armor", "+10") in itemDetails(GlacierShell).rows
 for item in ArtifactItems:
-  let card = itemDetails(item)
-  doAssert card.subtitle == "Magical artifact"
-  doAssert ("Requires", "Any hero") in card.rows
-  doAssert ("Attack damage", "+" & $item.itemSpec.damage) in card.rows
-  doAssert "basic attacks only" in card.description
-  doAssert "stack with other equipment" in card.description
-doAssert "protection still applies" in itemDetails(Worldbreaker).description
+  doAssert itemDetails(item).subtitle == "Upgrade"
 
 # Art-free timing/session regressions run with the ordinary GotA suite.
 {.push warning[UnusedImport]: off.}

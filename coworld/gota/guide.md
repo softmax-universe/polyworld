@@ -34,7 +34,7 @@ The baseline is a playable reference using structured GotA observations. It draf
 missing roles, farms lanes, prioritizes last hits, pushes exposed buildings and
 the enemy god, upgrades and explicitly casts spells, leads area shots, dodges
 visible warnings, and uses enemy stats and equipment to judge fights. It also
-shops, stacks and uses recovery items, returns to spawn, uses portal scrolls,
+shops, stacks and uses recovery items, returns to spawn, uses Hearth Maps,
 and buys back when affordable. Actions are conditional on a useful opportunity,
 so one match need not exercise every mechanic. Its observation scans are bounded
 and its main decisions run every six ticks. Abilities and items require
@@ -417,95 +417,83 @@ The existing `selfId`, `selfTeam`, `selfClass`, `selfX`, `selfY`, `selfHp`, `sel
 | `selfTarget` | Current ordered or automatically acquired attack target's stable object ID, or zero for none. |
 | `selfAttackCooldown` | Ticks until the next basic hit could land if the target stays in range. Includes remaining recovery and the next windup, or the remainder of a current windup. An idle hero reports a full windup. Excludes chasing and is separate from ability cooldowns. Movement can cancel a swing. |
 | `selfAttacksLanded` | Lifetime count of successful basic hits, preserved across respawns. Spells do not increment it. |
-| `selfPortalCooldown` | Ticks before another Portal Scroll can be used, shared across all inventory stacks and preserved through death. |
+| `selfPortalCooldown` | Ticks before another Hearth Map can be used, shared across all inventory stacks and preserved through death. |
 | `selfChannelTicks` | Ticks remaining in the current teleport channel, or zero. |
 | `selfStunTicks`, `selfRootTicks`, `selfSilenceTicks` | Ticks remaining in these control effects, or zero. |
 
-### Shop, potions, and spawn recovery
+### Shop, items and spawn recovery
 
-Purchases only work inside your own keep, including its spawn room. Elsewhere,
-`buyItem(id)` returns 0 with `ActionOutsideKeep`. `canShop()` returns 1 when
-purchases are allowed, and `inOwnSpawn()` returns 1 inside your living hero's
-own spawn room. These queries read live state.
+You start with 603 gold. When `canShop()` is true, `buyItem(id)` delivers
+immediately. Elsewhere it sends the shared team courier. A second order
+for the same hero or another remote purchase returns `ActionCourierBusy`
+until delivery. Gold and components are spent at checkout. Inside your own spawn
+room, living heroes recover 20% of maximum health and mana each second in
+addition to regular regeneration. Check `inOwnSpawn()` before using supplies.
 
-Inside that spawn room, health and mana each recover at **20% of maximum per
-second**, capped at maximum. The larger keep and the enemy spawn give no such
-recovery. Normal passive mana regeneration still applies. Damage does not
-turn off spawn recovery, and dead heroes cannot recover until they respawn.
+Each hero has six slots. Supplies stack to eight. Equipment bonuses apply
+in any slot. Only the fastest boots grant movement speed. Divide movement
+values by 128 to get tiles per second. Selling returns half the price.
 
 | ID | Item | Gold | Effect |
 | --- | --- | --- | --- |
-| 1 | Health Potion | 30 | 120 health over 10 seconds. |
-| 2 | Vitality Elixir | 75 | 90 health immediately. |
-| 22 | Mana Potion | 45 | 90 mana over 10 seconds. |
-| 3 | Mana Elixir | 90 | 60 mana immediately. |
+| 1 | Dew Balm | 100 | Restores 400 HP over 10 seconds. Damage interrupts recovery. |
+| 2 | Bud Band | 350 | +2 HP per second. |
+| 3 | Deepglass | 875 | +100% mana regeneration. |
+| 4 | Sun Sprig | 53 | +1 strength, +1 agility, +1 intellect. |
+| 5 | Copperweave | 550 | +5 armor. |
+| 6 | Glacier Shell | 1400 | +10 armor. |
+| 7 | Spark Grip | 500 | +15 attack speed. |
+| 8 | Gale Spurs | 450 | +50 movement speed. |
+| 9 | Heartfruit | 1100 | +250 HP. |
+| 10 | Moonwell Urn | 1000 | +250 mana. |
+| 11 | Twin Fangs | 450 | +9 attack damage. |
+| 12 | Inkwing | 450 | +6 intellect. |
+| 13 | Ember Sash | 450 | +6 strength. |
+| 14 | Leafstep | 450 | +6 agility. |
+| 15 | Orchard Seal | 875 | +5 HP per second. |
+| 16 | Briar Crown | 950 | +5 armor and +3 HP per second. |
+| 17 | Everflame | 1750 | +10 attack damage, +5 HP per second and +125% mana regeneration. Combines Orchard Seal and Deepglass. |
+| 18 | Rift Cleaver | 2400 | +46 attack damage. |
+| 19 | Frenzy Wheel | 2100 | +55 attack speed. |
+| 20 | Prism Striders | 1400 | +55 movement speed, +30 attack speed and +8 to one attribute. Use to cycle strength, intellect and agility. Combines Gale Spurs, Spark Grip and one of Ember Sash, Inkwing or Leafstep. |
+| 21 | Hearth Map | 135 | Travel home or to an allied tower. Costs 75 mana. Channels for at least 3 seconds and has a 65-second cooldown. |
+| 22 | Mist Phial | 50 | Restores 100 mana over 30 seconds. Damage interrupts recovery. |
+| 23 | Dawn Vessel | 1200 | +200 HP and +150 mana. |
+| 24 | Tidewalkers | 1450 | +60 movement speed and +250 mana. Spend 25 mana to restore 135 mana to yourself and allies within 4.88 tiles. Recharges in 55 seconds. Combines Gale Spurs and Moonwell Urn. |
+| 25 | Star Crucible | 3300 | +450 HP, +400 mana, +4 HP per second and +100% mana regeneration. Combines Dawn Vessel, Moonwell Urn and Heartfruit. |
+| 26 | Watch Ward | 150 | Place a vision ward at your feet for six minutes. |
+| 27 | Reveal Ward | 200 | Place a detection ward for three minutes. Approach a revealed ward to remove it. |
+| 28 | River Flask | 600 | Store and release a river rune or drink a charge for 135 HP and 70 mana over three seconds. Refills at spawn. |
+| 29 | Veil Pearl | 1000 | +28 attack damage. Use for five seconds of spell immunity with an 80-second cooldown. Buy directly for credit on Copperweave and Inkwing. |
 
-Each stacks to **8** per slot. `useItem(slot)` spends one dose. Any positive
-incoming damage interrupts both active potion regeneration effects; movement
-and attacks do not. Health items share a **10-second** cooldown, and mana items
-share a separate **10-second** cooldown. Cooldowns begin on use and survive
-interruption and death. Full health/mana or a cooldown rejects use without
-spending a dose. `itemCooldown(slot)` returns live remaining ticks (24 per
-second), or 0 for empty/invalid slots. Inventory icons show stack counts and
-remaining cooldowns.
+Buy the last component to combine an upgrade automatically, even with a
+full inventory. Buying the upgrade itself credits matching parts already
+held. Read `itemId(slot)` and `itemCount(slot)` again after buying. The
+resulting upgrade can occupy a different slot from the last part you bought.
 
-Higher-tier equipment provides passive regeneration in any inventory slot.
-Bonuses from different items add together, on top of normal mana regeneration.
-They work while moving, attacking, casting, or taking damage, up to maximum
-health and mana. They stop while dead and are removed when the item is sold.
-No item activation is needed.
+Call `useItem(slot)` to cycle Prism Striders, trigger Tidewalkers or take
+one dose of Dew Balm or Mist Phial. You can carry one pair of Prism Striders.
+They start on the component's attribute, defaulting to strength. Switching
+preserves the fraction of health and mana remaining. Tidewalkers share a
+cooldown across pairs. Read `itemCooldown(slot)` for the remaining 30 ms ticks.
 
-| ID | Equipment | Gold | Regeneration bonus |
-| --- | --- | --- | --- |
-| 15 | Ironbark Pauldrons | 140 | +1 HP per second. |
-| 16 | Knight Armor | 160 | +2 HP per second. |
-| 17 | Thornwood Staff | 170 | +1 HP and +1 mana per second. |
-| 20 | Arcane Spellbook | 190 | +2 mana per second. |
+Dew Balm and Mist Phial reject use at full health or full mana respectively.
+Any incoming damage interrupts both recovery effects. Repeated doses refresh
+the same effect, so wait for recovery to finish before using another dose.
 
-### Magical damage artifacts
+### Hearth Map
 
-These expensive items add flat damage to every basic attack. All hero classes
-can equip them in any inventory slot. Different artifacts add together, and
-each item can be owned once. They do not change attack range, timing, or spells.
+Call `useItemAt(slot, x, y)` with map coordinates. Aim at your own spawn
+or near a living allied tower. A distant aim moves to visible open ground
+within 4.10 tiles of a tower. Barracks cannot anchor travel. In the HUD,
+click a map in your inventory, then right-click the map or minimap.
+Double-tap the hotkey to return home.
 
-| ID | Artifact | Gold | Bonus attack damage |
-| --- | --- | --- | --- |
-| 23 | Stormcoil Maul | 500 | +150 |
-| 24 | Abyssal Pearl | 1,000 | +1,000 |
-| 25 | Worldbreaker | 3,000 | +10,000 |
-
-Worldbreaker can kill any current full-health hero, creep, neutral, tower,
-barracks, or god with one basic hit when that target is vulnerable. Normal
-tower and god protection still applies. `buyItem(id)` buys these artifacts,
-and `selfAttackDamage` includes their bonuses. Selling removes the bonus and
-returns half the purchase price.
-
-### Portal Scrolls
-
-Buy item **21** for **100 gold**. Scrolls stack to eight per slot. Call
-`useItemAt(slot, x, y)` with whole or fractional map coordinates to consume
-one scroll and begin a **3-second** channel. The destination is the nearest
-visible, walkable point inside a living allied tower's sight radius:
-9 tiles for outer towers, 9.5 for inner towers, and 10 for gate/guard towers.
-Attack range, vision, and portal landing range share this same radius. Barracks are not
-anchors. A distant requested point is clamped into this area; there is no
-travel-distance limit. The selected tower must survive until arrival.
-
-Your own spawn room is also a valid destination and does not require a tower.
-Human players can double-click a scroll in either the inventory or action bar,
-or double-tap its hotkey, to return there. This uses the same channel and cooldown.
-
-The hero cannot move, attack, or cast while channeling, and still takes
-damage. Stuns, roots, death, or loss of the anchor interrupt the channel.
-The scroll is spent when the channel begins. Completion or interruption
-starts a **60-second** cooldown shared by every scroll the hero holds.
-Damage alone and silence do not interrupt it. Blazing Blade, Golem Seed,
-and Bone Marionette can interrupt the channel on impact.
-`useItem(slot)` rejects scrolls because they require a destination.
-
-For human play, click the inventory scroll (or press F/G for the first two
-slots), then right-click the map or minimap. Purple circles show tower range, and a
-channel bar shows the time remaining. Esc cancels destination selection.
+At channel start the hero spends one map and 75 mana and starts a shared
+65-second cooldown. A tower channel lasts 3 seconds, increasing to 5, 6, 7
+or 8 seconds for one to four earlier allied tower casts within 8.59 tiles
+in the past 25 seconds. Home travel always takes 3 seconds. Stuns, roots,
+death and loss of the tower interrupt the channel. Damage alone does not.
 
 ### Visible objects
 
@@ -623,7 +611,7 @@ caster's current whole agility, rounded to the nearest two-damage step and
 clamped to the authored helper range. Allied ranged heroes receive it globally;
 allied ranged creeps within 900 receive it while creep support is enabled.
 Self-target E toggles creep support without removing hero support. Hushfield
-release, E toggles, her successful potion uses and Portal Scroll starts recalculate
+release, E toggles, her successful potion uses and Hearth Map starts recalculate
 the aura immediately, preserving its 0.1s periodic phase. Other heroes’ item uses,
 rejected activations and portal cancellation/completion do not refresh it.
 Changing arrow-autocast mode does not refresh the aura.

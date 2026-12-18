@@ -165,14 +165,12 @@ for first in [0, 5]:
     blue = game.fighter(5)
   for hero in [red, blue]:
     hero.swingTicks = -1
-    hero.inventory[0] = PoisonPotion
-    hero.itemCounts[0] = 1
   red.attackObjectId = blue.id
   blue.attackObjectId = red.id
   game.tickWorld(proc() =
-    ## Submits both poison commands before either lethal hit resolves.
-    doAssert game.world.applyUseItem(game.world.heroes[first].id, 0)
-    doAssert game.world.applyUseItem(game.world.heroes[5 - first].id, 0)
+    ## Submits both targeted hits before either lethal hit resolves.
+    doAssert game.world.applyTargetHit(game.world.heroes[first].id, 35)
+    doAssert game.world.applyTargetHit(game.world.heroes[5 - first].id, 35)
     doAssert red.hp > 0 and blue.hp > 0
   )
   doAssert red.hp <= 0 and blue.hp <= 0
@@ -190,12 +188,10 @@ for first in [0, 1]:
   for hero in [red, ally]:
     hero.swingTicks = -1
     hero.attackObjectId = blue.id
-    hero.inventory[0] = PoisonPotion
-    hero.itemCounts[0] = 1
   game.tickWorld(proc() =
     ## Reverses the same-tick submission order without changing the hits.
-    doAssert game.world.applyUseItem(game.world.heroes[first].id, 0)
-    doAssert game.world.applyUseItem(game.world.heroes[1 - first].id, 0)
+    doAssert game.world.applyTargetHit(game.world.heroes[first].id, 35)
+    doAssert game.world.applyTargetHit(game.world.heroes[1 - first].id, 35)
   )
   doAssert game.world.deaths(blue.id) == 1
   doAssert red.gold + ally.gold == 2 * 603 + 100
@@ -221,12 +217,10 @@ for tick in 0 .. 31:
   for hero in [red, ally]:
     hero.swingTicks = -1
     hero.attackObjectId = blue.id
-    hero.inventory[0] = PoisonPotion
-    hero.itemCounts[0] = 1
   game.tickWorld(proc() =
     ## Samples exact hit ties across ticks rather than favoring a fixed ID.
-    doAssert game.world.applyUseItem(red.id, 0)
-    doAssert game.world.applyUseItem(ally.id, 0)
+    doAssert game.world.applyTargetHit(red.id, 35)
+    doAssert game.world.applyTargetHit(ally.id, 35)
   )
   for i in 0 .. 1:
     if game.world.stats.values[i][KillsMetric] == 1:

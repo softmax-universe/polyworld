@@ -70,9 +70,9 @@ doAssert transportAvailable(), "Local watch retains playback controls"
 echo "PASS current sight, unit kind/no mana, dead inspection, local human/watch footer"
 
 options.playerSlot = 1
-run.world.heroes[0].inventory[0] = RangerBoots
+run.world.heroes[0].inventory[0] = GaleSpurs
 let ownSelection = selectedUnit(hudDetailId(109, director), 0)
-doAssert ownSelection.id == 104 and ownSelection.inventory[0] == RangerBoots
+doAssert ownSelection.id == 104 and ownSelection.inventory[0] == GaleSpurs
 doAssert ownSelection.abilities == HeroSpecs[VanguardKnight].abilities
 # Production ability tooltip route must continue to use the same bound details selection.
 let source = readFile("games/gods_of_the_arena/ui.nim")

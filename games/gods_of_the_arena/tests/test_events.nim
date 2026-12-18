@@ -28,9 +28,7 @@ proc arena(): World =
     hero.refreshHeroStats()
     hero.abilityLevels = [1'i32, 1, 1, 1]
     result.stats.teams[i] = hero.team.ord
-    hero.inventory[0] = PoisonPotion
-    hero.itemCounts[0] = 3
-    hero.inventory[1] = VitalityElixir
+    hero.inventory[1] = DewBalm
     hero.itemCounts[1] = 3
   for team in Team:
     result.teamVisible[team.ord] = newSeq[uint8](mapTiles() * mapTiles())
@@ -64,19 +62,19 @@ block:
     hero = world.heroes[0]
     victim = world.heroes[1]
     ally = world.heroes[2]
-    strike = PoisonPotion.itemSpec.strike
+    strike = 35'i32
   hero.attackObjectId = victim.id
   ally.attackObjectId = victim.id
   victim.hp = strike * 3
-  doAssert world.applyUseItem(hero.id, 0)
-  doAssert world.applyUseItem(ally.id, 0)
+  doAssert world.applyTargetHit(hero.id, 35)
+  doAssert world.applyTargetHit(ally.id, 35)
   doAssert world.applyUseItem(victim.id, 1)
-  doAssert world.count(Damage) == 2 and world.count(Healing) == 1
-  let heal = world.last(Healing)
-  doAssert heal.amount > 0 and heal.target.id == victim.id
+  doAssert world.count(Damage) == 2 and world.count(RecoveryStarted) == 1
+  let heal = world.last(RecoveryStarted)
+  doAssert heal.detail == DewBalm.ord and heal.target.id == victim.id
   victim.hp = 1
   hero.xp = 1000
-  doAssert world.applyUseItem(hero.id, 0)
+  doAssert world.applyTargetHit(hero.id, 35)
   let
     damage = world.last(Damage)
     death = world.last(Death)
@@ -92,7 +90,7 @@ block:
   doAssert world.count(HealthAdjusted) == world.count(LevelChanged)
   doAssert world.count(Death) == 1 and world.count(Assist) == 1
   doAssert world.last(Assist).actor.id == ally.id
-  doAssert not world.applyUseItem(hero.id, 0)
+  doAssert not world.applyTargetHit(hero.id, 35)
   doAssert world.count(Death) == 1
 
 echo "Testing doubled building XP for every structure kind and tower tier"
@@ -107,7 +105,7 @@ for kind in BuildingKind:
     world.buildings[0].tier = tier
     world.buildings[0].hp = 1
     hero.attackObjectId = world.buildings[0].id
-    doAssert world.applyUseItem(hero.id, 0)
+    doAssert world.applyTargetHit(hero.id, 35)
     doAssert hero.totalXp == 200
     doAssert hero.gold == gold + 75
     doAssert world.heroes[1].totalXp == 0
@@ -115,7 +113,7 @@ for kind in BuildingKind:
     doAssert world.count(XpGained) == 1
     doAssert world.last(XpGained).amount == 200
     doAssert world.last(XpGained).target.id == hero.id
-    doAssert not world.applyUseItem(hero.id, 0)
+    doAssert not world.applyTargetHit(hero.id, 35)
     doAssert hero.totalXp == 200 and world.count(XpGained) == 1
 
 echo "Testing invulnerable structures, tower kills and corpse metadata"
@@ -124,11 +122,11 @@ block:
   let hero = world.heroes[0]
   for id in [11'i32, 2'i32]:
     hero.attackObjectId = id
-    doAssert not world.applyUseItem(hero.id, 0)
+    doAssert not world.applyTargetHit(hero.id, 35)
     doAssert world.count(Damage) == 0
   hero.attackObjectId = 10
   world.buildings[0].hp = 1
-  doAssert world.applyUseItem(hero.id, 0)
+  doAssert world.applyTargetHit(hero.id, 35)
   doAssert world.last(Death).target.kind == 4
   doAssert world.last(EntityRemoved).target.id == 10
   var tower = Building(id: 20, team: RedTeam, hp: 950, tier: OuterTower,
@@ -172,14 +170,16 @@ block:
     world.teamVisible[team.ord].setLen(mapTiles() * mapTiles())
   hero.place(shopGame.world.heroes[0].spawnPosition)
   hero.gold = 0
-  doAssert not world.applyBuyItem(hero.id, VitalityElixir.ord.int32)
+  doAssert not world.applyBuyItem(hero.id, DewBalm.ord.int32)
   world.error(ActionInsufficientGold)
-  hero.gold = 1000
-  doAssert world.applyBuyItem(hero.id, RangerBoots.ord.int32)
+  hero.gold = 4000
+  doAssert world.applyBuyItem(hero.id, GaleSpurs.ord.int32)
   doAssert hero.lastActionError == NoActionError
-  doAssert world.last(GoldSpent).amount == -RangerBoots.itemSpec.cost
-  doAssert not world.applyBuyItem(hero.id, RangerBoots.ord.int32)
+  doAssert world.last(GoldSpent).amount == -GaleSpurs.itemSpec.cost
+  doAssert world.applyBuyItem(hero.id, PrismStriders.ord.int32)
+  doAssert not world.applyBuyItem(hero.id, PrismStriders.ord.int32)
   world.error(ActionAlreadyEquipped)
+  hero.inventory[2] = GaleSpurs
   doAssert not world.applyUseItem(hero.id, 2)
   world.error(ActionNotConsumable)
   doAssert not world.applyUseItem(hero.id, 99)
@@ -188,17 +188,17 @@ block:
   world.error(ActionEmptySlot)
   doAssert not world.applyUseItem(hero.id, 1)
   world.error(ActionFullHealth)
-  hero.inventory[3] = ManaElixir
+  hero.inventory[3] = MistPhial
   hero.itemCounts[3] = 1
   doAssert not world.applyUseItem(hero.id, 3)
   world.error(ActionFullMana)
   hero.itemCounts[1] = MaxItemStack
-  doAssert not world.applyBuyItem(hero.id, VitalityElixir.ord.int32)
+  doAssert not world.applyBuyItem(hero.id, DewBalm.ord.int32)
   world.error(ActionStackFull)
   for slot in 0 ..< InventorySlots:
-    hero.inventory[slot] = HealthPotion
+    hero.inventory[slot] = DewBalm
     hero.itemCounts[slot] = 1
-  doAssert not world.applyBuyItem(hero.id, ManaElixir.ord.int32)
+  doAssert not world.applyBuyItem(hero.id, MistPhial.ord.int32)
   world.error(ActionInventoryFull)
   hero.place(originalPosition)
   hero.class = VanguardKnight

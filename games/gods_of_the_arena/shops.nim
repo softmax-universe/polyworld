@@ -102,8 +102,12 @@ proc updateShopTooltip(hero: Hero, size, mouse: Vec2, now: float64) =
   var targets: seq[TooltipTarget]
   let layout = shopPanels(size)
   for i, item in sortedShopItems(sortMode):
+    var card = itemDetails(item)
+    let price = hero.purchasePrice(item)
+    if price != item.itemSpec.cost:
+      card.rows[0] = ("Remaining", $price & " gold")
     targets.add TooltipTarget(id: "shop:" & $hero.id & ":" & $item.ord,
-      card: itemDetails(item), anchor: layout.cards[i])
+      card: card, anchor: layout.cards[i])
   let slots = shopInventoryPanels(size)
   for slot, item in hero.inventory:
     if item != NoItem:
@@ -275,7 +279,7 @@ proc drawShop*(sk: Silky, window: Window, world: World, hero: Hero,
       if group == ShopArtifacts: Gold else: Muted, "Small")
   for index, item in catalog:
     let
-      spec = item.itemSpec
+      price = hero.purchasePrice(item)
       card = layout.cards[index]
       enabled = world.purchaseReason(hero.id, item.ord.int32).len == 0 and
         waitingItem == NoItem
@@ -284,7 +288,7 @@ proc drawShop*(sk: Silky, window: Window, world: World, hero: Hero,
     let icon = GameUiPanel(origin: card.origin + vec2(4, 0), size: vec2(72))
     sk.drawWellImage(icon, itemIconKey(item), iconSize = 72)
     sk.drawSprite("gold", card.origin + vec2(10, 76), vec2(16))
-    sk.drawLabel($hero.purchasePrice(item), card.origin + vec2(30, 72), vec2(48, 24),
+    sk.drawLabel($price, card.origin + vec2(30, 72), vec2(48, 24),
       if enabled: Gold else: Muted, "Bold")
   var footer = layout.footer.stack(LeftToRight)
   var inventory = footer.takeColumn(6 * 80, 32).stack(LeftToRight)
@@ -294,6 +298,8 @@ proc drawShop*(sk: Silky, window: Window, world: World, hero: Hero,
       item = hero.inventory[slot]
     sk.drawWellImage(well,
       if item == NoItem: "" else: itemIconKey(item), iconSize = 64)
+    if item == PrismStriders:
+      sk.drawLabel(hero.prismAttribute.attributeLabel, well.origin, well.size, White, "Bold", CenterAlign)
     if item != NoItem and item.itemSpec.kind == Consumable:
       sk.drawItemCount(well, hero.itemCounts[slot])
     sk.drawLabel(if slot < 2: "ACTION " & $(slot + 1) else: $(slot + 1),

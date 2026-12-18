@@ -30,8 +30,7 @@ block authoritativeShop:
   for client in clients: client.opened()
   exchange()
   clients[0].send(RoomMessage(kind: CreateRoom, name: "Shop QA", number: 10,
-    tickRate: uint32(TickRateNumerator), tickRateDenominator: uint32(TickRateDenominator),
-    payload: parseConfig("{\"maxTicks\":48}").toJson()))
+    tickRate: 100, tickRateDenominator: 3, payload: parseConfig("{\"maxTicks\":48}").toJson()))
   exchange()
   clients[1].send(RoomMessage(kind: JoinRoom, room: clients[0].snapshot.room))
   exchange()
@@ -64,7 +63,7 @@ block authoritativeShop:
   exchange()
   let initial = sessions[0].game.world.clone()
   proc step() =
-    now += TickRateDenominator.float64 / TickRateNumerator.float64
+    now += 0.03
     relay.advance(now)
     exchange()
     for i, session in sessions:
@@ -77,36 +76,36 @@ block authoritativeShop:
   let hero = sessions[0].game.world.heroes[0]
   let guest = sessions[1].game.world.heroes[1]
   clearPlayerCommands()
-  for i in 0 ..< 3: queueBuyItem(hero.id, ManaPotion.ord.int32)
-  queueBuyItem(hero.id, PortalScroll.ord.int32)
+  for i in 0 ..< 3: queueBuyItem(hero.id, MistPhial.ord.int32)
+  queueBuyItem(hero.id, HearthMap.ord.int32)
   sessions[0].flushSubmissions()
-  queueBuyItem(guest.id, KnightArmor.ord.int32)
+  queueBuyItem(guest.id, BriarCrown.ord.int32)
   sessions[1].flushSubmissions()
   doAssert hero.inventory[0] == NoItem and hero.gold == StartingGold
   doAssert guest.inventory[0] == NoItem and guest.gold == StartingGold
   exchange()
   for i in 0 ..< 3: step()
-  doAssert hero.inventory[0] == ManaPotion and hero.itemCounts[0] == 3
-  doAssert hero.inventory[1] == PortalScroll and hero.itemCounts[1] == 1
-  doAssert guest.inventory[0] == KnightArmor
+  doAssert hero.inventory[0] == MistPhial and hero.itemCounts[0] == 3
+  doAssert hero.inventory[1] == HearthMap and hero.itemCounts[1] == 1
+  doAssert guest.inventory[0] == BriarCrown
   let gold = hero.gold
   queueSwapItems(hero.id, 0, 1)
   queueSwapItems(hero.id, 1, 5)
   queueSwapItems(hero.id, -1, 0)
   sessions[0].flushSubmissions()
-  doAssert hero.inventory[0] == ManaPotion
+  doAssert hero.inventory[0] == MistPhial
   exchange()
   for i in 0 ..< 3: step()
-  doAssert hero.inventory[0] == PortalScroll and hero.itemCounts[0] == 1
+  doAssert hero.inventory[0] == HearthMap and hero.itemCounts[0] == 1
   doAssert hero.inventory[1] == NoItem and hero.itemCounts[1] == 0
-  doAssert hero.inventory[5] == ManaPotion and hero.itemCounts[5] == 3
+  doAssert hero.inventory[5] == MistPhial and hero.itemCounts[5] == 3
   doAssert hero.itemCooldown(5, sessions[0].game.world.tick) == 110 - sessions[0].game.world.tick
   doAssert hero.gold == gold
   queueSellItem(hero.id, 5)
   queueSellItem(hero.id, 5) # Repeated sale cannot mint money.
   queueSellItem(hero.id, InventorySlots)
-  queueBuyItem(hero.id, KnightArmor.ord.int32)
-  queueBuyItem(hero.id, KnightArmor.ord.int32) # No duplicate equipment.
+  queueBuyItem(hero.id, BriarCrown.ord.int32)
+  queueBuyItem(hero.id, -1) # Invalid purchase leaves the inventory intact.
   sessions[0].flushSubmissions()
   queueSellItem(guest.id, 0)
   sessions[1].flushSubmissions()
@@ -114,53 +113,54 @@ block authoritativeShop:
   exchange()
   for i in 0 ..< 3: step()
   doAssert hero.inventory[5] == NoItem and hero.itemCounts[5] == 0
-  doAssert hero.gold == gold + ManaPotion.itemSpec.cost * 3 div 2 - KnightArmor.itemSpec.cost
+  doAssert hero.gold == gold + MistPhial.itemSpec.cost * 3 div 2 - BriarCrown.itemSpec.cost
   doAssert hero.gold >= 0 and
-    guest.gold == StartingGold - KnightArmor.itemSpec.cost div 2
+    guest.gold == StartingGold - BriarCrown.itemSpec.cost div 2
   doAssert hero.hp == 0 and hero.mana == 0 and hero.state == Dying
   let
     beforeDamage = hero.heroAttackDamage
     beforeArtifacts = hero.gold
     guestBefore = guest.gold
-  # The final purchase consumes both components and credits their full cost.
-  let artifactCost = Worldbreaker.itemSpec.cost
-  let artifactDamage = Worldbreaker.itemSpec.damage
-  for item in [StormcoilMaul, AbyssalPearl, Worldbreaker]:
+  let selectedBonus = if hero.class.heroSpec.reference.primary == StrengthAttribute: PrismBonus else: 0
+  var artifactCost, artifactDamage: int32
+  for item in [TwinFangs, Tidewalkers, PrismStriders]:
     queueBuyItem(hero.id, item.ord.int32)
+    artifactCost += item.itemSpec.cost
+    artifactDamage += item.itemSpec.damage
   sessions[0].flushSubmissions()
-  queueBuyItem(guest.id, Worldbreaker.ord.int32)
+  queueBuyItem(guest.id, PrismStriders.ord.int32)
   sessions[1].flushSubmissions()
   doAssert hero.heroAttackDamage == beforeDamage
   exchange()
   for i in 0 ..< 3: step()
-  doAssert hero.inventory[2] == Worldbreaker
-  doAssert hero.inventory[3] == NoItem
-  doAssert hero.inventory[4] == NoItem
+  doAssert hero.inventory[2] == TwinFangs
+  doAssert hero.inventory[3] == Tidewalkers
+  doAssert hero.inventory[4] == PrismStriders
   doAssert hero.gold == beforeArtifacts - artifactCost
-  doAssert hero.heroAttackDamage == beforeDamage + artifactDamage
-  doAssert guest.inventory[0] == Worldbreaker
-  doAssert guest.gold == guestBefore - Worldbreaker.itemSpec.cost
+  doAssert hero.heroAttackDamage == beforeDamage + artifactDamage + selectedBonus
+  doAssert guest.inventory[0] == PrismStriders
+  doAssert guest.gold == guestBefore - PrismStriders.itemSpec.cost
   for session in sessions:
     doAssert session.game.world.heroes[0].heroAttackDamage ==
-      beforeDamage + artifactDamage
-  queueSwapItems(hero.id, 2, 5)
-  queueSellItem(hero.id, 1)
-  queueBuyItem(hero.id, Worldbreaker.ord.int32)
+      beforeDamage + artifactDamage + selectedBonus
+  queueSwapItems(hero.id, 4, 5)
+  queueSellItem(hero.id, 2)
+  queueBuyItem(hero.id, PrismStriders.ord.int32)
   sessions[0].flushSubmissions()
   queueSellItem(guest.id, 0)
   sessions[1].flushSubmissions()
   exchange()
   for i in 0 ..< 3: step()
-  doAssert hero.inventory[1] == NoItem
-  doAssert hero.inventory[5] == Worldbreaker
+  doAssert hero.inventory[4] == NoItem
+  doAssert hero.inventory[5] == PrismStriders
   doAssert hero.inventory[2] == NoItem
-  doAssert hero.heroAttackDamage == beforeDamage + artifactDamage -
-    KnightArmor.itemSpec.damage
+  doAssert hero.heroAttackDamage == beforeDamage + artifactDamage + selectedBonus -
+    TwinFangs.itemSpec.damage
   doAssert hero.gold == beforeArtifacts - artifactCost +
-    KnightArmor.itemSpec.cost div 2
+    TwinFangs.itemSpec.cost div 2
   doAssert hero.lastActionError == ActionAlreadyEquipped
   doAssert guest.inventory[0] == NoItem
-  doAssert guest.gold == guestBefore - Worldbreaker.itemSpec.cost div 2
+  doAssert guest.gold == guestBefore - PrismStriders.itemSpec.cost div 2
   let data = decodeReplay(encodeReplay(sessions[0].game.recorder.data))
   doAssert data.actions == sessions[1].game.recorder.data.actions
   doAssert data.hashes == sessions[1].game.recorder.data.hashes

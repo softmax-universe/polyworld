@@ -380,7 +380,7 @@ for rank in 1'i32 .. 3:
 echo "Checking own item spell effects refresh Chorus without moving its timer phase"
 for rank in 2'i32 .. 4:
   for actor in [0,1,2]:
-    for item in [HealthPotion,VitalityElixir,ManaPotion,ManaElixir,PoisonPotion]:
+    for item in [DewBalm,MistPhial,Tidewalkers]:
       let w=fixture()
       let h=w.heroes[0]
       h.abilityLevels[PassiveAbility]=1
@@ -401,7 +401,7 @@ for rank in 2'i32 .. 4:
       doAssert w.heroes[2].ranger.auraDamage==expected
       doAssert w.footmen[0].ranger.auraDamage==expected
       doAssert h.ranger.auraMilliseconds==phase
-      doAssert caster.itemCounts[0]==0
+      doAssert caster.itemCounts[0] == (if item == Tidewalkers: 1 else: 0)
       let hash=Game(world:w).stateHash()
       w.restore(snapshot)
       doAssert w.applyUseItem(w.heroes[actor].id,0)
@@ -412,14 +412,14 @@ for failure in 0 .. 5:
   let h=w.heroes[0]
   h.abilityLevels[PassiveAbility]=1;w.advance(4)
   h.abilityLevels[PassiveAbility]=4
-  h.inventory[0]=HealthPotion;h.itemCounts[0]=1
+  h.inventory[0]=DewBalm;h.itemCounts[0]=1
   var slot=0'i32
   case failure
   of 0:slot = -1
   of 1:h.inventory[0]=NoItem
   of 2:h.hp=h.maxHp
-  of 3:h.inventory[0]=ManaPotion # Fixture mana is already full.
-  of 4:h.inventory[0]=PoisonPotion;h.attackObjectId=0
+  of 3:h.inventory[0]=MistPhial # Fixture mana is already full.
+  of 4:h.inventory[0]=SunSprig
   else:h.potionCooldownEnds[HealthRecovery]=w.tick+ticks(10)
   let phase=h.ranger.auraMilliseconds
   doAssert not w.applyUseItem(h.id,slot)
@@ -444,7 +444,7 @@ block:
   w.advance(4)
   let old=h.ranger.auraOutput
   h.abilityLevels[PassiveAbility]=4
-  h.inventory[0]=PortalScroll;h.itemCounts[0]=2
+  h.inventory[0]=HearthMap;h.itemCounts[0]=2
   let aim=w.chorusPortal()
   let phase=h.ranger.auraMilliseconds
   let snapshot=w.clone()

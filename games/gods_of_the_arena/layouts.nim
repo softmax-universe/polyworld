@@ -190,43 +190,30 @@ proc shopPanels*(size: Vec2): ShopPanels =
     size: vec2(388, result.catalog.size.y))
   result.footer = GameUiPanel(origin: at + vec2(0, result.panel.size.y - 144),
     size: vec2(width, 104))
-  # Give equipment two full rows. Utility and artifacts share the bottom row.
-  let cell = vec2(80, 96)
-  let pitch = vec2(88, if result.compact: 98 else: 102)
-  let topWidth = result.catalog.size.x / 4
-  let equipmentTop = if result.compact: 130.0'f else: 136.0'f
-  for group in ShopHealing..ShopRanged:
-    result.groups[group] = GameUiPanel(
-      origin: result.catalog.origin + vec2(group.ord.float32 * topWidth, 0),
-      size: vec2(topWidth - 8, 24))
-  result.groups[ShopEquipment] = GameUiPanel(
-    origin: result.catalog.origin + vec2(0, equipmentTop),
-    size: vec2(result.catalog.size.x, 24))
-  var equipmentCount = 0
-  for item in ShopItems:
-    if item.shopGroup == ShopEquipment:
-      inc equipmentCount
+  # Three supplies and four attributes above two equipment rows and upgrades.
   let
-    equipmentColumns = max(1,
-      int(result.groups[ShopEquipment].size.x / pitch.x))
-    equipmentRows = (equipmentCount + equipmentColumns - 1) div equipmentColumns
-    bottomTop = equipmentTop + 26 + equipmentRows.float32 * pitch.y +
-      (if result.compact: 6.0'f else: 12.0'f)
-    halfWidth = result.catalog.size.x / 2
-  result.groups[ShopUtility] = GameUiPanel(
-    origin: result.catalog.origin + vec2(0, bottomTop),
-    size: vec2(halfWidth - 8, 24))
-  result.groups[ShopArtifacts] = GameUiPanel(
-    origin: result.catalog.origin + vec2(halfWidth, bottomTop),
-    size: vec2(halfWidth, 24))
+    cell = vec2(80, 96)
+    pitch = vec2(92, if result.compact: 98 else: 102)
+    equipmentTop = if result.compact: 126.0'f else: 136.0'f
+    upgradeTop = equipmentTop + 26 + 2 * pitch.y + 6
+  for group in ShopGroup:
+    let offset = case group
+      of ShopSupplies: vec2(0)
+      of ShopAttributes: vec2(3 * pitch.x, 0)
+      of ShopEquipment: vec2(0, equipmentTop)
+      of ShopArtifacts: vec2(0, upgradeTop)
+      of ShopUtility: vec2(4 * pitch.x, upgradeTop)
+    let width = case group
+      of ShopSupplies: 3 * pitch.x
+      of ShopArtifacts: 4 * pitch.x
+      else: result.catalog.size.x - offset.x
+    result.groups[group] = GameUiPanel(origin: result.catalog.origin + offset,
+      size: vec2(width, 24))
   var counts: array[ShopGroup, int]
   for i, item in sortedShopItems():
-    let group = item.shopGroup
-    let columns = if group in [ShopEquipment, ShopUtility, ShopArtifacts]:
-        max(1, int(result.groups[group].size.x / pitch.x))
-      else: 2
-    let n = counts[group]
+    let
+      group = item.shopGroup
+      n = counts[group]
     result.cards[i] = GameUiPanel(origin: result.groups[group].origin +
-      vec2((n mod columns).float32 * pitch.x,
-        26 + (n div columns).float32 * pitch.y), size: cell)
+      vec2((n mod 7).float32 * pitch.x, 26 + (n div 7).float32 * pitch.y), size: cell)
     inc counts[group]

@@ -26,9 +26,9 @@ glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8.GLint,width.GLsizei,height.GLsizei,0,GL_RG
 glBindFramebuffer(GL_FRAMEBUFFER,fb)
 glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0)
 let hero = Hero(id: 1, state: Dying, gold: 10000)
-hero.inventory[0] = ManaPotion
+hero.inventory[0] = MistPhial
 hero.itemCounts[0] = 2
-hero.inventory[2] = HealthPotion
+hero.inventory[2] = DewBalm
 hero.itemCounts[2] = 3
 run = Game(world: World(phase: Playing, heroes: @[hero]))
 run.networked = true
@@ -59,7 +59,7 @@ updateShopTooltip(hero,viewport,panels[2].center,now-0.6)
 updateShopTooltip(hero,viewport,panels[2].center,now)
 frame(panels[2].center)
 doAssert shopTooltip.hover.visible
-doAssert shopTooltip.current.card == itemDetails(HealthPotion)
+doAssert shopTooltip.current.card == itemDetails(DewBalm)
 let retainedPanel = shopTooltip.panel
 frame(retainedPanel.center)
 doAssert shopTooltip.hover.visible

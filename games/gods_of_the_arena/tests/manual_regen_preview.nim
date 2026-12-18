@@ -32,8 +32,8 @@ glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
   GL_TEXTURE_2D, texture, 0)
 
 let hero = Hero(id: 1, state: Dying, gold: 1000)
-for slot, item in [IronbarkPauldrons, KnightArmor,
-    ThornwoodStaff, ArcaneSpellbook]:
+for slot, item in [OrchardSeal, BriarCrown,
+    Everflame, PrismStriders]:
   hero.inventory[slot] = item
   hero.itemCounts[slot] = 1
 run = Game(world: World(phase: Playing, heroes: @[hero]))
@@ -58,7 +58,7 @@ updateShopTooltip(hero, viewport, point, now - 0.6)
 updateShopTooltip(hero, viewport, point, now)
 drawFrame(point)
 doAssert shopTooltip.hover.visible
-doAssert shopTooltip.current.card == itemDetails(ThornwoodStaff)
+doAssert shopTooltip.current.card == itemDetails(Everflame)
 var preview = newImage(width, height)
 glReadPixels(0, 0, width.GLsizei, height.GLsizei,
   GL_RGBA, GL_UNSIGNED_BYTE, preview.data[0].addr)

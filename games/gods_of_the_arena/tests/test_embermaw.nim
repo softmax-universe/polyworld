@@ -321,7 +321,7 @@ for rank in 2'i32 .. 4:
 echo "Checking successful consumable effects refresh every active furnace before item effects"
 for rank in 1'i32 .. 3:
   for actor in 0 .. 2:
-    for item in [HealthPotion,VitalityElixir,ManaElixir,ManaPotion,PoisonPotion]:
+    for item in [DewBalm,MistPhial,Tidewalkers]:
       let w=fixture()
       let h=w.heroes[0]
       h.abilityLevels[UltimateAbility]=rank
@@ -341,9 +341,9 @@ for rank in 1'i32 .. 3:
       doAssert w.applyUseItem(caster.id,0)
       doAssert h.ember.furnaceDamage==expected
       doAssert h.ember.furnaceMilliseconds==100 and h.ember.furnaceTicks==duration
-      doAssert caster.inventory[0]==NoItem and caster.itemCounts[0]==0
-      if item==VitalityElixir and actor==0:
-        doAssert h.hp==1590 # Refresh preceded this heal rather than sampling it.
+      doAssert caster.inventory[0] == (if item == Tidewalkers: item else: NoItem)
+      if item==DewBalm and actor==0:
+        doAssert h.hp == 1500 and h.recoveryItems[HealthRecovery] == DewBalm
       let hash=Game(world:w).stateHash()
       w.restore(pending)
       doAssert w.applyUseItem(w.heroes[actor].id,0)
@@ -354,14 +354,14 @@ for failure in 0 .. 5:
   let h=w.heroes[0]
   h.ember.furnaceTicks=ticks(15);h.ember.furnaceDamage=70;h.ember.furnaceMilliseconds=100
   h.hp=1500
-  h.inventory[0]=HealthPotion;h.itemCounts[0]=1
+  h.inventory[0]=DewBalm;h.itemCounts[0]=1
   var slot=0'i32
   case failure
   of 0:slot = -1
   of 1:h.inventory[0]=NoItem
-  of 2:h.hp=h.maxHp;h.inventory[0]=VitalityElixir
-  of 3:h.mana=h.maxMana;h.inventory[0]=ManaElixir
-  of 4:h.inventory[0]=PoisonPotion;h.attackObjectId=0
+  of 2:h.hp=h.maxHp;h.inventory[0]=DewBalm
+  of 3:h.mana=h.maxMana;h.inventory[0]=MistPhial
+  of 4:h.inventory[0]=SunSprig
   else:h.potionCooldownEnds[HealthRecovery]=w.tick+ticks(10)
   doAssert not w.applyUseItem(h.id,slot)
   doAssert h.ember.furnaceDamage==70 and h.ember.furnaceMilliseconds==100
@@ -447,7 +447,7 @@ for rank in 1'i32 .. 3:
     caster.hp=caster.maxHp;caster.state=Marching
     caster.controls=default(typeof(caster.controls))
     if actor!=0:caster.place(caster.spawnPosition)
-    caster.inventory[0]=PortalScroll;caster.itemCounts[0]=2
+    caster.inventory[0]=HearthMap;caster.itemCounts[0]=2
     h.abilityLevels[UltimateAbility]=rank
     h.hp=500;h.damageRemainder=5000
     h.ember.furnaceTicks=ticks(15);h.ember.furnaceMilliseconds=100;h.ember.furnaceDamage=17
@@ -473,7 +473,7 @@ block:
   let w=g.world
   let h=w.heroes[0]
   h.hp=500;h.ember.furnaceTicks=ticks(15);h.ember.furnaceMilliseconds=100
-  h.inventory[0]=PortalScroll;h.itemCounts[0]=1
+  h.inventory[0]=HearthMap;h.itemCounts[0]=1
   let aim=w.homePortal(h.team)
   doAssert w.applyUseItemAt(h.id,0,aim.x,aim.z)
   let destination=h.portalDestination
@@ -494,13 +494,13 @@ for failure in 0 .. 5:
   let w=g.world
   let h=w.heroes[0]
   h.hp=500;h.ember.furnaceTicks=ticks(15);h.ember.furnaceMilliseconds=100;h.ember.furnaceDamage=17
-  h.inventory[0]=PortalScroll;h.itemCounts[0]=2
+  h.inventory[0]=HearthMap;h.itemCounts[0]=2
   var aim=w.homePortal(h.team)
   var slot=0'i32
   case failure
   of 0:slot = -1
   of 1:h.inventory[0]=NoItem
-  of 2:h.inventory[0]=HealthPotion
+  of 2:h.inventory[0]=DewBalm
   of 3:h.portalCooldownEnds=w.tick+1
   of 4:aim.x = -1
   else:aim=w.homePortal(BlueTeam) # No allied tower anchors survive in battle().

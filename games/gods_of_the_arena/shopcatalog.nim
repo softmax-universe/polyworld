@@ -4,25 +4,19 @@ import content
 
 type
   ShopGroup* = enum
-    ShopHealing, ShopMana, ShopMelee, ShopRanged, ShopEquipment, ShopUtility,
-    ShopArtifacts
+    ShopSupplies, ShopAttributes, ShopEquipment, ShopArtifacts, ShopUtility
   ShopSortMode* = enum
     ShopSortName, ShopSortPrice, ShopSortType, ShopSortGrouped
 
 const ShopGroupNames*: array[ShopGroup, string] =
-  ["HEALING", "MANA", "MELEE", "RANGED", "OTHER EQUIPMENT", "UTILITY",
-    "ARTIFACTS"]
+  ["SUPPLIES", "ATTRIBUTES", "EQUIPMENT", "UPGRADES", "UTILITY"]
 
 proc shopGroup*(item: Item): ShopGroup =
-  ## Groups equipment by its purchase purpose without changing eligibility.
-  let spec = item.itemSpec
-  if spec.heal > 0: ShopHealing
-  elif spec.restore > 0: ShopMana
-  elif item in [BattleAxe, SunsteelLongsword]: ShopMelee
-  elif item in [RuneCrossbow, RangerBow]: ShopRanged
+  if item in {WatchWard, RevealWard, RiverFlask, VeilPearl}: ShopUtility
+  elif item.itemSpec.kind == Consumable: ShopSupplies
+  elif item in {SunSprig, Leafstep, Inkwing, EmberSash}: ShopAttributes
   elif item in ArtifactItems: ShopArtifacts
-  elif spec.kind == Equipment: ShopEquipment
-  else: ShopUtility
+  else: ShopEquipment
 
 proc sortedShopItems*(mode: ShopSortMode = ShopSortGrouped): seq[Item] =
   ## Orders the full catalog consistently for layout and input hit targets.

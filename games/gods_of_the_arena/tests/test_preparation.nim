@@ -73,6 +73,7 @@ for team in Team:
   for tile in route.tiles:
     doAssert game.world.knownWalkable(team, tile.layer, tile.x, tile.z),
       "Bot terrain queries must expose the same open route"
+  let initialDistance = abs(hero.position.x) + abs(hero.position.z)
   doAssert game.world.applyWalkTo(hero.id, middle, middle)
   for i in 1 ..< PreparationTicks:
     game.tickWorld(nil)
@@ -88,8 +89,8 @@ for team in Team:
     hero = game.world.heroes[team.ord * 5]
     start = hero.position
     gold = hero.gold
-  doAssert game.world.applyBuyItem(hero.id, HealthPotion.ord.int32)
-  doAssert hero.gold == gold - HealthPotion.itemSpec.cost
+  doAssert game.world.applyBuyItem(hero.id, DewBalm.ord.int32)
+  doAssert hero.gold == gold - DewBalm.itemSpec.cost
   let
     x = mapCoordinate(start.x)
     z = mapCoordinate(start.z)

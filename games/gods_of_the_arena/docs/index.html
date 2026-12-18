@@ -464,7 +464,7 @@
             Each barracks spawns three melee creeps and one ranged caster
             every twenty seconds: six melee and two ranged creeps per lane
             for each team. They march until they meet the enemy.
-            Heroes start at level 1 with 150 gold and their
+            Heroes start at level 1 with 603 gold and their
             four abilities locked and one point to spend. Kills grant gold and XP.
             Each hero level grants another ability point, up to level 20.
             Gold buys items for a six-slot inventory.
@@ -1483,273 +1483,325 @@
     <section id="shop" class="panel">
       <p class="kicker">THE SHOP</p>
       <h2>Items, costs, and bonuses</h2>
-      <p>
-        Six inventory slots. Consumables stack to 8 and show their count on the icon. Heroes start with 150 gold. Purchases require being inside your own keep, including its spawn room.
-        Footmen drop 15, towers 75, heroes 100.
-      </p>
-      <h3 style="margin: 8px 0 12px; color: var(--gold);">Consumables</h3>
+      <p>Press B to shop. The keep delivers immediately. Outside the keep, a shared courier brings your order. You start with 603 gold and six inventory slots.
+        Drag items to swap them. Right-click an owned item in the shop to sell it for half price.</p>
+      <p>Supplies stack to eight. Use Dew Balm and Mist Phial on an allied hero within three tiles,
+        or double-tap to use them on yourself. A second dose refreshes the same effect.
+        For Hearth Map, aim near a friendly tower or double-tap to go home. Nearby allied tower
+        casts in the last 25 seconds extend the channel to 5, 6, 7 or 8 seconds. Stuns and roots interrupt travel.</p>
+      <p>Each point in your primary attribute adds one attack damage. Strength gives health and
+        health regeneration, agility gives armor and attack speed, and intellect gives mana and mana regeneration.
+        Only your fastest boots increase movement speed. Movement values below use 128 units per tile.</p>
+      <h3 style="margin: 8px 0 12px; color: var(--gold);">Supplies</h3>
       <div class="shop">
         <article class="item-card">
           <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/health_leaf.png" alt="Health Potion">
+            <img class="icon" src="../../../../polyworld_art/items/mist_phial.png" alt="Mist Phial">
             <div>
-              <h3>Health Potion</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">30</div>
+              <h3>Mist Phial</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">50 · ID 22</div>
             </div>
           </div>
-          <p class="bonus">Use: restore 120 health over 10 seconds. Damage interrupts regeneration.</p>
+          <p class="bonus">Restores 100 mana over 30 seconds. Damage interrupts recovery.</p>
         </article>
         <article class="item-card">
           <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/vitality_elixir.png" alt="Vitality Elixir">
+            <img class="icon" src="../../../../polyworld_art/items/dew_balm.png" alt="Dew Balm">
             <div>
-              <h3>Vitality Elixir</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">75</div>
+              <h3>Dew Balm</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">100 · ID 1</div>
             </div>
           </div>
-          <p class="bonus">Use: restore 90 health instantly.</p>
+          <p class="bonus">Restores 400 HP over 10 seconds. Damage interrupts recovery.</p>
         </article>
         <article class="item-card">
           <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/mana_flower.png" alt="Mana Potion">
+            <img class="icon" src="../../../../polyworld_art/items/hearth_map.png" alt="Hearth Map">
             <div>
-              <h3>Mana Potion</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">45</div>
+              <h3>Hearth Map</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">135 · ID 21</div>
             </div>
           </div>
-          <p class="bonus">Use: restore 90 mana over 10 seconds. Damage interrupts regeneration.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/mana_potion.png" alt="Mana Elixir">
-            <div>
-              <h3>Mana Elixir</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">90</div>
-            </div>
-          </div>
-          <p class="bonus">Use: restore 60 mana instantly.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/poison_potion.png" alt="Poison Potion">
-            <div>
-              <h3>Poison Potion</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">40</div>
-            </div>
-          </div>
-          <p class="bonus">Use: deal 35 strike damage to a living, visible enemy within your hero's attack range. Tower order and god protection still apply.</p>
+          <p class="bonus">Travel home or to an allied tower. Costs 75 mana. Channels for at least 3 seconds and has a 65-second cooldown.</p>
         </article>
       </div>
-
-      <p>Health potions and elixirs share a 10-second cooldown. Mana potions and elixirs share a separate 10-second cooldown. Cooldowns begin on use and survive damage and death. Both slow regeneration effects stop on any positive incoming damage; moving and attacking do not interrupt them. Rejected uses consume nothing.</p>
-      <p>BASIC: item IDs are 1 Health Potion, 2 Vitality Elixir, 22 Mana Potion, and 3 Mana Elixir. <code>itemCooldown(slot)</code> reports live remaining ticks (24 per second), or zero for an empty/invalid slot. <code>canShop()</code> reports whether purchases are allowed. Buying elsewhere returns <code>ActionOutsideKeep</code>.</p>
-      <p>Inside your own spawn room, health and mana each recover at 20% of maximum per second. This is separate from potions and continues under attack. It does not apply elsewhere in the keep or in the enemy spawn, and cannot revive a dead hero. <code>inOwnSpawn()</code> reports whether your living hero is in this recovery area.</p>
-
-      <h3>Portal Scroll</h3>
-      <p><img class="icon" src="../../../../polyworld_art/items/waystone_scroll.png" alt="Portal Scroll"> Item 21 costs 100 gold and stacks to eight. Click the scroll, then right-click the map or minimap. It consumes one scroll and channels for 3 seconds, teleporting to visible, walkable ground within a living allied tower's sight (9 tiles for outer towers, 9.5 for inner towers, 10 for gate/guard towers, matching attack range). Distant destinations are clamped into tower range. Barracks cannot anchor a teleport.</p>
-      <p>You cannot move, attack, or cast during the channel, but can still take damage and die. Stun, root, death, or destruction of the selected tower cancels it. Damage alone does not cancel it. Completion or interruption starts a shared 60-second cooldown, preserved through death. Blazing Blade, Golem Seed, and Bone Marionette can interrupt the channel on impact. Silence does not interrupt it.</p>
-      <p>Control effects: stun blocks movement, basic attacks, abilities, and items, cancelling a pending swing. Silence blocks all four abilities but allows moving, attacking, and items. Root blocks moving and teleporting but allows in-range attacks, abilities, and other items. Stun and root interrupt teleport channels. Already released spells still resolve. Effects apply to enemy heroes and creeps; buildings and gods are immune. Different effects coexist, with icons and countdown rings above visible units. Reapplying one keeps the later expiration instead of adding durations. Death clears all effects. Silenced casts return <code>ActionSilenced</code> (35).</p>
-      <p>BASIC: <code>useItemAt(slot, x, y)</code> accepts fractional coordinates and returns 1 on success, 0 on rejection. <code>selfPortalCooldown</code>, <code>selfChannelTicks</code>, <code>selfStunTicks</code>, <code>selfRootTicks</code>, and <code>selfSilenceTicks</code> report remaining ticks. <code>useItem(slot)</code> rejects scrolls because they require a destination.</p>
-
-      <h3 style="margin: 22px 0 12px; color: var(--gold);">Equipment</h3>
-      <p>Equipment is passive in any inventory slot. Regeneration bonuses from different items add together, on top of normal mana regeneration. They continue during combat, restore only up to maximum health and mana, and stop while dead or when sold. No activation is needed.</p>
+      <h3 style="margin: 8px 0 12px; color: var(--gold);">Attributes</h3>
       <div class="shop">
         <article class="item-card">
           <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/steel_helmet.png" alt="Steel Helmet">
+            <img class="icon" src="../../../../polyworld_art/items/sun_sprig.png" alt="Sun Sprig">
             <div>
-              <h3>Steel Helmet</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">80</div>
+              <h3>Sun Sprig</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">53 · ID 4</div>
             </div>
           </div>
-          <p class="bonus">+50 maximum health.</p>
+          <p class="bonus">+1 strength, +1 agility, +1 intellect.</p>
         </article>
         <article class="item-card">
           <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/steel_buckler.png" alt="Steel Buckler">
+            <img class="icon" src="../../../../polyworld_art/items/ember_sash.png" alt="Ember Sash">
             <div>
-              <h3>Steel Buckler</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">90</div>
+              <h3>Ember Sash</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">450 · ID 13</div>
             </div>
           </div>
-          <p class="bonus">+60 maximum health.</p>
+          <p class="bonus">+6 strength.</p>
         </article>
         <article class="item-card">
           <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/leather_gauntlets.png" alt="Leather Gauntlets">
+            <img class="icon" src="../../../../polyworld_art/items/inkwing.png" alt="Inkwing">
             <div>
-              <h3>Leather Gauntlets</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">70</div>
+              <h3>Inkwing</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">450 · ID 12</div>
             </div>
           </div>
-          <p class="bonus">+4 damage.</p>
+          <p class="bonus">+6 intellect.</p>
         </article>
         <article class="item-card">
           <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/ranger_boots.png" alt="Ranger Boots">
+            <img class="icon" src="../../../../polyworld_art/items/leafstep.png" alt="Leafstep">
             <div>
-              <h3>Ranger Boots</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">100</div>
+              <h3>Leafstep</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">450 · ID 14</div>
             </div>
           </div>
-          <p class="bonus">+0.32 move speed.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/ruby_amulet.png" alt="Ruby Amulet">
-            <div>
-              <h3>Ruby Amulet</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">120</div>
-            </div>
-          </div>
-          <p class="bonus">+70 maximum health.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/sapphire_ring.png" alt="Sapphire Ring">
-            <div>
-              <h3>Sapphire Ring</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">120</div>
-            </div>
-          </div>
-          <p class="bonus">+40 maximum mana.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/crimson_dagger.png" alt="Crimson Dagger">
-            <div>
-              <h3>Crimson Dagger</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">110</div>
-            </div>
-          </div>
-          <p class="bonus">+8 damage.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/amethyst_wand.png" alt="Amethyst Wand">
-            <div>
-              <h3>Amethyst Wand</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">140</div>
-            </div>
-          </div>
-          <p class="bonus">+9 damage.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/sunsteel_longsword.png" alt="Sunsteel Longsword">
-            <div>
-              <h3>Sunsteel Longsword</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">150</div>
-            </div>
-          </div>
-          <p class="bonus">+10 damage.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/ranger_bow.png" alt="Ranger Bow">
-            <div>
-              <h3>Ranger Bow</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">150</div>
-            </div>
-          </div>
-          <p class="bonus">+10 damage.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/ironbark_pauldrons.png" alt="Ironbark Pauldrons">
-            <div>
-              <h3>Ironbark Pauldrons</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">140</div>
-            </div>
-          </div>
-          <p class="bonus">+80 maximum health, +1 HP per second.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/knight_armor.png" alt="Knight Armor">
-            <div>
-              <h3>Knight Armor</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">160</div>
-            </div>
-          </div>
-          <p class="bonus">+120 maximum health, +2 HP per second.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/thornwood_staff.png" alt="Thornwood Staff">
-            <div>
-              <h3>Thornwood Staff</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">170</div>
-            </div>
-          </div>
-          <p class="bonus">+40 maximum health, +6 damage, +1 HP and +1 mana per second.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/battle_axe.png" alt="Battle Axe">
-            <div>
-              <h3>Battle Axe</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">180</div>
-            </div>
-          </div>
-          <p class="bonus">+14 damage.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/rune_crossbow.png" alt="Rune Crossbow">
-            <div>
-              <h3>Rune Crossbow</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">180</div>
-            </div>
-          </div>
-          <p class="bonus">+14 damage.</p>
-        </article>
-        <article class="item-card">
-          <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/arcane_spellbook.png" alt="Arcane Spellbook">
-            <div>
-              <h3>Arcane Spellbook</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">190</div>
-            </div>
-          </div>
-          <p class="bonus">+30 maximum mana, +12 damage, +2 mana per second.</p>
+          <p class="bonus">+6 agility.</p>
         </article>
       </div>
-      <h3 style="margin: 22px 0 12px; color: var(--gold);">Magical artifacts</h3>
-      <p>All hero classes can equip these artifacts in any inventory slot. Their flat damage bonuses add together and apply to basic attacks. Each artifact can be owned once. Attack range, timing, and spell strength stay the same.</p>
+      <h3 style="margin: 8px 0 12px; color: var(--gold);">Equipment</h3>
       <div class="shop">
         <article class="item-card">
           <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/stormcoil_maul.png" alt="Stormcoil Maul">
+            <img class="icon" src="../../../../polyworld_art/items/bud_band.png" alt="Bud Band">
             <div>
-              <h3>Stormcoil Maul</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">500</div>
+              <h3>Bud Band</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">350 · ID 2</div>
             </div>
           </div>
-          <p class="bonus">+150 attack damage.</p>
+          <p class="bonus">+2 HP per second.</p>
         </article>
         <article class="item-card">
           <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/abyssal_pearl.png" alt="Abyssal Pearl">
+            <img class="icon" src="../../../../polyworld_art/items/gale_spurs.png" alt="Gale Spurs">
             <div>
-              <h3>Abyssal Pearl</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">1,000</div>
+              <h3>Gale Spurs</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">450 · ID 8</div>
             </div>
           </div>
-          <p class="bonus">+1,000 attack damage.</p>
+          <p class="bonus">+50 movement speed.</p>
         </article>
         <article class="item-card">
           <div class="item-top">
-            <img class="icon" src="../../../../polyworld_art/items/ashbloom_scythe.png" alt="Worldbreaker">
+            <img class="icon" src="../../../../polyworld_art/items/twin_fangs.png" alt="Twin Fangs">
             <div>
-              <h3>Worldbreaker</h3>
-              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">3,000</div>
+              <h3>Twin Fangs</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">450 · ID 11</div>
             </div>
           </div>
-          <p class="bonus">+10,000 attack damage. One basic hit can kill any current full-health target once vulnerable. Normal tower and god protection still applies.</p>
+          <p class="bonus">+9 attack damage.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/spark_grip.png" alt="Spark Grip">
+            <div>
+              <h3>Spark Grip</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">500 · ID 7</div>
+            </div>
+          </div>
+          <p class="bonus">+15 attack speed.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/copperweave.png" alt="Copperweave">
+            <div>
+              <h3>Copperweave</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">550 · ID 5</div>
+            </div>
+          </div>
+          <p class="bonus">+5 armor.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/deepglass.png" alt="Deepglass">
+            <div>
+              <h3>Deepglass</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">875 · ID 3</div>
+            </div>
+          </div>
+          <p class="bonus">+100% mana regeneration.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/orchard_seal.png" alt="Orchard Seal">
+            <div>
+              <h3>Orchard Seal</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">875 · ID 15</div>
+            </div>
+          </div>
+          <p class="bonus">+5 HP per second.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/briar_crown.png" alt="Briar Crown">
+            <div>
+              <h3>Briar Crown</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">950 · ID 16</div>
+            </div>
+          </div>
+          <p class="bonus">+5 armor and +3 HP per second.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/moonwell_urn.png" alt="Moonwell Urn">
+            <div>
+              <h3>Moonwell Urn</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">1000 · ID 10</div>
+            </div>
+          </div>
+          <p class="bonus">+250 mana.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/heartfruit.png" alt="Heartfruit">
+            <div>
+              <h3>Heartfruit</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">1100 · ID 9</div>
+            </div>
+          </div>
+          <p class="bonus">+250 HP.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/dawn_vessel.png" alt="Dawn Vessel">
+            <div>
+              <h3>Dawn Vessel</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">1200 · ID 23</div>
+            </div>
+          </div>
+          <p class="bonus">+200 HP and +150 mana.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/glacier_shell.png" alt="Glacier Shell">
+            <div>
+              <h3>Glacier Shell</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">1400 · ID 6</div>
+            </div>
+          </div>
+          <p class="bonus">+10 armor.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/frenzy_wheel.png" alt="Frenzy Wheel">
+            <div>
+              <h3>Frenzy Wheel</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">2100 · ID 19</div>
+            </div>
+          </div>
+          <p class="bonus">+55 attack speed.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/rift_cleaver.png" alt="Rift Cleaver">
+            <div>
+              <h3>Rift Cleaver</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">2400 · ID 18</div>
+            </div>
+          </div>
+          <p class="bonus">+46 attack damage.</p>
         </article>
       </div>
-      <p>BASIC: buy item 23, 24, or 25 with <code>buyItem(id)</code>. <code>selfAttackDamage</code> includes the artifact bonuses. Selling removes the bonus and returns half the purchase price.</p>
+      <h3 style="margin: 8px 0 12px; color: var(--gold);">Upgrades</h3>
+      <p>Buy the last part to combine an upgrade, even with a full inventory.
+        You can also click the upgrade to pay for the missing parts. Prism Striders start with
+        the attribute of your component or strength by default. You can carry one pair.</p>
+      <div class="shop">
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/prism_striders.png" alt="Prism Striders">
+            <div>
+              <h3>Prism Striders</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">1400 · ID 20</div>
+            </div>
+          </div>
+          <p class="bonus">+55 movement speed, +30 attack speed and +8 to one attribute. Use to cycle strength, intellect and agility. Combines Gale Spurs, Spark Grip and one of Ember Sash, Inkwing or Leafstep.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/tidewalkers.png" alt="Tidewalkers">
+            <div>
+              <h3>Tidewalkers</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">1450 · ID 24</div>
+            </div>
+          </div>
+          <p class="bonus">+60 movement speed and +250 mana. Spend 25 mana to restore 135 mana to yourself and allies within 4.88 tiles. Recharges in 55 seconds. Combines Gale Spurs and Moonwell Urn.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/everflame.png" alt="Everflame">
+            <div>
+              <h3>Everflame</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">1750 · ID 17</div>
+            </div>
+          </div>
+          <p class="bonus">+10 attack damage, +5 HP per second and +125% mana regeneration. Combines Orchard Seal and Deepglass.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/star_crucible.png" alt="Star Crucible">
+            <div>
+              <h3>Star Crucible</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">3300 · ID 25</div>
+            </div>
+          </div>
+          <p class="bonus">+450 HP, +400 mana, +4 HP per second and +100% mana regeneration. Combines Dawn Vessel, Moonwell Urn and Heartfruit.</p>
+        </article>
+      </div>
+      <h3 style="margin: 8px 0 12px; color: var(--gold);">Utility</h3>
+      <div class="shop">
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/amethyst_wand.png" alt="Watch Ward">
+            <div>
+              <h3>Watch Ward</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">150 · ID 26</div>
+            </div>
+          </div>
+          <p class="bonus">Place a vision ward at your feet for six minutes.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/sapphire_ring.png" alt="Reveal Ward">
+            <div>
+              <h3>Reveal Ward</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">200 · ID 27</div>
+            </div>
+          </div>
+          <p class="bonus">Place a detection ward for three minutes. Approach a revealed ward to remove it.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/mana_potion.png" alt="River Flask">
+            <div>
+              <h3>River Flask</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">600 · ID 28</div>
+            </div>
+          </div>
+          <p class="bonus">Store and release a river rune or drink a charge for 135 HP and 70 mana over three seconds. Refills at spawn.</p>
+        </article>
+        <article class="item-card">
+          <div class="item-top">
+            <img class="icon" src="../../../../polyworld_art/items/abyssal_pearl.png" alt="Veil Pearl">
+            <div>
+              <h3>Veil Pearl</h3>
+              <div class="cost"><img src="../../../../polyworld_art/icons/gold.png" alt="">1000 · ID 29</div>
+            </div>
+          </div>
+          <p class="bonus">+28 attack damage. Use for five seconds of spell immunity with an 80-second cooldown. Buy directly for credit on Copperweave and Inkwing.</p>
+        </article>
+      </div>
+      <p>In BASIC, <code>canShop()</code> checks your location and <code>buyItem(id)</code>
+        buys the listed ID. <code>itemCooldown(slot)</code> returns the remaining 30 ms ticks.</p>
     </section>
 
     <section id="drafting" class="panel">

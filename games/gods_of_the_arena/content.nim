@@ -151,31 +151,31 @@ type
     controlTicks*: int32
   Item* = enum
     NoItem,
-    HealthPotion,
-    VitalityElixir,
-    ManaElixir,
-    PoisonPotion,
-    SteelHelmet,
-    SteelBuckler,
-    LeatherGauntlets,
-    RangerBoots,
-    RubyAmulet,
-    SapphireRing,
-    CrimsonDagger,
-    AmethystWand,
-    SunsteelLongsword,
-    RangerBow,
-    IronbarkPauldrons,
-    KnightArmor,
-    ThornwoodStaff,
-    BattleAxe,
-    RuneCrossbow,
-    ArcaneSpellbook,
-    PortalScroll,
-    ManaPotion,
-    StormcoilMaul,
-    AbyssalPearl,
-    Worldbreaker, WatchWard, RevealWard, RiverFlask
+    DewBalm,
+    BudBand,
+    Deepglass,
+    SunSprig,
+    Copperweave,
+    GlacierShell,
+    SparkGrip,
+    GaleSpurs,
+    Heartfruit,
+    MoonwellUrn,
+    TwinFangs,
+    Inkwing,
+    EmberSash,
+    Leafstep,
+    OrchardSeal,
+    BriarCrown,
+    Everflame,
+    RiftCleaver,
+    FrenzyWheel,
+    PrismStriders,
+    HearthMap,
+    MistPhial,
+    DawnVessel,
+    Tidewalkers,
+    StarCrucible, WatchWard, RevealWard, RiverFlask, VeilPearl
   ItemKind* = enum
     Consumable, Equipment
   RecoveryKind* = enum
@@ -187,23 +187,27 @@ type
     cost*: int32
     maxHp*: int32
     maxMana*: int32
-    healthRegen*, manaRegen*: int32
+    healthRegen*: int32
       ## Passive points restored per second by held equipment.
     damage*: int32
+    strength*, agility*, intellect*, attackSpeed*, armor*, manaRegenPercent*: int32
     movePerTick*: int32
     heal*: int32
     restore*: int32
-    strike*: int32
     channelTicks*, cooldownTicks*, recoveryTicks*: int32
 
 const
+  PrismBonus* = 8'i32
+  TideCost* = 25'i32
+  TideRestore* = 135'i32
+  TideRadius* = referenceDistance(625)
   MaxItemStack* = 8
-  PotionCooldownTicks* = ticks(10)
-  PotionRecoveryTicks* = ticks(10)
   PotionTargetRangeTiles* = 3
   SpawnRecoverySeconds* = 5
+  PortalLandingRadius* = referenceDistance(525)
   PortalChannelTicks* = ticks(3)
-  PortalCooldownTicks* = ticks(60)
+  PortalCooldownTicks* = ticks(65)
+  PortalManaCost* = 75'i32
   HeroClassCount* = HeroClass.high.ord + 1
   MatchPlayerCount* = 10
   HeroClassesPerTeam* = 5
@@ -871,129 +875,82 @@ const
   ]
   ItemSpecs*: array[Item, ItemSpec] = [
     ItemSpec(),
-    ItemSpec(
-      name: "Health Potion", icon: "health_leaf",
-      kind: Consumable, cost: 30, heal: 120,
-      recoveryTicks: PotionRecoveryTicks, cooldownTicks: PotionCooldownTicks
-    ),
-    ItemSpec(
-      name: "Vitality Elixir", icon: "vitality_elixir",
-      kind: Consumable, cost: 75, heal: 90,
-      cooldownTicks: PotionCooldownTicks
-    ),
-    ItemSpec(
-      name: "Mana Elixir", icon: "mana_potion",
-      kind: Consumable, cost: 90, restore: 60,
-      cooldownTicks: PotionCooldownTicks
-    ),
-    ItemSpec(
-      name: "Poison Potion", icon: "poison_potion",
-      kind: Consumable, cost: 40, strike: 35
-    ),
-    ItemSpec(
-      name: "Steel Helmet", icon: "steel_helmet",
-      kind: Equipment, cost: 80, maxHp: 50
-    ),
-    ItemSpec(
-      name: "Steel Buckler", icon: "steel_buckler",
-      kind: Equipment, cost: 90, maxHp: 60
-    ),
-    ItemSpec(
-      name: "Leather Gauntlets", icon: "leather_gauntlets",
-      kind: Equipment, cost: 70, damage: 4
-    ),
-    ItemSpec(
-      name: "Ranger Boots", icon: "ranger_boots",
-      kind: Equipment, cost: 100, movePerTick: legacyStep(800)
-    ),
-    ItemSpec(
-      name: "Ruby Amulet", icon: "ruby_amulet",
-      kind: Equipment, cost: 120, maxHp: 70
-    ),
-    ItemSpec(
-      name: "Sapphire Ring", icon: "sapphire_ring",
-      kind: Equipment, cost: 120, maxMana: 40
-    ),
-    ItemSpec(
-      name: "Crimson Dagger", icon: "crimson_dagger",
-      kind: Equipment, cost: 110, damage: 8
-    ),
-    ItemSpec(
-      name: "Amethyst Wand", icon: "amethyst_wand",
-      kind: Equipment, cost: 140, damage: 9
-    ),
-    ItemSpec(
-      name: "Sunsteel Longsword", icon: "sunsteel_longsword",
-      kind: Equipment, cost: 130, damage: 10
-    ),
-    ItemSpec(
-      name: "Ranger Bow", icon: "ranger_bow",
-      kind: Equipment, cost: 150, damage: 10
-    ),
-    ItemSpec(
-      name: "Ironbark Pauldrons", icon: "ironbark_pauldrons",
-      kind: Equipment, cost: 140, maxHp: 80, healthRegen: 1
-    ),
-    ItemSpec(
-      name: "Knight Armor", icon: "knight_armor",
-      kind: Equipment, cost: 160, maxHp: 120, healthRegen: 2
-    ),
-    ItemSpec(
-      name: "Thornwood Staff", icon: "thornwood_staff",
-      kind: Equipment, cost: 170, maxHp: 40, damage: 6,
-      healthRegen: 1, manaRegen: 1
-    ),
-    ItemSpec(
-      name: "Battle Axe", icon: "battle_axe",
-      kind: Equipment, cost: 160, damage: 14
-    ),
-    ItemSpec(
-      name: "Rune Crossbow", icon: "rune_crossbow",
-      kind: Equipment, cost: 180, damage: 14
-    ),
-    ItemSpec(
-      name: "Arcane Spellbook", icon: "arcane_spellbook",
-      kind: Equipment, cost: 190, cooldownTicks: ticks(55), maxMana: 30, damage: 12, manaRegen: 2
-    ),
-    ItemSpec(
-      name: "Portal Scroll", icon: "waystone_scroll",
-      kind: Consumable, cost: 100,
-      channelTicks: PortalChannelTicks, cooldownTicks: PortalCooldownTicks
-    ),
-    ItemSpec(
-      name: "Mana Potion", icon: "mana_flower",
-      kind: Consumable, cost: 45, restore: 90,
-      recoveryTicks: PotionRecoveryTicks, cooldownTicks: PotionCooldownTicks
-    ),
-    ItemSpec(
-      name: "Stormcoil Maul", icon: "stormcoil_maul",
-      kind: Equipment, cost: 500, damage: 24
-    ),
-    ItemSpec(
-      name: "Abyssal Pearl", icon: "abyssal_pearl",
-      kind: Equipment, cost: 1000, damage: 28, cooldownTicks: ticks(80)
-    ),
-    ItemSpec(
-      name: "Worldbreaker", icon: "ashbloom_scythe",
-      kind: Equipment, cost: 3000, damage: 85
-    ),
+    ItemSpec(name: "Dew Balm", icon: "dew_balm",
+      kind: Consumable, cost: 100, heal: 400, recoveryTicks: ticks(10)),
+    ItemSpec(name: "Bud Band", icon: "bud_band",
+      kind: Equipment, cost: 350, healthRegen: 2),
+    ItemSpec(name: "Deepglass", icon: "deepglass",
+      kind: Equipment, cost: 875, manaRegenPercent: 100),
+    ItemSpec(name: "Sun Sprig", icon: "sun_sprig",
+      kind: Equipment, cost: 53, strength: 1, agility: 1, intellect: 1),
+    ItemSpec(name: "Copperweave", icon: "copperweave",
+      kind: Equipment, cost: 550, armor: 5),
+    ItemSpec(name: "Glacier Shell", icon: "glacier_shell",
+      kind: Equipment, cost: 1400, armor: 10),
+    ItemSpec(name: "Spark Grip", icon: "spark_grip",
+      kind: Equipment, cost: 500, attackSpeed: 15),
+    ItemSpec(name: "Gale Spurs", icon: "gale_spurs",
+      kind: Equipment, cost: 450, movePerTick: referenceStep(50)),
+    ItemSpec(name: "Heartfruit", icon: "heartfruit",
+      kind: Equipment, cost: 1100, maxHp: 250),
+    ItemSpec(name: "Moonwell Urn", icon: "moonwell_urn",
+      kind: Equipment, cost: 1000, maxMana: 250),
+    ItemSpec(name: "Twin Fangs", icon: "twin_fangs",
+      kind: Equipment, cost: 450, damage: 9),
+    ItemSpec(name: "Inkwing", icon: "inkwing",
+      kind: Equipment, cost: 450, intellect: 6),
+    ItemSpec(name: "Ember Sash", icon: "ember_sash",
+      kind: Equipment, cost: 450, strength: 6),
+    ItemSpec(name: "Leafstep", icon: "leafstep",
+      kind: Equipment, cost: 450, agility: 6),
+    ItemSpec(name: "Orchard Seal", icon: "orchard_seal",
+      kind: Equipment, cost: 875, healthRegen: 5),
+    ItemSpec(name: "Briar Crown", icon: "briar_crown",
+      kind: Equipment, cost: 950, armor: 5, healthRegen: 3),
+    ItemSpec(name: "Everflame", icon: "everflame",
+      kind: Equipment, cost: 1750, healthRegen: 5, manaRegenPercent: 125, damage: 10),
+    ItemSpec(name: "Rift Cleaver", icon: "rift_cleaver",
+      kind: Equipment, cost: 2400, damage: 46),
+    ItemSpec(name: "Frenzy Wheel", icon: "frenzy_wheel",
+      kind: Equipment, cost: 2100, attackSpeed: 55),
+    ItemSpec(name: "Prism Striders", icon: "prism_striders",
+      kind: Equipment, cost: 1400, movePerTick: referenceStep(55), attackSpeed: 30),
+    ItemSpec(name: "Hearth Map", icon: "hearth_map",
+      kind: Consumable, cost: 135, channelTicks: PortalChannelTicks, cooldownTicks: PortalCooldownTicks),
+    ItemSpec(name: "Mist Phial", icon: "mist_phial",
+      kind: Consumable, cost: 50, restore: 100, recoveryTicks: ticks(30)),
+    ItemSpec(name: "Dawn Vessel", icon: "dawn_vessel",
+      kind: Equipment, cost: 1200, maxHp: 200, maxMana: 150),
+    ItemSpec(name: "Tidewalkers", icon: "tidewalkers",
+      kind: Equipment, cost: 1450,
+      movePerTick: referenceStep(60), maxMana: 250, cooldownTicks: ticks(55)),
+    ItemSpec(name: "Star Crucible", icon: "star_crucible",
+      kind: Equipment, cost: 3300,
+      maxHp: 450,
+      maxMana: 400, healthRegen: 4, manaRegenPercent: 100),
     ItemSpec(name: "Watch Ward", icon: "amethyst_wand", kind: Consumable, cost: 150),
     ItemSpec(name: "Reveal Ward", icon: "sapphire_ring", kind: Consumable, cost: 200),
-    ItemSpec(name: "River Flask", icon: "mana_potion", kind: Equipment, cost: 600)
+    ItemSpec(name: "River Flask", icon: "mana_potion", kind: Equipment, cost: 600),
+    ItemSpec(name: "Veil Pearl", icon: "abyssal_pearl",
+      kind: Equipment, cost: 1000, damage: 28, cooldownTicks: ticks(80))
   ]
 
-const ArtifactItems* = [StormcoilMaul, AbyssalPearl, Worldbreaker]
-
-const ShopItems* = [
-  HealthPotion, VitalityElixir, ManaPotion, ManaElixir, PoisonPotion,
-  WatchWard,
-  RevealWard,
-  RiverFlask,
-  PortalScroll, SteelHelmet, SteelBuckler, LeatherGauntlets, RangerBoots,
-  RubyAmulet, SapphireRing, CrimsonDagger, AmethystWand, SunsteelLongsword,
-  RangerBow, IronbarkPauldrons, KnightArmor, ThornwoodStaff, BattleAxe,
-  RuneCrossbow, ArcaneSpellbook, StormcoilMaul, AbyssalPearl, Worldbreaker
-]
+const
+  # Priority follows the normal shop recipe scan.
+  Recipes* = [
+    (product: PrismStriders, parts: [GaleSpurs, Leafstep, SparkGrip]),
+    (product: PrismStriders, parts: [GaleSpurs, EmberSash, SparkGrip]),
+    (product: PrismStriders, parts: [GaleSpurs, Inkwing, SparkGrip]),
+    (product: Everflame, parts: [OrchardSeal, Deepglass, NoItem]),
+    (product: StarCrucible, parts: [DawnVessel, MoonwellUrn, Heartfruit]),
+    (product: Tidewalkers, parts: [GaleSpurs, MoonwellUrn, NoItem])
+  ]
+  ArtifactItems* = [PrismStriders, Tidewalkers, Everflame, StarCrucible]
+  ShopItems* = block:
+    var catalog: array[Item.high.ord, Item]
+    for item in DewBalm .. Item.high:
+      catalog[item.ord - 1] = item
+    catalog
 
 proc heroClassForTeam*(team, slot: int): HeroClass =
   ## Assigns one of five stable class identities to a team's local slot.
@@ -1631,12 +1588,15 @@ proc itemSpec*(item: Item): ItemSpec =
   ## Returns the immutable shop tuning for one item.
   ItemSpecs[item]
 
-func components*(item: Item): set[Item] =
-  case item
-  of StormcoilMaul: {CrimsonDagger, LeatherGauntlets}
-  of AbyssalPearl: {SapphireRing, AmethystWand}
-  of Worldbreaker: {StormcoilMaul, AbyssalPearl}
-  else: {}
+proc hasItemAction*(item: Item): bool =
+  item != NoItem and (item.itemSpec.kind == Consumable or
+    item in {PrismStriders, Tidewalkers, RiverFlask, VeilPearl})
+
+proc attributeLabel*(attribute: PrimaryAttribute): string =
+  case attribute
+  of StrengthAttribute: "STR"
+  of IntellectAttribute: "INT"
+  of AgilityAttribute: "AGI"
 
 proc itemFromId*(id: int32): Item =
   ## Maps a BASIC item id onto the shop catalog.

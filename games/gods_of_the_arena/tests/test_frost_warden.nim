@@ -422,7 +422,7 @@ block:
   let h=w.heroes[0]
   h.mana=h.maxMana-1;h.winter.selfRemainder=7500
   h.winter.selfMilliseconds=100
-  h.inventory[0]=ManaElixir;h.itemCounts[0]=1
+  h.inventory[0]=Tidewalkers;h.itemCounts[0]=1
   let pending=w.clone()
   doAssert w.applyUseItem(h.id,0)
   doAssert h.mana==h.maxMana and h.winter.selfRemainder==0
@@ -452,8 +452,8 @@ block:
 block:
   let w=fixture()
   let h=w.heroes[0]
-  h.mana=10;h.winter.selfRemainder=7500
-  h.inventory[0]=ManaElixir;h.itemCounts[0]=1
+  h.mana=TideCost;h.winter.selfRemainder=7500
+  h.inventory[0]=Tidewalkers;h.itemCounts[0]=1
   doAssert w.applyUseItem(h.id,0)
   doAssert h.mana<h.maxMana and h.winter.selfRemainder==7500
 

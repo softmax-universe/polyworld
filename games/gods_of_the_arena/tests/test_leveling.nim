@@ -58,13 +58,11 @@ for level in 1 .. 24:
   hero.refreshHeroStats()
   hero.xp = xpForNextLevel(level) - 1
   hero.totalXp = xpToReachLevel(level) + hero.xp
-  hero.inventory[0] = PoisonPotion
-  hero.itemCounts[0] = 1
   hero.attackObjectId = victim.id
   victim.place(hero.position)
   victim.hp = 1
   let points = hero.abilityPoints
-  doAssert w.applyUseItem(hero.id, 0)
+  doAssert w.applyTargetHit(hero.id, 35)
   doAssert hero.level == level + 1
   doAssert hero.abilityPoints == points + 1
   doAssert hero.maxHp == heroMaxHp(FrostRegent, hero.level)
@@ -74,13 +72,11 @@ for level in 1 .. 24:
     doAssert hero.xp == 149 # Existing kill bounty; rewards are a separate migration.
     doAssert hero.totalXp == xpToReachLevel(hero.level) + 149
   if level == 24:
-    hero.inventory[0] = PoisonPotion
-    hero.itemCounts[0] = 1
     hero.attackObjectId = victim.id
     victim.hp = 1
     victim.state = Marching
     let gold = hero.gold
-    doAssert w.applyUseItem(hero.id, 0)
+    doAssert w.applyTargetHit(hero.id, 35)
     doAssert hero.level == 25 and hero.xp == 0 and hero.totalXp == 32400
     doAssert hero.gold > gold # XP cap must not suppress a kill's gold.
 
@@ -95,10 +91,8 @@ block:
   w.syncBuildings()
   w.forts[BlueTeam.ord].hp = 1
   hero.place(w.forts[BlueTeam.ord].center)
-  hero.inventory[0] = PoisonPotion
-  hero.itemCounts[0] = 1
   hero.attackObjectId = w.forts[BlueTeam.ord].id
-  doAssert w.applyUseItem(hero.id, 0)
+  doAssert w.applyTargetHit(hero.id, 35)
   game.tickWorld(nil)
   doAssert w.gameOver
   doAssert hero.level == 4 and hero.abilityPoints == 4

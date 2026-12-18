@@ -11,14 +11,14 @@ for item in catalog:
   doAssert item.itemSpec.cost >= previousCost
   previousGroup = group
   previousCost = item.itemSpec.cost
-doAssert HealthPotion.shopGroup == ShopHealing
-doAssert ManaPotion.shopGroup == ShopMana
-doAssert SunsteelLongsword.shopGroup == ShopMelee
-doAssert RangerBow.shopGroup == ShopRanged
-doAssert SteelHelmet.shopGroup == ShopEquipment
-doAssert PortalScroll.shopGroup == ShopUtility
+doAssert DewBalm.shopGroup == ShopSupplies
+doAssert MistPhial.shopGroup == ShopSupplies
+doAssert EmberSash.shopGroup == ShopAttributes
+doAssert Leafstep.shopGroup == ShopAttributes
+doAssert Copperweave.shopGroup == ShopEquipment
+doAssert HearthMap.shopGroup == ShopSupplies
 for item in ArtifactItems:
   doAssert item.shopGroup == ShopArtifacts
   doAssert item in catalog
-doAssert catalog[0] == HealthPotion
+doAssert catalog[0] == MistPhial
 echo "PASS functional groups / ascending actual prices"

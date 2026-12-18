@@ -5,8 +5,8 @@
 ' Read the bot guide for units, LOS restrictions, and action error constants.
 ' Abilities and items are used only by our explicit policy commands.
 
-dim owned(25)
-dim inventorySlot(25)
+dim owned(29)
+dim inventorySlot(29)
 dim allyIds(9)
 dim seenMaxHp(14)
 dim castRange(3)
@@ -339,7 +339,7 @@ sub buy(id, price, quantity)
 end sub
 
 sub inventory()
-  for id = 0 to 25
+  for id = 0 to 29
     owned(id) = 0
     inventorySlot(id) = -1
   next id
@@ -353,21 +353,20 @@ sub inventory()
       inventorySlot(id) = itemSlot
       if items(itemSlot).cooldownTicks = 0 and self.inOwnSpawn = 0 then
         consume = 0
-        if id = 1 and self.maxHp - self.hp >= 60 then
+        if id = 1 and self.maxHp - self.hp >= 60 and match.tick >= balmReady then
           consume = threatDistance > 100 and match.tick - hurtTick > (1030 \ match.tickMilliseconds)
-        elseif id = 2 and self.hp * 2 < self.maxHp then
-          consume = 1
-        elseif id = 22 and self.maxMana - self.mana >= 45 then
+        elseif id = 22 and self.maxMana - self.mana >= 45 and match.tick >= phialReady then
           consume = threatDistance > 100 and match.tick - hurtTick > (1030 \ match.tickMilliseconds)
-        elseif id = 3 and self.mana * 3 < self.maxMana then
-          consume = bestId <> 0
-        elseif id = 4 and self.targetId = bestId and bestId <> 0 then
-          consume = bestDistance <= attackRange * attackRange
         end if
         if consume then
           accepted = useItem(itemSlot)
           actionError = lastAction.error
           if accepted then
+            if id = 1 then
+              balmReady = match.tick + (10029 \ match.tickMilliseconds)
+            else
+              phialReady = match.tick + (30029 \ match.tickMilliseconds)
+            end if
             owned(id) = owned(id) - 1
             if owned(id) = 0 then
               emptySlots = emptySlots + 1
@@ -381,22 +380,21 @@ sub inventory()
   if self.canShop = 0 then
     exit sub
   end if
-  ' Reserve three slots for recovery and travel, two for useful equipment,
-  ' and one for a role-specific burst consumable. Stacks top up on return.
+  ' Reserve slots for recovery, travel and equipment.
   budget = self.gold
-  buy(8, 100, 1)
-  buy(1, 30, 2)
-  buy(21, 100, 2)
-  buy(22, 45, 2)
+  buy(8, 450, 1)
+  buy(1, 100, 2)
+  buy(21, 135, 2)
+  buy(22, 50, 2)
   if role = 0 or role = 4 then
-    buy(16, 160, 1)
-    buy(2, 75, 2)
+    buy(16, 950, 1)
+    buy(2, 350, 1)
   elseif role = 1 then
-    buy(19, 180, 1)
-    buy(4, 40, 2)
+    buy(19, 2100, 1)
+    buy(4, 53, 1)
   else
-    buy(20, 190, 1)
-    buy(3, 90, 2)
+    buy(12, 450, 1)
+    buy(3, 875, 1)
   end if
 end sub
 

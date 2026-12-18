@@ -628,7 +628,7 @@ proc runGraphics*(
     worldBarRenderer = initWorldBarRenderer()
     worldAtlasSize: int
     playerLabels: seq[WorldText]
-    portalLabels: array[3, WorldText]
+    portalLabels: array[8, WorldText]
     damageTrails: DamageTrailTracker
 
   proc refreshWorldLabels() =
@@ -1198,15 +1198,16 @@ proc runGraphics*(
       renderer.addControlIcons(anchor + vec3(0, 0.85'f, 0), hero.controls)
       if hero.portalEnds > run.world.tick:
         renderer.addText(
-          portalLabels[clamp(wholeSeconds(hero.portalEnds - run.world.tick - 1), 0, 2)],
+          portalLabels[clamp(remainingSeconds(hero.portalEnds - run.world.tick) - 1,
+            0, portalLabels.high)],
           anchor + vec3(0, 0.5'f, 0)
         )
         renderer.addResourceBars(
           anchor - vec3(0, 0.4'f, 0), HeroWorldBarWidth,
           [WorldResourceBar(
-            value: (PortalChannelTicks - hero.portalEnds +
+            value: (hero.portalDuration - hero.portalEnds +
               run.world.tick).float32,
-            maximum: PortalChannelTicks.float32,
+            maximum: hero.portalDuration.float32,
             height: 0.12'f * HeroWorldBarScale,
             color: rgbx(167, 128, 255, 255)
           )]
@@ -2370,7 +2371,7 @@ proc runGraphics*(
     elif not window.mousePressed(MouseRight):
       return
     if armedItem >= 0 and
-      run.world.heroById(playerHeroId()).inventory[armedItem] == PortalScroll and
+      run.world.heroById(playerHeroId()).inventory[armedItem] == HearthMap and
       window.minimapAim(sk.mousePos, minimapPoint):
       queueUseItemAt(
         playerHeroId(), armedItem,
@@ -2397,7 +2398,7 @@ proc runGraphics*(
       picked = pickActionTarget(viewProjection, healing,
         denying = attackMoveArmed and armedAbility < 0 and armedItem < 0)
     if armedItem >= 0:
-      if run.world.heroById(heroId).inventory[armedItem] != PortalScroll:
+      if run.world.heroById(heroId).inventory[armedItem] != HearthMap:
         let target = run.world.heroById(picked)
         if target.id == 0 or target.hp <= 0 or target.state == Dying or
           objectTeam(target.id) != objectTeam(heroId):
@@ -2513,7 +2514,7 @@ proc runGraphics*(
             nextCursor = 2
           if armedItem >= 0:
             nextCursor =
-              if hero.inventory[armedItem] == PortalScroll: 3
+              if hero.inventory[armedItem] == HearthMap: 3
               else: 4 + Ability.high.ord + 1
           if armedAbility >= 0:
             let
@@ -2646,24 +2647,11 @@ proc runGraphics*(
       if viewMode != 0 and
         not visible(run.world, Team(viewMode - 1), use.position):
           continue
-      if use.item == PoisonPotion:
-        if not run.world.effectVisible(viewMode, renderPoint(use.origin)):
-          continue
-        let
-          origin = renderPoint(use.origin) + vec3(0, 1.0, 0)
-          target = renderPoint(use.position) + vec3(0, 0.8, 0)
-        particles.emitParticleProjectile(
-          PoisonCapsule,
-          PoisonBurst,
-          origin,
-          target,
-          clamp((target - origin).length / 12.0'f, 0.25'f, 0.65'f)
-        )
-        continue
-      let effect =
-        if use.item.itemSpec.heal > 0: HealingAura
-        elif use.item.itemSpec.restore > 0: ManaAura
-        else: PoisonAura
+      let effect = case use.item
+        of DewBalm: HealingAura
+        of MistPhial, Tidewalkers: ManaAura
+        of PrismStriders: MagicBurst
+        else: continue
       particles.emitParticleBurst(effect, renderPoint(use.position))
     for hit in run.world.attackEffects:
       let
@@ -3420,21 +3408,21 @@ proc runGraphics*(
               worldShapes.draw(trail, trailTime)
         if playerMode() and armedItem >= 0:
           let hero = run.world.heroById(playerHeroId())
-          if hero.inventory[armedItem] != PortalScroll:
+          if hero.inventory[armedItem] != HearthMap:
             drawAimRing(
               unitRenderPoint(hero.id, hero.position),
               PotionTargetRangeTiles.float32,
               rgbx(120, 221, 145, 255)
             )
           for tower in run.world.buildings:
-            if hero.inventory[armedItem] != PortalScroll or
+            if hero.inventory[armedItem] != HearthMap or
               tower.kind != TowerBuilding or tower.hp <= 0 or
               tower.team != hero.team:
                 continue
             var ring: array[65, Vec3]
             let
               center = renderPoint(tower.position)
-              radius = TowerAttackRanges[tower.tier].float32 / WorldScale.float32
+              radius = PortalLandingRadius.float32 / WorldScale.float32
             for i in 0 .. ring.high:
               let angle = i.float32 * 2 * PI.float32 / ring.high.float32
               ring[i] = center + vec3(cos(angle) * radius, 0,

@@ -24,9 +24,9 @@ block recipe:
   let w = arena().world
   let h = w.heroes[0]
   h.gold = 1000
-  doAssert w.applyBuyItem(h.id, SapphireRing.ord)
-  doAssert w.applyBuyItem(h.id, AbyssalPearl.ord)
-  doAssert h.gold == 0 and SapphireRing notin h.inventory
+  doAssert w.applyBuyItem(h.id, Inkwing.ord)
+  doAssert w.applyBuyItem(h.id, VeilPearl.ord)
+  doAssert h.gold == 0 and Inkwing notin h.inventory
   doAssert w.applyUseItem(h.id, 0) and w.spellImmune(h.id)
   doAssert not w.applyUseItem(h.id, 0)
 
@@ -81,10 +81,8 @@ block guardian:
       h.place(mob.position)
       h.attackObjectId = mob.id
   doAssert found
-  h.inventory[0] = PoisonPotion
-  h.itemCounts[0] = 1
   w.rebuildVision()
-  doAssert w.applyUseItem(h.id, 0)
+  doAssert w.applyTargetHit(h.id, 35)
   doAssert w.relicExpires > 0 and w.heroes[1].reliableGold == 200
 
 block stacking:
@@ -125,11 +123,11 @@ block delivery:
   let w = g.world
   let h = w.heroes[0]
   h.place(WorldPoint())
-  doAssert not h.canShop and w.applyBuyItem(h.id, RubyAmulet.ord)
-  doAssert RubyAmulet notin h.inventory and not w.applyBuyItem(h.id, ManaPotion.ord)
+  doAssert not h.canShop and w.applyBuyItem(h.id, TwinFangs.ord)
+  doAssert TwinFangs notin h.inventory and not w.applyBuyItem(h.id, MistPhial.ord)
   w.couriers[h.team].position = h.position
   g.tickWorld(nil)
-  doAssert RubyAmulet in h.inventory and w.couriers[h.team].cargo == NoItem
+  doAssert TwinFangs in h.inventory and w.couriers[h.team].cargo == NoItem
 
 block flask:
   let g = arena()

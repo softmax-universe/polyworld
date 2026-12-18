@@ -129,10 +129,10 @@ echo "Checking ultimate activation delay, base-only damage, expiry, clone and re
 block:
   let w = fixture()
   let hero = w.heroes[0]
-  hero.inventory[0] = SteelHelmet
+  hero.inventory[0] = Copperweave
   let base = hero.heroAttackDamage
-  hero.inventory[1] = CrimsonDagger
-  let itemDamage = CrimsonDagger.itemSpec.damage
+  hero.inventory[1] = TwinFangs
+  let itemDamage = TwinFangs.itemSpec.damage
   doAssert w.invoke(UltimateAbility)
   w.advance(millisecondsToTicks(300))
   doAssert hero.knight.mightRank == 3 and hero.mana == 4800

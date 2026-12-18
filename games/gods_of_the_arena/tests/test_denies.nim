@@ -171,17 +171,17 @@ for attackMoving in [false, true]:
   doAssert world.footmen[0].hp == 29
   doAssert hero.attacksLanded == 0 and world.denyEffects.len == 0
 
-echo "Testing poison cannot damage a selected allied deny target"
+echo "Testing passive equipment cannot damage a selected allied deny target"
 block:
   let
     game = denyGame()
     world = game.world
     hero = world.heroes[0]
-  hero.inventory[0] = PoisonPotion
+  hero.inventory[0] = SunSprig
   hero.itemCounts[0] = 1
   doAssert world.applyAttackTarget(hero.id, 1000)
   doAssert not world.applyUseItem(hero.id, 0)
-  doAssert hero.inventory[0] == PoisonPotion and hero.itemCounts[0] == 1
+  doAssert hero.inventory[0] == SunSprig and hero.itemCounts[0] == 1
   doAssert world.footmen[0].hp == 29 and world.denyEffects.len == 0
 
 echo "Testing denied creeps preserve enemy nearby XP without deny rewards"

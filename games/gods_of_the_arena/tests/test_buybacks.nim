@@ -150,7 +150,7 @@ block:
   doAssert hero.gold == 149 and hero.state == Dying
   hero.gold = 150
   hero.mana = 0
-  hero.inventory[0] = ManaPotion
+  hero.inventory[0] = MistPhial
   hero.itemCounts[0] = 2
   hero.cooldowns[PrimaryAbility] = 200
   hero.charges[PrimaryAbility] = 0
@@ -170,8 +170,8 @@ block:
   doAssert hero.position.y == hero.spawnPosition.y
   doAssert hero.state == Marching and hero.deathTicks == 0
   doAssert not hero.hasMoveTarget and hero.attackObjectId == 0
-  doAssert hero.inventory[0] == ManaPotion and hero.itemCounts[0] == 2
-  # Reference heroes retain spent ability resources through death and buyback.
+  doAssert hero.inventory[0] == MistPhial and hero.itemCounts[0] == 2
+  # Reference heroes keep cooldowns during death and buyback.
   doAssert hero.cooldowns[PrimaryAbility] == 200
   doAssert hero.recharges[PrimaryAbility] == 100
   doAssert hero.charges[PrimaryAbility] == 0

@@ -42,7 +42,7 @@ proc observe(first: int): tuple[hp, warnings: int32] =
   caster.refreshHeroStats()
   caster.hp = caster.maxHp div 2
   caster.mana = caster.maxMana
-  caster.inventory[0] = VitalityElixir
+  caster.inventory[0] = DewBalm
   caster.itemCounts[0] = 1
   caster.abilityLevels[SecondaryAbility] = 1
   caster.charges[SecondaryAbility] = 1
@@ -60,7 +60,7 @@ proc observe(first: int): tuple[hp, warnings: int32] =
   game.runBotDecisions()
   for i in [0, 5]:
     doAssert not game.heroVms[i].failed, game.heroVms[i].lastError
-  doAssert caster.hp > hp
+  doAssert caster.hp == hp and caster.recoveryItems[HealthRecovery] == DewBalm
   doAssert game.world.casts.len == 1
   let runtime = game.heroVms[5].runtime
   result = (runtime.getGlobal("seenHp"), runtime.getGlobal("warnings"))

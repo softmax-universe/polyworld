@@ -26,8 +26,6 @@ proc arena(): World =
   for i, hero in result.heroes:
     hero.refreshHeroStats()
     result.stats.teams[i] = hero.team.ord
-    hero.inventory[0] = PoisonPotion
-    hero.itemCounts[0] = 3
   for team in Team:
     result.teamVisible[team.ord] = newSeq[uint8](mapTiles() * mapTiles())
     for cell in result.teamVisible[team.ord].mitems:
@@ -36,7 +34,7 @@ proc arena(): World =
 proc defeat(world: World, victimId: int32) =
   ## Kills one weakened opponent using the public item command.
   world.heroes[0].attackObjectId = victimId
-  doAssert world.applyUseItem(world.heroes[0].id, 0)
+  doAssert world.applyTargetHit(world.heroes[0].id, 35)
 
 proc reward(world: World, heroId, victimId: int32): RewardEffect =
   ## Finds one expected recipient and victim record.
@@ -60,12 +58,12 @@ block:
   let
     lastHit = world.reward(killer.id, victim.id)
     nearby = world.reward(ally.id, victim.id)
-  doAssert lastHit.gold == killer.gold - goldBefore and lastHit.gold == 15
-  doAssert lastHit.xp == killer.totalXp and lastHit.xp == 8
-  doAssert nearby.gold == 0 and nearby.xp == ally.totalXp and nearby.xp == 6
+  doAssert lastHit.gold == killer.gold - goldBefore and lastHit.gold in 38..48
+  doAssert lastHit.xp == killer.totalXp and lastHit.xp == 31
+  doAssert nearby.gold == 0 and nearby.xp == ally.totalXp and nearby.xp == 31
   doAssert lastHit.position == victim.position
   doAssert nearby.position == victim.position
-  doAssert not world.applyUseItem(killer.id, 0)
+  doAssert not world.applyTargetHit(killer.id, 35)
   doAssert world.rewardEffects.len == 2
 
 echo "Testing simultaneous deaths keep separate positions and combined rewards"
@@ -78,7 +76,7 @@ block:
   doAssert world.rewardEffects.len == 4
   for victim in world.footmen:
     let effect = world.reward(100, victim.id)
-    doAssert effect.position == victim.position and effect.gold == 15
+    doAssert effect.position == victim.position and effect.gold in 38..48
   var totalGold, totalXp: int
   for effect in world.rewardEffects:
     if effect.heroId == 100:
@@ -116,10 +114,8 @@ block:
     position: hero.position, navLayer: hero.navLayer)
   for cell in world.teamVisible[hero.team.ord].mitems:
     cell = 255
-  hero.inventory[0] = PoisonPotion
-  hero.itemCounts[0] = 1
   hero.attackObjectId = 1000
-  doAssert world.applyUseItem(hero.id, 0)
+  doAssert world.applyTargetHit(hero.id, 35)
   doAssert world.rewardEffects.len > 0
   let
     hash = game.stateHash()

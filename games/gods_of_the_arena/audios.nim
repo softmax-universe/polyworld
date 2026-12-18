@@ -209,8 +209,7 @@ proc collectSounds*(
       emit(spell.ability.spellSound, spell.origin)
   for use in world.itemUses:
     let cue =
-      if use.item == PoisonPotion: MagicSound
-      elif use.item == PortalScroll: MagicSound
+      if use.item in {PrismStriders, Tidewalkers, HearthMap}: MagicSound
       else: HealSound
     emit(cue, use.position)
   for hit in world.attackEffects:

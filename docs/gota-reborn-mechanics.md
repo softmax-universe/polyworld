@@ -14,11 +14,10 @@ The numbers below distinguish implementation choices from traced map rules.
 - Use **J** to fortify the team for five seconds. The team shares a five-minute
   cooldown. Use an explicit attack order to deny an exposed allied tower below
   10% HP. Bring lane creeps to break base defenses.
-- The shop credits held components against the listed artifact price and
-  consumes them at checkout. Stormcoil Maul combines Crimson Dagger and Leather
-  Gauntlets. Abyssal Pearl combines Sapphire Ring and Amethyst Wand. The two
-  artifacts combine into Worldbreaker. Use Arcane Spellbook for team mana or
-  Abyssal Pearl for five seconds of spell immunity.
+- The [shop guide](gota-reborn-items.md) lists all 29 items and their prices.
+  Complete a recipe or pay for missing components. Use Prism Striders to
+  switch attributes, Tidewalkers to restore team mana or Veil Pearl to
+  gain five seconds of spell immunity.
 - Buy away from the keep to request the shared courier. A nearby enemy can
   intercept it, delaying delivery by three minutes. A dead hero can shop at base.
 - Activate Watch Ward or Reveal Ward to place one at your feet. Approach a

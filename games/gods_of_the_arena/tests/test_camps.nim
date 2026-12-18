@@ -39,13 +39,11 @@ proc awaken(game: Game, index: int, point: WorldPoint): Hero =
   result.place(point)
 
 proc poison(game: Game, hero: Hero, index: int) =
-  ## Damages a visible neutral through the real consumable command path.
+  ## Damages a visible neutral through the targeted hit path.
   let world = game.world
-  hero.inventory[0] = PoisonPotion
-  hero.itemCounts[0] = 1
   hero.attackObjectId = world.footmen[index].id
   world.rebuildVision()
-  doAssert world.applyUseItem(hero.id, 0), $hero.lastActionError
+  doAssert world.applyTargetHit(hero.id, 35), $hero.lastActionError
   hero.attackObjectId = 0
   hero.hasMoveTarget = true
 
@@ -423,10 +421,8 @@ block:
   game.poison(hero, index)
   world.camps[0].state = ReturningCamp
   hero.attackObjectId = unit.id
-  hero.inventory[0] = PoisonPotion
-  hero.itemCounts[0] = 1
   let hp = world.footmen[index].hp
-  doAssert not world.applyUseItem(hero.id, 0)
+  doAssert not world.applyTargetHit(hero.id, 35)
   doAssert world.footmen[index].hp == hp
   world.applyControl(unit.id, StunControl, 100)
   doAssert world.footmen[index].controls[StunControl].ends == 0

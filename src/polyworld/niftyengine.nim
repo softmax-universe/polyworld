@@ -6,10 +6,42 @@
 ## Nifty script.
 
 import
-  std/[math, monotimes, os, strformat, strutils, tables, times],
+  std/[atomics, json, math, monotimes, os, strformat, strutils, tables, times],
   chroma, gltf, pixie, vmath, windy,
   characters, common, modelresources, niftypack, niftyvm, renderer,
   screenocclusions, screenshots, shadows, toon, viewers
+
+when defined(posix):
+  import std/posix
+
+var
+  gSigReloadPreserve: Atomic[bool]
+  gSigReloadReset: Atomic[bool]
+
+when defined(posix):
+  proc handleSigUsr1(sig: cint) {.noconv.} =
+    gSigReloadPreserve.store(true)
+
+  proc handleSigUsr2(sig: cint) {.noconv.} =
+    gSigReloadReset.store(true)
+
+  proc installReloadSignals() =
+    gSigReloadPreserve.store(false)
+    gSigReloadReset.store(false)
+    var sa1, sa2: Sigaction
+    sa1.sa_handler = handleSigUsr1
+    discard sigemptyset(sa1.sa_mask)
+    sa1.sa_flags = SA_RESTART
+    discard sigaction(SIGUSR1, sa1, nil)
+
+    sa2.sa_handler = handleSigUsr2
+    discard sigemptyset(sa2.sa_mask)
+    sa2.sa_flags = SA_RESTART
+    discard sigaction(SIGUSR2, sa2, nil)
+else:
+  proc installReloadSignals() =
+    gSigReloadPreserve.store(false)
+    gSigReloadReset.store(false)
 
 type
   EngineOptions* = object
@@ -22,6 +54,10 @@ type
     screenshotPath*: string
     screenshotFrames*: int = 20
     benchmarkTicks*: int = 0
+    pidFile*: string
+    reloadSignalPath*: string
+    statusFilePath*: string
+    autoReload*: bool
 
   GpuAsset = object
     kind: PackAssetKind
@@ -353,11 +389,62 @@ proc runBenchmark*(options: EngineOptions) =
   echo &"  Ticks:    {ticks} in {totalMs:.2f} ms ({usPerTick:.2f} us/tick, {ticksPerSec:.0f} ticks/sec)"
   echo &"  Last VM:  {vm.lastWorkUnits} work units, {vm.lastPeakMemory} peak bytes, {vm.scene.commands.len} draw cmds"
 
+proc writeStatusJson(path: string, vm: NiftyVm, ok: bool, errorMsg: string,
+    preservedGlobals: int, pid: int) =
+  if path.len == 0:
+    return
+  let parent = path.parentDir
+  if parent.len > 0:
+    createDir(parent)
+  let payload = %*{
+    "ok": ok,
+    "pid": pid,
+    "game": vm.bundle.manifest.title,
+    "backend": backendLabel(vm.mainBackend),
+    "compileMillis": vm.compileMillis,
+    "reloadCount": vm.reloadCount,
+    "preservedGlobals": preservedGlobals,
+    "error": errorMsg,
+    "timestampUnix": getTime().toUnix()
+  }
+  let tmpPath = path & ".tmp"
+  writeFile(tmpPath, payload.pretty() & "\n")
+  moveFile(tmpPath, path)
+
+proc consumeSignalFile(path: string): tuple[triggered: bool, preserveState: bool] =
+  ## Checks if an external AI/tool created the reload signal file, reads its
+  ## optional mode ("reset" vs default "reload"), and removes it.
+  if path.len == 0 or not fileExists(path):
+    return (false, true)
+  var content = ""
+  try:
+    content = readFile(path).strip().toLowerAscii()
+  except CatchableError:
+    discard
+  try:
+    removeFile(path)
+  except CatchableError:
+    discard
+  (true, content != "reset")
+
 proc runEngine*(options: EngineOptions) =
   ## Runs the single-process Polyworld Nifty engine with a live 3D window.
   if options.benchmarkTicks > 0:
     runBenchmark(options)
     return
+
+  let pid = getCurrentProcessId()
+  installReloadSignals()
+  if options.pidFile.len > 0:
+    let parent = options.pidFile.parentDir
+    if parent.len > 0: createDir(parent)
+    writeFile(options.pidFile, $pid & "\n")
+  defer:
+    if options.pidFile.len > 0 and fileExists(options.pidFile):
+      try:
+        removeFile(options.pidFile)
+      except CatchableError:
+        discard
 
   let vm = initNiftyVm(
     options.gameZipPath,
@@ -367,11 +454,19 @@ proc runEngine*(options: EngineOptions) =
   defer:
     vm.close()
 
-  echo &"Polyworld Nifty Engine"
+  echo &"Polyworld Nifty Engine (pid {pid})"
   echo &"  Game:     {vm.bundle.manifest.title}"
   echo &"  Backend:  {backendLabel(vm.mainBackend)}"
   echo &"  Compile:  {vm.compileMillis:.2f} ms"
   echo &"  Packs:    {vm.bundle.listMountedPacks().join(\", \")}"
+  when defined(posix):
+    echo &"  Reload:   kill -USR1 {pid} (preserve state) | kill -USR2 {pid} (reset) | R / F5"
+  if options.reloadSignalPath.len > 0:
+    echo &"  Signal:   touch {options.reloadSignalPath}"
+  if options.statusFilePath.len > 0:
+    echo &"  Status:   {options.statusFilePath}"
+  writeStatusJson(options.statusFilePath, vm, ok = true, errorMsg = "",
+    preservedGlobals = 0, pid = pid)
 
   let wantScreenshot = options.screenshotPath.len > 0
   if wantScreenshot:
@@ -444,9 +539,31 @@ proc runEngine*(options: EngineOptions) =
     lastTime = getMonoTime()
     renderedFrames = 0
     lastTitleUpdate = getMonoTime()
+    lastAutoCheck = getMonoTime()
+    lastFingerprint = sourceFingerprint(options.gameZipPath, options.artPackPaths)
+    lastArtFingerprint = sourceFingerprint("", options.artPackPaths)
     smoothMicros = 0.0
     discardFirstCapturedDelta = false
     captureWarmupFrames = 0
+
+  proc performReload(preserveState: bool, reason: string) =
+    let res = vm.reload(preserveState = preserveState)
+    let newArtFp = sourceFingerprint("", options.artPackPaths)
+    let artChanged = res.assetsChanged or (newArtFp != lastArtFingerprint)
+    lastFingerprint = sourceFingerprint(options.gameZipPath, options.artPackPaths)
+    if res.ok:
+      if artChanged:
+        lastArtFingerprint = newArtFp
+        var nextGpu = loadGpuAssets(vm)
+        releaseGpuAssets(gpuAssets)
+        gpuAssets = nextGpu
+      echo &"[hot-reload #{res.reloadCount}] OK ({reason}) in {res.compileMillis:.2f} ms | {backendLabel(res.backend)} | preserved {res.preservedGlobals} globals"
+      writeStatusJson(options.statusFilePath, vm, ok = true, errorMsg = "",
+        preservedGlobals = res.preservedGlobals, pid = pid)
+    else:
+      stderr.writeLine(&"[hot-reload] FAILED ({reason}): {res.error} (keeping previous version)")
+      writeStatusJson(options.statusFilePath, vm, ok = false, errorMsg = res.error,
+        preservedGlobals = 0, pid = pid)
 
   while not window.closeRequested:
     pollEvents()
@@ -455,6 +572,26 @@ proc runEngine*(options: EngineOptions) =
       break
 
     let now = getMonoTime()
+    # Check explicit reload signals (POSIX SIGUSR1/SIGUSR2, signal file, R/F5, or optional --auto-reload).
+    if not wantScreenshot:
+      if gSigReloadReset.exchange(false):
+        performReload(preserveState = false, reason = "SIGUSR2")
+      elif gSigReloadPreserve.exchange(false):
+        performReload(preserveState = true, reason = "SIGUSR1")
+      elif window.buttonPressed[KeyF5]:
+        performReload(preserveState = false, reason = "F5")
+      elif window.buttonPressed[KeyR]:
+        performReload(preserveState = true, reason = "R")
+      else:
+        let sig = consumeSignalFile(options.reloadSignalPath)
+        if sig.triggered:
+          performReload(preserveState = sig.preserveState, reason = "signal-file")
+        elif options.autoReload and inMilliseconds(now - lastAutoCheck) >= 200:
+          lastAutoCheck = now
+          let fp = sourceFingerprint(options.gameZipPath, options.artPackPaths)
+          if fp != lastFingerprint:
+            performReload(preserveState = true, reason = "auto")
+
     let rawDtMilli = int64(inNanoseconds(now - lastTime) div 1_000_000)
     lastTime = now
     let dtMilli =
@@ -520,7 +657,11 @@ proc runEngine*(options: EngineOptions) =
 
     if not wantScreenshot and inMilliseconds(now - lastTitleUpdate) >= 350:
       lastTitleUpdate = now
-      window.title = &"{vm.bundle.manifest.title} | Nifty {backendLabel(vm.mainBackend)} | script {smoothMicros:.1f} us | coins {vm.scene.hudNumbers[0]}"
+      let reloadBadge =
+        if vm.lastReloadError.len > 0: " | RELOAD ERR"
+        elif vm.reloadCount > 0: &" | rev {vm.reloadCount}"
+        else: ""
+      window.title = &"{vm.bundle.manifest.title} | Nifty {backendLabel(vm.mainBackend)} | script {smoothMicros:.1f} us{reloadBadge} | coins {vm.scene.hudNumbers[0]}"
 
     let
       winSize = window.size

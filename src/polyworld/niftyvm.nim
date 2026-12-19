@@ -10,7 +10,7 @@
 ##   Nifty compiles it directly to in-memory ARM64/AMD64 machine code.
 
 import
-  std/[math, monotimes, tables, times],
+  std/[math, monotimes, strutils, tables, times],
   nifty/scripting,
   niftypack
 
@@ -102,7 +102,20 @@ type
     mouseLeft: int
     mouseRight: int
 
+  ReloadResult* = object
+    ok*: bool
+    error*: string
+    compileMillis*: float64
+    preservedGlobals*: int
+    assetsChanged*: bool
+    backend*: ScriptBackend
+    reloadCount*: int
+
   NiftyVm* = ref object
+    gamePath*: string
+    artPackPaths*: seq[string]
+    requireNative*: bool
+    limits*: Limits
     bundle*: PackBundle
     assets*: seq[AssetRecord]
     mainProgram*: Program
@@ -111,12 +124,15 @@ type
     initBackend*: ScriptBackend
     hasInitScript*: bool
     inputIds: InputIds
+    scalarGlobalNames: seq[string]
     scene*: FrameScene
     lastWorkUnits*: int64
     lastPeakMemory*: int64
     lastTickMicros*: float64
     compileMillis*: float64
     totalTicks*: int64
+    reloadCount*: int
+    lastReloadError*: string
 
 proc nativeScriptBackend*(): ScriptBackend =
   ## Returns the host CPU's in-memory machine-code backend when available.
@@ -365,16 +381,36 @@ proc buildMainHost(vm: NiftyVm): Host =
       return 1'i64
     0'i64, workUnits = 1)
 
+proc extractTopLevelVarNames(source: string): seq[string] =
+  ## Collects top-level `var name: ...` identifiers for state preservation across hot reloads.
+  for rawLine in source.splitLines():
+    if rawLine.len == 0 or rawLine[0] in {' ', '\t', '#'}:
+      continue
+    if rawLine.startsWith("var "):
+      let rest = rawLine[4 .. ^1].strip()
+      var name = ""
+      for ch in rest:
+        if ch in {'a'..'z', 'A'..'Z', '0'..'9', '_'}:
+          name.add(ch)
+        else:
+          break
+      if name.len > 0 and name notin result:
+        result.add(name)
+
 proc initNiftyVm*(
     gameZipPath: string,
     artPackPaths: openArray[string] = [],
     requireNative = false,
     limits = defaultVmLimits()
 ): NiftyVm =
-  ## Loads a game `.zip` and mounted art-pack `.zip`s, runs optional `init.nifty`,
-  ## and compiles `main.nifty` into the sandboxed VM.
+  ## Loads a game `.zip` (or directory) and mounted art-pack `.zip`s, runs
+  ## optional `init.nifty`, and compiles `main.nifty` into the sandboxed VM.
   let t0 = getMonoTime()
   result = NiftyVm(
+    gamePath: gameZipPath,
+    artPackPaths: @artPackPaths,
+    requireNative: requireNative,
+    limits: limits,
     bundle: openPackBundle(gameZipPath, artPackPaths),
     scene: FrameScene(skyR: 118, skyG: 178, skyB: 232)
   )
@@ -392,6 +428,7 @@ proc initNiftyVm*(
       if requireNative: nativeScriptBackend()
       else: AutoScript
     let entrySource = result.bundle.scripts[result.bundle.manifest.entry]
+    result.scalarGlobalNames = extractTopLevelVarNames(entrySource)
     result.mainProgram = compile(
       entrySource,
       mainHost,
@@ -420,6 +457,78 @@ proc initNiftyVm*(
   except CatchableError as e:
     result.bundle.close()
     raise e
+
+proc assetsEqual(a, b: seq[AssetRecord]): bool =
+  if a.len != b.len:
+    return false
+  for i in 0 ..< a.len:
+    if a[i].kind != b[i].kind or a[i].packRef != b[i].packRef or
+        abs(a[i].scale - b[i].scale) > 0.0001'f32:
+      return false
+  true
+
+proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
+  ## Re-reads and recompiles the game package into a candidate VM, preserves
+  ## compatible scalar globals if requested, and atomically swaps it in.
+  ## On any error, keeps the existing VM running untouched.
+  try:
+    let candidate = initNiftyVm(
+      vm.gamePath,
+      vm.artPackPaths,
+      requireNative = vm.requireNative,
+      limits = vm.limits
+    )
+    # Rebind callbacks onto `vm` so all draw/HUD/asset callbacks mutate `vm.scene`.
+    let reboundRuntime = initRuntime(candidate.mainProgram, vm.buildMainHost())
+    var preserved = 0
+    if preserveState:
+      for name in candidate.scalarGlobalNames:
+        if name in vm.scalarGlobalNames:
+          try:
+            let oldVal = vm.mainRuntime.getGlobal(name)
+            reboundRuntime.setGlobal(name, oldVal)
+            inc preserved
+          except CatchableError:
+            discard
+
+    let changed = not assetsEqual(vm.assets, candidate.assets)
+    # Preserve clip counts for unchanged character assets until GPU reloads.
+    if not changed:
+      for i in 0 ..< candidate.assets.len:
+        candidate.assets[i].clipCount = vm.assets[i].clipCount
+
+    let oldBundle = vm.bundle
+    vm.bundle = candidate.bundle
+    vm.assets = candidate.assets
+    vm.mainProgram = candidate.mainProgram
+    vm.mainRuntime = reboundRuntime
+    vm.mainBackend = candidate.mainBackend
+    vm.initBackend = candidate.initBackend
+    vm.hasInitScript = candidate.hasInitScript
+    vm.inputIds = candidate.inputIds
+    vm.scalarGlobalNames = candidate.scalarGlobalNames
+    vm.compileMillis = candidate.compileMillis
+    vm.totalTicks = 0
+    inc vm.reloadCount
+    vm.lastReloadError = ""
+    oldBundle.close()
+
+    result = ReloadResult(
+      ok: true,
+      compileMillis: vm.compileMillis,
+      preservedGlobals: preserved,
+      assetsChanged: changed,
+      backend: vm.mainBackend,
+      reloadCount: vm.reloadCount
+    )
+  except CatchableError as e:
+    vm.lastReloadError = e.msg
+    result = ReloadResult(
+      ok: false,
+      error: e.msg,
+      backend: vm.mainBackend,
+      reloadCount: vm.reloadCount
+    )
 
 proc step*(vm: NiftyVm, input: FrameInput) =
   ## Runs one frame of the game's Nifty script with fresh input and budgets.

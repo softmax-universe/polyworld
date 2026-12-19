@@ -6,7 +6,7 @@
 ## zip-bomb byte limits.
 
 import
-  std/[algorithm, json, os, strutils, tables],
+  std/[algorithm, json, os, strutils, tables, times],
   zippy/ziparchives
 
 const
@@ -39,8 +39,9 @@ type
   MountedZip* = object
     name*: string
     sourcePath*: string
+    isDir*: bool
     reader*: ZipArchiveReader
-    entries*: Table[string, string]  ## normalized virtual path -> raw archive key
+    entries*: Table[string, string]  ## normalized virtual path -> raw archive key or relative OS path
 
   PackBundle* = ref object
     gameZip*: MountedZip
@@ -84,7 +85,28 @@ proc parsePackRef*(raw: string): tuple[packName, path: string] =
       raise newException(NiftyPackError, "Invalid character in art pack name: " & raw)
   (packName, normalizeVirtualPath(rest))
 
+proc openMountedDir(dirPath, packName: string): MountedZip =
+  ## Opens a local directory as a sandboxed virtual pack (for live hot-reload editing).
+  result.name = packName
+  result.sourcePath = dirPath
+  result.isDir = true
+  var count = 0
+  for fullPath in walkDirRec(dirPath, yieldFilter = {pcFile}):
+    inc count
+    if count > MaxPackFiles:
+      raise newException(NiftyPackError, "Directory exceeds maximum entry count.")
+    let relPath = relativePath(fullPath, dirPath).replace('\\', '/')
+    if relPath.startsWith("__MACOSX/") or relPath.endsWith("/.DS_Store") or
+        relPath == ".DS_Store" or relPath.startsWith("."):
+      continue
+    let normalized = normalizeVirtualPath(relPath)
+    if normalized in result.entries:
+      raise newException(NiftyPackError, "Duplicate normalized path in directory: " & normalized)
+    result.entries[normalized] = fullPath
+
 proc openMountedZip(zipPath, packName: string): MountedZip =
+  if dirExists(zipPath):
+    return openMountedDir(zipPath, packName)
   if not fileExists(zipPath):
     raise newException(NiftyPackError, "Archive not found: " & zipPath)
   result.name = packName
@@ -117,6 +139,18 @@ proc readFromZip(mounted: MountedZip, normalizedPath: string, maxBytes: int): st
   if normalizedPath notin mounted.entries:
     raise newException(NiftyPackError, "Entry not found in archive '" & mounted.name & "': " & normalizedPath)
   let rawKey = mounted.entries[normalizedPath]
+  if mounted.isDir:
+    let info =
+      try:
+        getFileInfo(rawKey)
+      except CatchableError as e:
+        raise newException(NiftyPackError, "Failed to stat '" & normalizedPath & "': " & e.msg)
+    if info.size > maxBytes:
+      raise newException(NiftyPackError, "File exceeds max byte limit: " & normalizedPath)
+    try:
+      return readFile(rawKey)
+    except CatchableError as e:
+      raise newException(NiftyPackError, "Failed to read '" & normalizedPath & "': " & e.msg)
   try:
     result = mounted.reader.extractFile(rawKey, maxOutputLen = maxBytes)
   except CatchableError as e:
@@ -273,3 +307,36 @@ proc listAssetFiles*(bundle: PackBundle): seq[string] =
     for path in pack.entries.keys:
       result.add(pack.name & ":" & path)
   result.sort()
+
+proc fingerprintPath(path: string, lines: var seq[string]) =
+  if dirExists(path):
+    var files: seq[string]
+    for fullPath in walkDirRec(path, yieldFilter = {pcFile}):
+      let rel = relativePath(fullPath, path).replace('\\', '/')
+      if rel.startsWith(".") or rel.endsWith("/.DS_Store") or rel == ".DS_Store":
+        continue
+      files.add(fullPath)
+    files.sort()
+    for f in files:
+      try:
+        let info = getFileInfo(f)
+        lines.add(f & "|" & $info.size & "|" & $info.lastWriteTime.toUnix() & "." & $info.lastWriteTime.nanosecond)
+      except CatchableError:
+        lines.add(f & "|missing")
+  elif fileExists(path):
+    try:
+      let info = getFileInfo(path)
+      lines.add(path & "|" & $info.size & "|" & $info.lastWriteTime.toUnix() & "." & $info.lastWriteTime.nanosecond)
+    except CatchableError:
+      lines.add(path & "|missing")
+  else:
+    lines.add(path & "|missing")
+
+proc sourceFingerprint*(gamePath: string, artPackPaths: openArray[string] = []): string =
+  ## Computes a deterministic size+mtime fingerprint of the game source (zip or
+  ## directory) and all mounted art packs to detect live edits for hot reload.
+  var lines: seq[string]
+  fingerprintPath(gamePath, lines)
+  for packPath in artPackPaths:
+    fingerprintPath(packPath, lines)
+  lines.join("\n")

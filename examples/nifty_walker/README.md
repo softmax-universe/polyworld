@@ -36,6 +36,34 @@ nim c -o:build/pack_walker examples/nifty_walker/pack_walker.nim
   --art-pack build/nifty_walker/walker_art.zip \
   --require-native --benchmark-ticks 10000
 
-# Run security, sandbox, and native-execution tests
+# Run security, sandbox, hot-reload, and native-execution tests
 nim c -r tests/test_nifty_engine.nim
 ```
+
+## AI Hot Code Reloading
+
+The engine accepts either a `.zip` package or a sandboxed game directory and
+reloads on an explicit signal once all edits are finished (preserving compatible
+scalar game state, or keeping the previous version running if compilation fails):
+
+```sh
+# Launch against the editable game directory with PID, signal, and status files
+./build/polyworld_nifty examples/nifty_walker/game \
+  --art-pack build/nifty_walker/walker_art.zip \
+  --require-native \
+  --pid-file build/nifty_walker/engine.pid \
+  --reload-signal build/nifty_walker/reload.signal \
+  --status-file build/nifty_walker/reload.status.json
+
+# After editing main.nifty / math_helpers.nifty (or repacking walker_game.zip),
+# signal the running engine to hot-reload:
+kill -USR1 $(cat build/nifty_walker/engine.pid)       # preserve state
+# or cross-platform:
+echo reload > build/nifty_walker/reload.signal        # preserve state
+echo reset  > build/nifty_walker/reload.signal        # full state reset
+
+# Inspect structured JSON reload result (ok, error, compileMillis, preservedGlobals):
+cat build/nifty_walker/reload.status.json
+```
+
+Keyboard shortcuts in the live window: `R` (hot-reload preserving state), `F5` (reload with full state reset).

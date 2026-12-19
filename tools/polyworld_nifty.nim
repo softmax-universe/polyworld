@@ -9,17 +9,21 @@ import
 
 proc printUsage() =
   echo "Polyworld Nifty Engine"
-  echo "Usage: polyworld_nifty <game.zip> [options]"
+  echo "Usage: polyworld_nifty <game.zip|game_dir> [options]"
   echo ""
   echo "Options:"
-  echo "  --art-pack <pack.zip>    Mount a read-only art pack zip (repeatable)"
-  echo "  --require-native         Fail if main.nifty cannot compile to native ARM64/AMD64"
-  echo "  --windowSize <WxH>       Window size (default 1280x720)"
-  echo "  --vsync <true|false>     Enable/disable vsync (default true)"
-  echo "  --screenshot <out.png>   Render N frames, save screenshot, and exit"
-  echo "  --frames <N>             Frames before saving screenshot (default 20)"
-  echo "  --benchmark-ticks <N>    Run N headless script ticks and print native speed"
-  echo "  --help, -h               Show this help"
+  echo "  --art-pack <pack.zip>      Mount a read-only art pack zip (repeatable)"
+  echo "  --require-native           Fail if main.nifty cannot compile to native ARM64/AMD64"
+  echo "  --pid-file <path>          Write engine PID here so external tools can send SIGUSR1/SIGUSR2"
+  echo "  --reload-signal <path>     Watch for a trigger file (write 'reload' or 'reset' to reload)"
+  echo "  --status-file <path>       Write structured JSON reload status after startup & each reload"
+  echo "  --auto-reload              Also auto-reload when files change on disk"
+  echo "  --windowSize <WxH>         Window size (default 1280x720)"
+  echo "  --vsync <true|false>       Enable/disable vsync (default true)"
+  echo "  --screenshot <out.png>     Render N frames, save screenshot, and exit"
+  echo "  --frames <N>               Frames before saving screenshot (default 20)"
+  echo "  --benchmark-ticks <N>      Run N headless script ticks and print native speed"
+  echo "  --help, -h                 Show this help"
 
 proc parseWindowSize(raw: string): tuple[w, h: int32] =
   let parts = raw.toLowerAscii().split('x')
@@ -38,6 +42,20 @@ proc parseCli(args: seq[string]): EngineOptions =
       quit(0)
     of "--require-native":
       result.requireNative = true
+    of "--auto-reload":
+      result.autoReload = true
+    of "--pid-file":
+      inc i
+      if i >= args.len: raise newException(ValueError, "--pid-file requires a path")
+      result.pidFile = args[i]
+    of "--reload-signal":
+      inc i
+      if i >= args.len: raise newException(ValueError, "--reload-signal requires a path")
+      result.reloadSignalPath = args[i]
+    of "--status-file":
+      inc i
+      if i >= args.len: raise newException(ValueError, "--status-file requires a path")
+      result.statusFilePath = args[i]
     of "--art-pack":
       inc i
       if i >= args.len: raise newException(ValueError, "--art-pack requires a path")

@@ -158,3 +158,87 @@ thread main() =
       if cmd.kind == DrawCharacterCmd:
         charY = cmd.charY
     check charY > 0.05'f32
+
+  test "hot reload preserves scalar state on live directory edits and survives bad edits":
+    let gameDir = tmpDir / "hot_reload_dir"
+    removeDir(gameDir)
+    createDir(gameDir)
+    writeFile(gameDir / "game.json", """{"title": "Hot Reload Test", "entry": "main.nifty"}""")
+    writeFile(gameDir / "main.nifty", """
+var score: 0 .. 10000
+var stepSize: 1 .. 100
+
+thread main() =
+  if stepSize == 0:
+    stepSize = 1
+  if score < 9000:
+    score = score + 10
+  discard clearScene(100, 120, 140)
+  discard setHudNumber(0, score)
+  discard setHudNumber(1, 1)
+""")
+
+    let vm = initNiftyVm(gameDir, requireNative = true)
+    defer: vm.close()
+    when defined(arm64) or defined(amd64):
+      check vm.mainBackend.isNativeBackend()
+
+    # Step 3 times -> score = 30, revision tag = 1
+    for i in 0 ..< 3:
+      vm.step(FrameInput(frameIndex: i.int64, dtMilli: 16))
+    check vm.scene.hudNumbers[0] == 30
+    check vm.scene.hudNumbers[1] == 1
+
+    # AI edits main.nifty with a new increment (+100) and revision tag (2).
+    writeFile(gameDir / "main.nifty", """
+var score: 0 .. 10000
+var stepSize: 1 .. 100
+
+thread main() =
+  if stepSize == 0:
+    stepSize = 1
+  if score < 9000:
+    score = score + 100
+  discard clearScene(100, 120, 140)
+  discard setHudNumber(0, score)
+  discard setHudNumber(1, 2)
+""")
+    let r1 = vm.reload(preserveState = true)
+    check r1.ok
+    check r1.reloadCount == 1
+    check r1.preservedGlobals >= 1
+    vm.step(FrameInput(frameIndex: 3, dtMilli: 16))
+    # Preserved score (30) + new increment (100) = 130!
+    check vm.scene.hudNumbers[0] == 130
+    check vm.scene.hudNumbers[1] == 2
+
+    # AI writes a broken edit (missing range guard -> Nifty compile error).
+    writeFile(gameDir / "main.nifty", """
+var score: 0 .. 10000
+thread main() =
+  score = score + 100
+  discard clearScene(100, 120, 140)
+""")
+    let rBad = vm.reload(preserveState = true)
+    check not rBad.ok
+    check rBad.error.len > 0
+    # Previous working VM keeps running without losing state!
+    vm.step(FrameInput(frameIndex: 4, dtMilli: 16))
+    check vm.scene.hudNumbers[0] == 230
+    check vm.scene.hudNumbers[1] == 2
+
+    # Full reset reload clears state back to 0.
+    writeFile(gameDir / "main.nifty", """
+var score: 0 .. 10000
+thread main() =
+  if score < 9000:
+    score = score + 5
+  discard clearScene(100, 120, 140)
+  discard setHudNumber(0, score)
+  discard setHudNumber(1, 3)
+""")
+    let rReset = vm.reload(preserveState = false)
+    check rReset.ok
+    vm.step(FrameInput(frameIndex: 5, dtMilli: 16))
+    check vm.scene.hudNumbers[0] == 5
+    check vm.scene.hudNumbers[1] == 3

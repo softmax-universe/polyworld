@@ -1,5 +1,11 @@
 import host
 
+proc hudText(font: int, label: int, x: int, y: int) =
+  discard silkyDrawText(font, label, x, y)
+
+proc hudRect(x: int, y: int, width: int, height: int, gray: int) =
+  discard silkyDrawRect(x, y, width, height, gray)
+
 proc beginSubWindow(title: int, shown: var bool, x: int, y: int, w: int, h: int): bool =
   let state = beginPanel(title, x, y, w, h)
   if state < 0:

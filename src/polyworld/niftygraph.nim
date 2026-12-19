@@ -51,8 +51,13 @@ type
     KeepCapture, StartCapture, EndCapture
 
   Visit = tuple[id: int, x, y, z, yaw: float32]
+  GroundHit* = tuple[valid: bool, x, z: int64]
 
   SceneGraph* = ref object
+    pickGround*: proc(): GroundHit
+    hit: GroundHit
+    overlayText*: proc(font, label: string, x, y: int)
+    overlayRect*: proc(x, y, w, h, shade: int)
     pending: seq[Visit]
     nodes: seq[SceneNode]
     texts: seq[string]
@@ -164,6 +169,20 @@ proc chargeUi(g: SceneGraph) =
 proc installGraph*(g: SceneGraph, host: var Host) =
   host.addModule("polyworld_scene", SceneModule)
   host.addModule("silky", SilkyModule)
+  host.addFunction("pickGround", 0, proc(a: openArray[int64]): int64 =
+    if g.pickGround != nil: g.hit = g.pickGround()
+    g.hit.valid.int64)
+  host.addQuery("pickedX", 0, proc(a: openArray[int64]): int64 = g.hit.x)
+  host.addQuery("pickedZ", 0, proc(a: openArray[int64]): int64 = g.hit.z)
+  host.addFunction("silkyDrawText", 4, proc(a: openArray[int64]): int64 =
+    g.chargeUi()
+    if g.overlayText != nil:
+      g.overlayText(g.literal(a[0]), g.literal(a[1]), a[2].int, a[3].int)
+    0)
+  host.addFunction("silkyDrawRect", 5, proc(a: openArray[int64]): int64 =
+    g.chargeUi()
+    if g.overlayRect != nil: g.overlayRect(a[0].int, a[1].int, a[2].int, a[3].int, rgb(a[4]).int)
+    0)
   var keys = "import host\n"
   for key in Button:
     keys.add("const " & $key & " = " & $ord(key) & "\n")

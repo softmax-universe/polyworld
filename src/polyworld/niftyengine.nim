@@ -9,7 +9,7 @@ import
   std/[atomics, options, json, math, monotimes, os, strformat, strutils, tables, times],
   chroma, gltf, pixie, silky, vmath, windy,
   characters, modelresources, niftypack, niftyvm, renderer,
-  screenocclusions, screenshots, shadows, toon, viewers
+  rtscameras, screenocclusions, screenshots, shadows, toon, viewers
 
 from silky/widgets as silkyWidgets import nil
 
@@ -445,6 +445,13 @@ proc consumeSignalFile(path: string): tuple[triggered: bool, statusOnly: bool, p
     return (true, true, true)
   (true, false, content != "reset")
 
+proc cameraMatrices(cam: CameraState, size: IVec2): tuple[eye: Vec3, view, projection: Mat4] =
+  let aspect = max(0.1'f32, size.x.float32 / max(1, size.y).float32)
+  result.eye = if cam.configured: vec3(cam.eyeX, cam.eyeY, cam.eyeZ) else: vec3(0, 5, -9)
+  let target = if cam.configured: vec3(cam.targetX, cam.targetY, cam.targetZ) else: vec3(0, 1.2, 0)
+  result.view = lookAt(result.eye, target, vec3(0, 1, 0))
+  result.projection = perspective(55.0'f32, aspect, 0.1'f32, 250.0'f32)
+
 proc runEngine*(options: EngineOptions) =
   ## Runs the single-process Polyworld Nifty engine with a live 3D window.
   if options.benchmarkTicks > 0:
@@ -577,6 +584,23 @@ proc runEngine*(options: EngineOptions) =
 
   proc bindSceneUi() =
     if vm.graph == nil: return
+    vm.graph.pickGround = proc(): GroundHit =
+      let camera = cameraMatrices(vm.scene.camera, window.size)
+      let (origin, ray) = mouseRay(window.mousePos.vec2, window.size.vec2, camera.projection * camera.view)
+      if abs(ray.y) < 0.0001: return
+      let t = -origin.y / ray.y
+      if not (t >= 0 and t <= 1): return
+      let hit = origin + ray * t
+      let x = round(hit.x.float64 * 1000)
+      let z = round(hit.z.float64 * 1000)
+      if x >= low(int64).float64 and x < high(int64).float64 and
+          z >= low(int64).float64 and z < high(int64).float64:
+        result = (true, x.int64, z.int64)
+    vm.graph.overlayText = proc(font, label: string, x, y: int) =
+      discard sk.drawText(font, label, vec2(x.float32, y.float32), rgbx(247, 247, 247, 255))
+    vm.graph.overlayRect = proc(x, y, w, h, shade: int) =
+      sk.drawRect(vec2(x.float32, y.float32), vec2(w.float32, h.float32),
+        rgbx(shade.uint8, shade.uint8, shade.uint8, 255))
     var panel: SubWindowState
     var body: tuple[state: FrameState, originPos: Vec2]
     var widgetKeys: Table[(string, string), string]
@@ -784,18 +808,7 @@ proc runEngine*(options: EngineOptions) =
         else: ""
       window.title = &"{vm.bundle.manifest.title} | Nifty {backendLabel(vm.mainBackend)} | script {smoothMicros:.1f} us{reloadBadge}"
 
-    let
-      winSize = window.size
-      aspect = max(0.1'f32, winSize.x.float32 / max(1, winSize.y).float32)
-      cam = vm.scene.camera
-      eye =
-        if cam.configured: vec3(cam.eyeX, cam.eyeY, cam.eyeZ)
-        else: vec3(0, 5, -9)
-      target =
-        if cam.configured: vec3(cam.targetX, cam.targetY, cam.targetZ)
-        else: vec3(0, 1.2, 0)
-      view = lookAt(eye, target, vec3(0, 1, 0))
-      projection = perspective(55.0'f32, aspect, 0.1'f32, 250.0'f32)
+    let (eye, view, projection) = cameraMatrices(vm.scene.camera, window.size)
 
     discard captureTarget.beginScreenshotFrame(window)
     if sunShadowsActive():

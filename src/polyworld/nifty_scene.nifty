@@ -1,5 +1,15 @@
 import host
 
+object GroundPoint =
+  valid: bool
+  x: int
+  z: int
+
+# World millimetres on the y=0 plane beneath the window pointer.
+proc pointerOnGround(): GroundPoint =
+  let valid = pickGround() != 0
+  return GroundPoint(valid, pickedX(), pickedZ())
+
 object Node =
   token: int
 

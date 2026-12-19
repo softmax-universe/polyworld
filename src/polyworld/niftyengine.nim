@@ -7,7 +7,7 @@
 
 import
   std/[atomics, json, math, monotimes, os, strformat, strutils, tables, times],
-  chroma, gltf, pixie, vmath, windy,
+  chroma, gltf, pixie, silky, vmath, windy,
   characters, common, modelresources, niftypack, niftyvm, renderer,
   screenocclusions, screenshots, shadows, toon, viewers
 
@@ -372,7 +372,7 @@ proc runBenchmark*(options: EngineOptions) =
 
   let t0 = getMonoTime()
   for i in 0 ..< ticks:
-    let input = FrameInput(
+    let input = niftyvm.FrameInput(
       frameIndex: i.int64,
       dtMilli: 16,
       timeMilli: i.int64 * 16,
@@ -396,6 +396,30 @@ proc writeStatusJson(path: string, vm: NiftyVm, ok: bool, errorMsg: string,
   let parent = path.parentDir
   if parent.len > 0:
     createDir(parent)
+  var widgetsJson = newJArray()
+  for w in vm.uiWidgets:
+    let winTitle =
+      if w.windowId >= 0 and w.windowId < vm.uiWindows.len:
+        vm.uiWindows[w.windowId].title
+      else: ""
+    widgetsJson.add(%*{
+      "id": w.id,
+      "window": winTitle,
+      "label": w.label,
+      "kind": $w.kind,
+      "value": w.value,
+      "checked": w.checked
+    })
+  var hudJson = newJArray()
+  for n in vm.scene.hudNumbers:
+    hudJson.add(%n)
+  var logsJson = newJArray()
+  for entry in vm.recentLogs:
+    logsJson.add(%*{
+      "frame": entry.frame,
+      "tag": entry.tag,
+      "value": entry.value
+    })
   let payload = %*{
     "ok": ok,
     "pid": pid,
@@ -404,6 +428,9 @@ proc writeStatusJson(path: string, vm: NiftyVm, ok: bool, errorMsg: string,
     "compileMillis": vm.compileMillis,
     "reloadCount": vm.reloadCount,
     "preservedGlobals": preservedGlobals,
+    "uiWidgets": widgetsJson,
+    "hudNumbers": hudJson,
+    "recentLogs": logsJson,
     "error": errorMsg,
     "timestampUnix": getTime().toUnix()
   }
@@ -411,11 +438,11 @@ proc writeStatusJson(path: string, vm: NiftyVm, ok: bool, errorMsg: string,
   writeFile(tmpPath, payload.pretty() & "\n")
   moveFile(tmpPath, path)
 
-proc consumeSignalFile(path: string): tuple[triggered: bool, preserveState: bool] =
+proc consumeSignalFile(path: string): tuple[triggered: bool, statusOnly: bool, preserveState: bool] =
   ## Checks if an external AI/tool created the reload signal file, reads its
-  ## optional mode ("reset" vs default "reload"), and removes it.
+  ## optional mode ("status", "reset", or default "reload"), and removes it.
   if path.len == 0 or not fileExists(path):
-    return (false, true)
+    return (false, false, true)
   var content = ""
   try:
     content = readFile(path).strip().toLowerAscii()
@@ -425,7 +452,9 @@ proc consumeSignalFile(path: string): tuple[triggered: bool, preserveState: bool
     removeFile(path)
   except CatchableError:
     discard
-  (true, content != "reset")
+  if content == "status":
+    return (true, true, true)
+  (true, false, content != "reset")
 
 proc runEngine*(options: EngineOptions) =
   ## Runs the single-process Polyworld Nifty engine with a live 3D window.
@@ -533,6 +562,30 @@ proc runEngine*(options: EngineOptions) =
   defer:
     captureTarget.releaseScreenshotTarget()
 
+  var uiSources = newHudSources(newHudArt())
+  uiSources.addDefaultFonts()
+  let sk = newHudUi(window, uiSources)
+
+  proc pointerOverUi(vm: NiftyVm, sk: Silky, window: Window): bool =
+    if vm.uiWindows.len == 0: return false
+    if sk.mouseConsumed: return true
+    let
+      scale = max(1.0'f32, window.contentScale) * max(0.25'f32, sk.uiScale)
+      mx = window.mousePos.x.float32 / scale
+      my = window.mousePos.y.float32 / scale
+    for w in vm.uiWindows:
+      if not w.visible: continue
+      var pos = vec2(w.x, w.y)
+      var sz = vec2(w.w, w.h)
+      if w.title in subWindowStates and subWindowStates[w.title] != nil:
+        let st = subWindowStates[w.title]
+        if not st.visible: continue
+        pos = st.pos
+        sz = st.size
+      if mx >= pos.x and mx <= pos.x + sz.x and my >= pos.y and my <= pos.y + sz.y:
+        return true
+    false
+
   var
     frameIndex: int64 = 0
     elapsedMilli: int64 = 0
@@ -585,7 +638,11 @@ proc runEngine*(options: EngineOptions) =
       else:
         let sig = consumeSignalFile(options.reloadSignalPath)
         if sig.triggered:
-          performReload(preserveState = sig.preserveState, reason = "signal-file")
+          if sig.statusOnly:
+            writeStatusJson(options.statusFilePath, vm, ok = true, errorMsg = "",
+              preservedGlobals = 0, pid = pid)
+          else:
+            performReload(preserveState = sig.preserveState, reason = "signal-file")
         elif options.autoReload and inMilliseconds(now - lastAutoCheck) >= 200:
           lastAutoCheck = now
           let fp = sourceFingerprint(options.gameZipPath, options.artPackPaths)
@@ -600,8 +657,9 @@ proc runEngine*(options: EngineOptions) =
     elapsedMilli += dtMilli
 
     let dragLook = window.buttonDown[MouseLeft] or window.buttonDown[MouseRight]
+    let overUi = pointerOverUi(vm, sk, window)
     if not wantScreenshot:
-      if dragLook and not window.mouseCaptured:
+      if dragLook and not window.mouseCaptured and not overUi:
         window.captureMouse()
         # macOS warpCursorToCenter() can deliver its synthetic delta on the
         # first mouse-move/drag event (even frames later). Drop that first
@@ -632,7 +690,7 @@ proc runEngine*(options: EngineOptions) =
         )
     let scrollDelta = window.scrollDelta.vec2
 
-    let input = FrameInput(
+    let input = niftyvm.FrameInput(
       frameIndex: frameIndex,
       dtMilli: dtMilli,
       timeMilli: elapsedMilli,
@@ -793,6 +851,45 @@ proc runEngine*(options: EngineOptions) =
 
     scene.finishCharacters()
     occlusion.applyScreenOcclusion(window.size, projection, captureTarget.framebuffer)
+
+    # Pass 3: Script-registered Silky UI windows (sliders, checkboxes, labels).
+    if vm.uiWindows.len > 0:
+      sk.beginGameUi(window, window.size)
+      sk.beginDsl()
+      try:
+        for wi in 0 ..< vm.uiWindows.len:
+          if not vm.uiWindows[wi].visible: continue
+          let winTitle = vm.uiWindows[wi].title
+          let winPos = vec2(vm.uiWindows[wi].x, vm.uiWindows[wi].y)
+          let winSize = vec2(vm.uiWindows[wi].w, vm.uiWindows[wi].h)
+          subWindow(winTitle, vm.uiWindows[wi].visible, winPos, winSize):
+            for widgetIdx in 0 ..< vm.uiWidgets.len:
+              if vm.uiWidgets[widgetIdx].windowId != wi: continue
+              let wKind = vm.uiWidgets[widgetIdx].kind
+              let wLabel = vm.uiWidgets[widgetIdx].label
+              let wKey = "nifty_ui_" & $wi & "_" & $widgetIdx
+              case wKind
+              of UiSliderWidget:
+                text(wKey & "_lbl"):
+                  characters wLabel & ": " & $vm.uiWidgets[widgetIdx].value
+                var vInt = int(vm.uiWidgets[widgetIdx].value)
+                scrubber(
+                  wKey,
+                  vInt,
+                  int(vm.uiWidgets[widgetIdx].minVal),
+                  int(vm.uiWidgets[widgetIdx].maxVal),
+                  $vInt
+                )
+                vm.uiWidgets[widgetIdx].value = int64(vInt)
+              of UiCheckboxWidget:
+                checkBox(wLabel, vm.uiWidgets[widgetIdx].checked)
+              of UiLabelWidget:
+                text(wKey & "_val"):
+                  characters wLabel & ": " & $vm.uiWidgets[widgetIdx].value
+      finally:
+        sk.endDsl()
+      sk.finishUi()
+
     inc renderedFrames
     if wantScreenshot and captureFrame(window, renderedFrames):
       break

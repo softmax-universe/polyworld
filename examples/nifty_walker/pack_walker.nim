@@ -7,7 +7,7 @@ import
   polyworld/[chargen, common]
 
 const
-  WalkerClips = ["Idle_Loop", "Walk_Loop"]
+  WalkerClips = ["Idle_Loop", "Walk_Loop", "Jump_Start", "Jump_Loop", "Jump_Land"]
 
 proc makeFallbackCharacterGlb(outPath: string) =
   ## Creates a simple blocky humanoid .glb if polyworld_art is unavailable.

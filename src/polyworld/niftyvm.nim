@@ -19,9 +19,30 @@ const
   MaxLoadedAssets* = 256
   MaxDrawCommandsPerFrame* = 4096
   HudNumberSlots* = 8
+  MaxUiWindows* = 16
+  MaxUiWidgets* = 128
 
 type
   NiftyVmError* = object of CatchableError
+
+  UiWidgetKind* = enum
+    UiSliderWidget
+    UiCheckboxWidget
+    UiLabelWidget
+
+  UiWindowRecord* = object
+    id*: int
+    title*: string
+    x*, y*, w*, h*: float32
+    visible*: bool
+
+  UiWidgetRecord* = object
+    id*: int
+    windowId*: int
+    kind*: UiWidgetKind
+    label*: string
+    minVal*, maxVal*, value*: int64
+    checked*: bool
 
   AssetRecord* = object
     id*: int
@@ -102,6 +123,11 @@ type
     mouseLeft: int
     mouseRight: int
 
+  UiLogEntry* = object
+    frame*: int64
+    tag*: int64
+    value*: int64
+
   ReloadResult* = object
     ok*: bool
     error*: string
@@ -118,6 +144,9 @@ type
     limits*: Limits
     bundle*: PackBundle
     assets*: seq[AssetRecord]
+    uiWindows*: seq[UiWindowRecord]
+    uiWidgets*: seq[UiWidgetRecord]
+    recentLogs*: seq[UiLogEntry]
     mainProgram*: Program
     mainRuntime*: Runtime
     mainBackend*: ScriptBackend
@@ -229,6 +258,94 @@ proc runInitScript(vm: NiftyVm, limits: Limits) =
     proc(args: openArray[int64]): int64 =
       vm.assets.len.int64,
     workUnits = 1
+  )
+  host.addFunction(
+    "uiWindow",
+    [StringValue, IntValue, IntValue, IntValue, IntValue],
+    IntValue,
+    proc(args: openArray[Value]): Value =
+      if vm.uiWindows.len >= MaxUiWindows:
+        raise newException(NiftyVmError, "Exceeded maximum UI windows (" & $MaxUiWindows & ").")
+      let id = vm.uiWindows.len
+      vm.uiWindows.add(UiWindowRecord(
+        id: id,
+        title: args[0].asString(),
+        x: float32(clamp(args[1].asInt(), 0'i64, 4000'i64)),
+        y: float32(clamp(args[2].asInt(), 0'i64, 4000'i64)),
+        w: float32(clamp(args[3].asInt(), 120'i64, 1600'i64)),
+        h: float32(clamp(args[4].asInt(), 80'i64, 1600'i64)),
+        visible: true
+      ))
+      value(id),
+    workUnits = 20
+  )
+  host.addFunction(
+    "uiSlider",
+    [IntValue, StringValue, IntValue, IntValue, IntValue],
+    IntValue,
+    proc(args: openArray[Value]): Value =
+      if vm.uiWidgets.len >= MaxUiWidgets:
+        raise newException(NiftyVmError, "Exceeded maximum UI widgets (" & $MaxUiWidgets & ").")
+      let
+        winId = int(args[0].asInt())
+        lo = args[2].asInt()
+        hi = max(lo + 1, args[3].asInt())
+        initVal = clamp(args[4].asInt(), lo, hi)
+      if winId < 0 or winId >= vm.uiWindows.len:
+        raise newException(NiftyVmError, "Invalid UI window id: " & $winId)
+      let id = vm.uiWidgets.len
+      vm.uiWidgets.add(UiWidgetRecord(
+        id: id,
+        windowId: winId,
+        kind: UiSliderWidget,
+        label: args[1].asString(),
+        minVal: lo,
+        maxVal: hi,
+        value: initVal
+      ))
+      value(id),
+    workUnits = 20
+  )
+  host.addFunction(
+    "uiCheckbox",
+    [IntValue, StringValue, IntValue],
+    IntValue,
+    proc(args: openArray[Value]): Value =
+      if vm.uiWidgets.len >= MaxUiWidgets:
+        raise newException(NiftyVmError, "Exceeded maximum UI widgets (" & $MaxUiWidgets & ").")
+      let winId = int(args[0].asInt())
+      if winId < 0 or winId >= vm.uiWindows.len:
+        raise newException(NiftyVmError, "Invalid UI window id: " & $winId)
+      let id = vm.uiWidgets.len
+      vm.uiWidgets.add(UiWidgetRecord(
+        id: id,
+        windowId: winId,
+        kind: UiCheckboxWidget,
+        label: args[1].asString(),
+        checked: args[2].asInt() != 0
+      ))
+      value(id),
+    workUnits = 20
+  )
+  host.addFunction(
+    "uiLabel",
+    [IntValue, StringValue],
+    IntValue,
+    proc(args: openArray[Value]): Value =
+      if vm.uiWidgets.len >= MaxUiWidgets:
+        raise newException(NiftyVmError, "Exceeded maximum UI widgets (" & $MaxUiWidgets & ").")
+      let winId = int(args[0].asInt())
+      if winId < 0 or winId >= vm.uiWindows.len:
+        raise newException(NiftyVmError, "Invalid UI window id: " & $winId)
+      let id = vm.uiWidgets.len
+      vm.uiWidgets.add(UiWidgetRecord(
+        id: id,
+        windowId: winId,
+        kind: UiLabelWidget,
+        label: args[1].asString()
+      ))
+      value(id),
+    workUnits = 20
   )
 
   let program = compile(
@@ -381,6 +498,49 @@ proc buildMainHost(vm: NiftyVm): Host =
       return 1'i64
     0'i64, workUnits = 1)
 
+  # Silky UI scalar bridge (compatible with native ARM64/AMD64 JIT).
+  result.addQuery("uiGetSlider", 1, proc(args: openArray[int64]): int64 =
+    let id = args[0].int
+    if id >= 0 and id < vm.uiWidgets.len and vm.uiWidgets[id].kind == UiSliderWidget:
+      return vm.uiWidgets[id].value
+    0'i64, workUnits = 2)
+
+  result.addFunction("uiSetSlider", 2, proc(args: openArray[int64]): int64 =
+    let id = args[0].int
+    if id >= 0 and id < vm.uiWidgets.len and vm.uiWidgets[id].kind == UiSliderWidget:
+      vm.uiWidgets[id].value = clamp(args[1], vm.uiWidgets[id].minVal, vm.uiWidgets[id].maxVal)
+      return vm.uiWidgets[id].value
+    0'i64, workUnits = 2)
+
+  result.addQuery("uiGetCheckbox", 1, proc(args: openArray[int64]): int64 =
+    let id = args[0].int
+    if id >= 0 and id < vm.uiWidgets.len and vm.uiWidgets[id].kind == UiCheckboxWidget:
+      return if vm.uiWidgets[id].checked: 1'i64 else: 0'i64
+    0'i64, workUnits = 2)
+
+  result.addFunction("uiSetLabelValue", 2, proc(args: openArray[int64]): int64 =
+    let id = args[0].int
+    if id >= 0 and id < vm.uiWidgets.len and vm.uiWidgets[id].kind == UiLabelWidget:
+      vm.uiWidgets[id].value = args[1]
+      return 1'i64
+    0'i64, workUnits = 2)
+
+  result.addFunction("uiSetWindowVisible", 2, proc(args: openArray[int64]): int64 =
+    let id = args[0].int
+    if id >= 0 and id < vm.uiWindows.len:
+      vm.uiWindows[id].visible = args[1] != 0
+      return 1'i64
+    0'i64, workUnits = 2)
+
+  # Native-JIT-compatible logging callback (writes to stdout and ring buffer for reload.status.json).
+  result.addFunction("logInt", 2, proc(args: openArray[int64]): int64 =
+    let entry = UiLogEntry(frame: vm.totalTicks, tag: args[0], value: args[1])
+    if vm.recentLogs.len >= 64:
+      vm.recentLogs.delete(0)
+    vm.recentLogs.add(entry)
+    echo "[nifty-log] frame=", entry.frame, " tag=", entry.tag, " value=", entry.value
+    1'i64, workUnits = 10)
+
 proc extractTopLevelVarNames(source: string): seq[string] =
   ## Collects top-level `var name: ...` identifiers for state preservation across hot reloads.
   for rawLine in source.splitLines():
@@ -497,9 +657,35 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
       for i in 0 ..< candidate.assets.len:
         candidate.assets[i].clipCount = vm.assets[i].clipCount
 
+    # Preserve live Silky UI slider/checkbox values and window visibility across reloads.
+    if preserveState:
+      for nw in candidate.uiWindows.mitems:
+        for ow in vm.uiWindows:
+          if ow.title == nw.title:
+            nw.visible = ow.visible
+            break
+      for nw in candidate.uiWidgets.mitems:
+        let winTitle =
+          if nw.windowId >= 0 and nw.windowId < candidate.uiWindows.len:
+            candidate.uiWindows[nw.windowId].title
+          else: ""
+        for ow in vm.uiWidgets:
+          let oldTitle =
+            if ow.windowId >= 0 and ow.windowId < vm.uiWindows.len:
+              vm.uiWindows[ow.windowId].title
+            else: ""
+          if oldTitle == winTitle and ow.label == nw.label and ow.kind == nw.kind:
+            if nw.kind == UiSliderWidget:
+              nw.value = clamp(ow.value, nw.minVal, nw.maxVal)
+            elif nw.kind == UiCheckboxWidget:
+              nw.checked = ow.checked
+            break
+
     let oldBundle = vm.bundle
     vm.bundle = candidate.bundle
     vm.assets = candidate.assets
+    vm.uiWindows = candidate.uiWindows
+    vm.uiWidgets = candidate.uiWidgets
     vm.mainProgram = candidate.mainProgram
     vm.mainRuntime = reboundRuntime
     vm.mainBackend = candidate.mainBackend

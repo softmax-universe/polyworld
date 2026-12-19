@@ -12,8 +12,9 @@
 
 import math_helpers
 
-const WalkSpeed = 4800
-const SprintSpeed = 7800
+const WalkSpeed = 2519
+const SprintSpeed = 5000
+const AnimMsPerMeter = 1362
 const Gravity = 22000
 const JumpVel = 8600
 const CoinCount = 6
@@ -26,6 +27,9 @@ var velY: -50000 .. 50000
 var playerYaw: -4000 .. 4000
 var animTimeMilli: 0 .. 100000000
 var isMoving: bool
+var inAir: bool
+var jumpAnimMilli: 0 .. 10000000
+var landAnimMilli: 0 .. 10000000
 
 var camYaw: -3142 .. 3142
 var camPitch: 80 .. 1050
@@ -44,6 +48,9 @@ proc initWorld() =
   velY = 0
   playerYaw = 0
   animTimeMilli = 0
+  inAir = false
+  jumpAnimMilli = 0
+  landAnimMilli = 0
   camYaw = 0
   camPitch = 330
   camDist = 7600
@@ -64,8 +71,28 @@ proc initWorld() =
   for i in 0 ..< CoinCount:
     coinTaken[i] = false
 
-func groundHeightAt(x: -18000 .. 18000, z: -18000 .. 18000): 0 .. 2000 =
-  ## Simple stepped stone platforms in the courtyard.
+func groundHeightAt(x: -18000 .. 18000, z: -18000 .. 18000): 0 .. 4000 =
+  ## Stepped stone platforms and walkable stairways in the courtyard.
+  # Front grand stairway leading from ground (z=400) up to platform 1 (z=3200, y=700).
+  if absMilli(x) < 1800 and z >= 400 and z <= 3200:
+    let step = (z - 400) / 400
+    if step < 7:
+      return (step + 1) * 100
+    return 700
+  # Upper stairway connecting platform 1 (z=7800, y=700) to platform 2 (z=9400, y=1400).
+  if absMilli(x) < 1600 and z >= 7800 and z <= 9400:
+    let step = (z - 7800) / 400
+    if step < 4:
+      return 700 + (step + 1) * 175
+    return 1400
+  # Tall side stairway rising from the right platform (z=6200, y=500) to a sky terrace (z=12200, y=3500).
+  if x > 4800 and x < 8200 and z >= 6200 and z <= 12200:
+    let step = (z - 6200) / 500
+    if step < 12:
+      return 500 + (step + 1) * 250
+    return 3500
+  if x > 4800 and x < 8200 and z > 12200 and z < 15200:
+    return 3500
   if absMilli(x) < 3200 and z > 3200 and z < 7800:
     return 700
   if absMilli(x) < 2200 and z > 9400 and z < 13600:
@@ -90,6 +117,31 @@ proc drawLevel() =
   discard drawBox(0, 700, 11500, 4400, 1400, 4200, 240, 240, 238)
   discard drawBox(6500, 250, 4500, 3400, 500, 3400, 244, 244, 242)
   discard drawBox(-6500, 250, 4500, 3400, 500, 3400, 244, 244, 242)
+
+  # Front grand stairway (7 steps up to platform 1) with side curbs.
+  for s in 0 ..< 7:
+    let h = (s + 1) * 100
+    let zMid = 600 + s * 400
+    discard drawBox(0, h / 2, zMid, 3600, h, 400, 234, 236, 240)
+    discard drawBox(-1900, h / 2 + 120, zMid, 200, h + 240, 400, 42, 110, 220)
+    discard drawBox(1900, h / 2 + 120, zMid, 200, h + 240, 400, 224, 48, 44)
+
+  # Upper stairway (4 steps connecting platform 1 to platform 2).
+  for s in 0 ..< 4:
+    let h = 700 + (s + 1) * 175
+    let zMid = 8000 + s * 400
+    discard drawBox(0, h / 2, zMid, 3200, h, 400, 234, 236, 240)
+    discard drawBox(-1700, h / 2 + 140, zMid, 200, h + 280, 400, 42, 110, 220)
+    discard drawBox(1700, h / 2 + 140, zMid, 200, h + 280, 400, 224, 48, 44)
+
+  # Tall side stairway (12 steps rising to a 3.5m sky terrace on the right).
+  for s in 0 ..< 12:
+    let h = 500 + (s + 1) * 250
+    let zMid = 6450 + s * 500
+    discard drawBox(6500, h / 2, zMid, 3400, h, 500, 236, 238, 242)
+    discard drawBox(4700, h / 2 + 160, zMid, 200, h + 320, 500, 224, 48, 44)
+    discard drawBox(8300, h / 2 + 160, zMid, 200, h + 320, 500, 224, 48, 44)
+  discard drawBox(6500, 1750, 13700, 3400, 3500, 3000, 244, 244, 242)
 
   # Clean studio-white perimeter walls.
   discard drawBox(0, 550, 19500, 40000, 1100, 1000, 236, 237, 239)
@@ -153,11 +205,33 @@ proc updateControls() =
   let rawDx = fwdX * moveForward + rightX * moveRight
   let rawDz = fwdZ * moveForward + rightZ * moveRight
 
+  let rawWalk = uiGetSlider(0)
+  var walkSpeed: 500 .. 6000 = WalkSpeed
+  if rawWalk >= 500 and rawWalk <= 6000:
+    walkSpeed = rawWalk
+
+  let rawSprint = uiGetSlider(1)
+  var sprintSpeed: 1000 .. 9000 = SprintSpeed
+  if rawSprint >= 1000 and rawSprint <= 9000:
+    sprintSpeed = rawSprint
+
+  let rawAnimSync = uiGetSlider(2)
+  var animMsPerMeter: 100 .. 2000 = AnimMsPerMeter
+  if rawAnimSync >= 100 and rawAnimSync <= 2000:
+    animMsPerMeter = rawAnimSync
+
+  let rawJump = uiGetSlider(3)
+  var jumpVel: 4000 .. 14000 = JumpVel
+  if rawJump >= 4000 and rawJump <= 14000:
+    jumpVel = rawJump
+
   isMoving = (rawDx != 0) or (rawDz != 0)
   if isMoving:
-    var speed: 4800 .. 7800 = WalkSpeed
+    var speed: 500 .. 9000 = walkSpeed
     if keySprint != 0:
-      speed = SprintSpeed
+      speed = sprintSpeed
+    let oldX = playerX
+    let oldZ = playerZ
     let magSq = (rawDx * rawDx + rawDz * rawDz) / 1000
     let mag = sqrtMilli(magSq)
     if mag > 0 and mag <= 3000:
@@ -170,10 +244,14 @@ proc updateControls() =
       if yawRaw >= -4000 and yawRaw <= 4000:
         playerYaw = yawRaw
 
-    var animRate: 1000 .. 1550 = 1000
-    if keySprint != 0:
-      animRate = 1550
-    let nextAnim = animTimeMilli + (dt * animRate) / 1000
+    # Advance walk-cycle time proportionally to speed using the live Anim Sync slider.
+    var animAdvance: 0 .. 2500 = 0
+    if playerX != oldX or playerZ != oldZ:
+      let animRate = (speed * animMsPerMeter) / 1000
+      let rawAdv = (dt * animRate) / 1000
+      if rawAdv >= 0 and rawAdv <= 2500:
+        animAdvance = rawAdv
+    let nextAnim = animTimeMilli + animAdvance
     if nextAnim <= 100000000:
       animTimeMilli = nextAnim
     else:
@@ -188,7 +266,10 @@ proc updateControls() =
   # Gravity, jumping, and landing on platforms.
   let floorY = groundHeightAt(playerX, playerZ)
   if keyJump != 0 and playerY <= floorY:
-    velY = JumpVel
+    velY = jumpVel
+    inAir = true
+    jumpAnimMilli = 0
+    landAnimMilli = 0
   let nextVelY = velY - (Gravity * dt) / 1000
   if nextVelY < -50000:
     velY = -50000
@@ -198,13 +279,30 @@ proc updateControls() =
     velY = nextVelY
 
   let nextY = playerY + (velY * dt) / 1000
-  if nextY < floorY:
+  if nextY <= floorY:
     playerY = floorY
     velY = 0
+    if inAir:
+      inAir = false
+      landAnimMilli = 1
   elif nextY > 50000:
     playerY = 50000
   else:
     playerY = nextY
+    inAir = true
+
+  if inAir:
+    if jumpAnimMilli <= 10000000 - dt:
+      jumpAnimMilli = jumpAnimMilli + dt
+  elif landAnimMilli > 0:
+    if isMoving:
+      landAnimMilli = 0
+    elif landAnimMilli <= 10000000 - dt:
+      landAnimMilli = landAnimMilli + dt
+      if landAnimMilli > 260:
+        landAnimMilli = 0
+    else:
+      landAnimMilli = 0
 
   # Coin pickups.
   for i in 0 ..< CoinCount:
@@ -239,11 +337,26 @@ thread main() =
   updateCamera()
   drawLevel()
 
-  # Clip 0 = Idle_Loop, Clip 1 = Walk_Loop.
-  var clip = 0
-  if isMoving:
+  # Clips: 0 = Idle_Loop, 1 = Walk_Loop, 2 = Jump_Start, 3 = Jump_Loop, 4 = Jump_Land.
+  var clip: 0 .. 4 = 0
+  var clipTime: 0 .. 100000000 = animTimeMilli
+  if inAir:
+    if jumpAnimMilli < 220:
+      clip = 2
+      clipTime = jumpAnimMilli
+    else:
+      clip = 3
+      clipTime = jumpAnimMilli - 220
+  elif isMoving:
     clip = 1
-  discard drawCharacter(0, playerX, playerY, playerZ, playerYaw, clip, animTimeMilli)
+    clipTime = animTimeMilli
+  elif landAnimMilli > 0:
+    clip = 4
+    clipTime = landAnimMilli
+  else:
+    clip = 0
+    clipTime = animTimeMilli
+  discard drawCharacter(0, playerX, playerY, playerZ, playerYaw, clip, clipTime)
   discard setHudNumber(0, coinsCollected)
   discard setHudNumber(1, playerX)
   discard setHudNumber(2, playerZ)

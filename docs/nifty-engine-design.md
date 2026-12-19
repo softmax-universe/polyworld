@@ -1,68 +1,100 @@
 # Polyworld Nifty Engine Design
 
-**Single-process native engine + capability-sandboxed Nifty VM.**
+The proposed game API gives a Nifty author the same way to work with a window,
+a Silky layout, and a scene node that a Nim author gets. The walker owns its
+variables and scene. Nim implements the library operations those values use.
+For example, `walkSpeed` can be a local or field in any Nifty game. The only
+thing a native scrubber needs to know about it is its current numeric value
+and range.
 
-This document defines the architectural boundary between the **native Polyworld
-engine** (written in Nim) and **untrusted game logic** (written in Nifty and
-packaged as `.zip` archives or sandboxed directories).
+## 1. Proposed boundary
 
-The core principle is:
+| Topic | Compiled Nim side | Nifty game side |
+| --- | --- | --- |
+| Window and input | Implement Windy's window, event polling, button state, pointer capture, and presentation on the selected platform. | Use the game window's Windy interface. Read `window.buttonDown[KeyW]` or `window.buttonPressed[KeySpace]`. Decide what each input does and when to capture the mouse. |
+| Loading a model | Resolve the path inside the mounted game or art pack. Decode the glTF hierarchy, meshes, skins, and clips. Return the root as a typed `Node`. Cache shared mesh and texture data. | Keep the return value in an ordinary script variable. Attach it wherever it belongs, inspect its children, set its transform, or remove it from the world. |
+| Scene graph | Provide the same node operations to Nim and Nifty. Implement parent/child links, local-to-world transforms, visibility, and resource lifetime. | Create a root and empty grouping nodes. Mix imported subtrees with game-created nodes, reparent them, and keep references to the ones the game changes. |
+| Movement and camera | Supply vector, quaternion, transform, and camera operations. | Own movement speed, input bindings, collision rules, and camera behavior. Move the character node and camera using those rules. |
+| Animation and skinning | Sample a clip, propagate joint transforms, and skin the mesh when drawing. Share the mesh and clip data across instances. | Select the clip on a character instance and control its playback time or rate. Two walkers using the same mesh can have different poses. |
+| UI and layout | Expose Silky's immediate-mode primitives and layout scopes. Silky measures, hit-tests, tracks focus and active drags, and renders the UI. | Call widgets each frame where they belong in the layout. Pass a script variable to a scrubber or checkbox and use the edited value in that same frame. Choose which panels exist with ordinary control flow. |
+| Drawing | Traverse the submitted root, use its world transforms and active camera, perform the render passes, and composite the UI above the scene. | Finish updating the tree and call `draw(root)` once. The root describes what is on screen, including objects loaded on earlier frames. |
+| Hot reload | Stage the candidate game and its resources. Swap at a frame boundary after successful initialization. Release the outgoing game's resources once rendering has finished with them. | Restore compatible gameplay values such as speed and position. Recreate the scene references by running setup against the new game instance. |
 
-> **Give shared game code _game capabilities_, never _computer capabilities_.**
+### Model ownership and the glTF starting point
 
-Creators and AI agents can author, remix, and live-reload games—rules,
-movement, physics, camera rigs, AI, abilities, levels, and tuning UI—at native
-ARM64/AMD64 CPU speed without ever gaining direct access to the OS filesystem,
-network, shell, or native libraries.
+An ordinary assignment keeps a reference to the same live node. Mutating
+`hero.pos` changes the node the renderer will visit through `root`. Detaching
+the node removes it from that hierarchy. A script holding a reference can
+attach it again later. Creating a second instance gives it independent nodes,
+transforms, and animation state while reusing immutable asset data. Native
+storage is an implementation detail of the typed reference.
 
----
+The Nim glTF library already has child nodes, local transforms, a mesh, a
+skin, and animation data on `Node`. Polyworld can build its runtime scene API
+on those types. Loading preserves the imported subtree and joint references.
+A game can also construct a tree entirely in code. Adding a child gives it
+one parent, and reparenting checks that the result is acyclic. Both languages
+should expose those same semantics.
 
-## 1. Architecture Overview
+### One frame of the walker
 
-```text
-+------------------------------------------------------------------+
-|  Game Package (.zip or sandboxed dir) + Mounted Art Packs (.zip) |
-|    game.json       manifest (title, entry, init, artPacks)       |
-|    init.nifty      startup script (loads art + declares UI)      |
-|    main.nifty      per-frame game loop (compiled to ARM64/AMD64) |
-|    *.nifty         virtual modules imported inside the package   |
-|    art/*.glb       bundled or art-pack 3D models & characters    |
-+-------------------------------+----------------------------------+
-                                |
-                    [ Capability Boundary ]
-            Handles (int IDs), fixed-point scalars,
-          bounded draw commands, strict VM resource caps
-                                |
-+-------------------------------v----------------------------------+
-|  Native Polyworld Engine (Single Process)                        |
-|    niftypack.nim    sandboxed zip/dir reader & zip-bomb limits   |
-|    niftyvm.nim      Nifty compiler/VM, budgets, hot-reload       |
-|    niftyengine.nim  window, input, GPU renderer, shadows, SSAO,  |
-|                     Silky UI, screenshot & signal handling       |
-+------------------------------------------------------------------+
+This is proposed API usage in Nifty-like pseudocode. The top-level declarations
+run once. The host calls `frame` once per display frame with the game window
+and elapsed time. In this example the script polls Windy once, Silky gathers
+the overlay during the frame, and the host presents after the final draw.
+
+```nim
+let root = newNode()
+let hero = loadModel("walker_art:characters/adventurer.glb")
+root.add(hero)
+
+var walkSpeed = 2500  # millimeters per second
+var controlsOpen = true
+
+proc frame(window: Window, dtSeconds: float) =
+  pollEvents()
+  subWindow("Walker controls", controlsOpen):
+    scrubber(walkSpeed, 500, 6000, "Walk speed (mm/s)")
+
+  if window.buttonDown[KeyW]:
+    hero.pos.z += walkSpeed.float * 0.001 * dtSeconds
+
+  draw(root)
 ```
 
----
+A Nim `var` widget parameter corresponds to reading the Nifty value and
+writing the result back before the call returns. The bridge can do that by
+copying a scalar in and out. Silky keeps transient interaction state, such as
+which control is being dragged. The game keeps `walkSpeed`, including when
+the panel is closed. Pointer handling in the game can consult Silky's
+consumed-input state before starting a camera drag.
 
-## 2. Responsibility Split: Polyworld Engine vs. Nifty VM
+The shorthand scrubber above omits the explicit widget key in the current
+Nim API. For a static control, the binding can supply a key from the call site
+and reuse the label literal. Repeated controls at one call site can scope the
+key with the corresponding game object's identity so reordering a list keeps
+a drag attached to its item. Labels remain display text. Model paths and any
+clip-name lookup belong at load time. Moving a node, sampling a resolved clip,
+and drawing the root require neither a name lookup nor a new string for
+`hero` or `walkSpeed`.
 
-The engine owns **hardware, OS resources, heavy rendering, and asset decoding**.
-The Nifty VM owns **gameplay state, simulation rules, and what gets drawn each
-frame**.
+### What changes from the prototype
 
-| Subsystem | Polyworld Engine (Native Nim) | Nifty VM (Sandboxed Script) |
-| --- | --- | --- |
-| **Window & Input** | Opens native window (`windy`), handles OS events, click-drag mouse capture, DPI scaling, vsync, and screenshots. | Reads per-frame scalar inputs (`keyUp`, `mouseDeltaXMilli`, `dtMilli`, etc.) and decides how controls behave. |
-| **3D Rendering** | OpenGL / Metal / Vulkan / DX12 passes, toon/studio shading, 4096×4096 PCF sun shadow maps, screen-space ambient occlusion (SSAO), sky dome, skinning, and GPU mesh caching. | Emits per-frame declarative draw commands (`clearScene`, `setCamera`, `drawGround`, `drawBox`, `drawCharacter`, `drawModel`) using integer asset handles and fixed-point transforms. |
-| **Art Assets & Packs** | Opens `.zip` game packages and mounted read-only art-pack `.zip`s, normalizes virtual paths, enforces byte limits, decodes `.glb` meshes/rigs/clips, and uploads GPU buffers. | Requests assets by virtual path during `init.nifty` (`loadCharacter`, `loadModel`) and references them by opaque integer handle (`0..255`) in `main.nifty`. |
-| **UI & HUD** | Renders Silky windows, sliders, checkboxes, and labels (`silky`), captures mouse interaction so dragging UI doesn't steal camera drag. | Declares tuning windows/widgets in `init.nifty` (`uiWindow`, `uiSlider`, `uiCheckbox`, `uiLabel`) and reads/updates widget values by integer ID in `main.nifty`. |
-| **Gameplay & Simulation** | Provides fast pure scalar math helpers (`sinMilli`, `cosMilli`, `atan2Milli`, `sqrtMilli`) and enforces per-frame work/memory/draw limits. | Owns all game state (players, units, velocity, collisions, platform heights, pickups, AI, animation state machine, camera rig, win conditions). |
-| **Hot Reloading** | Handles POSIX signals (`SIGUSR1`/`SIGUSR2`), signal files, and JSON status output; recompiles candidate VM, preserves scalar globals, swaps atomically, and keeps previous version on failure. | Simply declares top-level `var` globals and `thread main()`; no special hot-reload boilerplate required. |
-| **Storage, Audio, Net** *(planned)* | Owns scoped save slots (`windy/filesystem`), audio playback (`slappy`), and deterministic replay/network transport (`polyworld/replaystores`, `coworld`). | Calls handle-based capabilities (`playSound(id)`, `saveSlot(slot, ...)`) without seeing host paths, sockets, or URLs. |
+Today's walker registers controls and assets in `init.nifty`. Its frame code
+reads `uiGetSlider(0)` and issues `drawCharacter(0, ...)`. The proposed API
+replaces those registration slots with the model value returned to the game
+and immediate-mode widget calls on script state. The bridge needs typed
+resource references, value write-back, and scoped layout calls. It can still
+validate resource ownership and enforce per-frame work limits. The sections
+below describe the running prototype and the constraints to carry forward.
 
----
+## 2. Current prototype
 
-## 3. Why Two-Phase Execution (`init.nifty` + `main.nifty`)
+The prototype runs a capability-sandboxed Nifty VM in the native Polyworld
+process. `niftypack.nim` reads game packages and art packs, `niftyvm.nim`
+builds the script host, and `niftyengine.nim` runs the window and renderer.
+
+## 3. Current two-phase execution (`init.nifty` + `main.nifty`)
 
 Nifty's in-memory native code generator (`Arm64Script` / `Amd64Script` via
 `nifty/scripting`) compiles scripts directly to native CPU machine code when
@@ -224,8 +256,9 @@ mid-edit reloads, hot reloading is **signal-driven**:
 
 ## 8. Roadmap: Expanding the Engine API
 
-New engine capabilities should follow the same **handle + scalar + budgeted**
-pattern so `main.nifty` stays 100% native-compiled:
+The following are potential capabilities beyond the walker. The signatures
+below use the prototype's scalar calling convention. New public APIs should
+follow the library and scene ownership rules in section 1.
 
 1. **Audio (`slappy`)**: `loadSound(packRef): int` in `init.nifty`;
    `playSound(soundId, volumeMilli, pitchMilli)` in `main.nifty`.

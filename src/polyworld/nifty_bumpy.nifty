@@ -1,0 +1,33 @@
+import host
+import vmath
+
+object Rect =
+  x: Component
+  y: Component
+  w: Component
+  h: Component
+
+object Circle =
+  center: IVec2
+  radius: Component
+
+func rect(x: Component, y: Component, w: Component, h: Component): Rect =
+  return Rect(x, y, w, h)
+
+func circle(center: IVec2, radius: Component): Circle =
+  return Circle(center, radius)
+
+func contains(r: Rect, p: IVec2): bool =
+  return rectContains(r.x, r.y, r.w, r.h, p.x, p.y) != 0
+
+func contains(c: Circle, p: IVec2): bool =
+  return circleContains(c.center.x, c.center.y, c.radius, p.x, p.y) != 0
+
+func overlaps(a: Rect, b: Rect): bool =
+  return rectsOverlap(a.x, a.y, a.w, a.h, b.x, b.y, b.w, b.h) != 0
+
+func overlaps(a: Circle, b: Circle): bool =
+  return circlesOverlap(a.center.x, a.center.y, a.radius, b.center.x, b.center.y, b.radius) != 0
+
+func overlapsRect(c: Circle, r: Rect): bool =
+  return circleOverlapsRect(c.center.x, c.center.y, c.radius, r.x, r.y, r.w, r.h) != 0

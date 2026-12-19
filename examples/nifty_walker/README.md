@@ -17,6 +17,29 @@ takes its limits from the variable's declared range. F1 hides or reopens
 the controls. R reloads compatible game state and F5 resets the game.
 Scene setup runs again in either case to recreate node and clip references.
 
+## Scripted 2D graphics
+
+The walker builds its courtyard minimap in [minimap.nifty](game/minimap.nifty).
+It rasterizes the background and two markers once during setup. Each frame
+places the player and remaining coins using the same positions as the 3D scene.
+
+| Nifty import | Available operations |
+| --- | --- |
+| `vmath` | Construct an `IVec2` with `ivec2`, then use `add`, `sub`, `scale`, `dot`, `length`, and `dist`. Components saturate at ±2,147,483,647. Length and distance round to the nearest integer. |
+| `bumpy` | Construct a `Rect` or `Circle`. Use `contains(shape, point)`, `overlaps(a, b)` for two shapes of the same type, and `overlapsRect(circle, rect)` for a mixed pair. Edge contact counts. |
+| `pixie` | Create a transparent `Image` with `newImage`. Use `rgba`, `fill`, `fillRect`, `fillCircle`, `strokeLine`, `blit`, and `getPixel`. Place it on screen with `drawImage(image, position)`. |
+
+All three modules share integer coordinates on the native Nifty backend.
+`viewportSize()` reports the current frame's logical UI size. The top-left is
+`(0, 0)`, and Y increases downward. The engine draws queued images over the
+scene and ordinary UI in submission order, using the final pixels for that
+frame. Reusing an image at another position reuses its GPU texture.
+
+Keep image values for the life of the script and recreate them during setup on
+reload. Each game can retain up to 64 images, each up to 1024 pixels on a side,
+with a combined limit of 4,194,304 pixels and 256 visible placements per frame.
+Image allocation and raster operations count toward the script work budget.
+
 ## Quick start
 
 ```sh

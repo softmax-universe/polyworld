@@ -1,0 +1,135 @@
+## Per-game Pixie surfaces and the scalar native Nifty bindings for 2D work.
+import std/math
+import nifty/scripting, pixie
+
+const
+  VmathModule = staticRead("nifty_vmath.nifty")
+  BumpyModule = staticRead("nifty_bumpy.nifty")
+  PixieModule = staticRead("nifty_pixie.nifty")
+  MaxImages = 64
+  MaxImageSide = 1024
+  MaxPixels = 4 * 1024 * 1024
+  MaxPlacements = 256
+
+type
+  ScriptSurface* = object
+    image*: Image
+    dirty*: bool
+
+  Graphics2D* = ref object
+    surfaces*: seq[ScriptSurface]
+    placements*: seq[tuple[index, x, y: int]]
+    viewport*: IVec2
+    pixels: int
+
+proc index(g: Graphics2D, token: int64): int =
+  if token <= 0 or token > g.surfaces.len:
+    raise newException(ValueError, "Unknown Pixie image")
+  token.int - 1
+
+proc point(a: openArray[int64], i: int): Vec2 =
+  vec2(a[i].float32, a[i + 1].float32)
+
+proc rectangle(a: openArray[int64], i: int): Rect =
+  rect(a[i].float32, a[i + 1].float32, a[i + 2].float32, a[i + 3].float32)
+
+proc disk(a: openArray[int64], i: int): Circle =
+  circle(point(a, i), a[i + 2].float32)
+
+proc color(n: int64): ColorRGBA =
+  rgba(uint8((n shr 24) and 255), uint8((n shr 16) and 255),
+    uint8((n shr 8) and 255), uint8(n and 255))
+
+proc checkPath(a: openArray[int64], lastCoord: int) =
+  for i in 1 .. lastCoord:
+    if a[i] < -16384 or a[i] > 16384:
+      raise newException(ValueError, "Pixie path coordinate outside +/-16384")
+
+proc install2d*(g: Graphics2D, host: var Host, charge: proc(work: int64)) =
+  host.addModule("vmath", VmathModule)
+  host.addModule("bumpy", BumpyModule)
+  host.addModule("pixie", PixieModule)
+
+  host.addQuery("vectorLength", 2, proc(a: openArray[int64]): int64 =
+    const limit = 4294967294'i64
+    round(dvec2(clamp(a[0], -limit, limit).float64,
+                clamp(a[1], -limit, limit).float64).length).int64)
+  host.addQuery("rectContains", 6, proc(a: openArray[int64]): int64 =
+    overlaps(rectangle(a, 0), point(a, 4)).int64)
+  host.addQuery("circleContains", 5, proc(a: openArray[int64]): int64 =
+    overlaps(disk(a, 0), point(a, 3)).int64)
+  host.addQuery("rectsOverlap", 8, proc(a: openArray[int64]): int64 =
+    overlaps(rectangle(a, 0), rectangle(a, 4)).int64)
+  host.addQuery("circlesOverlap", 6, proc(a: openArray[int64]): int64 =
+    overlaps(disk(a, 0), disk(a, 3)).int64)
+  host.addQuery("circleOverlapsRect", 7, proc(a: openArray[int64]): int64 =
+    overlaps(disk(a, 0), rectangle(a, 3)).int64)
+
+  host.addFunction("pixieNew", 2, proc(a: openArray[int64]): int64 =
+    let (w, h) = (a[0], a[1])
+    if w < 1 or h < 1 or w > MaxImageSide or h > MaxImageSide:
+      raise newException(ValueError, "Pixie image sides must be 1..1024")
+    let pixels = int(w * h)
+    if g.surfaces.len >= MaxImages or pixels > MaxPixels - g.pixels:
+      raise newException(ValueError, "Pixie image storage limit reached")
+    charge(pixels.int64)
+    g.surfaces.add ScriptSurface(image: newImage(w.int, h.int), dirty: true)
+    g.pixels += pixels
+    g.surfaces.len.int64)
+
+  proc writable(token: int64): Image =
+    let i = g.index(token)
+    result = g.surfaces[i].image
+    charge(int64(result.width * result.height))
+    g.surfaces[i].dirty = true
+
+  host.addFunction("pixieFill", 2, proc(a: openArray[int64]): int64 =
+    writable(a[0]).fill(color(a[1]))
+    0)
+  host.addFunction("pixieRect", 6, proc(a: openArray[int64]): int64 =
+    checkPath(a, 4)
+    let path = newPath()
+    path.rect(rectangle(a, 1))
+    writable(a[0]).fillPath(path, color(a[5]))
+    0)
+  host.addFunction("pixieCircle", 5, proc(a: openArray[int64]): int64 =
+    checkPath(a, 3)
+    if a[3] < 0: raise newException(ValueError, "Negative Pixie circle radius")
+    let path = newPath()
+    path.circle(disk(a, 1))
+    writable(a[0]).fillPath(path, color(a[4]))
+    0)
+  host.addFunction("pixieLine", 7, proc(a: openArray[int64]): int64 =
+    checkPath(a, 5)
+    if a[5] <= 0 or a[5] > MaxImageSide:
+      raise newException(ValueError, "Pixie stroke width must be 1..1024")
+    let path = newPath()
+    path.moveTo(point(a, 1))
+    path.lineTo(point(a, 3))
+    writable(a[0]).strokePath(path, color(a[6]), strokeWidth = a[5].float32)
+    0)
+  host.addFunction("pixieBlit", 4, proc(a: openArray[int64]): int64 =
+    let src = g.surfaces[g.index(a[1])].image
+    let dst = writable(a[0])
+    if a[2] > -src.width and a[2] < dst.width and
+        a[3] > -src.height and a[3] < dst.height:
+      dst.draw(if src == dst: src.copy() else: src, translate(point(a, 2)))
+    0)
+  host.addQuery("pixiePixel", 3, proc(a: openArray[int64]): int64 =
+    let img = g.surfaces[g.index(a[0])].image
+    if a[1] < 0 or a[1] >= img.width or a[2] < 0 or a[2] >= img.height:
+      raise newException(ValueError, "Pixie pixel outside image")
+    let c = img[a[1].int, a[2].int].rgba
+    (c.r.int64 shl 24) or (c.g.int64 shl 16) or (c.b.int64 shl 8) or c.a.int64)
+  host.addFunction("pixiePresent", 3, proc(a: openArray[int64]): int64 =
+    let i = g.index(a[0])
+    let img = g.surfaces[i].image
+    if g.viewport.x > 0 and g.viewport.y > 0 and
+        a[1] > -img.width and a[1] < g.viewport.x and
+        a[2] > -img.height and a[2] < g.viewport.y:
+      if g.placements.len >= MaxPlacements:
+        raise newException(ValueError, "Pixie overlay limit reached")
+      g.placements.add((i, a[1].int, a[2].int))
+    0)
+  host.addQuery("overlayWidth", 0, proc(a: openArray[int64]): int64 = g.viewport.x)
+  host.addQuery("overlayHeight", 0, proc(a: openArray[int64]): int64 = g.viewport.y)

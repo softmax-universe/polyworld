@@ -554,6 +554,26 @@ proc runEngine*(options: EngineOptions) =
   var uiSources = newHudSources(newHudArt())
   uiSources.addDefaultFonts()
   let sk = newHudUi(window, uiSources)
+  var imageTextures: seq[uint32]
+
+  proc releaseImageTextures() =
+    for texture in imageTextures:
+      if texture != 0: sk.deleteUiTexture(texture)
+    imageTextures.setLen(0)
+  defer: releaseImageTextures()
+
+  proc drawImageOverlay() =
+    let graphics = vm.graphics
+    imageTextures.setLen(graphics.surfaces.len)
+    for p in graphics.placements:
+      let img = graphics.surfaces[p.index].image
+      if imageTextures[p.index] == 0:
+        imageTextures[p.index] = sk.allocateUiTexture(img.width, img.height)
+      if graphics.surfaces[p.index].dirty:
+        sk.uploadUiTextureRows(imageTextures[p.index], img, 0, img.height)
+        graphics.surfaces[p.index].dirty = false
+      let size = vec2(img.width.float32, img.height.float32)
+      sk.drawTexture(imageTextures[p.index], vec2(p.x.float32, p.y.float32), size, size)
 
   proc bindSceneUi() =
     if vm.graph == nil: return
@@ -648,6 +668,7 @@ proc runEngine*(options: EngineOptions) =
     let artChanged = res.assetsChanged or (newArtFp != lastArtFingerprint)
     lastFingerprint = sourceFingerprint(options.gameZipPath, options.artPackPaths)
     if res.ok:
+      releaseImageTextures()
       bindSceneUi()
       if artChanged:
         lastArtFingerprint = newArtFp
@@ -743,7 +764,8 @@ proc runEngine*(options: EngineOptions) =
     if vm.graph != nil:
       vm.uiWindows.setLen(0)
       vm.uiWidgets.setLen(0)
-      sk.beginGameUi(window, window.size)
+    sk.beginGameUi(window, window.size)
+    vm.graphics.viewport = sk.size.ivec2
     vm.step(input)
     if vm.graph != nil and not wantScreenshot:
       case vm.graph.captureRequest
@@ -895,10 +917,7 @@ proc runEngine*(options: EngineOptions) =
     occlusion.applyScreenOcclusion(window.size, projection, captureTarget.framebuffer)
 
     # Pass 3: Script-registered Silky UI windows (sliders, checkboxes, labels).
-    if vm.graph != nil:
-      sk.finishUi()
-    elif vm.uiWindows.len > 0:
-      sk.beginGameUi(window, window.size)
+    if vm.graph == nil and vm.uiWindows.len > 0:
       sk.beginDsl()
       try:
         for wi in 0 ..< vm.uiWindows.len:
@@ -932,7 +951,8 @@ proc runEngine*(options: EngineOptions) =
                   characters wLabel & ": " & $vm.uiWidgets[widgetIdx].value
       finally:
         sk.endDsl()
-      sk.finishUi()
+    drawImageOverlay()
+    sk.finishUi()
 
     if statusPending:
       writeStatusJson(options.statusFilePath, vm, ok = vm.lastReloadError.len == 0,

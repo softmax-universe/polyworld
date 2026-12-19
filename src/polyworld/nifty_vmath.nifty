@@ -1,0 +1,35 @@
+import host
+
+type Component = -2147483647 .. 2147483647
+
+object IVec2 =
+  x: Component
+  y: Component
+
+func component(n: int): Component =
+  if n < -2147483647:
+    return -2147483647
+  if n > 2147483647:
+    return 2147483647
+  return n
+
+func ivec2(x: int, y: int): IVec2 =
+  return IVec2(component(x), component(y))
+
+func add(a: IVec2, b: IVec2): IVec2 =
+  return ivec2(a.x + b.x, a.y + b.y)
+
+func sub(a: IVec2, b: IVec2): IVec2 =
+  return ivec2(a.x - b.x, a.y - b.y)
+
+func scale(a: IVec2, factor: Component): IVec2 =
+  return ivec2(a.x * factor, a.y * factor)
+
+func dot(a: IVec2, b: IVec2): int =
+  return a.x * b.x + a.y * b.y
+
+func length(a: IVec2): int =
+  return vectorLength(a.x, a.y)
+
+func dist(a: IVec2, b: IVec2): int =
+  return vectorLength(a.x - b.x, a.y - b.y)

@@ -1,0 +1,39 @@
+import host
+import vmath
+import bumpy
+
+object Image =
+  token: int
+
+object ColorRGBA =
+  packed: int
+
+func rgba(r: 0 .. 255, g: 0 .. 255, b: 0 .. 255, a: 0 .. 255): ColorRGBA =
+  return ColorRGBA(((r * 256 + g) * 256 + b) * 256 + a)
+
+proc newImage(width: int, height: int): Image =
+  return Image(pixieNew(width, height))
+
+proc fill(image: Image, color: ColorRGBA) =
+  discard pixieFill(image.token, color.packed)
+
+proc fillRect(image: Image, r: Rect, color: ColorRGBA) =
+  discard pixieRect(image.token, r.x, r.y, r.w, r.h, color.packed)
+
+proc fillCircle(image: Image, c: Circle, color: ColorRGBA) =
+  discard pixieCircle(image.token, c.center.x, c.center.y, c.radius, color.packed)
+
+proc strokeLine(image: Image, a: IVec2, b: IVec2, width: int, color: ColorRGBA) =
+  discard pixieLine(image.token, a.x, a.y, b.x, b.y, width, color.packed)
+
+proc blit(dst: Image, src: Image, at: IVec2) =
+  discard pixieBlit(dst.token, src.token, at.x, at.y)
+
+func getPixel(image: Image, at: IVec2): ColorRGBA =
+  return ColorRGBA(pixiePixel(image.token, at.x, at.y))
+
+func viewportSize(): IVec2 =
+  return ivec2(overlayWidth(), overlayHeight())
+
+proc drawImage(image: Image, at: IVec2) =
+  discard pixiePresent(image.token, at.x, at.y)

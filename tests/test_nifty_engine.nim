@@ -4,6 +4,7 @@
 ## - Native ARM64/AMD64 compilation and 3rd-person walker gameplay verification
 
 from windy/common import Button
+from vmath import ivec2
 
 import
   std/[os, strutils, unittest],
@@ -105,6 +106,77 @@ thread main() =
     expect(ExecutionLimitError):
       vm.step(FrameInput(frameIndex: 0, dtMilli: 16))
 
+  test "2D modules share geometry and render into retained Pixie images on native Nifty":
+    let game = tmpDir / "drawing.zip"
+    buildZipFromFiles(game, [
+      ("game.json", """{"api":"scene"}"""),
+      ("main.nifty", """
+import vmath
+import bumpy
+import pixie
+
+var canvas: Image
+var stamp: Image
+var geometry: bool
+var pixel: int
+var alpha: int
+var line: int
+var rectPixel: int
+
+thread main() =
+  if setupFrame:
+    canvas = newImage(16, 16)
+    stamp = newImage(5, 5)
+    let a = ivec2(3, 4)
+    let b = add(a, scale(a, 2))
+    let r = rect(1, 2, 4, 5)
+    let c = circle(ivec2(0, 0), 5)
+    let vectors = length(a) == 5 and dist(a, b) == 10 and dot(a, b) == 75
+    let points = contains(c, a) and contains(r, ivec2(5, 7)) and not contains(r, ivec2(6, 7))
+    let shapes = overlaps(r, rect(5, 7, 1, 1)) and overlaps(c, circle(ivec2(6, 0), 1))
+    geometry = vectors and points and shapes and overlapsRect(c, r)
+    fill(canvas, rgba(0, 0, 0, 0))
+    fillRect(canvas, r, rgba(255, 0, 0, 128))
+    fillCircle(stamp, circle(ivec2(2, 2), 2), rgba(0, 255, 0, 255))
+    blit(canvas, stamp, ivec2(8, 8))
+    strokeLine(canvas, ivec2(1, 14), ivec2(15, 14), 2, rgba(255, 255, 255, 255))
+  else:
+    drawImage(canvas, sub(viewportSize(), ivec2(20, 20)))
+    drawImage(stamp, viewportSize())
+    pixel = getPixel(canvas, ivec2(10, 10)).packed
+    alpha = getPixel(canvas, ivec2(0, 0)).packed
+    rectPixel = getPixel(canvas, ivec2(2, 3)).packed
+    line = getPixel(canvas, ivec2(6, 14)).packed
+""")])
+    let vm = initNiftyVm(game, requireNative = true)
+    defer: vm.close()
+    vm.graphics.viewport = ivec2(100, 80)
+    vm.step(FrameInput())
+    check vm.mainRuntime.getGlobal("geometry").asBool()
+    check vm.mainRuntime.getGlobal("pixel").asInt() == 0x00ff00ff'i64
+    check vm.mainRuntime.getGlobal("alpha").asInt() == 0
+    check vm.mainRuntime.getGlobal("rectPixel").asInt() == 0xff000080'i64
+    check vm.mainRuntime.getGlobal("line").asInt() == 0xffffffff'i64
+    check vm.graphics.placements == @[(0, 80, 60)]
+    vm.step(FrameInput())
+    check vm.graphics.surfaces.len == 2
+    check vm.graphics.placements.len == 1
+
+  test "Pixie allocation bills the active native script work budget":
+    let game = tmpDir / "image_budget.zip"
+    buildZipFromFiles(game, [("main.nifty", """
+import pixie
+thread main() =
+  discard newImage(256, 256)
+""")])
+    var limits = defaultVmLimits()
+    limits.maxWork = 2000
+    let vm = initNiftyVm(game, limits = limits, requireNative = true)
+    defer: vm.close()
+    expect(ExecutionLimitError):
+      vm.step(FrameInput())
+    check vm.graphics.surfaces.len == 0
+
   test "walker demo compiles to native machine code and runs 3rd-person controls":
     let
       artZip = "build/nifty_walker/walker_art.zip"
@@ -122,7 +194,11 @@ thread main() =
     check vm.assets[0].kind == CharacterAsset
 
     # Initial frame at rest.
+    vm.graphics.viewport = ivec2(1000, 720)
     vm.step(FrameInput(frameIndex: 0, dtMilli: 16, timeMilli: 0))
+    check vm.graphics.surfaces.len == 3
+    check vm.graphics.placements.len == 8
+    let firstMarker = vm.graphics.placements[^1]
     check vm.scene.camera.configured
     check vm.scene.commands.len > 10
     var archPosts = 0
@@ -143,6 +219,7 @@ thread main() =
       ))
     let walkedZ = vm.mainRuntime.getGlobal("playerZ").asInt()
     check walkedZ > startZ + 1500
+    check vm.graphics.placements[^1].y < firstMarker.y
 
     # Orbit 3rd-person camera with mouse look.
     vm.step(FrameInput(
@@ -165,6 +242,17 @@ thread main() =
       if cmd.kind == DrawCharacterCmd:
         charY = cmd.charY
     check charY > 0.05'f32
+
+    # The gold marker disappears on the same frame as the world pickup.
+    vm.mainRuntime.setGlobal("playerZ", value(10800))
+    vm.mainRuntime.setGlobal("playerX", value(1100))
+    vm.step(FrameInput(dtMilli: 16))
+    check vm.graphics.placements.len == 8
+    vm.mainRuntime.setGlobal("playerX", value(1099))
+    vm.step(FrameInput(dtMilli: 16))
+    # Two coins occupy this part of the courtyard at different heights.
+    check vm.mainRuntime.getGlobal("coinsCollected").asInt() == 2
+    check vm.graphics.placements.len == 6
 
   test "walker uses same-frame Silky edits and rebuilds node references on reload":
     let gameDir = tmpDir / "walker_scene"
@@ -192,12 +280,19 @@ thread main() =
     vm.step(FrameInput(dtMilli: 16, captured: true))
     check vm.graph.captureRequest == EndCapture
     let before = vm.scene.commands
+    let oldGraphics = vm.graphics
     let source = readFile(gameDir / "main.nifty")
-    let reordered = source.replace("root = newNode()", "discard newNode()\n  root = newNode()")
+    let reordered = source
+      .replace("root = newNode()", "discard newNode()\n  root = newNode()")
+      .replace("courtyardMap = newMinimap()", "discard newImage(1, 1)\n  courtyardMap = newMinimap()")
     writeFile(gameDir / "main.nifty", reordered)
     let reload = vm.reload()
     require reload.ok
+    check vm.graphics != oldGraphics
+    check vm.graphics.surfaces.len == 4
+    vm.graphics.viewport = ivec2(1000, 720)
     vm.step(FrameInput(dtMilli: 16))
+    check vm.graphics.placements[0].index == 1
     check vm.mainRuntime.getGlobal("walkSpeed").asInt() == 6000
     check not vm.mainRuntime.getGlobal("controlsOpen").asBool()
     check vm.mainRuntime.getGlobal("playerZ").asInt() == -1400
@@ -210,7 +305,9 @@ thread main() =
     check heroes == 1
 
     writeFile(gameDir / "main.nifty", reordered.replace("adventurer.glb", "missing.glb"))
+    let workingGraphics = vm.graphics
     check not vm.reload().ok
+    check vm.graphics == workingGraphics
     vm.step(FrameInput(dtMilli: 100, down: {KeyW}))
     check vm.mainRuntime.getGlobal("playerZ").asInt() == -800
     writeFile(gameDir / "main.nifty", reordered)

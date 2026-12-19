@@ -1,0 +1,45 @@
+import vmath
+import bumpy
+import pixie
+
+# The 40 m courtyard spans 120 map pixels, with north (+Z) at the top.
+const MapSize = 128
+
+object Minimap =
+  background: Image
+  coin: Image
+  player: Image
+
+func worldToMap(x: -20000 .. 20000, z: -20000 .. 20000): IVec2 =
+  return ivec2(64 - x * 3 / 1000, 64 - z * 3 / 1000)
+
+proc newMinimap(): Minimap =
+  let background = newImage(MapSize, MapSize)
+  fill(background, rgba(25, 33, 41, 226))
+  fillRect(background, rect(3, 3, 122, 122), rgba(144, 160, 174, 255))
+  fillRect(background, rect(5, 5, 118, 118), rgba(48, 61, 74, 255))
+  let grid = rgba(62, 76, 89, 255)
+  for i in 1 ..< 6:
+    let p = 4 + i * 20
+    strokeLine(background, ivec2(p, 5), ivec2(p, 123), 1, grid)
+    strokeLine(background, ivec2(5, p), ivec2(123, p), 1, grid)
+  let stone = rgba(147, 159, 170, 255)
+  let stairs = rgba(101, 117, 131, 255)
+  fillRect(background, rect(54, 40, 20, 14), stone)
+  fillRect(background, rect(59, 54, 10, 9), stairs)
+  fillRect(background, rect(57, 23, 14, 13), stone)
+  fillRect(background, rect(59, 36, 10, 4), stairs)
+  fillRect(background, rect(39, 45, 11, 11), stone)
+  fillRect(background, rect(39, 27, 11, 18), stairs)
+  fillRect(background, rect(39, 18, 11, 9), stone)
+  fillRect(background, rect(78, 45, 11, 11), stone)
+  let coin = newImage(7, 7)
+  fillCircle(coin, circle(ivec2(3, 3), 3), rgba(249, 190, 52, 255))
+  let player = newImage(11, 11)
+  fillCircle(player, circle(ivec2(5, 5), 5), rgba(26, 45, 53, 255))
+  fillCircle(player, circle(ivec2(5, 5), 4), rgba(105, 236, 223, 255))
+  return Minimap(background, coin, player)
+
+func mapOrigin(): IVec2 =
+  let size = viewportSize()
+  return ivec2(size.x - MapSize - 20, 20)

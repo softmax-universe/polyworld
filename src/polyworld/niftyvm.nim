@@ -12,9 +12,9 @@
 import
   std/[hashes, json, math, monotimes, strutils, tables, times],
   nifty/scripting,
-  flatty/binny, gltf, niftygraph, niftypack
+  flatty/binny, gltf, nifty2d, niftygraph, niftypack
 from windy/common import Button
-export niftygraph
+export nifty2d, niftygraph
 
 const
   MilliScale* = 1000.0'f32
@@ -118,6 +118,7 @@ type
     instance: NiftyVm
 
   NiftyVm* = ref object
+    graphics*: Graphics2D
     graph*: SceneGraph
     target: BindingTarget
     inSetup: bool
@@ -389,6 +390,7 @@ proc buildMainHost(target: BindingTarget): Host =
     vm.bundle.manifest.initScript
   )
 
+  vm.graphics.install2d(result, proc(work: int64) = vm.mainRuntime.chargeWork(work))
   if vm.graph != nil:
     let graph = vm.graph
     graph.installGraph(result)
@@ -623,6 +625,7 @@ proc initNiftyVm*(
   ## optional `init.nifty`, and compiles `main.nifty` into the sandboxed VM.
   let t0 = getMonoTime()
   result = NiftyVm(
+    graphics: Graphics2D(),
     gamePath: gameZipPath,
     artPackPaths: @artPackPaths,
     requireNative: requireNative,
@@ -753,6 +756,7 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
     vm.target = candidate.target
     vm.target.instance = vm
     vm.graph = candidate.graph
+    vm.graphics = candidate.graphics
     vm.bundle = candidate.bundle
     vm.assets = candidate.assets
     vm.uiWindows = candidate.uiWindows
@@ -791,6 +795,7 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
 proc step*(vm: NiftyVm, input: FrameInput) =
   ## Runs one frame of the game's Nifty script with fresh input and budgets.
   vm.scene.commands.setLen(0)
+  vm.graphics.placements.setLen(0)
   if vm.graph != nil:
     vm.graph.overUi = input.overUi
     vm.graph.captured = input.captured

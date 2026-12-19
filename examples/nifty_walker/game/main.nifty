@@ -14,6 +14,10 @@ import math_helpers
 import polyworld_scene
 import windy
 import silky
+import vmath
+import bumpy
+import pixie
+import minimap
 
 const Gravity = 22000
 const CoinCount = 6
@@ -31,6 +35,7 @@ const SyncLabel = staticText("Anim Sync (ms/m)")
 const JumpLabel = staticText("Jump Velocity")
 
 var root: Node
+var courtyardMap: Minimap
 var hero: Node
 var coins: array[CoinCount, Node]
 var idleClip: Clip
@@ -64,6 +69,7 @@ var takenMask: 0 .. 63
 var coinsCollected: 0 .. CoinCount
 
 proc initWorld() =
+  courtyardMap = newMinimap()
   root = newNode()
   hero = loadModel(Adventurer, 1800)
   add(root, hero)
@@ -351,9 +357,9 @@ proc updateControls() =
   # Coin pickups.
   for i in 0 ..< CoinCount:
     if (takenMask bitand (1 shl i)) == 0:
-      let dx = absMilli(playerX - coinX[i])
-      let dz = absMilli(playerZ - coinZ[i])
-      if dx < 1100 and dz < 1100:
+      # Bumpy includes the boundary. The original pickup extends 1099 mm each way.
+      let pickup = rect(coinX[i] - 1099, coinZ[i] - 1099, 2198, 2198)
+      if contains(pickup, ivec2(playerX, playerZ)):
         let mask = takenMask bitor (1 shl i)
         if mask >= 0 and mask <= 63:
           takenMask = mask
@@ -398,6 +404,16 @@ proc updateHero() =
   setYaw(hero, playerYaw)
   sample(hero, activeClip, clipTime)
 
+proc drawMinimap() =
+  let origin = mapOrigin()
+  drawImage(courtyardMap.background, origin)
+  for i in 0 ..< CoinCount:
+    if (takenMask bitand (1 shl i)) == 0:
+      let center = add(origin, worldToMap(coinX[i], coinZ[i]))
+      drawImage(courtyardMap.coin, sub(center, ivec2(3, 3)))
+  let player = add(origin, worldToMap(playerX, playerZ))
+  drawImage(courtyardMap.player, sub(player, ivec2(5, 5)))
+
 thread main() =
   if setupFrame:
     initWorld()
@@ -408,4 +424,5 @@ thread main() =
     updateCamera()
     updateCoins()
     updateHero()
+    drawMinimap()
     draw(root)

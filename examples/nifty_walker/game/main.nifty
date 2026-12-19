@@ -11,15 +11,38 @@
 ## storage so Nifty compiles this script directly to native ARM64/AMD64 code.
 
 import math_helpers
+import polyworld_scene
+import windy
+import silky
 
-const WalkSpeed = 2519
-const SprintSpeed = 5000
-const AnimMsPerMeter = 1362
 const Gravity = 22000
-const JumpVel = 8600
 const CoinCount = 6
+const Adventurer = staticText("walker_art:characters/adventurer.glb")
+const Idle = staticText("Idle_Loop")
+const Walk = staticText("Walk_Loop")
+const JumpStart = staticText("Jump_Start")
+const JumpLoop = staticText("Jump_Loop")
+const Land = staticText("Jump_Land")
+const CoinLabel = staticText("Coins collected")
+const Controls = staticText("Walker Controls")
+const WalkLabel = staticText("Walk Speed (mm/s)")
+const SprintLabel = staticText("Sprint Speed (mm/s)")
+const SyncLabel = staticText("Anim Sync (ms/m)")
+const JumpLabel = staticText("Jump Velocity")
 
-var initialized: bool
+var root: Node
+var hero: Node
+var coins: array[CoinCount, Node]
+var idleClip: Clip
+var walkClip: Clip
+var jumpStartClip: Clip
+var jumpLoopClip: Clip
+var landClip: Clip
+var controlsOpen: bool
+var walkSpeed: 500 .. 6000
+var sprintSpeed: 1000 .. 9000
+var animMsPerMeter: 100 .. 2000
+var jumpVel: 4000 .. 14000
 var playerX: -18000 .. 18000
 var playerY: -5000 .. 50000
 var playerZ: -18000 .. 18000
@@ -37,11 +60,23 @@ var camDist: 3800 .. 15000
 
 var coinX: array[CoinCount, -18000 .. 18000]
 var coinZ: array[CoinCount, -18000 .. 18000]
-var coinTaken: array[CoinCount, bool]
+var takenMask: 0 .. 63
 var coinsCollected: 0 .. CoinCount
 
 proc initWorld() =
-  initialized = true
+  root = newNode()
+  hero = loadModel(Adventurer, 1800)
+  add(root, hero)
+  idleClip = clip(hero, Idle)
+  walkClip = clip(hero, Walk)
+  jumpStartClip = clip(hero, JumpStart)
+  jumpLoopClip = clip(hero, JumpLoop)
+  landClip = clip(hero, Land)
+  controlsOpen = true
+  walkSpeed = 2519
+  sprintSpeed = 5000
+  animMsPerMeter = 1362
+  jumpVel = 8600
   playerX = 0
   playerY = 0
   playerZ = -2000
@@ -69,7 +104,11 @@ proc initWorld() =
   coinX[5] = 0
   coinZ[5] = 11500
   for i in 0 ..< CoinCount:
-    coinTaken[i] = false
+    if i == 5:
+      coins[i] = box(520, 520, 520, 248, 194, 46)
+    else:
+      coins[i] = box(760, 760, 760, 248, 194, 46)
+    add(root, coins[i])
 
 func groundHeightAt(x: -18000 .. 18000, z: -18000 .. 18000): 0 .. 4000 =
   ## Stepped stone platforms and walkable stairways in the courtyard.
@@ -103,79 +142,104 @@ func groundHeightAt(x: -18000 .. 18000, z: -18000 .. 18000): 0 .. 4000 =
     return 500
   return 0
 
-proc drawPillar(x: -18000 .. 18000, z: -18000 .. 18000, h: 1000 .. 10000, r: 0 .. 255, g: 0 .. 255, b: 0 .. 255) =
-  discard drawBox(x, h / 2, z, 1500, h, 1500, r, g, b)
-  discard drawBox(x, h + 200, z, 1950, 400, 1950, 240, 240, 238)
+proc placeBox(parent: Node, x: int, y: int, z: int, sx: int, sy: int, sz: int, r: int, g: int, b: int) =
+  let item = box(sx, sy, sz, r, g, b)
+  setPosition(item, x, y, z)
+  add(parent, item)
 
-proc drawLevel() =
+proc buildPillar(x: -18000 .. 18000, z: -18000 .. 18000, h: 1000 .. 10000, r: 0 .. 255, g: 0 .. 255, b: 0 .. 255) =
+  placeBox(root, x, h / 2, z, 1500, h, 1500, r, g, b)
+  placeBox(root, x, h + 200, z, 1950, 400, 1950, 240, 240, 238)
+
+proc buildLevel() =
   ## Clean white/grey studio testbed with grid floor, white platforms, red/blue pillars, and gold cubes.
   discard clearScene(210, 213, 218)
-  discard drawGround(20000, 1250, 204, 204, 206, 156, 156, 160)
+  add(root, ground(20000, 1250, 204, 204, 206, 156, 156, 160))
 
   # Raised studio-white platforms matching groundHeightAt().
-  discard drawBox(0, 350, 5500, 6400, 700, 4600, 244, 244, 242)
-  discard drawBox(0, 700, 11500, 4400, 1400, 4200, 240, 240, 238)
-  discard drawBox(6500, 250, 4500, 3400, 500, 3400, 244, 244, 242)
-  discard drawBox(-6500, 250, 4500, 3400, 500, 3400, 244, 244, 242)
+  placeBox(root, 0, 350, 5500, 6400, 700, 4600, 244, 244, 242)
+  placeBox(root, 0, 700, 11500, 4400, 1400, 4200, 240, 240, 238)
+  placeBox(root, 6500, 250, 4500, 3400, 500, 3400, 244, 244, 242)
+  placeBox(root, -6500, 250, 4500, 3400, 500, 3400, 244, 244, 242)
 
   # Front grand stairway (7 steps up to platform 1) with side curbs.
   for s in 0 ..< 7:
     let h = (s + 1) * 100
     let zMid = 600 + s * 400
-    discard drawBox(0, h / 2, zMid, 3600, h, 400, 234, 236, 240)
-    discard drawBox(-1900, h / 2 + 120, zMid, 200, h + 240, 400, 42, 110, 220)
-    discard drawBox(1900, h / 2 + 120, zMid, 200, h + 240, 400, 224, 48, 44)
+    placeBox(root, 0, h / 2, zMid, 3600, h, 400, 234, 236, 240)
+    placeBox(root, -1900, h / 2 + 120, zMid, 200, h + 240, 400, 42, 110, 220)
+    placeBox(root, 1900, h / 2 + 120, zMid, 200, h + 240, 400, 224, 48, 44)
 
   # Upper stairway (4 steps connecting platform 1 to platform 2).
   for s in 0 ..< 4:
     let h = 700 + (s + 1) * 175
     let zMid = 8000 + s * 400
-    discard drawBox(0, h / 2, zMid, 3200, h, 400, 234, 236, 240)
-    discard drawBox(-1700, h / 2 + 140, zMid, 200, h + 280, 400, 42, 110, 220)
-    discard drawBox(1700, h / 2 + 140, zMid, 200, h + 280, 400, 224, 48, 44)
+    placeBox(root, 0, h / 2, zMid, 3200, h, 400, 234, 236, 240)
+    placeBox(root, -1700, h / 2 + 140, zMid, 200, h + 280, 400, 42, 110, 220)
+    placeBox(root, 1700, h / 2 + 140, zMid, 200, h + 280, 400, 224, 48, 44)
 
   # Tall side stairway (12 steps rising to a 3.5m sky terrace on the right).
   for s in 0 ..< 12:
     let h = 500 + (s + 1) * 250
     let zMid = 6450 + s * 500
-    discard drawBox(6500, h / 2, zMid, 3400, h, 500, 236, 238, 242)
-    discard drawBox(4700, h / 2 + 160, zMid, 200, h + 320, 500, 224, 48, 44)
-    discard drawBox(8300, h / 2 + 160, zMid, 200, h + 320, 500, 224, 48, 44)
-  discard drawBox(6500, 1750, 13700, 3400, 3500, 3000, 244, 244, 242)
+    placeBox(root, 6500, h / 2, zMid, 3400, h, 500, 236, 238, 242)
+    placeBox(root, 4700, h / 2 + 160, zMid, 200, h + 320, 500, 224, 48, 44)
+    placeBox(root, 8300, h / 2 + 160, zMid, 200, h + 320, 500, 224, 48, 44)
+  placeBox(root, 6500, 1750, 13700, 3400, 3500, 3000, 244, 244, 242)
 
   # Clean studio-white perimeter walls.
-  discard drawBox(0, 550, 19500, 40000, 1100, 1000, 236, 237, 239)
-  discard drawBox(0, 550, -19500, 40000, 1100, 1000, 236, 237, 239)
-  discard drawBox(19500, 550, 0, 1000, 1100, 38000, 236, 237, 239)
-  discard drawBox(-19500, 550, 0, 1000, 1100, 38000, 236, 237, 239)
+  placeBox(root, 0, 550, 19500, 40000, 1100, 1000, 236, 237, 239)
+  placeBox(root, 0, 550, -19500, 40000, 1100, 1000, 236, 237, 239)
+  placeBox(root, 19500, 550, 0, 1000, 1100, 38000, 236, 237, 239)
+  placeBox(root, -19500, 550, 0, 1000, 1100, 38000, 236, 237, 239)
 
   # Vibrant matte red & blue landmark pillars in front, warm grey in back.
-  drawPillar(11000, 11000, 4600, 224, 48, 44)
-  drawPillar(-11000, 11000, 4600, 42, 110, 220)
-  drawPillar(11000, -11000, 4000, 232, 232, 230)
-  drawPillar(-11000, -11000, 4000, 232, 232, 230)
+  buildPillar(11000, 11000, 4600, 224, 48, 44)
+  buildPillar(-11000, 11000, 4600, 42, 110, 220)
+  buildPillar(11000, -11000, 4000, 232, 232, 230)
+  buildPillar(-11000, -11000, 4000, 232, 232, 230)
 
   # Clean all-white arch behind the upper platform.
-  discard drawBox(-2800, 2200, 14500, 1000, 4400, 1000, 240, 240, 238)
-  discard drawBox(2800, 2200, 14500, 1000, 4400, 1000, 240, 240, 238)
-  discard drawBox(0, 4600, 14500, 7200, 900, 1200, 242, 242, 240)
+  let arch = newNode()
+  setPosition(arch, 0, 0, 14500)
+  add(root, arch)
+  placeBox(arch, -2800, 2200, 0, 1000, 4400, 1000, 240, 240, 238)
+  placeBox(arch, 2800, 2200, 0, 1000, 4400, 1000, 240, 240, 238)
+  placeBox(arch, 0, 4600, 0, 7200, 900, 1200, 242, 242, 240)
 
-  # Golden cubes: ground/platform-resting plus one floating inside the arch.
-  let tPhase = animTimeMilli % 6283
-  let bob = clampTrig(sinMilli(tPhase * 3)) / 8
+proc updateCoins() =
+  let bob = clampTrig(sinMilli((animTimeMilli % 6283) * 3)) / 8
   for i in 0 ..< CoinCount:
-    if not coinTaken[i]:
-      let floorY = groundHeightAt(coinX[i], coinZ[i])
-      if i == 5:
-        discard drawBox(coinX[i], floorY + 2100 + bob, coinZ[i], 520, 520, 520, 248, 194, 46)
-      else:
-        discard drawBox(coinX[i], floorY + 380, coinZ[i], 760, 760, 760, 248, 194, 46)
+    let floorY = groundHeightAt(coinX[i], coinZ[i])
+    setVisible(coins[i], (takenMask bitand (1 shl i)) == 0)
+    if i == 5:
+      setPosition(coins[i], coinX[i], floorY + 2100 + bob, coinZ[i])
+    else:
+      setPosition(coins[i], coinX[i], floorY + 380, coinZ[i])
+
+proc updatePanel() =
+  if buttonPressed(KeyF1):
+    controlsOpen = not controlsOpen
+  if controlsOpen:
+    if beginSubWindow(Controls, controlsOpen, 20, 20, 320, 380):
+      scrubber(WalkLabel, walkSpeed)
+      scrubber(SprintLabel, sprintSpeed)
+      scrubber(SyncLabel, animMsPerMeter)
+      scrubber(JumpLabel, jumpVel)
+      numberLabel(CoinLabel, coinsCollected)
+    endSubWindow()
 
 proc updateControls() =
   let dt = clampDt(dtMilli)
   let mdx = clampMouse(mouseDeltaXMilli)
   let mdy = clampMouse(mouseDeltaYMilli)
-  let mscroll = clampMouse(mouseScrollMilli)
+  var mscroll: -500000 .. 500000 = 0
+  if pointerOverUi() == 0:
+    mscroll = clampMouse(mouseScrollMilli)
+    if buttonPressed(MouseLeft) or buttonPressed(MouseRight):
+      discard captureMouse()
+  if mouseCaptured() != 0 and not buttonDown(MouseLeft) and not buttonDown(MouseRight):
+    discard releaseMouse()
 
   # Mouse-look orbits the 3rd-person camera around the character.
   camYaw = wrapAngleMilli(camYaw - (mdx * 4) / 1000)
@@ -183,15 +247,15 @@ proc updateControls() =
   camDist = clampDist(camDist - (mscroll * 400) / 1000)
 
   var moveForward: -1 .. 1 = 0
-  if keyUp != 0:
+  if buttonDown(KeyUp) or buttonDown(KeyW):
     moveForward = moveForward + 1
-  if keyDown != 0:
+  if buttonDown(KeyDown) or buttonDown(KeyS):
     moveForward = moveForward - 1
 
   var moveRight: -1 .. 1 = 0
-  if keyRight != 0:
+  if buttonDown(KeyRight) or buttonDown(KeyD):
     moveRight = moveRight + 1
-  if keyLeft != 0:
+  if buttonDown(KeyLeft) or buttonDown(KeyA):
     moveRight = moveRight - 1
 
   let sinYaw = clampTrig(sinMilli(camYaw))
@@ -205,30 +269,10 @@ proc updateControls() =
   let rawDx = fwdX * moveForward + rightX * moveRight
   let rawDz = fwdZ * moveForward + rightZ * moveRight
 
-  let rawWalk = uiGetSlider(0)
-  var walkSpeed: 500 .. 6000 = WalkSpeed
-  if rawWalk >= 500 and rawWalk <= 6000:
-    walkSpeed = rawWalk
-
-  let rawSprint = uiGetSlider(1)
-  var sprintSpeed: 1000 .. 9000 = SprintSpeed
-  if rawSprint >= 1000 and rawSprint <= 9000:
-    sprintSpeed = rawSprint
-
-  let rawAnimSync = uiGetSlider(2)
-  var animMsPerMeter: 100 .. 2000 = AnimMsPerMeter
-  if rawAnimSync >= 100 and rawAnimSync <= 2000:
-    animMsPerMeter = rawAnimSync
-
-  let rawJump = uiGetSlider(3)
-  var jumpVel: 4000 .. 14000 = JumpVel
-  if rawJump >= 4000 and rawJump <= 14000:
-    jumpVel = rawJump
-
   isMoving = (rawDx != 0) or (rawDz != 0)
   if isMoving:
     var speed: 500 .. 9000 = walkSpeed
-    if keySprint != 0:
+    if buttonDown(KeyLeftShift) or buttonDown(KeyRightShift):
       speed = sprintSpeed
     let oldX = playerX
     let oldZ = playerZ
@@ -265,7 +309,7 @@ proc updateControls() =
 
   # Gravity, jumping, and landing on platforms.
   let floorY = groundHeightAt(playerX, playerZ)
-  if keyJump != 0 and playerY <= floorY:
+  if buttonPressed(KeySpace) and playerY <= floorY:
     velY = jumpVel
     inAir = true
     jumpAnimMilli = 0
@@ -306,11 +350,13 @@ proc updateControls() =
 
   # Coin pickups.
   for i in 0 ..< CoinCount:
-    if not coinTaken[i]:
+    if (takenMask bitand (1 shl i)) == 0:
       let dx = absMilli(playerX - coinX[i])
       let dz = absMilli(playerZ - coinZ[i])
       if dx < 1100 and dz < 1100:
-        coinTaken[i] = true
+        let mask = takenMask bitor (1 shl i)
+        if mask >= 0 and mask <= 63:
+          takenMask = mask
         if coinsCollected < CoinCount:
           coinsCollected = coinsCollected + 1
 
@@ -329,34 +375,37 @@ proc updateCamera() =
   let targetZ = playerZ
   discard setCamera(eyeX, eyeY, eyeZ, targetX, targetY, targetZ)
 
-thread main() =
-  if not initialized:
-    initWorld()
-
-  updateControls()
-  updateCamera()
-  drawLevel()
-
-  # Clips: 0 = Idle_Loop, 1 = Walk_Loop, 2 = Jump_Start, 3 = Jump_Loop, 4 = Jump_Land.
-  var clip: 0 .. 4 = 0
+proc updateHero() =
+  var activeClip: Clip = idleClip
   var clipTime: 0 .. 100000000 = animTimeMilli
   if inAir:
     if jumpAnimMilli < 220:
-      clip = 2
+      activeClip = jumpStartClip
       clipTime = jumpAnimMilli
     else:
-      clip = 3
+      activeClip = jumpLoopClip
       clipTime = jumpAnimMilli - 220
   elif isMoving:
-    clip = 1
+    activeClip = walkClip
     clipTime = animTimeMilli
   elif landAnimMilli > 0:
-    clip = 4
+    activeClip = landClip
     clipTime = landAnimMilli
   else:
-    clip = 0
+    activeClip = idleClip
     clipTime = animTimeMilli
-  discard drawCharacter(0, playerX, playerY, playerZ, playerYaw, clip, clipTime)
-  discard setHudNumber(0, coinsCollected)
-  discard setHudNumber(1, playerX)
-  discard setHudNumber(2, playerZ)
+  setPosition(hero, playerX, playerY, playerZ)
+  setYaw(hero, playerYaw)
+  sample(hero, activeClip, clipTime)
+
+thread main() =
+  if setupFrame:
+    initWorld()
+    buildLevel()
+  else:
+    updatePanel()
+    updateControls()
+    updateCamera()
+    updateCoins()
+    updateHero()
+    draw(root)

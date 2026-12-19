@@ -1,0 +1,19 @@
+import host
+
+proc beginSubWindow(title: int, shown: var bool, x: int, y: int, w: int, h: int): bool =
+  let state = beginPanel(title, x, y, w, h)
+  if state < 0:
+    shown = false
+  return state > 0
+
+proc endSubWindow() =
+  discard endPanel()
+
+# A range-typed game variable supplies the same bounds to Silky and the checker.
+proc scrubber(label: int, current: var $T) =
+  let edited = silkyScrub(label, current, $T.lo, $T.hi)
+  if edited >= $T.lo and edited <= $T.hi:
+    current = edited
+
+proc numberLabel(label: int, number: int) =
+  discard silkyNumber(label, number)

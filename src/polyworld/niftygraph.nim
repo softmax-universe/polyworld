@@ -1,0 +1,249 @@
+## Mutable, per-game scene tree and the scalar bridge used by native Nifty.
+import std/[math, strutils, tables]
+import nifty/[lexer, scripting]
+from windy/common import Button
+
+const
+  MaxSceneNodes* = 4096
+  SceneModule = staticRead("nifty_scene.nifty")
+  SilkyModule = staticRead("nifty_silky.nifty")
+
+type
+  DrawCommandKind* = enum
+    DrawGroundCmd
+    DrawBoxCmd
+    DrawCharacterCmd
+    DrawModelCmd
+
+  DrawCommand* = object
+    worldYaw*: float32
+    case kind*: DrawCommandKind
+    of DrawGroundCmd:
+      groundX*, groundY*, groundZ*: float32
+      halfSize*: float32
+      tileSize*: float32
+      r1*, g1*, b1*: uint8
+      r2*, g2*, b2*: uint8
+    of DrawBoxCmd:
+      boxX*, boxY*, boxZ*: float32
+      boxSx*, boxSy*, boxSz*: float32
+      boxR*, boxG*, boxB*: uint8
+    of DrawCharacterCmd:
+      charAssetId*: int
+      charX*, charY*, charZ*: float32
+      charYaw*: float32
+      charClip*: int
+      charAnimTime*: float32
+    of DrawModelCmd:
+      modelAssetId*: int
+      modelX*, modelY*, modelZ*: float32
+      modelYaw*: float32
+      modelScale*: float32
+
+  SceneNode = ref object
+    parent: int
+    children: seq[int]
+    visible, drawable: bool
+    x, y, z, yaw: float32
+    primitive: DrawCommand
+
+  MouseCaptureRequest* = enum
+    KeepCapture, StartCapture, EndCapture
+
+  Visit = tuple[id: int, x, y, z, yaw: float32]
+
+  SceneGraph* = ref object
+    pending: seq[Visit]
+    nodes: seq[SceneNode]
+    texts: seq[string]
+    byText: Table[string, int]
+    buttons*, pressed*: set[Button]
+    overUi*, captured*: bool
+    captureRequest*: MouseCaptureRequest
+    panel*: proc(title: string, x, y, w, h: int): int
+    scrub*: proc(label: string, current, low, high: int): int
+    showNumber*: proc(label: string, number: int64)
+    endPanel*: proc()
+    panelActive*: bool
+    uiCalls*: int
+
+proc compileTextConstants*(g: SceneGraph, source: string): string =
+  ## Only explicit top-level staticText declarations become scalar constants.
+  var lines = source.splitLines()
+  for line in lines.mitems:
+    if line.startsWith("const ") and "staticText(" in line:
+      let t = tokenize(line)
+      if t.len == 9 and t[1].kind == IdentToken and t[2].text == "=" and
+          t[3].text == "staticText" and t[4].text == "(" and t[5].kind == StrToken and t[6].text == ")":
+        let literal = t[5].text
+        if literal notin g.byText:
+          g.byText[literal] = g.texts.len
+          g.texts.add(literal)
+        line = "const " & t[1].text & " = " & $g.byText[literal]
+  lines.join("\n")
+
+proc literal*(g: SceneGraph, id: int64): string =
+  if id < 0 or id >= g.texts.len: raise newException(ValueError, "Unknown text constant")
+  g.texts[id]
+
+proc node(g: SceneGraph, id: int64): SceneNode =
+  if id <= 0 or id > g.nodes.len: raise newException(ValueError, "Invalid scene node")
+  g.nodes[id - 1]
+
+proc makeNode(g: SceneGraph): int64 =
+  if g.nodes.len >= MaxSceneNodes: raise newException(ValueError, "Scene node limit reached")
+  g.nodes.add SceneNode(visible: true)
+  g.nodes.len.int64
+
+proc primitive*(g: SceneGraph, cmd: DrawCommand): int64 =
+  result = g.makeNode()
+  let n = g.node(result)
+  n.drawable = true
+  n.primitive = cmd
+
+proc attach(g: SceneGraph, parent, child: int) =
+  let p = g.node(parent)
+  let n = g.node(child)
+  if n.parent == parent: return
+  var ancestor = parent
+  while ancestor != 0:
+    if ancestor == child: raise newException(ValueError, "Scene graph cycle")
+    ancestor = g.node(ancestor).parent
+  if n.parent != 0:
+    let old = g.node(n.parent)
+    old.children.delete(old.children.find(child))
+  n.parent = parent
+  p.children.add(child)
+
+proc submit*(g: SceneGraph, root: int64, commands: var seq[DrawCommand]) =
+  g.pending.setLen(0)
+  g.pending.add((root.int, 0'f32, 0'f32, 0'f32, 0'f32))
+  commands.setLen(0)
+  while g.pending.len > 0:
+    let p = g.pending.pop()
+    let n = g.node(p.id)
+    if not n.visible: continue
+    let
+      x = p.x + cos(p.yaw) * n.x + sin(p.yaw) * n.z
+      y = p.y + n.y
+      z = p.z - sin(p.yaw) * n.x + cos(p.yaw) * n.z
+      yaw = p.yaw + n.yaw
+    if n.drawable:
+      var cmd = n.primitive
+      cmd.worldYaw = yaw
+      case cmd.kind
+      of DrawCharacterCmd:
+        cmd.charX = x
+        cmd.charY = y
+        cmd.charZ = z
+        cmd.charYaw = yaw
+      of DrawModelCmd:
+        cmd.modelX = x
+        cmd.modelY = y
+        cmd.modelZ = z
+        cmd.modelYaw = yaw
+      of DrawBoxCmd:
+        cmd.boxX = x
+        cmd.boxY = y
+        cmd.boxZ = z
+      of DrawGroundCmd:
+        cmd.groundX = x
+        cmd.groundY = y
+        cmd.groundZ = z
+      commands.add(cmd)
+    for i in countdown(n.children.high, 0):
+      g.pending.add((n.children[i], x, y, z, yaw))
+
+proc milli(n: int64): float32 = n.float32 / 1000
+proc rgb(n: int64): uint8 = clamp(n, 0, 255).uint8
+
+proc chargeUi(g: SceneGraph) =
+  inc g.uiCalls
+  if g.uiCalls > 128: raise newException(ValueError, "UI call limit reached")
+
+proc installGraph*(g: SceneGraph, host: var Host) =
+  host.addModule("polyworld_scene", SceneModule)
+  host.addModule("silky", SilkyModule)
+  var keys = "import host\n"
+  for key in Button:
+    keys.add("const " & $key & " = " & $ord(key) & "\n")
+  keys.add("""
+func buttonDown(button: int): bool =
+  return windyButtonDown(button) != 0
+func buttonPressed(button: int): bool =
+  return windyButtonPressed(button) != 0
+""")
+  host.addModule("windy", keys)
+  host.addQuery("windyButtonDown", 1, proc(a: openArray[int64]): int64 =
+    int64(a[0] in 0'i64 .. ord(high(Button)).int64 and Button(a[0]) in g.buttons))
+  host.addQuery("windyButtonPressed", 1, proc(a: openArray[int64]): int64 =
+    int64(a[0] in 0'i64 .. ord(high(Button)).int64 and Button(a[0]) in g.pressed))
+  host.addQuery("mouseCaptured", 0, proc(a: openArray[int64]): int64 = int64(g.captured))
+  host.addQuery("pointerOverUi", 0, proc(a: openArray[int64]): int64 = int64(g.overUi))
+  host.addFunction("captureMouse", 0, proc(a: openArray[int64]): int64 =
+    g.captureRequest = StartCapture
+    0)
+  host.addFunction("releaseMouse", 0, proc(a: openArray[int64]): int64 =
+    g.captureRequest = EndCapture
+    0)
+  host.addFunction("sceneGroup", 0, proc(a: openArray[int64]): int64 = g.makeNode())
+  host.addFunction("sceneAdd", 2, proc(a: openArray[int64]): int64 =
+    g.attach(a[0].int, a[1].int)
+    0, workUnits = MaxSceneNodes)
+  host.addFunction("scenePosition", 4, proc(a: openArray[int64]): int64 =
+    let n = g.node(a[0])
+    n.x = milli(a[1])
+    n.y = milli(a[2])
+    n.z = milli(a[3])
+    0)
+  host.addFunction("sceneYaw", 2, proc(a: openArray[int64]): int64 =
+    g.node(a[0]).yaw = milli(a[1])
+    0)
+  host.addFunction("sceneVisible", 2, proc(a: openArray[int64]): int64 =
+    g.node(a[0]).visible = a[1] != 0
+    0)
+  host.addFunction("sceneBox", 6, proc(a: openArray[int64]): int64 =
+    g.primitive(DrawCommand(kind: DrawBoxCmd, boxSx: milli(a[0]), boxSy: milli(a[1]),
+      boxSz: milli(a[2]), boxR: rgb(a[3]), boxG: rgb(a[4]), boxB: rgb(a[5]))))
+  host.addFunction("sceneGround", 8, proc(a: openArray[int64]): int64 =
+    g.primitive(DrawCommand(kind: DrawGroundCmd, halfSize: milli(a[0]), tileSize: milli(a[1]),
+      r1: rgb(a[2]), g1: rgb(a[3]), b1: rgb(a[4]), r2: rgb(a[5]), g2: rgb(a[6]), b2: rgb(a[7]))))
+  host.addFunction("scenePose", 4, proc(a: openArray[int64]): int64 =
+    let n = g.node(a[0])
+    if a[1] != a[0]: raise newException(ValueError, "Animation belongs to another node")
+    if n.drawable and n.primitive.kind == DrawCharacterCmd:
+      n.primitive.charClip = max(0, a[2].int)
+      n.primitive.charAnimTime = max(0'f32, milli(a[3]))
+    0)
+  host.addFunction("beginPanel", 5, proc(a: openArray[int64]): int64 =
+    if g.panelActive: raise newException(ValueError, "Nested panels are unsupported")
+    g.chargeUi()
+    let title = g.literal(a[0])
+    g.panelActive = true
+    if g.panel == nil: return 1
+    int64(g.panel(title, a[1].int, a[2].int, a[3].int, a[4].int)))
+  host.addFunction("silkyScrub", 4, proc(a: openArray[int64]): int64 =
+    if not g.panelActive: raise newException(ValueError, "Scrubber outside panel")
+    g.chargeUi()
+    let label = g.literal(a[0])
+    let lo = clamp(a[2], low(int32).int64, high(int32).int64).int
+    let hi = clamp(a[3], lo.int64, high(int32).int64).int
+    let current = clamp(a[1], lo.int64, hi.int64).int
+    if g.scrub == nil: return current
+    clamp(g.scrub(label, current, lo, hi), lo, hi).int64)
+  host.addFunction("silkyNumber", 2, proc(a: openArray[int64]): int64 =
+    if not g.panelActive: raise newException(ValueError, "Text outside panel")
+    g.chargeUi()
+    let label = g.literal(a[0])
+    if g.showNumber != nil: g.showNumber(label, a[1])
+    0)
+  host.addFunction("endPanel", 0, proc(a: openArray[int64]): int64 =
+    if not g.panelActive: raise newException(ValueError, "Unmatched endPanel")
+    if g.endPanel != nil: g.endPanel()
+    g.panelActive = false
+    0)
+
+proc assetId*(g: SceneGraph, id: int64): int =
+  let n = g.node(id)
+  if n.drawable and n.primitive.kind == DrawCharacterCmd: return n.primitive.charAssetId
+  -1

@@ -30,6 +30,7 @@ type
     scale*: float32  ## Target height (meters) for characters, uniform scale for models.
 
   GameManifest* = object
+    sceneApi*: bool
     title*: string
     entry*: string
     initScript*: string
@@ -172,6 +173,7 @@ proc parseManifest(jsonText: string): GameManifest =
       raise newException(NiftyPackError, "Invalid game.json: " & e.msg)
   if node.kind != JObject:
     raise newException(NiftyPackError, "game.json root must be an object.")
+  result.sceneApi = node.getOrDefault("api").getStr("") == "scene"
   if node.hasKey("title") and node["title"].kind == JString:
     result.title = node["title"].getStr()
   if node.hasKey("entry") and node["entry"].kind == JString:

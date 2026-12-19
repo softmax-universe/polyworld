@@ -1,0 +1,44 @@
+import host
+
+object Node =
+  token: int
+
+object Clip =
+  nodeToken: int
+  index: int
+
+proc newNode(): Node =
+  return Node(sceneGroup())
+
+proc loadModel(path: int, heightMilli: int): Node =
+  return Node(sceneLoadModel(path, heightMilli))
+
+proc box(sx: int, sy: int, sz: int, r: int, g: int, b: int): Node =
+  return Node(sceneBox(sx, sy, sz, r, g, b))
+
+proc ground(size: int, tile: int, r: int, g: int, b: int, r2: int, g2: int, b2: int): Node =
+  return Node(sceneGround(size, tile, r, g, b, r2, g2, b2))
+
+proc add(parent: Node, child: Node) =
+  discard sceneAdd(parent.token, child.token)
+
+proc setPosition(node: Node, x: int, y: int, z: int) =
+  discard scenePosition(node.token, x, y, z)
+
+proc setYaw(node: Node, yaw: int) =
+  discard sceneYaw(node.token, yaw)
+
+proc setVisible(node: Node, visible: bool) =
+  if visible:
+    discard sceneVisible(node.token, 1)
+  else:
+    discard sceneVisible(node.token, 0)
+
+func clip(node: Node, name: int): Clip =
+  return Clip(node.token, sceneClip(node.token, name))
+
+proc sample(node: Node, animation: Clip, time: int) =
+  discard scenePose(node.token, animation.nodeToken, animation.index, time)
+
+proc draw(root: Node) =
+  discard sceneDraw(root.token)

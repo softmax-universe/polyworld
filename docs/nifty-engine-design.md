@@ -78,15 +78,19 @@ clip-name lookup belong at load time. Moving a node, sampling a resolved clip,
 and drawing the root require neither a name lookup nor a new string for
 `hero` or `walkSpeed`.
 
-### What changes from the prototype
+### Walker implementation
 
-Today's walker registers controls and assets in `init.nifty`. Its frame code
-reads `uiGetSlider(0)` and issues `drawCharacter(0, ...)`. The proposed API
-replaces those registration slots with the model value returned to the game
-and immediate-mode widget calls on script state. The bridge needs typed
-resource references, value write-back, and scoped layout calls. It can still
-validate resource ownership and enforce per-frame work limits. The sections
-below describe the running prototype and the constraints to carry forward.
+The [walker script](../examples/nifty_walker/game/main.nifty) uses the scene
+API. Setup and frame updates share a runtime. Setup loads the astronaut,
+resolves named clips, and parents the courtyard and coins. Each frame reads
+Windy buttons, calls Silky scrubbers with mutable Nifty variables, updates
+node transforms and visibility, and calls `draw(root)`. Positions use
+millimeters and yaw uses milliradians. Imported mesh and joint hierarchies
+render together inside a model node. Script-level parenting currently applies
+to the runtime nodes the game creates.
+
+New scene packages select `"api": "scene"` in the manifest. Existing packages
+can continue using the two-script and draw-command interface described below.
 
 ## 2. Current prototype
 

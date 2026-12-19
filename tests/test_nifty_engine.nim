@@ -3,8 +3,10 @@
 ## - Nifty scripting security (no extern/FFI, no OS/network imports, work budgets)
 ## - Native ARM64/AMD64 compilation and 3rd-person walker gameplay verification
 
+from windy/common import Button
+
 import
-  std/[os, unittest],
+  std/[os, strutils, unittest],
   nifty/scripting,
   zippy/ziparchives,
   polyworld/[niftypack, niftyvm]
@@ -115,7 +117,7 @@ thread main() =
 
     when defined(arm64) or defined(amd64):
       check vm.mainBackend.isNativeBackend()
-    check vm.hasInitScript
+    check vm.graph != nil
     check vm.assets.len == 1
     check vm.assets[0].kind == CharacterAsset
 
@@ -123,7 +125,12 @@ thread main() =
     vm.step(FrameInput(frameIndex: 0, dtMilli: 16, timeMilli: 0))
     check vm.scene.camera.configured
     check vm.scene.commands.len > 10
-    let startZ = vm.scene.hudNumbers[2]
+    var archPosts = 0
+    for cmd in vm.scene.commands:
+      if cmd.kind == DrawBoxCmd and abs(cmd.boxZ - 14.5'f32) < 0.001 and abs(abs(cmd.boxX) - 2.8'f32) < 0.001:
+        inc archPosts
+    check archPosts == 2
+    let startZ = vm.mainRuntime.getGlobal("playerZ").asInt()
     let startEyeX = vm.scene.camera.eyeX
 
     # Walk forward with Up arrow for 40 frames.
@@ -132,9 +139,9 @@ thread main() =
         frameIndex: f.int64,
         dtMilli: 16,
         timeMilli: f.int64 * 16,
-        keyUp: 1
+        down: {KeyW}
       ))
-    let walkedZ = vm.scene.hudNumbers[2]
+    let walkedZ = vm.mainRuntime.getGlobal("playerZ").asInt()
     check walkedZ > startZ + 1500
 
     # Orbit 3rd-person camera with mouse look.
@@ -151,13 +158,64 @@ thread main() =
       frameIndex: 42,
       dtMilli: 16,
       timeMilli: 42 * 16,
-      keyJump: 1
+      pressed: {KeySpace}
     ))
     var charY = -1.0'f32
     for cmd in vm.scene.commands:
       if cmd.kind == DrawCharacterCmd:
         charY = cmd.charY
     check charY > 0.05'f32
+
+  test "walker uses same-frame Silky edits and rebuilds node references on reload":
+    let gameDir = tmpDir / "walker_scene"
+    if dirExists(gameDir):
+      removeDir(gameDir)
+    copyDir("examples/nifty_walker/game", gameDir)
+    let art = "build/nifty_walker/walker_art.zip"
+    let vm = initNiftyVm(gameDir, [art], requireNative = true)
+    defer: vm.close()
+
+    var calls = 0
+    vm.graph.scrub = proc(label: string, current, lo, hi: int): int =
+      inc calls
+      if label == "Walk Speed (mm/s)": hi else: current
+    vm.step(FrameInput(dtMilli: 100, down: {KeyW}))
+    check calls == 4
+    check vm.mainRuntime.getGlobal("walkSpeed").asInt() == 6000
+    check vm.mainRuntime.getGlobal("playerZ").asInt() == -1400 # Moved 600 mm in the edited frame.
+    vm.step(FrameInput(dtMilli: 16, pressed: {KeyF1}))
+    check calls == 4
+    vm.step(FrameInput(dtMilli: 16, pressed: {MouseLeft}, down: {MouseLeft}, overUi: true))
+    check vm.graph.captureRequest == KeepCapture
+    vm.step(FrameInput(dtMilli: 16, pressed: {MouseLeft}, down: {MouseLeft}))
+    check vm.graph.captureRequest == StartCapture
+    vm.step(FrameInput(dtMilli: 16, captured: true))
+    check vm.graph.captureRequest == EndCapture
+    let before = vm.scene.commands
+    let source = readFile(gameDir / "main.nifty")
+    let reordered = source.replace("root = newNode()", "discard newNode()\n  root = newNode()")
+    writeFile(gameDir / "main.nifty", reordered)
+    let reload = vm.reload()
+    require reload.ok
+    vm.step(FrameInput(dtMilli: 16))
+    check vm.mainRuntime.getGlobal("walkSpeed").asInt() == 6000
+    check not vm.mainRuntime.getGlobal("controlsOpen").asBool()
+    check vm.mainRuntime.getGlobal("playerZ").asInt() == -1400
+    check vm.scene.commands.len == before.len
+    var heroes = 0
+    for cmd in vm.scene.commands:
+      if cmd.kind == DrawCharacterCmd:
+        check abs(cmd.charZ + 1.4'f32) < 0.001
+        inc heroes
+    check heroes == 1
+
+    writeFile(gameDir / "main.nifty", reordered.replace("adventurer.glb", "missing.glb"))
+    check not vm.reload().ok
+    vm.step(FrameInput(dtMilli: 100, down: {KeyW}))
+    check vm.mainRuntime.getGlobal("playerZ").asInt() == -800
+    writeFile(gameDir / "main.nifty", reordered)
+    require vm.reload(preserveState = false).ok
+    check vm.mainRuntime.getGlobal("walkSpeed").asInt() == 2519
 
   test "hot reload preserves scalar state on live directory edits and survives bad edits":
     let gameDir = tmpDir / "hot_reload_dir"

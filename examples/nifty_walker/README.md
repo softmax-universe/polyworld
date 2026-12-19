@@ -3,18 +3,19 @@
 Single-process Polyworld engine that runs sandboxed Nifty scripts from `.zip`
 game packages and mounted read-only art-pack `.zip` archives at native CPU speed.
 
-## Architecture
+## Game interface
 
-- **`src/polyworld/niftypack.nim`**: Sandboxed ZIP & art-pack loader with strict
-  virtual path normalization (rejects traversal, host paths, backslashes) and
-  `zippy` decoded-byte limits.
-- **`src/polyworld/niftyvm.nim`**: Capability-based Nifty VM (`nifty/scripting`)
-  with `allowImports = true` (virtual zip modules only) and `allowExterns = false`.
-  - Optional `init.nifty` loads art assets from the game zip and mounted art packs.
-  - Per-frame `main.nifty` uses fixed-point integer inputs/callbacks so Nifty
-    compiles game logic directly to in-memory ARM64/AMD64 machine code.
-- **`src/polyworld/niftyengine.nim`** & **`tools/polyworld_nifty.nim`**:
-  Single-process Polyworld 3D renderer and CLI runner.
+[main.nifty](game/main.nifty) owns both setup and the frame update. During
+`setupFrame`, it builds the courtyard, loads the astronaut as a `Node`,
+and resolves animation clips by name. Static text constants resolve when
+the package loads. The frame loop works with the returned values.
+
+Each frame reads Windy buttons, calls Silky widgets, updates the hero and
+coin nodes, then calls `draw(root)`. For example,
+`scrubber(WalkLabel, walkSpeed)` edits the script variable in place and
+takes its limits from the variable's declared range. F1 hides or reopens
+the controls. R reloads compatible game state and F5 resets the game.
+Scene setup runs again in either case to recreate node and clip references.
 
 ## Quick start
 

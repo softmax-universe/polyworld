@@ -6,10 +6,12 @@
 ## Nifty script.
 
 import
-  std/[atomics, json, math, monotimes, os, strformat, strutils, tables, times],
+  std/[atomics, options, json, math, monotimes, os, strformat, strutils, tables, times],
   chroma, gltf, pixie, silky, vmath, windy,
-  characters, common, modelresources, niftypack, niftyvm, renderer,
+  characters, modelresources, niftypack, niftyvm, renderer,
   screenocclusions, screenshots, shadows, toon, viewers
+
+from silky/widgets as silkyWidgets import nil
 
 when defined(posix):
   import std/posix
@@ -303,28 +305,11 @@ proc makeUnitCube(): Node =
     mesh: Mesh(name: "unit_cube_mesh", primitives: @[prim])
   )
 
-proc readGlbFromBytes(bytes: string, tag: string): GltfFile =
-  ## Validates GLB header and loads via gltf reader using an ephemeral temp file.
-  if bytes.len < 12 or bytes[0] != 'g' or bytes[1] != 'l' or bytes[2] != 'T' or bytes[3] != 'F':
-    raise newException(NiftyPackError, "Asset is not a valid binary glTF (.glb): " & tag)
-  let cacheDir = TmpRoot / "nifty_glb_cache"
-  createDir(cacheDir)
-  let tempPath = cacheDir / ("asset_" & $getMonoTime().ticks & ".glb")
-  writeFile(tempPath, bytes)
-  defer:
-    if fileExists(tempPath):
-      try:
-        removeFile(tempPath)
-      except CatchableError:
-        discard
-  result = readGltfBinaryFile(tempPath)
-
 proc loadGpuAssets(vm: NiftyVm): seq[GpuAsset] =
   result = newSeq[GpuAsset](vm.assets.len)
   for i in 0 ..< vm.assets.len:
     let rec = vm.assets[i]
-    let bytes = vm.bundle.readAssetBytes(rec.packRef)
-    let gltfFile = readGlbFromBytes(bytes, rec.packRef)
+    let gltfFile = if rec.file != nil: rec.file else: readGlbFromBytes(vm.bundle.readAssetBytes(rec.packRef), rec.packRef)
     case rec.kind
     of CharacterAsset:
       let model = loadCharacterModel(gltfFile, rec.scale)
@@ -372,7 +357,11 @@ proc runBenchmark*(options: EngineOptions) =
 
   let t0 = getMonoTime()
   for i in 0 ..< ticks:
+    var buttons: set[Button]
+    if (i mod 120) < 90: buttons.incl(KeyUp)
+    if (i mod 240) < 60: buttons.incl(KeyRight)
     let input = niftyvm.FrameInput(
+      down: buttons, pressed: if (i mod 180) == 10: {KeySpace} else: {},
       frameIndex: i.int64,
       dtMilli: 16,
       timeMilli: i.int64 * 16,
@@ -566,6 +555,43 @@ proc runEngine*(options: EngineOptions) =
   uiSources.addDefaultFonts()
   let sk = newHudUi(window, uiSources)
 
+  proc bindSceneUi() =
+    if vm.graph == nil: return
+    var panel: SubWindowState
+    var body: tuple[state: FrameState, originPos: Vec2]
+    var widgetKeys: Table[(string, string), string]
+    vm.graph.panel = proc(title: string, x, y, w, h: int): int =
+      var shown = true
+      panel = sk.subWindowStart(window, title, shown, some(vec2(x.float32, y.float32)),
+        some(vec2(clamp(w, 120, 1600).float32, clamp(h, 80, 1600).float32)))
+      vm.uiWindows.add UiWindowRecord(id: vm.uiWindows.len, title: title, visible: shown,
+        x: panel.pos.x, y: panel.pos.y, w: panel.size.x, h: panel.size.y)
+      if not panel.minimized:
+        body = sk.frameStart(title, panel.bodyPos, panel.bodySize)
+      if not shown: -1 elif panel.minimized: 0 else: 1
+    vm.graph.scrub = proc(label: string, current, lo, hi: int): int =
+      if panel == nil or panel.minimized: return current
+      let win = vm.uiWindows.high
+      let key = (vm.uiWindows[win].title, label)
+      if key notin widgetKeys: widgetKeys[key] = key[0] & "\x1f" & label
+      result = current
+      silkyWidgets.text(label)
+      silkyWidgets.scrubber(widgetKeys[key], result, lo, hi, $current)
+      vm.uiWidgets.add UiWidgetRecord(id: vm.uiWidgets.len, windowId: win,
+        kind: UiSliderWidget, label: label, minVal: lo, maxVal: hi, value: result)
+    vm.graph.showNumber = proc(label: string, number: int64) =
+      if panel == nil or panel.minimized: return
+      silkyWidgets.text(label & ": " & $number)
+      vm.uiWidgets.add UiWidgetRecord(id: vm.uiWidgets.len, windowId: vm.uiWindows.high,
+        kind: UiLabelWidget, label: label, value: number)
+    vm.graph.endPanel = proc() =
+      if panel != nil:
+        if not panel.minimized: sk.frameEnd(window, body.state, body.originPos)
+        sk.subWindowEnd(window, panel)
+        panel = nil
+
+  bindSceneUi()
+
   proc pointerOverUi(vm: NiftyVm, sk: Silky, window: Window): bool =
     if vm.uiWindows.len == 0: return false
     if sk.mouseConsumed: return true
@@ -582,6 +608,7 @@ proc runEngine*(options: EngineOptions) =
         if not st.visible: continue
         pos = st.pos
         sz = st.size
+        if st.minimized: sz.y = (sk.theme.headerHeight + sk.theme.border * 2).float32
       if mx >= pos.x and mx <= pos.x + sz.x and my >= pos.y and my <= pos.y + sz.y:
         return true
     false
@@ -595,28 +622,41 @@ proc runEngine*(options: EngineOptions) =
     lastAutoCheck = getMonoTime()
     lastFingerprint = sourceFingerprint(options.gameZipPath, options.artPackPaths)
     lastArtFingerprint = sourceFingerprint("", options.artPackPaths)
+    statusPending = true
+    lastPreserved = 0
     smoothMicros = 0.0
     discardFirstCapturedDelta = false
     captureWarmupFrames = 0
 
+  proc setMouseCapture(captured: bool) =
+    if captured == window.mouseCaptured: return
+    if captured:
+      window.captureMouse()
+      # Drop the cursor warp some platforms deliver after entering relative mode.
+      discardFirstCapturedDelta = true
+      captureWarmupFrames = 2
+    else:
+      window.releaseMouse()
+      discardFirstCapturedDelta = false
+      captureWarmupFrames = 0
+
   proc performReload(preserveState: bool, reason: string) =
     let res = vm.reload(preserveState = preserveState)
+    lastPreserved = res.preservedGlobals
+    statusPending = true
     let newArtFp = sourceFingerprint("", options.artPackPaths)
     let artChanged = res.assetsChanged or (newArtFp != lastArtFingerprint)
     lastFingerprint = sourceFingerprint(options.gameZipPath, options.artPackPaths)
     if res.ok:
+      bindSceneUi()
       if artChanged:
         lastArtFingerprint = newArtFp
         var nextGpu = loadGpuAssets(vm)
         releaseGpuAssets(gpuAssets)
         gpuAssets = nextGpu
       echo &"[hot-reload #{res.reloadCount}] OK ({reason}) in {res.compileMillis:.2f} ms | {backendLabel(res.backend)} | preserved {res.preservedGlobals} globals"
-      writeStatusJson(options.statusFilePath, vm, ok = true, errorMsg = "",
-        preservedGlobals = res.preservedGlobals, pid = pid)
     else:
       stderr.writeLine(&"[hot-reload] FAILED ({reason}): {res.error} (keeping previous version)")
-      writeStatusJson(options.statusFilePath, vm, ok = false, errorMsg = res.error,
-        preservedGlobals = 0, pid = pid)
 
   while not window.closeRequested:
     pollEvents()
@@ -639,8 +679,7 @@ proc runEngine*(options: EngineOptions) =
         let sig = consumeSignalFile(options.reloadSignalPath)
         if sig.triggered:
           if sig.statusOnly:
-            writeStatusJson(options.statusFilePath, vm, ok = true, errorMsg = "",
-              preservedGlobals = 0, pid = pid)
+            statusPending = true
           else:
             performReload(preserveState = sig.preserveState, reason = "signal-file")
         elif options.autoReload and inMilliseconds(now - lastAutoCheck) >= 200:
@@ -658,18 +697,9 @@ proc runEngine*(options: EngineOptions) =
 
     let dragLook = window.buttonDown[MouseLeft] or window.buttonDown[MouseRight]
     let overUi = pointerOverUi(vm, sk, window)
-    if not wantScreenshot:
-      if dragLook and not window.mouseCaptured and not overUi:
-        window.captureMouse()
-        # macOS warpCursorToCenter() can deliver its synthetic delta on the
-        # first mouse-move/drag event (even frames later). Drop that first
-        # non-zero delta so clicking anywhere on screen never jerks the camera.
-        discardFirstCapturedDelta = true
-        captureWarmupFrames = 2
-      elif not dragLook and window.mouseCaptured:
-        window.releaseMouse()
-        discardFirstCapturedDelta = false
-        captureWarmupFrames = 0
+    if vm.graph == nil and not wantScreenshot:
+      if dragLook and not overUi: setMouseCapture(true)
+      elif not dragLook: setMouseCapture(false)
 
     var mouseDelta = vec2(0, 0)
     if window.mouseCaptured:
@@ -691,6 +721,8 @@ proc runEngine*(options: EngineOptions) =
     let scrollDelta = window.scrollDelta.vec2
 
     let input = niftyvm.FrameInput(
+      down: set[Button](window.buttonDown), pressed: set[Button](window.buttonPressed),
+      overUi: overUi, captured: window.mouseCaptured,
       frameIndex: frameIndex,
       dtMilli: dtMilli,
       timeMilli: elapsedMilli,
@@ -708,7 +740,16 @@ proc runEngine*(options: EngineOptions) =
     )
     inc frameIndex
 
+    if vm.graph != nil:
+      vm.uiWindows.setLen(0)
+      vm.uiWidgets.setLen(0)
+      sk.beginGameUi(window, window.size)
     vm.step(input)
+    if vm.graph != nil and not wantScreenshot:
+      case vm.graph.captureRequest
+      of StartCapture: setMouseCapture(true)
+      of EndCapture: setMouseCapture(false)
+      of KeepCapture: discard
     smoothMicros =
       if smoothMicros == 0.0: vm.lastTickMicros
       else: smoothMicros * 0.92 + vm.lastTickMicros * 0.08
@@ -719,7 +760,7 @@ proc runEngine*(options: EngineOptions) =
         if vm.lastReloadError.len > 0: " | RELOAD ERR"
         elif vm.reloadCount > 0: &" | rev {vm.reloadCount}"
         else: ""
-      window.title = &"{vm.bundle.manifest.title} | Nifty {backendLabel(vm.mainBackend)} | script {smoothMicros:.1f} us{reloadBadge} | coins {vm.scene.hudNumbers[0]}"
+      window.title = &"{vm.bundle.manifest.title} | Nifty {backendLabel(vm.mainBackend)} | script {smoothMicros:.1f} us{reloadBadge}"
 
     let
       winSize = window.size
@@ -741,7 +782,7 @@ proc runEngine*(options: EngineOptions) =
           case cmd.kind
           of DrawBoxCmd:
             scene.toon.transform =
-              translate(vec3(cmd.boxX, cmd.boxY, cmd.boxZ)) *
+              translate(vec3(cmd.boxX, cmd.boxY, cmd.boxZ)) * rotateY(cmd.worldYaw) *
               scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
             scene.toon.drawSunDepth(unitCube)
           of DrawModelCmd:
@@ -802,7 +843,8 @@ proc runEngine*(options: EngineOptions) =
           cmd.b1.float32 / 255.0'f32,
           1.0'f32
         )
-        scene.toon.transform = scale(vec3(size, 1.0'f32, size))
+        scene.toon.transform = translate(vec3(cmd.groundX, cmd.groundY, cmd.groundZ)) *
+          rotateY(cmd.worldYaw) * scale(vec3(size, 1.0'f32, size))
         scene.toon.draw(gridGround)
       of DrawBoxCmd:
         scene.toon.tint = color(
@@ -812,7 +854,7 @@ proc runEngine*(options: EngineOptions) =
           1.0'f32
         )
         scene.toon.transform =
-          translate(vec3(cmd.boxX, cmd.boxY, cmd.boxZ)) *
+          translate(vec3(cmd.boxX, cmd.boxY, cmd.boxZ)) * rotateY(cmd.worldYaw) *
           scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
         scene.toon.draw(unitCube)
       of DrawModelCmd:
@@ -853,7 +895,9 @@ proc runEngine*(options: EngineOptions) =
     occlusion.applyScreenOcclusion(window.size, projection, captureTarget.framebuffer)
 
     # Pass 3: Script-registered Silky UI windows (sliders, checkboxes, labels).
-    if vm.uiWindows.len > 0:
+    if vm.graph != nil:
+      sk.finishUi()
+    elif vm.uiWindows.len > 0:
       sk.beginGameUi(window, window.size)
       sk.beginDsl()
       try:
@@ -890,6 +934,10 @@ proc runEngine*(options: EngineOptions) =
         sk.endDsl()
       sk.finishUi()
 
+    if statusPending:
+      writeStatusJson(options.statusFilePath, vm, ok = vm.lastReloadError.len == 0,
+        errorMsg = vm.lastReloadError, preservedGlobals = lastPreserved, pid = pid)
+      statusPending = false
     inc renderedFrames
     if wantScreenshot and captureFrame(window, renderedFrames):
       break

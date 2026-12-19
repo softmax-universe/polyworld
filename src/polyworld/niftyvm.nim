@@ -10,9 +10,11 @@
 ##   Nifty compiles it directly to in-memory ARM64/AMD64 machine code.
 
 import
-  std/[math, monotimes, strutils, tables, times],
+  std/[hashes, json, math, monotimes, strutils, tables, times],
   nifty/scripting,
-  niftypack
+  flatty/binny, gltf, niftygraph, niftypack
+from windy/common import Button
+export niftygraph
 
 const
   MilliScale* = 1000.0'f32
@@ -49,9 +51,13 @@ type
     kind*: PackAssetKind
     packRef*: string
     scale*: float32
+    contentHash: Hash
+    file*: GltfFile
     clipCount*: int
 
   FrameInput* = object
+    down*, pressed*: set[Button]
+    captured*, overUi*: bool
     frameIndex*: int64
     dtMilli*: int64
     timeMilli*: int64
@@ -66,35 +72,6 @@ type
     mouseScrollMilli*: int64
     mouseLeft*: int64
     mouseRight*: int64
-
-  DrawCommandKind* = enum
-    DrawGroundCmd
-    DrawBoxCmd
-    DrawCharacterCmd
-    DrawModelCmd
-
-  DrawCommand* = object
-    case kind*: DrawCommandKind
-    of DrawGroundCmd:
-      halfSize*: float32
-      tileSize*: float32
-      r1*, g1*, b1*: uint8
-      r2*, g2*, b2*: uint8
-    of DrawBoxCmd:
-      boxX*, boxY*, boxZ*: float32
-      boxSx*, boxSy*, boxSz*: float32
-      boxR*, boxG*, boxB*: uint8
-    of DrawCharacterCmd:
-      charAssetId*: int
-      charX*, charY*, charZ*: float32
-      charYaw*: float32
-      charClip*: int
-      charAnimTime*: float32
-    of DrawModelCmd:
-      modelAssetId*: int
-      modelX*, modelY*, modelZ*: float32
-      modelYaw*: float32
-      modelScale*: float32
 
   CameraState* = object
     eyeX*, eyeY*, eyeZ*: float32
@@ -137,7 +114,13 @@ type
     backend*: ScriptBackend
     reloadCount*: int
 
+  BindingTarget = ref object
+    instance: NiftyVm
+
   NiftyVm* = ref object
+    graph*: SceneGraph
+    target: BindingTarget
+    inSetup: bool
     gamePath*: string
     artPackPaths*: seq[string]
     requireNative*: bool
@@ -214,6 +197,45 @@ proc registerAsset*(vm: NiftyVm, kind: PackAssetKind, packRef: string,
     clipCount: 0
   ))
   id
+
+proc readGlbFromBytes*(bytes: string, tag: string): GltfFile =
+  ## Packages contain self-contained binary glTF. Keep decoding inside the mount.
+  if bytes.len < 20 or bytes[0 ..< 4] != "glTF" or bytes.readUint32(4) != 2 or
+      bytes.readUint32(8).int64 != bytes.len:
+    raise newException(NiftyPackError, "Invalid binary glTF header: " & tag)
+  var document: JsonNode
+  var buffers: seq[string]
+  var offset = 12
+  while offset < bytes.len:
+    if bytes.len - offset < 8:
+      raise newException(NiftyPackError, "Incomplete GLB chunk: " & tag)
+    let length = bytes.readUint32(offset).int64
+    let kind = bytes.readUint32(offset + 4)
+    offset += 8
+    if length > bytes.len - offset:
+      raise newException(NiftyPackError, "Invalid GLB chunk length: " & tag)
+    let next = offset + length.int
+    case kind
+    of 0x4e4f534a'u32: document = parseJson(bytes[offset ..< next])
+    of 0x004e4942'u32: buffers.add(bytes[offset ..< next])
+    else: discard
+    offset = next
+  if document == nil or document.kind != JObject:
+    raise newException(NiftyPackError, "Missing glTF document: " & tag)
+  for collection in ["buffers", "images"]:
+    if document.hasKey(collection):
+      for item in document[collection]:
+        if item.kind != JObject: raise newException(NiftyPackError, "Invalid glTF resource")
+        if item.hasKey("uri"):
+          let uri = item["uri"].getStr()
+          let inlineData = if collection == "buffers":
+              uri.startsWith("data:application/")
+            else:
+              uri.startsWith("data:image/png;") or uri.startsWith("data:image/jpeg;") or
+                uri.startsWith("data:image/webp;") or uri.startsWith("data:image/ktx2;")
+          if not inlineData or ";base64," notin uri:
+            raise newException(NiftyPackError, "GLB resources must be embedded: " & tag)
+  GltfFile(path: tag, root: loadModelJson(document, "", buffers))
 
 proc registerVirtualModules(host: var Host, bundle: PackBundle, excludeEntry, excludeInit: string) =
   for path, source in bundle.scripts:
@@ -358,13 +380,47 @@ proc runInitScript(vm: NiftyVm, limits: Limits) =
   let runtime = initRuntime(program)
   discard runtime.run()
 
-proc buildMainHost(vm: NiftyVm): Host =
+proc buildMainHost(target: BindingTarget): Host =
+  template vm: NiftyVm = target.instance
   result = initHost(allowImports = true, allowExterns = false)
   result.registerVirtualModules(
     vm.bundle,
     vm.bundle.manifest.entry,
     vm.bundle.manifest.initScript
   )
+
+  if vm.graph != nil:
+    let graph = vm.graph
+    graph.installGraph(result)
+    result.addData("setupFrame", false)
+    result.addFunction("sceneLoadModel", 2, proc(a: openArray[int64]): int64 =
+      if not vm.inSetup: raise newException(NiftyVmError, "Load models during setup")
+      let path = graph.literal(a[0])
+      let size = clamp(milliToFloat(a[1]), 0.05'f32, 100'f32)
+      var id = -1
+      for rec in vm.assets:
+        if rec.packRef == path and rec.scale == size and rec.file != nil: id = rec.id
+      if id < 0:
+        if vm.assets.len >= MaxLoadedAssets: raise newException(NiftyVmError, "Asset limit reached")
+        let bytes = vm.bundle.readAssetBytes(path)
+        let file = readGlbFromBytes(bytes, path)
+        id = vm.assets.len
+        vm.assets.add AssetRecord(id: id, kind: if file.root.animations.len > 0: CharacterAsset else: ModelAsset,
+          packRef: path, scale: size, file: file, contentHash: hash(bytes), clipCount: file.root.animations.len)
+      if vm.assets[id].kind == CharacterAsset:
+        graph.primitive(DrawCommand(kind: DrawCharacterCmd, charAssetId: id))
+      else:
+        graph.primitive(DrawCommand(kind: DrawModelCmd, modelAssetId: id, modelScale: 1)), workUnits = 1000)
+    result.addQuery("sceneClip", 2, proc(a: openArray[int64]): int64 =
+      let id = graph.assetId(a[0])
+      if id < 0: return 0
+      let name = graph.literal(a[1])
+      for index, animation in vm.assets[id].file.root.animations:
+        if animation.name == name: return index
+      raise newException(NiftyVmError, "Missing animation clip: " & name))
+    result.addFunction("sceneDraw", 1, proc(a: openArray[int64]): int64 =
+      graph.submit(a[0], vm.scene.commands)
+      0, workUnits = MaxSceneNodes)
 
   # Per-frame scalar inputs (updated via cached inputId for zero overhead).
   result.addData("frameIndex", 0'i64)
@@ -582,8 +638,12 @@ proc initNiftyVm*(
     # Run optional startup script (may load assets by virtual path from zips).
     result.runInitScript(limits)
 
-    # Compile main per-frame script.
-    let mainHost = result.buildMainHost()
+    if result.bundle.manifest.sceneApi:
+      result.graph = SceneGraph()
+      for source in result.bundle.scripts.mvalues:
+        source = result.graph.compileTextConstants(source)
+    result.target = BindingTarget(instance: result)
+    let mainHost = result.target.buildMainHost()
     let desiredBackend =
       if requireNative: nativeScriptBackend()
       else: AutoScript
@@ -597,6 +657,14 @@ proc initNiftyVm*(
     )
     result.mainBackend = result.mainProgram.backend()
     result.mainRuntime = initRuntime(result.mainProgram)
+    if result.graph != nil:
+      result.inSetup = true
+      result.mainRuntime.setData("setupFrame", true)
+      discard result.mainRuntime.run()
+      if result.graph.panelActive: raise newException(NiftyVmError, "Missing endPanel in setup")
+      result.mainRuntime.restart()
+      result.mainRuntime.setData("setupFrame", false)
+      result.inSetup = false
     result.inputIds = InputIds(
       frameIndex: result.mainProgram.inputId("frameIndex"),
       dtMilli: result.mainProgram.inputId("dtMilli"),
@@ -615,6 +683,7 @@ proc initNiftyVm*(
     )
     result.compileMillis = float64(inNanoseconds(getMonoTime() - t0)) / 1_000_000.0
   except CatchableError as e:
+    if result.target != nil: result.target.instance = nil
     result.bundle.close()
     raise e
 
@@ -622,7 +691,7 @@ proc assetsEqual(a, b: seq[AssetRecord]): bool =
   if a.len != b.len:
     return false
   for i in 0 ..< a.len:
-    if a[i].kind != b[i].kind or a[i].packRef != b[i].packRef or
+    if a[i].kind != b[i].kind or a[i].packRef != b[i].packRef or a[i].contentHash != b[i].contentHash or
         abs(a[i].scale - b[i].scale) > 0.0001'f32:
       return false
   true
@@ -638,15 +707,13 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
       requireNative = vm.requireNative,
       limits = vm.limits
     )
-    # Rebind callbacks onto `vm` so all draw/HUD/asset callbacks mutate `vm.scene`.
-    let reboundRuntime = initRuntime(candidate.mainProgram, vm.buildMainHost())
     var preserved = 0
     if preserveState:
       for name in candidate.scalarGlobalNames:
         if name in vm.scalarGlobalNames:
           try:
             let oldVal = vm.mainRuntime.getGlobal(name)
-            reboundRuntime.setGlobal(name, oldVal)
+            candidate.mainRuntime.setGlobal(name, oldVal)
             inc preserved
           except CatchableError:
             discard
@@ -682,12 +749,17 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
             break
 
     let oldBundle = vm.bundle
+    vm.target.instance = nil
+    vm.target = candidate.target
+    vm.target.instance = vm
+    vm.graph = candidate.graph
     vm.bundle = candidate.bundle
     vm.assets = candidate.assets
     vm.uiWindows = candidate.uiWindows
     vm.uiWidgets = candidate.uiWidgets
+    vm.scene = candidate.scene
     vm.mainProgram = candidate.mainProgram
-    vm.mainRuntime = reboundRuntime
+    vm.mainRuntime = candidate.mainRuntime
     vm.mainBackend = candidate.mainBackend
     vm.initBackend = candidate.initBackend
     vm.hasInitScript = candidate.hasInitScript
@@ -719,6 +791,13 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
 proc step*(vm: NiftyVm, input: FrameInput) =
   ## Runs one frame of the game's Nifty script with fresh input and budgets.
   vm.scene.commands.setLen(0)
+  if vm.graph != nil:
+    vm.graph.overUi = input.overUi
+    vm.graph.captured = input.captured
+    vm.graph.captureRequest = KeepCapture
+    vm.graph.buttons = input.down
+    vm.graph.pressed = input.pressed
+    vm.graph.uiCalls = 0
   vm.mainRuntime.setData(vm.inputIds.frameIndex, input.frameIndex)
   vm.mainRuntime.setData(vm.inputIds.dtMilli, input.dtMilli)
   vm.mainRuntime.setData(vm.inputIds.timeMilli, input.timeMilli)
@@ -738,6 +817,8 @@ proc step*(vm: NiftyVm, input: FrameInput) =
   if vm.totalTicks > 0:
     vm.mainRuntime.restart()
   let stats = vm.mainRuntime.run()
+  if vm.graph != nil and vm.graph.panelActive:
+    raise newException(NiftyVmError, "Missing endPanel")
   vm.lastTickMicros = float64(inNanoseconds(getMonoTime() - t0)) / 1_000.0
   vm.lastWorkUnits = stats.work
   vm.lastPeakMemory = stats.peakMemoryBytes
@@ -745,4 +826,5 @@ proc step*(vm: NiftyVm, input: FrameInput) =
 
 proc close*(vm: NiftyVm) =
   if vm != nil and vm.bundle != nil:
+    if vm.target != nil: vm.target.instance = nil
     vm.bundle.close()

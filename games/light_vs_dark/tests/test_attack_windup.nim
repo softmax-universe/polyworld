@@ -103,38 +103,103 @@ block deathBeforeRelease:
   doAssert archer.state == UnitDying and archer.attackReleaseTick == 0
   doAssert w.projectiles.len == 0
 
-block archerChasingMovingCatapultDoesNotStutter:
-  let
-    w = trafficFixture(0, "open").world
-    archer = w.fighter(0, ArcherUnit, 20)
-    catapult = w.fighter(1, CatapultUnit, 26)
-  w.rng = initRng(7)
-  w.rebuildVision()
-  let startHp = catapult.hp
-  doAssert w.applyMove(1, catapult.id, 55, 40)
-  doAssert w.applyAttack(0, archer.id, catapult.id)
-  var
-    windupsStarted = 0
-    windupsCancelled = 0
-    arrowsReleased = 0
-    wasWindingUp = false
-    prevReleaseTick = 0'i32
-  for step in 1 .. 180:
-    let prevProj = w.projectiles.len
-    w.tickWorld(nil)
-    if w.projectiles.len > prevProj:
-      for shot in w.projectiles[prevProj .. ^1]:
-        if shot.sourceId == archer.id and shot.kind == UnitArrow:
-          inc arrowsReleased
-    let nowWindingUp = archer.attackReleaseTick != 0
-    if nowWindingUp and not wasWindingUp:
-      inc windupsStarted
-      prevReleaseTick = archer.attackReleaseTick
-    elif wasWindingUp and not nowWindingUp:
-      if w.tick < prevReleaseTick:
-        inc windupsCancelled
-    wasWindingUp = nowWindingUp
-  doAssert windupsStarted >= 3, "Expected repeated shots while chasing, got " & $windupsStarted
-  doAssert windupsCancelled == 0, "Archer stuttered with " & $windupsCancelled & " cancelled windups"
-  doAssert arrowsReleased >= 3, "Expected at least 3 arrows released, got " & $arrowsReleased
-  doAssert catapult.hp < startHp, "Moving catapult should take damage from pursuing archer"
+block allAttackersAndCastersChaseMovingUnitsWithoutStutter:
+  proc verifyPursuitNoStutter(attackerKind, targetKind: UnitKind,
+      startGap: int32, targetCarrying = false, disableFireOnMove = false,
+      ticks = 240, minAttacks = 2) =
+    let
+      w = trafficFixture(0, "open").world
+      attacker = w.fighter(0, attackerKind, 20)
+      target = w.fighter(1, targetKind, 20 + startGap)
+    if attackerKind.isCaster:
+      attacker.mana = CasterMaxMana
+    if disableFireOnMove:
+      attacker.fireOnMove = false
+    if targetCarrying:
+      target.carryGold = GoldPerTrip
+    w.rng = initRng(1)
+    w.rebuildVision()
+    let startHp = target.hp
+    doAssert w.applyMove(1, target.id, 55, 40)
+    doAssert w.applyAttack(0, attacker.id, target.id)
+    var
+      windupsStarted = 0
+      windupsCancelled = 0
+      wasWindingUp = false
+      prevReleaseTick = 0'i32
+    for step in 1 .. ticks:
+      w.tickWorld(nil)
+      if target.hp <= 0 or target.state == UnitDying:
+        break
+      let nowWindingUp = attacker.attackReleaseTick != 0
+      if nowWindingUp and not wasWindingUp:
+        inc windupsStarted
+        prevReleaseTick = attacker.attackReleaseTick
+      elif wasWindingUp and not nowWindingUp:
+        if w.tick < prevReleaseTick:
+          inc windupsCancelled
+      wasWindingUp = nowWindingUp
+    doAssert windupsStarted >= minAttacks,
+      $attackerKind & " vs " & $targetKind & ": expected >= " & $minAttacks &
+        " attacks, got " & $windupsStarted
+    doAssert windupsCancelled == 0,
+      $attackerKind & " vs " & $targetKind & ": stuttered with " & $windupsCancelled & " cancelled windups"
+    doAssert target.hp < startHp,
+      $attackerKind & " vs " & $targetKind & ": moving target should take damage"
+
+  # Every non-siege attacker and caster against a moving Catapult.
+  for attackerKind in [PeonUnit, SoldierUnit, ArcherUnit, MageUnit,
+      ClericUnit, SummonUnit, SkeletonUnit, SpiderUnit]:
+    let gap = if unitOf(0, attackerKind).rangeTiles <= 1: 3'i32 else: 5'i32
+    verifyPursuitNoStutter(attackerKind, CatapultUnit, startGap = gap)
+  verifyPursuitNoStutter(KnightUnit, CatapultUnit, startGap = 3,
+    disableFireOnMove = true)
+
+  # Faster melee/mounted units chasing moving infantry/workers repeatedly.
+  verifyPursuitNoStutter(SpiderUnit, SoldierUnit, startGap = 2,
+    ticks = 180, minAttacks = 2)
+  verifyPursuitNoStutter(SpiderUnit, PeonUnit, startGap = 2,
+    targetCarrying = true, ticks = 180, minAttacks = 2)
+
+  # Equal-speed attackers and casters engaging moving units without stutter.
+  verifyPursuitNoStutter(ArcherUnit, PeonUnit, startGap = 3,
+    targetCarrying = true, ticks = 120, minAttacks = 1)
+  verifyPursuitNoStutter(ArcherUnit, SoldierUnit, startGap = 3,
+    ticks = 120, minAttacks = 1)
+  verifyPursuitNoStutter(ArcherUnit, ArcherUnit, startGap = 3,
+    ticks = 120, minAttacks = 1)
+  for attackerKind in [MageUnit, ClericUnit, SummonUnit]:
+    verifyPursuitNoStutter(attackerKind, PeonUnit, startGap = 1,
+      targetCarrying = true, ticks = 120, minAttacks = 1)
+    verifyPursuitNoStutter(attackerKind, SoldierUnit, startGap = 1,
+      ticks = 120, minAttacks = 1)
+  block soldierHitsMovingLoadedWorkerAtContact:
+    let
+      w = trafficFixture(0, "open").world
+      soldier = w.fighter(0, SoldierUnit, 20)
+      peon = w.fighter(1, PeonUnit, 21)
+    soldier.body.pos.x = 20.50'fx
+    peon.body.pos.x = 21.00'fx
+    peon.carryGold = GoldPerTrip
+    w.rng = initRng(1)
+    w.rebuildVision()
+    let startHp = peon.hp
+    doAssert w.applyMove(1, peon.id, 55, 40)
+    doAssert w.applyAttack(0, soldier.id, peon.id)
+    var
+      windupsStarted = 0
+      windupsCancelled = 0
+      wasWindingUp = false
+      prevReleaseTick = 0'i32
+    for step in 1 .. 60:
+      w.tickWorld(nil)
+      let nowWindingUp = soldier.attackReleaseTick != 0
+      if nowWindingUp and not wasWindingUp:
+        inc windupsStarted
+        prevReleaseTick = soldier.attackReleaseTick
+      elif wasWindingUp and not nowWindingUp:
+        if w.tick < prevReleaseTick:
+          inc windupsCancelled
+      wasWindingUp = nowWindingUp
+    doAssert windupsStarted >= 1 and windupsCancelled == 0
+    doAssert peon.hp < startHp

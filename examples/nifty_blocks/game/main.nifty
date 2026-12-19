@@ -1,0 +1,240 @@
+## Ash Yard -- first-person building with one material.
+import polyworld_scene
+import windy
+import silky
+import pixie
+
+const Header = staticText("Bold")
+const Small = staticText("Hud")
+const Title = staticText("ASH YARD")
+const Material = staticText("Gray block")
+const Help = staticText("WASD move    /    RMB drag or arrows look    /    Space jump    /    LMB place")
+const Side = 20
+const Levels = 6
+type Coord = -50000 .. 50000
+type Cell = -100 .. 100
+type Direction = -1000 .. 1000
+
+object Builder =
+  x: Coord
+  y: Coord
+  z: Coord
+  yaw: -3142 .. 3142
+  pitch: -1450 .. 1450
+  vy: -10000 .. 10000
+
+object Target =
+  valid: bool
+  x: Cell
+  y: Cell
+  z: Cell
+
+var player: Builder
+var root: Node
+var preview: Node
+var solid: array[Side * Side * Levels, bool]
+var target: Target
+
+func limit(v: int, lo: -50000 .. 50000, hi: -50000 .. 50000): Coord =
+  if v < lo: return lo
+  if v > hi: return hi
+  return v
+
+func cellOf(n: Coord): Cell =
+  if n < 0: return (n - 999) / 1000
+  return n / 1000
+
+proc occupied(x: Cell, y: Cell, z: Cell): bool =
+  if y < 0 or x < 0 or x >= Side or z < 0 or z >= Side: return true
+  if y >= Levels: return false
+  return solid[(y * Side + z) * Side + x]
+
+proc putBlock(x: 0 .. Side - 1, y: 0 .. Levels - 1, z: 0 .. Side - 1) =
+  let index = (y * Side + z) * Side + x
+  if not solid[index]:
+    solid[index] = true
+    let blockNode = box(998, 998, 998, 168, 168, 168)
+    setPosition(blockNode, x * 1000 + 500, y * 1000 + 500, z * 1000 + 500)
+    add(root, blockNode)
+
+proc rail(x: int, y: int, z: int, w: int, h: int, d: int) =
+  let rod = box(w, h, d, 218, 230, 229)
+  setPosition(rod, x, y, z)
+  add(preview, rod)
+
+proc setup() =
+  root = newNode()
+  let floor = ground(50000, 1000, 201, 201, 201, 188, 188, 188)
+  add(root, floor)
+  let pad = box(20200, 320, 20200, 203, 203, 203)
+  setPosition(pad, 10000, -160, 10000)
+  add(root, pad)
+  setPosition(floor, 10000, -330, 10000)
+  for k in 0 ..< 21:
+    let across = box(20000, 8, 26, 182, 182, 182)
+    let along = box(26, 8, 20000, 182, 182, 182)
+    add(root, across)
+    add(root, along)
+    setPosition(across, 10000, 1, k * 1000)
+    setPosition(along, k * 1000, 1, 10000)
+  # A stepped wall and a freestanding lintel show side and top attachments.
+  for x in 5 ..< 10:
+    for y in 0 ..< 4:
+      if x == 5 or x == 9 or y == 3: putBlock(x, y, 5)
+  for x in 12 ..< 16:
+    for y in 0 ..< 4:
+      if y <= x - 12:
+        putBlock(x, y, 7)
+        putBlock(x, y, 6)
+  for z in 3 ..< 6: putBlock(15, 0, z)
+  putBlock(8, 0, 12)
+  putBlock(9, 0, 12)
+  preview = newNode()
+  add(root, preview)
+  for i in 0 ..< 2:
+    for j in 0 ..< 2:
+      let a = i * 980 - 490
+      let b = j * 980 - 490
+      rail(0, a, b, 1000, 38, 38)
+      rail(a, 0, b, 38, 1000, 38)
+      rail(a, b, 0, 38, 38, 1000)
+  player = Builder(10300, 0, 18700, 0, -255, 0)
+
+func trig(n: int): Direction =
+  if n < -1000: return -1000
+  if n > 1000: return 1000
+  return n
+
+proc hitsBody(x: Coord, y: Coord, z: Coord): bool =
+  let bottom = cellOf(limit(y, -1000, 30000))
+  for sideX in 0 ..< 2:
+    for sideZ in 0 ..< 2:
+      let cx = cellOf(limit(x + sideX * 480 - 240, -2000, 22000))
+      let cz = cellOf(limit(z + sideZ * 480 - 240, -2000, 22000))
+      for dy in 0 ..< 3:
+        let cy = bottom + dy
+        if cy <= cellOf(limit(y + 1699, -1000, 32000)) and cy >= -100 and cy <= 100:
+          if occupied(cx, cy, cz): return true
+  return false
+
+proc movePlayer(dt: 0 .. 50) =
+  if buttonPressed(MouseRight): discard captureMouse()
+  if mouseCaptured() != 0 and not buttonDown(MouseRight): discard releaseMouse()
+  let turn = limit(mouseDeltaXMilli, -50000, 50000)
+  let tilt = limit(mouseDeltaYMilli, -50000, 50000)
+  var yaw: -10000 .. 10000 = player.yaw + turn / 250
+  var pitch: -3000 .. 3000 = player.pitch - tilt / 250
+  if buttonDown(KeyLeft): yaw = yaw - dt * 2
+  if buttonDown(KeyRight): yaw = yaw + dt * 2
+  if buttonDown(KeyUp): pitch = pitch + dt * 2
+  if buttonDown(KeyDown): pitch = pitch - dt * 2
+  if yaw > 3142: yaw = yaw - 6283
+  if yaw < -3142: yaw = yaw + 6283
+  if yaw >= -3142 and yaw <= 3142: player.yaw = yaw
+  if pitch < -1450: player.pitch = -1450
+  elif pitch > 1450: player.pitch = 1450
+  else: player.pitch = pitch
+  let sine = trig(sinMilli(player.yaw))
+  let cosine = trig(cosMilli(player.yaw))
+  var forward: -1 .. 1 = 0
+  var right: -1 .. 1 = 0
+  if buttonDown(KeyW): forward = 1
+  if buttonDown(KeyS): forward = -1
+  if buttonDown(KeyD): right = 1
+  if buttonDown(KeyA): right = -1
+  var speed: 3 .. 4 = 4
+  if forward != 0 and right != 0: speed = 3
+  let nx = limit(player.x + (sine * forward + cosine * right) * dt * speed / 1000, 240, 19759)
+  let nz = limit(player.z + (sine * right - cosine * forward) * dt * speed / 1000, 240, 19759)
+  if not hitsBody(nx, player.y, player.z): player.x = nx
+  if not hitsBody(player.x, player.y, nz): player.z = nz
+  let grounded = hitsBody(player.x, limit(player.y - 1, -1000, 20000), player.z)
+  if grounded and buttonPressed(KeySpace): player.vy = 6200
+  let velocity = limit(player.vy - dt * 16, -9500, 8000)
+  if velocity >= -9500 and velocity <= 8000: player.vy = velocity
+  let ny = limit(player.y + player.vy * dt / 1000, -1000, 20000)
+  if hitsBody(player.x, ny, player.z):
+    if player.vy <= 0:
+      player.y = limit(cellOf(ny) * 1000 + 1000, 0, 20000)
+    player.vy = 0
+  else:
+    player.y = ny
+
+# Integer voxel traversal. Step to the next crossed face, including the floor.
+func boundary(origin: Coord, cell: Cell, direction: Direction): int =
+  if direction == 0: return 10000000
+  if direction > 0: return ((cell + 1) * 1000 - origin) * 1000 / direction
+  return (cell * 1000 - origin) * 1000 / direction
+
+proc aim(dx: Direction, dy: Direction, dz: Direction): Target =
+  let eye = limit(player.y + 1540, 0, 22000)
+  var x = cellOf(player.x)
+  var y = cellOf(eye)
+  var z = cellOf(player.z)
+  for step in 0 ..< 24:
+    let tx = boundary(player.x, x, dx)
+    let ty = boundary(eye, y, dy)
+    let tz = boundary(player.z, z, dz)
+    var nx: Cell = x
+    var ny: Cell = y
+    var nz: Cell = z
+    if tx <= ty and tx <= tz:
+      if tx > 6500: break
+      if dx > 0 and x < 99: nx = x + 1
+      elif dx < 0 and x > -99: nx = x - 1
+    elif ty <= tz:
+      if ty > 6500: break
+      if dy > 0 and y < 99: ny = y + 1
+      elif dy < 0 and y > -99: ny = y - 1
+    else:
+      if tz > 6500: break
+      if dz > 0 and z < 99: nz = z + 1
+      elif dz < 0 and z > -99: nz = z - 1
+    if nx < 0 or nx >= Side or nz < 0 or nz >= Side: break
+    if occupied(nx, ny, nz):
+      if y < 0 or y >= Levels: break
+      let insideX = player.x + 240 >= x * 1000 and player.x - 240 < (x + 1) * 1000
+      let insideZ = player.z + 240 >= z * 1000 and player.z - 240 < (z + 1) * 1000
+      let insideY = player.y < (y + 1) * 1000 and player.y + 1700 > y * 1000
+      if insideX and insideY and insideZ: break
+      return Target(true, x, y, z)
+    x = nx
+    y = ny
+    z = nz
+  return Target(false, 0, 0, 0)
+
+proc frame() =
+  let dt = limit(dtMilli, 1, 50)
+  if dt >= 1 and dt <= 50: movePlayer(dt)
+  let cp = trig(cosMilli(player.pitch))
+  let dx = trig(sinMilli(player.yaw)) * cp / 1000
+  let dy = trig(sinMilli(player.pitch))
+  let dz = -trig(cosMilli(player.yaw)) * cp / 1000
+  target = aim(dx, dy, dz)
+  if target.valid and buttonPressed(MouseLeft):
+    let x = target.x
+    let y = target.y
+    let z = target.z
+    if x >= 0 and x < Side and y >= 0 and y < Levels and z >= 0 and z < Side:
+      putBlock(x, y, z)
+      target = aim(dx, dy, dz)
+  setVisible(preview, target.valid)
+  setPosition(preview, target.x * 1000 + 500, target.y * 1000 + 500, target.z * 1000 + 500)
+  let eye = player.y + 1540
+  discard setCamera(player.x, eye, player.z, player.x + dx, eye + dy, player.z + dz)
+  draw(root)
+  let view = viewportSize()
+  hudRect(18, 18, 166, 64, 42)
+  hudText(Header, Title, 32, 25)
+  hudRect(33, 57, 12, 12, 168)
+  hudText(Small, Material, 52, 51)
+  hudRect(18, view.y - 54, 544, 36, 42)
+  hudText(Small, Help, 32, view.y - 48)
+  hudRect(view.x / 2 - 5, view.y / 2 - 1, 11, 3, 46)
+  hudRect(view.x / 2 - 1, view.y / 2 - 5, 3, 11, 46)
+  hudRect(view.x / 2 - 3, view.y / 2, 7, 1, 255)
+  hudRect(view.x / 2, view.y / 2 - 3, 1, 7, 255)
+
+thread main() =
+  if setupFrame: setup()
+  else: frame()

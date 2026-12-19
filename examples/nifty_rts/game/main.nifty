@@ -1,0 +1,250 @@
+## Relay Field -- fixed-step, single-player micro RTS.
+import polyworld_scene
+import windy
+import silky
+import pixie
+
+const Header = staticText("Bold")
+const Small = staticText("Hud")
+const Mission = staticText("RELAY FIELD")
+const Goal = staticText("Breach the graphite relay.")
+const Controls = staticText("LMB select    /    1-3 unit    /    A squad    /    RMB attack-move")
+const Squad = staticText("Squad selected")
+const Scout = staticText("01    Scout")
+const Bulwark = staticText("02    Bulwark")
+const Lancer = staticText("03    Lancer")
+const Victory = staticText("Relay disabled.   F5 to play again.")
+const Defeat = staticText("Squad lost.   F5 to try again.")
+const CoreX = 7800
+const CoreZ = -2400
+
+type Slot = 0 .. 5
+type Coordinate = -30000 .. 30000
+object Unit =
+  x: Coordinate
+  z: Coordinate
+  goalX: Coordinate
+  goalZ: Coordinate
+  hp: -10 .. 60
+  cooldown: 0 .. 12
+  heading: int
+
+object Figure =
+  body: Node
+  selection: Node
+  barrelFlash: Node
+  health: Node
+
+object Battle =
+  coreHp: -48 .. 100
+  selected: -1 .. 2
+  outcome: int
+  remainder: 0 .. 150
+  orderX: Coordinate
+  orderZ: Coordinate
+  hasOrder: bool
+
+var root: Node
+var units: array[6, Unit]
+var figures: array[6, Figure]
+var core: Node
+var coreMeter: Node
+var flag: Node
+var battle: Battle
+
+func bounded(v: int, lo: Coordinate, hi: Coordinate): Coordinate =
+  if v < lo: return lo
+  if v > hi: return hi
+  return v
+
+func sqDist(x: Coordinate, z: Coordinate, bx: Coordinate, bz: Coordinate): int =
+  let dx = x - bx
+  let dz = z - bz
+  return dx * dx + dz * dz
+
+proc piece(parent: Node, x: int, y: int, z: int, w: int, h: int, d: int, shade: int): Node =
+  let child = box(w, h, d, shade, shade, shade)
+  setPosition(child, x, y, z)
+  add(parent, child)
+  return child
+
+proc makeUnit(i: Slot, x: Coordinate, z: Coordinate) =
+  let body = newNode()
+  add(root, body)
+  let role = i % 3
+  var shell = 232
+  var trim = 85
+  if i >= 3:
+    shell = 68
+    trim = 145
+  discard piece(body, -350, 160, 0, 240, 260, 1080, trim)
+  discard piece(body, 350, 160, 0, 240, 260, 1080, trim)
+  discard piece(body, 0, 360, 0, 760, 280, 1020, shell)
+  discard piece(body, 0, 610, -60, 460 + role * 70, 230, 490, shell)
+  discard piece(body, 0, 630, 440, 140 + role * 40, 140, 650 + role * 180, trim)
+  if role == 0:
+    discard piece(body, -230, 880, -300, 75, 500, 75, trim)
+  elif role == 1:
+    discard piece(body, 0, 440, 440, 1040, 450, 160, shell)
+  let flash = piece(body, 0, 630, 850 + role * 90, 235, 230, 290, 255)
+  setVisible(flash, false)
+  let selection = newNode()
+  add(body, selection)
+  for k in 0 ..< 2:
+    let offset = k * 1480 - 740
+    discard piece(selection, offset, 45, 0, 70, 50, 1540, 249)
+    discard piece(selection, 0, 45, offset, 1540, 50, 70, 249)
+  let health = piece(body, 0, 1100, 0, 500, 100, 110, 178)
+  figures[i] = Figure(body, selection, flash, health)
+  units[i] = Unit(x, z, x, z, 38 + role * 7, 0, 1570)
+  if i >= 3: units[i].heading = -1570
+
+proc setup() =
+  battle.selected = -1
+  battle.coreHp = 100
+  root = newNode()
+  add(root, ground(60000, 1000, 153, 153, 153, 160, 160, 160))
+  discard piece(root, 0, -150, 0, 20600, 480, 14000, 85)
+  discard piece(root, 0, 40, 0, 20200, 140, 13600, 184)
+  # Inlaid lanes and gridded perimeter marks on the tactics board.
+  for j in 0 ..< 3:
+    discard piece(root, 0, 118, j * 3400 - 3400, 19400, 15, 1250, 194)
+  for j in 0 ..< 19:
+    let x = -9000 + j * 1000
+    discard piece(root, x, 125, -6400, 70, 30, 300, 108)
+    discard piece(root, x, 125, 6400, 70, 30, 300, 108)
+  for team in 0 ..< 2:
+    let side = team * 2 - 1
+    let base = newNode()
+    add(root, base)
+    setPosition(base, side * CoreX, 110, -side * 2400)
+    let shade = 235 - team * 164
+    discard piece(base, 0, 130, 0, 2600, 250, 2400, 115)
+    discard piece(base, 0, 550, 0, 1900, 700, 1700, shade)
+    discard piece(base, 0, 1050, 0, 1160, 360, 1080, shade)
+    for k in 0 ..< 3:
+      discard piece(base, k * 260 - 260, 1500 + k * 85, 0, 125, 800 + k * 170, 125, 120)
+    if team == 1:
+      core = base
+      coreMeter = piece(base, 0, 1260, 550, 850, 110, 80, 245)
+  for i in 0 ..< 3:
+    makeUnit(i, -5500, 3200 - i * 2500)
+    makeUnit(i + 3, 4800 + i * 450, 2200 - i * 2100)
+  flag = piece(root, 0, 130, 0, 840, 45, 840, 244)
+  setVisible(flag, false)
+  discard setCamera(7500, 14500, 16000, 0, 160, 0)
+
+proc takeInput() =
+  if buttonPressed(KeyA): battle.selected = -1
+  if buttonPressed(Key1): battle.selected = 0
+  if buttonPressed(Key2): battle.selected = 1
+  if buttonPressed(Key3): battle.selected = 2
+  if buttonPressed(MouseLeft) or buttonPressed(MouseRight):
+    let p = pointerOnGround()
+    if p.valid and p.x >= -12000 and p.x <= 12000 and p.z >= -8500 and p.z <= 8500:
+      if buttonPressed(MouseLeft):
+        var nearest = 2000 * 2000
+        for i in 0 ..< 3:
+          let d = sqDist(p.x, p.z, units[i].x, units[i].z)
+          if units[i].hp > 0 and d < nearest:
+            battle.selected = i
+            nearest = d
+      if buttonPressed(MouseRight):
+        battle.orderX = bounded(p.x, -9500, 9500)
+        battle.orderZ = bounded(p.z, -6100, 6100)
+        battle.hasOrder = true
+        for i in 0 ..< 3:
+          if battle.selected == -1 or battle.selected == i:
+            units[i].goalX = battle.orderX
+            var offset = 0
+            if battle.selected == -1: offset = (i - 1) * 950
+            units[i].goalZ = bounded(battle.orderZ + offset, -6100, 6100)
+
+proc advance(i: Slot, x: Coordinate, z: Coordinate) =
+  let dx = x - units[i].x
+  let dz = z - units[i].z
+  let length = vectorLength(dx, dz)
+  if length > 0 and length < 100000:
+    var stride: 0 .. 230 = 230 - (i % 3) * 27
+    if stride > length: stride = length
+    units[i].x = bounded(units[i].x + dx * stride / length, -9500, 9500)
+    units[i].z = bounded(units[i].z + dz * stride / length, -6100, 6100)
+    units[i].heading = atan2Milli(dx, dz)
+
+proc tick() =
+  var alive: 0 .. 3 = 0
+  for i in 0 ..< 6:
+    if units[i].hp > 0:
+      if i < 3 and alive < 3: alive = alive + 1
+      if units[i].cooldown > 0: units[i].cooldown = units[i].cooldown - 1
+      var foe: Slot = 0
+      var nearest = 999999999
+      for j in 0 ..< 6:
+        if units[j].hp > 0 and ((i < 3) != (j < 3)):
+          let d = sqDist(units[i].x, units[i].z, units[j].x, units[j].z)
+          if d < nearest:
+            nearest = d
+            foe = j
+      let reach = 2900 + (i % 3) * 500
+      if nearest <= reach * reach:
+        units[i].heading = atan2Milli(units[foe].x - units[i].x, units[foe].z - units[i].z)
+        if units[i].cooldown == 0:
+          var damage: 5 .. 9 = 5
+          if i < 3: damage = 9
+          if units[foe].hp > 0: units[foe].hp = units[foe].hp - damage
+          units[i].cooldown = 12
+      elif i < 3 and sqDist(units[i].x, units[i].z, CoreX, CoreZ) <= reach * reach:
+        units[i].heading = atan2Milli(CoreX - units[i].x, CoreZ - units[i].z)
+        if units[i].cooldown == 0:
+          if battle.coreHp > 0: battle.coreHp = battle.coreHp - 8
+          units[i].cooldown = 12
+      elif i >= 3 and nearest < 6000 * 6000:
+        advance(i, units[foe].x, units[foe].z)
+      else:
+        advance(i, units[i].goalX, units[i].goalZ)
+  if battle.coreHp <= 0: battle.outcome = 1
+  elif alive == 0: battle.outcome = 2
+
+proc present() =
+  for i in 0 ..< 6:
+    let u = units[i]
+    let f = figures[i]
+    setPosition(f.body, u.x, 120, u.z)
+    setYaw(f.body, u.heading)
+    setVisible(f.body, u.hp > 0)
+    setVisible(f.selection, i < 3 and (battle.selected == -1 or battle.selected == i))
+    setVisible(f.barrelFlash, u.cooldown >= 10)
+    setVisible(f.health, u.hp > 22)
+  setVisible(core, battle.coreHp > 0)
+  setVisible(coreMeter, battle.coreHp >= 50)
+  setPosition(flag, battle.orderX, 140, battle.orderZ)
+  setVisible(flag, battle.hasOrder)
+  draw(root)
+  hudRect(18, 18, 240, 66, 42)
+  hudText(Header, Mission, 32, 26)
+  hudText(Small, Goal, 32, 53)
+  let y = viewportSize().y - 76
+  hudRect(18, y, 468, 58, 42)
+  var label = Squad
+  if battle.selected == 0: label = Scout
+  if battle.selected == 1: label = Bulwark
+  if battle.selected == 2: label = Lancer
+  if battle.outcome == 1: label = Victory
+  if battle.outcome == 2: label = Defeat
+  hudText(Header, label, 32, y + 4)
+  hudText(Small, Controls, 32, y + 32)
+
+thread main() =
+  if setupFrame:
+    setup()
+  else:
+    if battle.outcome == 0:
+      takeInput()
+      let elapsed = bounded(dtMilli, 0, 100)
+      if elapsed >= 0 and elapsed <= 100 and battle.remainder < 50:
+        battle.remainder = battle.remainder + elapsed
+      for step in 0 ..< 2:
+        if battle.remainder >= 50 and battle.outcome == 0:
+          battle.remainder = battle.remainder - 50
+          tick()
+    present()

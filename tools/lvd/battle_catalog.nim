@@ -1,6 +1,6 @@
 ## Prepare poster scenarios and export checked, offline-friendly playback data.
 ## The page and generated media belong under tmp/. See battle_clips.md.
-import std/[algorithm, json, os, sets, strutils, tables]
+import std/[json, os, sets, strutils, tables]
 import ../../games/light_vs_dark/[content, versions]
 import upgrade_poster_rows
 
@@ -11,14 +11,6 @@ const
 proc supplements(): JsonNode =
   ## Keep these separate from the active manifest so its reports never change.
   result = %*{"cases": []}
-  # The archived combined poster still has this row (before commit 2ef445ed).
-  for row in parseFile(Rules)["cases"]:
-    if row["id"].getStr == "fully-upgraded-archers7-riders9":
-      let old = copy(row)
-      old["id"] = %"fully-upgraded-archers15-riders13"
-      old["a"]["count"] = %15
-      old["b"]["count"] = %13
-      result["cases"].add old
   for spec in upgradePosterRows(Docs / "upgrade-matchups.json"):
     let
       id = spec["id"].getStr
@@ -38,6 +30,9 @@ proc supplements(): JsonNode =
     }
     test["a"]["levels"][key] = %level
     test["b"]["levels"][key] = %(level - 1)
+    if spec.hasKey("speedBefore"):
+      test["speedBefore"] = spec["speedBefore"]
+      test["speedAfter"] = spec["speedAfter"]
     result["cases"].add test
 
 func meets*(goal, outcome: string, leftA, leftB: int, duration: float): bool =
@@ -67,17 +62,45 @@ proc describeArmy(army: JsonNode, row: Table[string, string], side: string): Jso
   of "DaemonSpell": result["deployed"] = %parseInt(row["daemons_summoned_" & side])
   else: discard
 
+proc tiers*(): JsonNode =
+  ## The three tier layouts, not the retired combined poster, define the scope.
+  let manifest = parseFile(Rules)
+  var rules: Table[string, JsonNode]
+  for spec in manifest["cases"]:
+    rules[spec["id"].getStr] = spec
+  result = %*{"cases": []}
+  for tier in parseFile(Docs / "poster-tiers-layout.json"):
+    for cell in tier["cases"]:
+      let spec = copy(rules[cell["id"].getStr])
+      spec["tier"] = tier["tier"]
+      result["cases"].add spec
+
+proc openingVideos(root: string): JsonNode =
+  let report = parseFile(root / "openings.json")
+  result = %*{"scenario": report["scenario"], "goals": []}
+  for goal in report["goals"]:
+    let
+      label = "build-" & goal["id"].getStr
+      path = root / "site" / "media" / label
+      movie = parseFile(path & ".json")
+      run = goal["run"]
+    doAssert getFileSize(path & ".mp4") > 0 and getFileSize(path & ".png") > 0
+    doAssert run["completed"].getBool and run["finalStateHash"] == movie["state"]
+    doAssert run["ticks"] == movie["frames"][^1][0] and movie["frames"][0][0].getInt == 0
+    result["goals"].add %*{"id": label, "group": 5, "title": goal["title"],
+      "targets": goal["targets"], "events": run["events"], "ticks": run["ticks"],
+      "speed": movie["stride"], "fps": movie["fps"], "frames": movie["frames"],
+      "halls": run["finalCounts"]["TownHallBuilding"], "completed": run["completed"]}
+
 proc catalog*(root: string): JsonNode =
   let
     manifest = parseFile(Rules)
-    extra = parseFile(root / "supplement.json")
+    extra = supplements()
     seeds = manifest["seeds"].getInt
   doAssert manifest["mirrored_sides"].getBool and manifest["duration_seconds"].getInt == 180
   var
     rows: Table[string, seq[string]]
     header: seq[string]
-    groups: Table[string, int]
-    order: seq[string]
     specs: OrderedTable[string, JsonNode]
     seen: HashSet[string]
   for file in ["battles.csv", "supplement.csv"]:
@@ -89,34 +112,15 @@ proc catalog*(root: string): JsonNode =
       else:
         doAssert cells.len == header.len
         rows.mgetOrPut(cells[1], @[]).add line
-  for tier in parseFile(Docs / "poster-tiers-layout.json"):
-    for cell in tier["cases"]:
-      let key = cell["id"].getStr
-      doAssert key notin groups
-      groups[key] = tier["tier"].getInt
-      order.add key
-  for rules in [manifest, extra]:
+  for rules in [tiers(), extra]:
     for spec in rules["cases"]:
       let key = spec["id"].getStr
       doAssert key notin specs
       specs[key] = spec
-      if key notin groups:
-        groups[key] =
-          if spec.getOrDefault("archived").getBool: 6
-          elif not spec["poster"].getBool: 7
-          elif spec["section"].getStr == "Upgrade value": 4
-          elif spec["section"].getStr == "Upgrade study": 5
-          else: raise newException(ValueError, "Missing poster group for " & key)
-        order.add key
-  for key in parseFile(Docs / "poster-manifest.json")["cases"]:
-    doAssert key.getStr in specs, "Missing archived cell " & key.getStr
-  order.sort(proc(a, b: string): int = cmp(groups[a], groups[b]))
   result = %*{"version": ReplayGameVersion, "tickRate": TickRate, "seeds": seeds,
     "target": manifest["pass_rate"], "cases": []}
-  for key in order:
-    let
-      spec = specs[key]
-      goal = spec["goal"].getStr
+  for key, spec in specs:
+    let goal = spec["goal"].getStr
     for level in spec["upgrade_levels"]:
       let label = key & "-u" & $level.getInt
       doAssert label notin seen and rows[label].len == seeds * 2
@@ -128,9 +132,12 @@ proc catalog*(root: string): JsonNode =
       var
         trials = newJArray()
         pairs: HashSet[(int, int)]
-        item = %*{"id": label, "group": groups[key], "section": spec["section"],
+        item = %*{"id": label, "group": spec.getOrDefault("tier").getInt(4), "section": spec["section"],
           "goal": goal, "formation": spec.getOrDefault("formation").getStr,
           "speed": movie["stride"], "fps": movie["fps"], "frames": movie["frames"]}
+      if spec.hasKey("speedBefore"):
+        item["speedBefore"] = spec["speedBefore"]
+        item["speedAfter"] = spec["speedAfter"]
       for line in rows[label]:
         let cells = line.split(',')
         var data: Table[string, string]
@@ -153,7 +160,7 @@ proc catalog*(root: string): JsonNode =
           item["healed"] = %parseInt(data["healed"])
       item["trials"] = trials
       result["cases"].add item
-  doAssert seen.len == rows.len
+  result["openings"] = openingVideos(root)
 
 when isMainModule:
   if paramCount() != 2: quit("battle_catalog prepare|export OUTPUT_ROOT", 1)
@@ -161,17 +168,21 @@ when isMainModule:
   case paramStr(1)
   of "prepare":
     createDir(root)
+    writeFile(root / "tiers.json", pretty(tiers()))
     writeFile(root / "supplement.json", pretty(supplements()))
   of "export":
     let data = catalog(root)
     writeFile(root / "site" / "battles.js", "window.BATTLES=" & $data & ";\n")
+    var visible: HashSet[string]
+    for item in data["cases"]: visible.incl item["id"].getStr
     let combined = open(root / "site" / "battles.csv", fmWrite)
     try:
       for file in ["battles.csv", "supplement.csv"]:
         for line in lines(root / file):
           if file == "supplement.csv" and line.startsWith("rule,"): continue
-          combined.writeLine(line)
+          if line.startsWith("rule,") or line.split(',')[1] in visible:
+            combined.writeLine(line)
     finally:
       combined.close()
-    echo data["cases"].len, " verified battles"
+    echo data["cases"].len, " battles and ", data["openings"]["goals"].len, " openings verified"
   else: quit("Expected prepare or export", 1)

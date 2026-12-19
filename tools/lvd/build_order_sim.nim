@@ -738,12 +738,16 @@ proc openMatch(map: MapData, candidate: JsonNode): Opening =
   for index, worker in workers:
     discard result.harvest(worker, if index < result.initialGoldWorkers: Gold else: Wood, true)
 
-proc measure(map: MapData, candidate: JsonNode, targets: seq[Target], limit: int): JsonNode =
+type OpeningObserver* = proc(world: World) {.closure.}
+
+proc measure(map: MapData, candidate: JsonNode, targets: seq[Target], limit: int,
+    observe: OpeningObserver): JsonNode =
   var opening = openMatch(map, candidate)
   let w = opening.world
   var completed = false
   while not w.over and w.tick < limit * TickRate:
     opening.advanceOpening()
+    if observe != nil: observe(w)
     if opening.goalMet(targets):
       completed = true
       break
@@ -784,8 +788,9 @@ proc measure(map: MapData, candidate: JsonNode, targets: seq[Target], limit: int
     "events": opening.events
   }
 
-proc measureBuildOrders*(plans: JsonNode): JsonNode =
+proc measureBuildOrders*(plans: JsonNode, observe: OpeningObserver = nil): JsonNode =
   ## Run all candidates on fresh copies of the same generated opening.
+  ## A read-only observer sees each tick after commands, including the goal tick.
   let
     scenario = plans{"scenario"}
     seed = if scenario == nil: DefaultSeed.int else: scenario.jsonInt("seed", DefaultSeed)
@@ -805,7 +810,7 @@ proc measureBuildOrders*(plans: JsonNode): JsonNode =
       raise newException(ValueError, "missing/invalid build goal")
     var runs = newJArray()
     for candidate in goal["candidates"]:
-      let run = measure(map, candidate, targets, limit)
+      let run = measure(map, candidate, targets, limit, observe)
       runs.add run
     goals.add %*{
       "id": goal["id"], "title": goal["title"], "targets": goal["targets"],

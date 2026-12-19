@@ -409,7 +409,10 @@ proc prepareLineMatch*(label: string, seed: int32): World =
     return
   raise newException(ValueError, "No line matchup for " & label)
 
-proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
+type BattleObserver* = proc(world: World) {.closure.}
+
+proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false,
+    observe: BattleObserver = nil): string =
   let useMine = s.rule != "upgrade-break-even" and not
     (s.archerLine or s.compactFormations or s.matchupLines)
   let w = trafficFixture(0, "open", withMine = useMine).world
@@ -536,8 +539,11 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   for side in 0 .. 1:
     for caster in summoners[side]:
       doAssert w.applyCast(caster.owner, caster.id, armies[side].summonSpell.ord.int32)
+  if observe != nil: observe(w)
   if summoners[0].len > 0 or summoners[1].len > 0:
-    for _ in 0 ..< SpellWindupTicks: w.tickWorld(nil)
+    for _ in 0 ..< SpellWindupTicks:
+      w.tickWorld(nil)
+      if observe != nil: observe(w)
   # Only the summoned force participates in elimination.
   for side in 0 .. 1:
     if summoners[side].len == 0: continue
@@ -593,6 +599,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
     w.tickWorld(orders)
     a = remaining(0)
     b = remaining(1)
+    if observe != nil: observe(w)
   doAssert not w.over or a.n == 0 or b.n == 0, "Premature economic victory: " & s.label
   var healed = 0
   for u in medics: healed += u.healingDoneHp
@@ -626,6 +633,14 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   doAssert rb.gold.float + rb.wood.float / 2 == cb
   &"{s.rule},{s.label},{s.a.kind},{s.b.kind},{s.a.count},{s.b.count},{s.a.healers},{s.a.heal},{s.a.upgrade},{s.b.upgrade},{ca:.1f},{cb:.1f},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{a.n},{b.n},{a.hp},{b.hp},{healed},{s.a.researchCharge},{s.b.researchCharge},{s.a.soldiers},{s.b.soldiers},{s.a.startingMana},{spidersSummoned[0]},{spidersAlive[0]},{spiderCastsA},{s.b.startingMana},{daemonsSummoned[0]},{daemonsSummoned[1]},{spidersSummoned[1]},{daemonsAlive[0]},{daemonsAlive[1]},{spidersAlive[1]},{summonCasts[1]},{magesAlive[0]},{magesAlive[1]},{magesWithdraw},{spellA},{spellB},{summonCasts[0]},{s.a.infrastructureCharge},{s.b.infrastructureCharge},{ra.gold},{ra.wood},{rb.gold},{rb.wood}" &
     &",{skeletonsSummoned[0]},{skeletonsSummoned[1]},{skeletonsAlive[0]},{skeletonsAlive[1]},{stagedCorpses[0].len},{stagedCorpses[1].len}"
+
+proc observeBattle*(label: string, seed, mirror: int, observe: BattleObserver): string =
+  ## Reproduce the exact CSV trial, including spell windup and withdrawal.
+  ## The observer may read the world only for the duration of its callback.
+  for scenario in scenarios("concrete"):
+    if scenario.label == label:
+      return scenario.battle(seed, mirror, observe = observe)
+  raise newException(ValueError, "Unknown concrete battle: " & label)
 
 const UpgradeStudies = [
   (Archers, KeenflightArrows), (Soldiers, TemperedEdges),

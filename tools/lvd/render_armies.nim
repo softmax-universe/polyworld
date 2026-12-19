@@ -14,24 +14,24 @@ import upgrade_poster_rows
 const Width = 800
 const Height = 300
 
-type Target = object
-  framebuffer, color, depth: GLuint
+type Target* = object
+  framebuffer*, color, depth: GLuint
 
-proc createTarget(): Target =
+proc createTarget*(width = Width, height = Height): Target =
   glGenFramebuffers(1, result.framebuffer.addr)
   glBindFramebuffer(GL_FRAMEBUFFER, result.framebuffer)
   glGenRenderbuffers(1, result.color.addr)
   glBindRenderbuffer(GL_RENDERBUFFER, result.color)
-  glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, Width, Height)
+  glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width.GLsizei, height.GLsizei)
   glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, result.color)
   glGenRenderbuffers(1, result.depth.addr)
   glBindRenderbuffer(GL_RENDERBUFFER, result.depth)
-  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, Width, Height)
+  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width.GLsizei, height.GLsizei)
   glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, result.depth)
   doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
   glBindFramebuffer(GL_FRAMEBUFFER, 0)
 
-proc close(target: var Target) =
+proc close*(target: var Target) =
   glDeleteRenderbuffers(1, target.depth.addr)
   glDeleteRenderbuffers(1, target.color.addr)
   glDeleteFramebuffers(1, target.framebuffer.addr)
@@ -244,4 +244,5 @@ proc main() =
         window.swapBuffers()
         pollEvents()
       echo path
-main()
+when isMainModule:
+  main()

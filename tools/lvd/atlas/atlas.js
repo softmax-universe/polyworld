@@ -1,8 +1,9 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const db = window.BATTLES, battles = db.cases, builds = db.openings.goals, all = battles.concat(builds), film = $('film');
+const arenaSize = db.arenaWidth+'×'+db.arenaHeight;
 const groups = ['All battles','Tier I','Tier II','Tier III','Upgrades'];
-const mediaURL=(id,ext)=>'media/'+id+'.'+ext+(id.startsWith('build-')||location.protocol==='file:'?'':'?arena='+db.arenaSide);
+const mediaURL=(id,ext)=>'media/'+id+'.'+ext+(id.startsWith('build-')||location.protocol==='file:'?'':'?arena='+db.arenaWidth+'x'+db.arenaHeight);
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>';
 const fmt = n => n.toLocaleString('en-US');
 const time = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -195,7 +196,7 @@ function pick(c,autoplay=false,scroll=false,save=true){
     renderBuild(c);
   }else{
   $('details').innerHTML=icon('data')+'Trial breakdown'+icon('arrow');
-  $('context').innerHTML=groups[c.group]+' <i></i> '+topic(c)+' <i></i> '+db.arenaSide+'×'+db.arenaSide;
+  $('context').innerHTML=groups[c.group]+' <i></i> '+topic(c)+' <i></i> '+arenaSize;
   let left=shorthand(c.a),right=shorthand(c.b);
   if(c.a.research){left=cardname(c.a);right=cardname(c.b)}
   $('title').innerHTML=left+' <em>vs</em> '+right;
@@ -262,11 +263,11 @@ function modal(title,html){
 }
 function explainMethod(){
   modal('How it works','<h3>Counter chart</h3><p>Results arrows point from the side that won at least 75% of trials toward its opponent. Goals show which side the rule asks to win or hold. Two arrowheads mean different army sizes favor opposite sides. A dotted line without an arrow means neither side reached the win threshold. Select a pair to check the armies, costs and videos. Mixed groups and upgrades cannot establish a direct counter. Summons fight after their casters withdraw.</p>'+
-    '<h3>Read the recording</h3><p>A green check and border mean the recorded trial met the goal. A red cross and border mean it missed. The filter follows the recording. Blue is the side being tested. A win requires eliminating the opposing force. Holding allows a draw or timeout. Field battles take place in a '+db.arenaSide+' × '+db.arenaSide+' arena. The gold line marks the boundary. A timeout never counts as a field win.</p>'+
+    '<h3>Read the recording</h3><p>A green check and border mean the recorded trial met the goal. A red cross and border mean it missed. The filter follows the recording. Blue is the side being tested. A win requires eliminating the opposing force. Holding allows a draw or timeout. Field battles take place in a '+arenaSize+' arena. The gold line marks the boundary. A timeout never counts as a field win.</p>'+
     '<h3>Compare all 16 trials</h3><p>Each battle has one video, the first trial with seed 1 and blue on the left. The bars cover eight seeds played from both sides. Each segment is a blue win, purple win or a gray draw or timeout. The separate sample result requires 12 of 16 trials to meet the tier goal. A single recording can differ from that result.</p>'+
     '<h3>Upgrade comparisons</h3><p>The ten cells use the army sizes from the upgrade poster. Upgraded units face extra troops of similar cost. Nine wins are needed for a majority. The two Rider speed comparisons show the change in speed alongside the fight, with no overall win threshold. Costs count one wood as half a gold.</p>'+
     '<h3>Build orders</h3><p>These are the fastest completed openings among the poster’s shortlisted one- and two-Hall plans replayed on Battle Map, seed 42, with an idle opponent. Click a step to pause there. Show completions to see when training, research and construction finish. Times use the game clock.</p>'+
-    '<p>Space pauses the video. Arrow keys seek. F toggles fullscreen.</p><a href="battles.csv?v=4" download>Download '+fmt(battles.length*db.seeds*2)+' trials as CSV ↓</a>');
+    '<p>Space pauses the video. Arrow keys seek. F toggles fullscreen.</p><a href="battles.csv?v=5" download>Download '+fmt(battles.length*db.seeds*2)+' trials as CSV ↓</a>');
 }
 function breakdown(){
   if(selected.build){buildDetails(selected);return}

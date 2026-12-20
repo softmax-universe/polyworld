@@ -32,11 +32,14 @@ proc screen(matrix: Mat4, point: Vec3): Vec2 =
 proc paintBoundary(im: Image, vp: Mat4) =
   ## Project tile edges, not tile centers, so the line follows the visible field.
   const
-    lo = (ArenaLow - ArenaCenter).float32
-    hi = (ArenaHigh + 1 - ArenaCenter).float32
+    left = (ArenaMinX - ArenaCenter).float32
+    right = (ArenaMaxX + 1 - ArenaCenter).float32
+    top = (ArenaMinY - ArenaCenter).float32
+    bottom = (ArenaMaxY + 1 - ArenaCenter).float32
   let ctx = newContext(im)
   ctx.beginPath()
-  for i, point in [vec3(lo, 0, lo), vec3(hi, 0, lo), vec3(hi, 0, hi), vec3(lo, 0, hi)]:
+  for i, point in [vec3(left, 0, top), vec3(right, 0, top),
+      vec3(right, 0, bottom), vec3(left, 0, bottom)]:
     let p = screen(vp, point)
     if i == 0: ctx.moveTo(p.x, p.y)
     else: ctx.lineTo(p.x, p.y)
@@ -294,7 +297,8 @@ proc capture(source, output: string, chosen: seq[string], openings: bool) =
     if openings: video["state"] = goal["run"]["finalStateHash"]
     else:
       video["row"] = %row
-      video["arenaSide"] = %ArenaSide
+      video["arenaWidth"] = %ArenaWidth
+      video["arenaHeight"] = %ArenaHeight
     writeFile(path & ".json", $video)
     echo label, " ", frames, " frames at ", stride, "x"
     flushFile(stdout)

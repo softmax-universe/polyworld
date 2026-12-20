@@ -5,17 +5,18 @@ import ../tools/lvd/[arena_bounds, balance_rules, battle_catalog, build_order_si
 
 proc checkTrial(label: string, mirror: int) =
   var last = -1
-  var reachedEdge = false
+  var furthestArcher = 0'i32
   let recorded = observeBattle(label, 1, mirror, proc(w: World) =
     doAssert w.tick == last + 1
     last = w.tick.int
     if w.tick == 0:
       for y in 0'i32 ..< w.map.side:
         for x in 0'i32 ..< w.map.side:
-          doAssert w.terrainOpen(x, y) == (x in ArenaLow..ArenaHigh and y in ArenaLow..ArenaHigh)
+          doAssert w.terrainOpen(x, y) == (x in ArenaMinX..ArenaMaxX and y in ArenaMinY..ArenaMaxY)
     for unit in w.units:
       doAssert w.terrainOpen(unit.tile.x, unit.tile.y)
-      if unit.kind == ArcherUnit and unit.tile.x in [ArenaLow, ArenaHigh]: reachedEdge = true
+      if unit.kind == ArcherUnit:
+        furthestArcher = max(furthestArcher, abs(unit.tile.x.int32 - ArenaCenter))
       if unit.kind in {MageUnit, ClericUnit} and unit.holdFire:
         doAssert w.tick <= SpellWindupTicks
   )
@@ -24,7 +25,12 @@ proc checkTrial(label: string, mirror: int) =
   let seconds = parseFloat(recorded.split(',')[15])
   doAssert abs(seconds - last.float / TickRate.float) < 0.006
   if label in ["archers7-soldiers8-u0","soldiers17-archers7-u0"]:
-    doAssert reachedEdge and recorded.split(',')[14] in ["A", "B"]
+    # Archers retreat past the old square. A larger force may catch the
+    # last archer just before the wall.
+    doAssert furthestArcher > ArenaHeight div 2
+    if label == "archers7-soldiers8-u0":
+      doAssert furthestArcher == ArenaWidth div 2
+    doAssert recorded.split(',')[14] in ["A", "B"]
 
 for mirror in 0..1:
   checkTrial("archers7-soldiers8-u0", mirror)

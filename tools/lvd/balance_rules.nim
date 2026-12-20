@@ -402,17 +402,17 @@ proc battleWorld(s: Scenario, seed: int32): World =
   result = trafficFixture(0, "open", withMine = false).world
   result.protectArenaHalls()
   result.rng = initRng(seed)
-  var radius = ArenaRadius
-  # Oversized price sweeps may need extra ranks. All Atlas armies fit 19x19.
+  var halfWidth = ArenaWidth div 2
+  # Oversized price sweeps may need extra ranks along the deployment axis.
   for army in [s.a, s.b]:
     let back = if army.kind in {GuardTowers, CannonTowers}:
         ((army.count - 1) div 6 * 3).int32
-      else: ((army.count - 1) div ArenaSide.int).int32 + ord(army.healers > 0).int32
-    radius = max(radius, FrontDepth + back)
-  doAssert radius <= 27, "Army exceeds the fixture capacity: " & s.label
+      else: ((army.count - 1) div ArenaHeight.int).int32 + ord(army.healers > 0).int32
+    halfWidth = max(halfWidth, FrontDepth + back)
+  doAssert halfWidth <= 27, "Army exceeds the fixture capacity: " & s.label
   for y in 0'i32 ..< result.map.side:
     for x in 0'i32 ..< result.map.side:
-      if abs(x - ArenaCenter) > radius or abs(y - ArenaCenter) > radius:
+      if abs(x - ArenaCenter) > halfWidth or y notin ArenaMinY..ArenaMaxY:
         result.map.passable[result.map.tileIndex(x, y)] = 0
 
 proc prepareLineMatch*(label: string, seed: int32): World =
@@ -455,7 +455,7 @@ proc regroupIdle(w: World) =
   ## Give no information about enemy positions and leave active orders alone.
   for unit in w.units:
     if unit.hp > 0 and unit.state == UnitIdle and not unit.holdFire:
-      let x = if unit.tile.x < ArenaCenter: ArenaHigh - 1 else: ArenaLow + 1
+      let x = if unit.tile.x < ArenaCenter: ArenaMaxX - 1 else: ArenaMinX + 1
       discard w.applyAttackMove(unit.owner, unit.id, x, ArenaCenter)
 
 proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false,
@@ -490,8 +490,8 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false,
       continue
     if a.kind == Necrolytes and not a.isSummoner:
       w.players[owner].researchLevels[FleshBindResearch] = 1
-    let ranks = (ArenaRadius - FrontDepth + 1).int - ord(a.healers > 0)
-    let width = clamp((a.count + ranks - 1) div ranks, 7, ArenaSide.int)
+    let ranks = FormationRanks - ord(a.healers > 0)
+    let width = clamp((a.count + ranks - 1) div ranks, 7, ArenaHeight.int)
     for rank in 0 ..< a.count:
       if a.kind <= Necrolytes:
         var lane = if a.corpses > 0: (rank - (a.count - 1) div 2).int32

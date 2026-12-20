@@ -154,7 +154,7 @@ proc page(): string =
     <>link(rel="stylesheet", href="atlas.css?v=2"),
     <>link(rel="stylesheet", href="counters.css?v=3"))
   for name in ["battles", "openings", "counters", "atlas"]:
-    head.add <>script(src=name & ".js?v=4", Defer="", newText(""))
+    head.add <>script(src=name & ".js?v=5", Defer="", newText(""))
   let body = <>body(sprites(), navigation(),
     <>main(class="wrap",
       <>noscript(newText("Enable JavaScript to explore the battle recordings.")),

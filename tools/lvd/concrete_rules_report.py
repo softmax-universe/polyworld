@@ -313,7 +313,7 @@ def render_html(report):
         f'<p>{revision_summary(report)} · {battles:,} active battles · {cells} matchup cells</p>',
         '<p><a href="rules-table.html">Balance rules</a> · <a href="poster.png">Archived combined poster</a> · <a href="battles.csv">Raw battles</a> · <a href="rules.json">Rule definitions</a> · <a href="report.json">Validated results</a></p>',
         '<details class="note"><summary>Test conditions and scoring</summary>',
-        '<p>Fixed formations fight in a 19×19 arena across eight seeds and both faction assignments. The arena excludes new production, reinforcements and tower repairs. Auto Heal, archer kiting and catapult dodging are enabled. Summoners cast once at full mana and leave.</p>',
+        '<p>Fixed formations fight in a 29×19 arena across eight seeds and both faction assignments. The arena excludes new production, reinforcements and tower repairs. Auto Heal, archer kiting and catapult dodging are enabled. Summoners cast once at full mana and leave.</p>',
         '<p>PASS means at least 75% observed success. “Uncertain” marks an interval that crosses 75%. A hold permits a draw or timeout. A win requires elimination.</p>',
         '<p>Wood counts as half gold. Existing infrastructure and research are included only where a matchup explicitly charges for them. U0/U1/U2 refer to passive upgrades.</p>',
         '<p>Displayed Tier 3 matches use fixed formations and current fielded-army prices. One-time spell unlocks are already owned and listed separately.</p>',

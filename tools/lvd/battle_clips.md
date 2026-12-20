@@ -31,9 +31,11 @@ fight, with separate recordings for each budget. Mixed formations and upgrades
 do not establish counters. The Results layer uses the tier threshold on wins,
 while Goals follows the test's objective of elimination or tower defense.
 
-Battle trials use a 19×19 walkable field centered on tile 40. The dark margin
-and gold line in recordings mark the actual movement boundary. Archers can
-fire while retreating until they reach the edge. Summoners leave the board
+Battle trials use a field 29 tiles wide and 19 tiles high, centered on tile
+(40, 40). The extra five tiles on each side give armies room to retreat
+without moving their starting formations. The dark margin and gold line
+in recordings mark the actual movement boundary. Archers can fire while
+retreating until they reach the edge. Summoners leave the board
 after casting. After six seconds without a change in army HP, idle fighters
 sweep back across the middle to regain contact. Only tower defenses can pass
 with a draw or a timeout. Build orders retain their original map.

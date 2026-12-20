@@ -115,7 +115,8 @@ proc catalog*(root: string): JsonNode =
       let key = spec["id"].getStr
       doAssert key notin specs
       specs[key] = spec
-  result = %*{"version": ReplayGameVersion, "tickRate": TickRate, "seeds": seeds, "arenaSide": ArenaSide,
+  result = %*{"version": ReplayGameVersion, "tickRate": TickRate, "seeds": seeds,
+    "arenaWidth": ArenaWidth, "arenaHeight": ArenaHeight,
     "target": manifest["pass_rate"], "cases": []}
   for key, spec in specs:
     let goal = spec["goal"].getStr
@@ -127,7 +128,8 @@ proc catalog*(root: string): JsonNode =
         path = root / "site" / "media" / label
         movie = parseFile(path & ".json")
       doAssert getFileSize(path & ".mp4") > 0 and getFileSize(path & ".png") > 0
-      doAssert movie["arenaSide"].getInt == ArenaSide, "Wrong arena for " & label
+      doAssert movie{"arenaWidth"}.getInt == ArenaWidth and
+        movie{"arenaHeight"}.getInt == ArenaHeight, "Wrong arena for " & label
       var
         trials = newJArray()
         pairs: HashSet[(int, int)]

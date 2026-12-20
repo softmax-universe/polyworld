@@ -55,9 +55,7 @@ proc spawnMatchupLines*(w: World, owner: int32, roster, opponent: MatchupRoster)
       result.add id
 
 proc moveInRank(w: World, unit: Unit, destination: FixedVec2) =
-  let lo = fixed(ArenaLow) + FixedHalf
-  let hi = fixed(ArenaHigh) + FixedHalf
-  let post = clamp(destination, fixedVec2(lo, lo), fixedVec2(hi, hi))
+  let post = clampToArena(destination)
   if length(post - unit.body.pos) < 0.22'fx: return
   if unit.state == UnitMoving and unit.hasGoal:
     let goal = fixedVec2(fixed(unit.goal.x.int32) + FixedHalf,

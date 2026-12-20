@@ -105,7 +105,8 @@ await page.locator('#toggle').click();
 await page.locator('#battlesTab').click();
 assert.equal(await page.locator('.card').count(),48);
 assert.equal(await page.locator('#featured.fail').count(),await page.evaluate(()=>Number(!battles[0].trials[0][6])));
-assert(await page.evaluate(()=>BATTLES.arenaSide===19&&battles.every(c=>
+assert.match(await page.locator('#context').textContent(),/29×19/);
+assert(await page.evaluate(()=>BATTLES.arenaWidth===29&&BATTLES.arenaHeight===19&&battles.every(c=>
   c.goal==='holdA'?c.a.kind.endsWith('Towers'):c.goal==='winA'&&c.trials.every(t=>t[6]===(t[2]==='A')))));
 await page.locator('#countersTab').click();
 assert.equal(await page.locator('#featured').isVisible(),false);

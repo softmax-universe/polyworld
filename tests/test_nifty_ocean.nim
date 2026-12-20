@@ -29,10 +29,12 @@ suite "Nifty ocean":
   test "fly, pause, change sky and preserve state on reload":
     let vm = initNiftyVm("examples/nifty_poseidon/game", [], requireNative = true)
     defer: vm.close()
-    vm.step(FrameInput(dtMilli: 40, pressed: {MouseRight,KeyP,KeyT,KeyEqual}))
     let o = vm.ocean
-    check o.golden and o.palette == 0
+    check o.golden and o.palette == 1
     check o.sun == vec3(122.8,11.2,1.15)
+    vm.step(FrameInput(dtMilli: 40, pressed: {MouseRight,KeyP,KeyT,KeyEqual}))
+    check not o.golden and o.palette == 0
+    check o.sun == vec3(122.6,51.5,1.45)
     check o.chop == 2.3'f32
     check vm.graph.captureRequest == StartCapture
     let start = o.eye
@@ -47,11 +49,12 @@ suite "Nifty ocean":
     check vm.reload().ok
     vm.step(FrameInput(dtMilli: 40))
     check vm.ocean.eye == o.eye
-    check vm.ocean.golden and vm.ocean.dt == 0
+    check not vm.ocean.golden and vm.ocean.dt == 0
     vm.step(FrameInput(pressed: {Key5,KeySpace}, dtMilli: 40))
     check vm.ocean.dt > 0
     check vm.ocean.forward.x > 0.8
     check vm.reload(preserveState = false).ok
     vm.step(FrameInput(dtMilli: 40))
     check vm.ocean.eye == start
-    check not vm.ocean.golden and vm.ocean.palette == 1
+    check vm.ocean.golden and vm.ocean.palette == 1
+    check vm.ocean.sun == vec3(122.8,11.2,1.15)

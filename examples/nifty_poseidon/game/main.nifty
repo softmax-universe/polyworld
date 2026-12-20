@@ -110,7 +110,7 @@ proc controls() =
 thread main() =
   if setupFrame:
     loadOcean(Midday, Sunset)
-    sky = 0
+    sky = 1
     blue = 1
     wind = 105
     direction = 45
@@ -128,5 +128,6 @@ thread main() =
     detail = 10
     scatter = 100
     lighting()
+    oceanLighting(sky, blue, azimuth, elevation, power)
   else:
     controls()

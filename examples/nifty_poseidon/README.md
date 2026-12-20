@@ -17,8 +17,8 @@ nim c --nimcache:tmp/cache_engine -o:tmp/polyworld_nifty tools/polyworld_nifty.n
 ./tmp/polyworld_nifty examples/nifty_poseidon/game --require-native --windowSize 1600x900
 ```
 
-Start with **T**, then **5**, to look across the golden hour reflections.
-Try **P** to see the same light on tropical water.
+Poseidon starts in Golden Hour. Press **5** to face the sun and its
+reflections, **T** to switch to midday, or **P** to try tropical water.
 
 | Control | Action |
 | --- | --- |

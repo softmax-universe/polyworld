@@ -25,7 +25,7 @@ proc main() =
   for frame in 0..<600:
     var keys: set[Button]
     case frame
-    of 120: keys = {Key3,KeyP}
+    of 120: keys = {Key3,KeyP,KeyT}
     of 240: keys = {Key2,KeyT}
     of 360: keys = {Key5,KeyP}
     of 510: keys = {Key1,KeyT}

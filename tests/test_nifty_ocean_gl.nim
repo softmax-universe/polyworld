@@ -43,7 +43,7 @@ proc main() =
     if last != nil: doAssert changed > img.data.len div 8, name
     last = img
   for i in 1..99: render({},40,ivec2(0))
-  capture("under",{Key4},40)
+  capture("under",{KeyT,Key4},40)
   for i in 1..99: render({},40,ivec2(0))
   capture("swell",{Key1},40)
   capture("sun",{KeyT,Key5})

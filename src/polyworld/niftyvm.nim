@@ -432,7 +432,7 @@ proc buildMainHost(target: BindingTarget): Host =
       s.mode = StationMode(a[0])
       s.advance(milliToFloat(clamp(i.dtMilli, 0, 100)), movement, mouse,
         i.keySprint != 0, KeyC in i.down)
-      let (eye, at) = s.lens()
+      let (eye, at, _) = s.lens()
       vm.scene.camera = CameraState(configured: true, eyeX: eye.x, eyeY: eye.y,
         eyeZ: eye.z, targetX: at.x, targetY: at.y, targetZ: at.z)
       0, workUnits = 2000)

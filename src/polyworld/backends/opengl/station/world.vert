@@ -6,7 +6,7 @@ layout(location=3) in vec4 tint;
 layout(location=4) in vec3 instanceOffset;
 uniform mat4 vp;
 uniform vec3 offset;
-uniform float time, clipFloor;
+uniform float time;
 uniform bool sway;
 out vec3 pos, geom;
 out vec2 st;
@@ -24,5 +24,4 @@ void main(){
   st = uv;
   paint = tint;
   gl_Position = vp * vec4(pos,1.);
-  gl_ClipDistance[0] = pos.y - clipFloor;
 }

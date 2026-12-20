@@ -1,6 +1,6 @@
 ## Native station passes. All shader code ships with Polyworld. The art pack
 ## supplies only the bounded mesh, texture and probe streams.
-import std/[math, tables]
+import std/[math, options, tables]
 import vmath, passapi
 import ../../[stations, niftypack]
 
@@ -16,11 +16,13 @@ type
     station: Station
     textures: seq[GLuint]
     probes: array[2, GLuint]
+    environments: array[StationMode, GLuint]
     batches: array[3, seq[Batch]]
-    solid, sky, depth, film, temporal: ShaderProgram
+    solid, sky, depth, film, temporal, blur, prefilter, water, occlusion: ShaderProgram
     triangle: GLuint
-    shadow, hdr, tracks, puddles: Surface
+    shadow, hdr, flooded, contactShadows: Surface
     history: array[2, Surface]
+    bloom: array[5, Surface]
     previousVP: Mat4
     previousMode: StationMode
     sample: int
@@ -35,8 +37,13 @@ const
   Light = "#version 410 core\n" & staticRead("station/light.glsl") & "\n"
   WorldFragment = Light & staticRead("station/world.frag")
   SkyFragment = Light & staticRead("station/sky.frag")
-  FilmFragment = Light & staticRead("station/film.frag")
+  Contact = Light & staticRead("station/contact.glsl") & "\n"
+  FilmFragment = Contact & staticRead("station/film.frag")
+  WaterFragment = Contact & staticRead("station/water.frag")
+  OcclusionFragment = staticRead("station/occlusion.frag")
   TemporalFragment = Light & staticRead("station/temporal.frag")
+  BlurFragment = staticRead("station/blur.frag")
+  PrefilterFragment = staticRead("station/prefilter.frag")
   DepthFragment = staticRead("station/depth.frag")
 
 proc destroy(t: var Surface) =
@@ -54,13 +61,17 @@ proc close*(r: var StationRenderer) =
   if r.textures.len > 0:
     glDeleteTextures(r.textures.len.GLsizei, r.textures[0].addr)
   glDeleteTextures(2, r.probes[0].addr)
+  glDeleteTextures(r.environments.len.GLsizei, r.environments[Sunset].addr)
   glDeleteVertexArrays(1, r.triangle.addr)
   r.hdr.destroy()
-  r.tracks.destroy()
-  r.puddles.destroy()
+  r.flooded.destroy()
+  r.contactShadows.destroy()
   r.shadow.destroy()
   for t in r.history.mitems: t.destroy()
-  for shader in [r.solid, r.sky, r.depth, r.film, r.temporal]: shader.destroy()
+  for t in r.bloom.mitems: t.destroy()
+  for shader in [r.solid, r.sky, r.depth, r.film, r.temporal, r.blur, r.prefilter,
+                 r.water, r.occlusion]:
+    shader.destroy()
   r = StationRenderer()
 
 proc setupTexture(id: GLuint, filter: GLint, repeat = false, target = GL_TEXTURE_2D) =
@@ -72,7 +83,8 @@ proc setupTexture(id: GLuint, filter: GLint, repeat = false, target = GL_TEXTURE
   glTexParameteri(target, GL_TEXTURE_MAG_FILTER,
     (if filter == GL_NEAREST: GL_NEAREST else: GL_LINEAR).GLint)
 
-proc resize(t: var Surface, size: IVec2, shadow = false, withDepth = true) =
+proc resize(t: var Surface, size: IVec2, shadow = false, withDepth = true,
+            format = GL_RGBA16F) =
   if t.size == size: return
   t.destroy()
   t.size = size
@@ -92,7 +104,7 @@ proc resize(t: var Surface, size: IVec2, shadow = false, withDepth = true) =
   else:
     glGenTextures(1, t.color.addr)
     setupTexture(t.color, GL_LINEAR)
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F.GLint, size.x, size.y,
+    glTexImage2D(GL_TEXTURE_2D, 0, format.GLint, size.x, size.y,
       0, GL_RGBA, cGL_FLOAT, nil)
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.color, 0)
   require(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE, "render target")
@@ -173,6 +185,10 @@ proc prepare(r: var StationRenderer, s: Station, pack: PackBundle) =
   r.sky = newProgram(ScreenVertex, SkyFragment)
   r.film = newProgram(ScreenVertex, FilmFragment)
   r.temporal = newProgram(ScreenVertex, TemporalFragment)
+  r.blur = newProgram(ScreenVertex, BlurFragment)
+  r.prefilter = newProgram(ScreenVertex, PrefilterFragment)
+  r.water = newProgram(ScreenVertex, WaterFragment)
+  r.occlusion = newProgram(ScreenVertex, OcclusionFragment)
   glGenVertexArrays(1, r.triangle.addr)
   r.textures.setLen(s.model.textures.len)
   glGenTextures(r.textures.len.GLsizei, r.textures[0].addr)
@@ -254,6 +270,10 @@ proc geometry(r: StationRenderer, layer: int, depthOnly, transparent: bool) =
       p.set("roughness", m.roughness)
       p.set("ao", m.ao)
       p.set("emissionMap", m.emissionMap)
+      p.set("litWindows", m.lightMap.isSome)
+      if m.lightMap.isSome: p.sampler("windowLight", 13, r.textures[m.lightMap.get])
+      p.set("hasOrm", m.ormMap.isSome)
+      if m.ormMap.isSome: p.sampler("orm", 14, r.textures[m.ormMap.get])
       p.set("packedRoughness", m.packedRoughness)
       p.set("paintGlow", m.paintGlow)
       p.set("organic", m.organic)
@@ -279,16 +299,14 @@ proc fullscreen(r: StationRenderer) =
   glDrawArrays(GL_TRIANGLES, 0, 3)
 
 proc drawView(r: StationRenderer, target: Surface, layer: int, vp: Mat4,
-              eye: Vec3, clip = -1000'f32) =
+              eye: Vec3) =
   target.begin()
-  let mirror = clip > -1000
-  if mirror:
-    glFrontFace(GL_CW)
-    glEnable(GL_CLIP_DISTANCE0)
   r.common(r.solid, vp, eye)
-  r.solid.set("clipFloor", clip)
   r.solid.set("nose", r.nose)
   r.solid.sampler("probes", 4, r.probes[layer], GL_TEXTURE_3D)
+  let env = r.environments[r.station.mode]
+  r.solid.sampler("environment", 12, env, GL_TEXTURE_CUBE_MAP)
+  r.solid.set("capturing", env == 0)
   for index, key in ["asphalt_02", "scuffs", "erosion", "concrete_moss", "rusty_metal_04",
       "forest_floor", "bank"]:
     r.solid.sampler(["aggregate", "scuffs", "erosion", "moss", "rust", "litter", "bank"][index],
@@ -296,10 +314,8 @@ proc drawView(r: StationRenderer, target: Surface, layer: int, vp: Mat4,
   let train = layer == 0 and r.nose < 420
   r.geometry(layer, false, false)
   if train: r.geometry(2, false, false)
-  glDisable(GL_CLIP_DISTANCE0)
   r.common(r.sky, vp, eye)
   r.fullscreen()
-  if mirror: glEnable(GL_CLIP_DISTANCE0)
   glUseProgram(r.solid.handle)
   glEnable(GL_BLEND)
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
@@ -308,8 +324,55 @@ proc drawView(r: StationRenderer, target: Surface, layer: int, vp: Mat4,
   if train: r.geometry(2, false, true)
   glDepthMask(GL_TRUE)
   glDisable(GL_BLEND)
-  glDisable(GL_CLIP_DISTANCE0)
-  glFrontFace(GL_CCW)
+
+proc captureEnvironment(r: var StationRenderer, layer: int) =
+  ## Capture all six directions from the original probe position, before
+  ## the moving train. The source cube is temporary, the filtered cube stays.
+  const
+    origin = vec3(2, 1.57, 8.4)
+    directions = [vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0),
+                  vec3(0,0,1), vec3(0,0,-1)]
+    up = [vec3(0,-1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1),
+          vec3(0,-1,0), vec3(0,-1,0)]
+  var
+    scratch: Surface
+    raw, filtered: GLuint
+    directionsVP: array[6, Mat4]
+  let oldNose = r.nose
+  r.nose = 500
+  defer:
+    r.nose = oldNose
+    scratch.destroy()
+    glDeleteTextures(1, raw.addr)
+  scratch.resize(ivec2(384, 384))
+  glGenTextures(1, raw.addr)
+  glGenTextures(1, filtered.addr)
+  setupTexture(raw, GL_LINEAR_MIPMAP_LINEAR, target = GL_TEXTURE_CUBE_MAP)
+  for i, dir in directions:
+    let proj = perspective(90'f32, 1, 0.05, 385)
+    directionsVP[i] = proj * lookAt(vec3(0), dir, up[i])
+    r.drawView(scratch, layer, proj * lookAt(origin, origin+dir, up[i]), origin)
+    glActiveTexture(GL_TEXTURE0)
+    glBindTexture(GL_TEXTURE_CUBE_MAP, raw)
+    glCopyTexImage2D((GL_TEXTURE_CUBE_MAP_POSITIVE_X.uint32 + i.uint32).GLenum, 0,
+      GL_RGBA16F, 0, 0, 384, 384, 0)
+  glGenerateMipmap(GL_TEXTURE_CUBE_MAP)
+  glDisable(GL_DEPTH_TEST)
+  glUseProgram(r.prefilter.handle)
+  r.prefilter.sampler("environment", 0, raw, GL_TEXTURE_CUBE_MAP)
+  glActiveTexture(GL_TEXTURE1)
+  setupTexture(filtered, GL_LINEAR_MIPMAP_LINEAR, target = GL_TEXTURE_CUBE_MAP)
+  glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, 5)
+  for level in 0..5:
+    let width = (256 shr level).GLsizei
+    glViewport(0, 0, width, width)
+    r.prefilter.set("roughness", 1 - sqrt(1 - level.float32 / 5))
+    for i, vp in directionsVP:
+      r.prefilter.set("invVP", inverse(vp))
+      r.fullscreen()
+      glCopyTexImage2D((GL_TEXTURE_CUBE_MAP_POSITIVE_X.uint32 + i.uint32).GLenum, level.GLint,
+        GL_RGBA16F, 0, 0, width, width, 0)
+  r.environments[r.station.mode] = filtered
 
 proc drawStation*(r: var StationRenderer, s: Station, pack: PackBundle,
                   size: IVec2, output: GLuint) =
@@ -326,11 +389,11 @@ proc drawStation*(r: var StationRenderer, s: Station, pack: PackBundle,
     r.prepare(s, pack)
   let
     layer = int(s.mode == Summer)
-    (eye, at) = s.lens()
+    (eye, at, up) = s.lens()
     aspect = size.x.float32/size.y.float32
-    fov = if aspect >= 1: clamp(68-(aspect-1)*9, 52'f32, 67'f32)
-          else: clamp(68+(1-aspect)*28, 67'f32, 84'f32)
-    camera = perspective(fov, aspect, 0.045'f32, 420'f32)*lookAt(eye, at, vec3(0, 1, 0))
+    fov = stationFov(aspect)
+    projection = perspective(fov, aspect, 0.045'f32, 420'f32)
+    camera = projection*lookAt(eye, at, up)
   if size != r.hdr.size or r.previousMode != s.mode:
     r.sample = 0
   const halton = [(0.5, 1/3), (0.25, 2/3), (0.75, 1/9), (0.125, 4/9),
@@ -340,11 +403,15 @@ proc drawStation*(r: var StationRenderer, s: Station, pack: PackBundle,
     jitter = vec2((jx-0.5).float32, (jy-0.5).float32)/size.vec2
     vp = translate(vec3(jitter.x*2, jitter.y*2, 0))*camera
     index = r.sample mod 2
-  for t in r.history.mitems: t.resize(size, withDepth = false)
+  for t in r.history.mitems: t.resize(size, withDepth = false, format = GL_R11F_G11F_B10F)
   r.hdr.resize(size)
   r.nose = ((s.seconds+7) mod 58'f32)*14.85'f32-180
   glDisable(GL_SCISSOR_TEST)
   glDisable(GL_STENCIL_TEST)
+  let seamless = glIsEnabled(GL_TEXTURE_CUBE_MAP_SEAMLESS)
+  glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS)
+  defer:
+    if seamless == GL_FALSE: glDisable(GL_TEXTURE_CUBE_MAP_SEAMLESS)
   glCullFace(GL_BACK)
   glFrontFace(GL_CCW)
   if r.shadowScene != layer:
@@ -355,18 +422,39 @@ proc drawStation*(r: var StationRenderer, s: Station, pack: PackBundle,
     r.shadow.begin()
     glUseProgram(r.depth.handle)
     r.depth.set("vp", r.lightVP)
+    # Three.js casts the backs of front-sided solids into the shadow map.
+    glCullFace(GL_FRONT)
     r.geometry(layer, true, false)
+    glCullFace(GL_BACK)
     r.shadowScene = layer
-  if layer == 1:
-    let halfSize = ivec2(max(1, size.x div 2), max(1, size.y div 2))
-    r.tracks.resize(halfSize)
-    r.puddles.resize(halfSize)
-    for level in [-0.5'f32, 0.008'f32]:
-      let mirror = translate(vec3(0, level*2, 0))*scale(vec3(1, -1, 1))
-      r.drawView(if level < 0: r.tracks else: r.puddles, layer, vp*mirror,
-        vec3(eye.x, 2*level-eye.y, eye.z), level)
+  if r.environments[s.mode] == 0:
+    r.captureEnvironment(layer)
   r.drawView(r.hdr, layer, vp, eye)
   glDisable(GL_DEPTH_TEST)
+  let halfSize = ivec2((size.x+1) div 2, (size.y+1) div 2)
+  r.contactShadows.resize(halfSize, withDepth = false, format = GL_RG16F)
+  glBindFramebuffer(GL_FRAMEBUFFER, r.contactShadows.fbo)
+  glViewport(0, 0, halfSize.x, halfSize.y)
+  glUseProgram(r.occlusion.handle)
+  glUniform2f(r.occlusion.loc("projScale"), 1/projection[0,0], 1/projection[1,1])
+  r.occlusion.sampler("depthMap", 0, r.hdr.depth)
+  r.fullscreen()
+  glViewport(0, 0, size.x, size.y)
+  if layer == 1:
+    # Resolve reflections before TAA so subpixel ripples accumulate with the scene.
+    r.flooded.resize(size, withDepth = false)
+    glBindFramebuffer(GL_FRAMEBUFFER, r.flooded.fbo)
+    r.common(r.water, camera, eye)
+    r.water.sampler("frame", 0, r.hdr.color)
+    r.water.sampler("depthMap", 1, r.hdr.depth)
+    r.water.sampler("environment", 4, r.environments[s.mode], GL_TEXTURE_CUBE_MAP)
+    r.water.sampler("erosion", 5, r.surface("erosion"))
+    r.water.sampler("waves", 6, r.surface("waves"))
+    r.water.sampler("bank", 7, r.surface("bank"))
+    r.water.sampler("occlusion", 8, r.contactShadows.color)
+    glUniform3fv(r.water.loc("steps"), s.footsteps.len.GLsizei,
+      cast[ptr GLfloat](s.footsteps[0].addr))
+    r.fullscreen()
   glBindFramebuffer(GL_FRAMEBUFFER, r.history[index].fbo)
   let taa = r.temporal
   glUseProgram(taa.handle)
@@ -374,23 +462,30 @@ proc drawStation*(r: var StationRenderer, s: Station, pack: PackBundle,
   taa.set("previousVP", r.previousVP)
   taa.set("reset", r.sample == 0)
   glUniform2f(taa.loc("jitter"), jitter.x, jitter.y)
-  taa.sampler("frame", 0, r.hdr.color)
+  taa.sampler("frame", 0, if layer == 1: r.flooded.color else: r.hdr.color)
   taa.sampler("depthMap", 1, r.hdr.depth)
   taa.sampler("history", 2, r.history[1-index].color)
   r.fullscreen()
   r.previousVP = camera
   r.previousMode = s.mode
   inc r.sample
+  var source = r.history[index]
+  glUseProgram(r.blur.handle)
+  for i, t in r.bloom.mpairs:
+    t.resize(ivec2(max(1, source.size.x div 2), max(1, source.size.y div 2)),
+      withDepth = false, format = GL_R11F_G11F_B10F)
+    glBindFramebuffer(GL_FRAMEBUFFER, t.fbo)
+    glViewport(0, 0, t.size.x, t.size.y)
+    r.blur.sampler("source", 0, source.color)
+    r.blur.set("first", i == 0)
+    r.fullscreen()
+    source = t
   glBindFramebuffer(GL_FRAMEBUFFER, output)
-  r.common(r.film, vp, eye)
+  glViewport(0, 0, size.x, size.y)
+  r.common(r.film, camera, eye)
   r.film.sampler("frame", 0, r.history[index].color)
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR.GLint)
-  glGenerateMipmap(GL_TEXTURE_2D)
+  for i, t in r.bloom:
+    r.film.sampler("blur" & $i, 8+i, t.color)
   r.film.sampler("depthMap", 1, r.hdr.depth)
-  r.film.sampler("trackMirror", 4, r.tracks.color)
-  r.film.sampler("puddleMirror", 5, r.puddles.color)
-  r.film.sampler("waves", 6, r.surface("waves"))
-  r.film.sampler("bank", 7, r.surface("bank"))
-  glUniform3fv(r.film.loc("steps"), s.footsteps.len.GLsizei,
-    cast[ptr GLfloat](s.footsteps[0].addr))
+  r.film.sampler("occlusion", 4, r.contactShadows.color)
   r.fullscreen()

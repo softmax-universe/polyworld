@@ -1,6 +1,6 @@
 ## Kōenji's batched model format and ground-level controller.
 ## Adapted from norio/tokyo-platform (MIT, see examples/nifty_tokyo/LICENSE).
-import std/[json, jsonutils, math, tables]
+import std/[json, jsonutils, math, options, tables]
 import vmath, niftypack
 
 type
@@ -11,6 +11,7 @@ type
     vertices*, elements*, instances*, vbo*, ibo*, offsets*: int
     color*, emission*: array[3, float32]
     map*, normal*: int
+    lightMap*, ormMap*: Option[int]
     strength*, roughness*, metal*, opacity*, alpha*, bias*, ao*: float32
     finish*: string
     emissionMap*, paintGlow*, packedRoughness*, blend*, twoSided*, organic*, sway*: bool
@@ -26,7 +27,7 @@ type
     surfaces*: Table[string, int]
   FirstPerson* = object
     position*, velocity*: Vec2
-    yaw*, pitch*, aim, tilt, step, crouch: float32
+    yaw*, pitch*, aim, tilt, step, crouch, breathHeight: float32
   Station* = ref object
     prefix*: string
     model*: StationModel
@@ -79,6 +80,8 @@ proc loadStation*(bundle: PackBundle, path: string): Station =
       require(m.vertices in 1..2_500_000 and m.elements in 3..8_000_000 and
         m.elements mod 3 == 0 and m.instances in 1..4096 and
         m.map in -1..<model.textures.len and m.normal in -1..<model.textures.len and
+        (m.lightMap.isNone or m.lightMap.get in 0..<model.textures.len) and
+        (m.ormMap.isNone or m.ormMap.get in 0..<model.textures.len) and
         m.vbo in 0..<MaxPackFiles and m.ibo in 0..<MaxPackFiles and
         m.offsets in 0..<MaxPackFiles, "mesh")
       indices += m.elements*m.instances
@@ -131,6 +134,8 @@ proc advance*(s: Station, dt: float32, axes, mouse: Vec2, fast, low: bool) =
   f.yaw += (f.aim-f.yaw)*(1-exp(-26*dt))
   f.pitch += (f.tilt-f.pitch)*(1-exp(-25*dt))
   f.crouch += (low.int.float32-f.crouch)*(1-exp(-10*dt))
+  let breath = 0.0039'f32 * sin(s.seconds * 1.74'f32)
+  f.breathHeight += (breath - f.breathHeight) * (1 - exp(-39*dt))
   let
     speed = (if fast: 3.12'f32 else: 1.69'f32)*(1-f.crouch*0.58'f32)
     c = cos(f.yaw)
@@ -154,11 +159,22 @@ proc advance*(s: Station, dt: float32, axes, mouse: Vec2, fast, low: bool) =
       f.position.y - side*a - 0.17'f32*c, s.seconds)
     s.nextFoot = (s.nextFoot+1) mod s.footsteps.len
 
-proc lens*(s: Station): tuple[eye, target: Vec3] =
+proc stationFov*(aspect: float32): float32 =
+  if aspect >= 1: clamp(68-(aspect-1)*9, 52'f32, 67'f32)
+  else: clamp(68+(1-aspect)*28, 67'f32, 84'f32)
+
+proc lens*(s: Station): tuple[eye, target, up: Vec3] =
+  ## Match the source camera's YXZ rotation, including its subtle idle sway.
   let
     f = s.fps
-    h = 1.563'f32 - 0.603'f32*f.crouch +
+    yaw = f.yaw + 0.0014'f32 * sin(s.seconds * 1.22'f32)
+    pitch = f.pitch + 0.0039'f32 * 0.41'f32 * sin(s.seconds * 1.74'f32)
+    roll = 0.0018'f32 * cos(s.seconds * 0.84'f32)
+    sway = 0.002'f32 * sin(s.seconds * 1.4'f32)
+    h = 1.563'f32 - 0.603'f32*f.crouch + f.breathHeight +
         min(1'f32, length(f.velocity))*0.021'f32*sin(2*f.step)
-  result.eye = vec3(f.position.x, h, f.position.y)
-  result.target = result.eye + vec3(-sin(f.yaw)*cos(f.pitch), sin(f.pitch),
-    -cos(f.yaw)*cos(f.pitch))
+    right = vec3(cos(yaw), 0, -sin(yaw))
+    forward = vec3(-sin(yaw)*cos(pitch), sin(pitch), -cos(yaw)*cos(pitch))
+  result.eye = vec3(f.position.x + cos(f.yaw)*sway, h, f.position.y - sin(f.yaw)*sway)
+  result.target = result.eye + forward
+  result.up = cross(right, forward)*cos(roll) - right*sin(roll)

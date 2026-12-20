@@ -118,6 +118,11 @@ proc exportMesh(mesh: JsObject): JsObject =
   result.color = m.color.toArray()
   result.emission = m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray()
   result.emissionMap = m.emissiveMap.truth
+  # The city windows have their own lighting and material atlases.
+  if m.emissiveMap.truth and m.emissiveMap != m.map:
+    result.lightMap = mapId(m.emissiveMap)
+  if m.metalnessMap.truth and m.metalnessMap == m.roughnessMap:
+    result.ormMap = mapId(m.metalnessMap)
   result.paintGlow = m.userData.paintEmissive.truth
   result.roughness = m.roughness
   result.metal = m.metalness

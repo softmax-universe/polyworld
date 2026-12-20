@@ -5,7 +5,11 @@ in vec2 st;
 in vec4 paint;
 out vec4 rgb;
 uniform sampler3D probes;
+uniform samplerCube environment;
+uniform bool capturing;
 uniform sampler2D albedo, normalMap, aggregate, scuffs, erosion, moss, rust, litter, bank;
+uniform sampler2D windowLight, orm;
+uniform bool litWindows, hasOrm;
 uniform vec3 tint, emission, offset;
 uniform float roughness, metal, opacity, cutoff, strength, ao, nose;
 uniform bool textured, packedRoughness, emissionMap, paintGlow, organic;
@@ -121,9 +125,19 @@ void patina(inout vec3 base, inout float r, inout float m, inout vec3 n, bool pa
 }
 
 float visibility(vec3 n){
-  vec3 p=pos+n*.008+sun*.003;
-  vec2 dd=vec2(.006,0.);
-  float v=.25*(shadeAt(p+dd.xyy)+shadeAt(p-dd.xyy)+shadeAt(p+dd.yyx)+shadeAt(p-dd.yyx));
+  vec3 p=pos+n*.008+sun*.002873;
+  vec3 shadow=(lightVP*vec4(p,1.)).xyz*.5+.5;
+  float v=1.;
+  if(all(lessThan(abs(shadow-.5),vec3(.5)))){
+    float angle=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    vec2 radius=1.58/vec2(textureSize(sunDepth,0));
+    v=0.;
+    for(int i=0;i<5;i++){
+      vec2 offset=radius*sqrt((float(i)+.5)/5.)*vec2(cos(angle),sin(angle));
+      v+=.2*texture(sunDepth,shadow+vec3(offset,0.));
+      angle+=2.3999632;
+    }
+  }
   if(mode==0 && offset.x==0.){
     vec3 a=(vec3(-7.42,-.37,nose-240.)-pos)/sun;
     vec3 b=(vec3(-4.56,2.72,nose)-pos)/sun;
@@ -141,6 +155,11 @@ void main(){
   vec3 base=tint*paint.rgb*texel.rgb;
   float r=finish==1 ? st.x : roughness*(packedRoughness ? texel.a : 1.);
   float m=finish==1 ? st.y : metal;
+  if(hasOrm){
+    vec2 rm=texture(orm,st).gb;
+    r*=rm.x;
+    m*=rm.y;
+  }
   bool tile=finish==2 || finish==3;
   if(tile) paving(base,r,n);
   patina(base,r,m,n,tile);
@@ -150,14 +169,24 @@ void main(){
   float a2=r*r*r*r, d=nh*nh*(a2-1.)+1.;
   float g=.5/max(.00001,max(nl,0.)*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
   vec3 f0=mix(vec3(.04),base,m);
-  vec3 f=f0+(1.-f0)*pow(clamp(1.-dot(view,halfV),0.,1.),5.);
+  float fresnel=pow(clamp(1.-dot(view,halfV),0.,1.),5.);
+  vec3 f=f0+(1.-f0)*fresnel;
   vec3 diffuse=base*(1.-m);
-  vec3 direct=(diffuse+f*g*a2/max(d*d,.0000001))*max(nl,0.)/PI;
+  vec3 direct=(diffuse*.96*(1.-fresnel)+f*g*a2/max(d*d,.0000001))*max(nl,0.)/PI;
   vec3 ambient=irradiance(n);
-  vec3 bounce=ambient*diffuse*(mode==1 ? 1.28 : 1.);
-  vec3 refl=reflect(-view,n);
-  vec3 env=mix(ambient,sky(refl),(.17+.52*smoothstep(4.,7.,abs(pos.x)))*(1.-r));
-  bounce+=env*(f0+(max(vec3(1.-r),f0)-f0)*pow(1.-min(1.,nv),5.))*.88;
+  // Split-sum environment BRDF and multiple scattering compensation.
+  vec4 k=vec4(-1.,-.0275,-.572,.022)*r+vec4(1.,.0425,1.04,-.04);
+  vec2 ab=vec2(-1.04,1.04)*(min(k.x*k.x,exp2(-9.28*nv))*k.x+k.y)+k.zw;
+  vec3 single=f0*ab.x+ab.y;
+  float missing=1.-ab.x-ab.y;
+  vec3 avg=f0+(1.-f0)/21.;
+  vec3 multi=single*avg*missing/(1.-avg*missing);
+  float dielectric=(.04*ab.x+ab.y)/(1.-(.04+.96/21.)*missing);
+  vec3 bounce=ambient*(diffuse*(1.-dielectric)+multi)*(mode==1 ? 1.28 : 1.);
+  if(!capturing){
+    vec3 refl=normalize(mix(reflect(-view,n),n,a2));
+    bounce+=textureLod(environment,refl,5.*r*(2.-r)).rgb*single*.88;
+  }
   if (finish>=5){
     float thickness=finish==6 ? 1.04-.51*smoothstep(.04,.45,texel.g)+4.*(1.-smoothstep(-.005,.04,texel.g-texel.r))
                     : finish==7 ? st.x : mix(1.25,.4,fract(st.y*2.));
@@ -169,7 +198,8 @@ void main(){
   }
   vec3 power=mode==1 ? vec3(9.6,9.26,8.12) : vec3(15.8,9.18,4.77);
   direct*=power*visibility(n);
-  vec3 glow=emission*paint.a*(paintGlow ? base : emissionMap ? texel.rgb : vec3(1.));
+  vec3 glow=emission*paint.a*(paintGlow ? base : litWindows ? texture(windowLight,st).rgb :
+    emissionMap ? texel.rgb : vec3(1.));
   if(mode==2){
     bounce*=vec3(.045,.119,.211);
     direct*=vec3(.012,.035,.058);
@@ -180,6 +210,6 @@ void main(){
   }
   vec3 color=(direct+bounce*mix(1.,texel.a,ao))+glow;
   vec3 haze=mode==1 ? vec3(.255,.529,.83) : mode==2 ? vec3(.037,.082,.106) : vec3(.65,.556,.46);
-  float fog=length(eye-pos)*(mode==1 ? .0079 : mode==2 ? .0106 : .0076);
+  float fog=(mode==1 ? .0079 : mode==2 ? .0106 : .0076)/gl_FragCoord.w;
   rgb=vec4(mix(haze,color,exp(-fog*fog)),opacity*(packedRoughness || ao>0. ? 1. : texel.a));
 }

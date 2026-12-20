@@ -8,7 +8,8 @@ var mode: 0 .. 2
 thread main() =
   if setupFrame:
     loadStation(Station)
-    firstPerson(2360, 10260, 46, -170)
+    # The original FPS lens adds 134 mrad to the controller pitch of -170.
+    firstPerson(2360, 10260, 46, -36)
     mode = 0
   else:
     if buttonPressed(MouseLeft):

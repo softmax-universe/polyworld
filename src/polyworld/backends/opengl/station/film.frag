@@ -1,5 +1,6 @@
 // Native film pass adapted from optics.ts in norio/tokyo-platform (MIT).
 uniform sampler2D blur0, blur1, blur2, blur3, blur4;
+uniform bool crossing;
 vec3 filmic(vec3 inputColor){
   vec3 x=max(inputColor-.004,vec3(0.));
   float y=dot(x,vec3(.24,.68,.08));
@@ -28,6 +29,18 @@ void main(){
   float r2=dot(lens,lens);
   vec2 u=lens*(.935+r2*.032)*.5+.5;
   vec2 ca=(u*2.-1.)*r2*.00037;
+  float pulse=0.;
+  if(transit.x>0.){
+    float age=transit.x-(transit.x>8.05?12.25:2.05);
+    vec4 proj=vp*vec4(eye+sun,1.);
+    vec2 source=proj.w>.04 ? clamp(proj.xy/proj.w*.5+.5,vec2(-.3),vec2(1.3)) : vec2(.5);
+    vec2 radial=u-source, size=vec2(textureSize(frame,0));
+    float r=length(radial*vec2(size.x/size.y,1.));
+    pulse=smoothstep(-.16,.012,age)*exp(-6.8*max(0.,age));
+    float shell=exp(-abs((r-age*2.76)*11.))*smoothstep(-.04,.06,age)*(1.-smoothstep(.27,.82,age));
+    u+=radial*shell*.024+lens*(pulse*.011-transit.z*.008);
+    ca+=radial*shell*.008+lens*pulse*.003;
+  }
   vec3 p=surfaceAt(u), ray=normalize(p-eye);
   float d=length(p-eye);
   float jitter=noise(gl_FragCoord.xy);
@@ -35,15 +48,15 @@ void main(){
   if(mode!=1) c=contactColor(c,u,p);
   vec3 flare=texture(blur0,u).rgb*.25+texture(blur1,u).rgb*.23+
     texture(blur2,u).rgb*.22+texture(blur3,u).rgb*.3+texture(blur4,u).rgb*.35;
-  c+=flare*(mode==1?.063:mode==2?.151:.105);
-  if(mode!=2){
-    float lit=0.;
-    float len=min(39.,d);
-    for(int i=0;i<20;i++) lit+=shadeAt(eye+ray*((float(i)+jitter)*len/20.));
-    float phase=1./(.056+max(0.,1.-dot(ray,sun)));
-    c+=(mode==1 ? vec3(.94,.98,.89)*.82 : vec3(1.,.557,.187))*lit*.05*len*(.00052+phase*.0004);
-    c+=sunlight(u)*(mode==1 ? vec3(.71,1.26,2.1) : vec3(1.));
-  }
+  vec3 center=normalize(sun+vec3(.041,.061,.03)*transit.z);
+  float mask=transit.y*(1.-smoothstep(.099,.143,length(ray-center)/max(.001,transit.z)));
+  float lit=0., len=min(39.,d);
+  for(int i=0;i<20;i++)lit+=shadeAt(eye+ray*((float(i)+jitter)*len/20.));
+  float phase=1./(.056+max(0.,1.-dot(ray,sun)));
+  vec3 beam=(mode==1 ? vec3(.94,.98,.89)*.82 : vec3(1.,.557,.187))*lit*.05*len*(.00052+phase*.0004);
+  beam*=mix(vec3(1.),vec3(.42,.17,.074)*transit.z,transit.y);
+  c+=(1.-mask*.94)*(flare*(mode==1?.063:.105+.046*transit.y)+beam);
+  c+=(1.-transit.y)*sunlight(u)*(mode==1 ? vec3(.71,1.26,2.1) : vec3(1.))+vec3(.19,.154,.102)*pulse;
   c*=1.-(mode==1?.109:.204)*r2;
   vec3 tone=filmic(c*(mode==1?1.15:1.08));
   float luma=dot(tone,vec3(.23,.69,.08));
@@ -53,5 +66,6 @@ void main(){
   tone=max(vec3(0.),tone);
   vec3 encoded=mix(12.92*tone,1.055*pow(tone,vec3(1./2.4))-.055,step(vec3(.0031308),tone));
   float grain=noise(gl_FragCoord.xy+fract(time*13.)*243.)-.5;
-  rgb=vec4(encoded+grain*((mode==1?.016:.025)-luma*.012),1.);
+  float depth=mode==1 ? textureLod(frame,u,0.).a : max(1.,(vp*vec4(p,1.)).w);
+  rgb=vec4((crossing?tone:encoded)+grain*((mode==1?.016:.025)-luma*.012),crossing?depth:1.);
 }

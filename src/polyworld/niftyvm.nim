@@ -803,7 +803,7 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
     vm.terrain = candidate.terrain
     if preserveState and vm.station != nil and candidate.station != nil and
         candidate.station.prefix == vm.station.prefix:
-      candidate.station.fps = vm.station.fps
+      candidate.station.resumeWalk(vm.station)
     vm.station = candidate.station
     vm.graphics = candidate.graphics
     vm.bundle = candidate.bundle

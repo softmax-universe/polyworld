@@ -6,6 +6,9 @@ uniform mat4 lightVP, invVP;
 uniform sampler2D panorama;
 uniform sampler2DShadow sunDepth;
 uniform float time;
+// Event phase, daylight loss, angular scale and the player's Z at onset.
+uniform vec4 transit;
+uniform float motionTime;
 
 vec3 worldAt(vec2 uv, float depth) {
   vec4 h = invVP * vec4(uv*2.-1.,depth*2.-1.,1.);
@@ -31,11 +34,6 @@ vec3 sky(vec3 ray){
     vec3 blue=clear*(.67+min(2.,hdr.b)*1.34);
     return min(vec3(42.),mix(blue,hdr*vec3(1.83,2.02,2.26),clouds)
       + vec3(1.,.94,.82)*(.006/(d*d+.002)+(1.-smoothstep(.005,.008,d))*35.));
-  }
-  if (mode==2) {
-    vec3 night=mix(vec3(.07,.106,.16),vec3(.004,.009,.03),smoothstep(0.,.48,ray.y));
-    return night+vec3(.026,.067,.14)*min(hdr,vec3(.51))
-      +vec3(.58,.75,1.)*(.00017/(d*d+.002)+1.5*(1.-smoothstep(.012,.013,d)));
   }
   vec3 high=mix(vec3(.19,.4,.78),hdr*vec3(.38,.46,.65),.71);
   vec3 horizon=mix(vec3(.89,.485,.232),vec3(.27,.51,.85),smoothstep(.015,.52,ray.y));

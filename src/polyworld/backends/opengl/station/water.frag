@@ -67,7 +67,7 @@ vec2 waterSlope(vec2 p, bool channel){
   }
   return slope;
 }
-vec3 water(vec3 base, vec2 u, vec3 bottom, vec3 ray){
+vec3 water(vec3 base, vec2 u, vec3 bottom, vec3 ray, inout float viewDepth){
   bool channel=bottom.y<-.5;
   float level=channel ? -.5 : .008;
   if(ray.y>=0. || bottom.y>=level) return base;
@@ -84,6 +84,7 @@ vec3 water(vec3 base, vec2 u, vec3 bottom, vec3 ray){
     wet=smoothstep(-.018,.026,(textureLod(bank,p/vec2(8.5,108.)+.5,0.).r-.5)*1.244);
     if(wet<=0.) return base;
   }
+  viewDepth=max(1.,(vp*vec4(hit,1.)).w);
   vec2 slope=waterSlope(p,channel)*(1.-.83*smoothstep(6.,25.,dist));
   vec3 n=normalize(vec3(slope.x,1.,slope.y));
   vec3 reflected=reflect(ray,n);
@@ -124,5 +125,7 @@ vec3 water(vec3 base, vec2 u, vec3 bottom, vec3 ray){
 void main(){
   vec3 p=surfaceAt(uv);
   vec3 c=contactColor(textureLod(frame,uv,0.).rgb,uv,p);
-  rgb=vec4(water(c,uv,p,normalize(p-eye)),1.);
+  float viewDepth=max(1.,(vp*vec4(p,1.)).w);
+  c=water(c,uv,p,normalize(p-eye),viewDepth);
+  rgb=vec4(c,viewDepth);
 }

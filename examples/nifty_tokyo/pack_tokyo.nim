@@ -32,6 +32,19 @@ for line in train[0..<split].splitLines():
   if "from './compress'" notin line and "from './materials'" notin line:
     builder.add line.replace("from './", "from './tokyo-platform/src/") & "\n"
 writeFile("tmp/train.ts", builder & "}\n")
+# Use the original ticket print and noise field without importing the
+# interactive WebGPU scene, lighting or transit controller.
+let
+  lift = readFile(source / "lift.ts")
+  sky = readFile(source / "singularity.ts")
+  ticketStart = lift.find("function print()")
+  ticketEnd = lift.find("function tickets()")
+  noiseStart = sky.find("export function turbulence()")
+  noiseEnd = sky.find("export function createEclipseSky")
+doAssert ticketStart >= 0 and ticketEnd > ticketStart and noiseStart >= 0 and noiseEnd > noiseStart
+writeFile("tmp/eclipse.ts", "import * as T from 'three'\n" &
+  "import { random } from './tokyo-platform/src/parts'\nexport " &
+  lift[ticketStart..<ticketEnd] & sky[noiseStart..<noiseEnd])
 run("nim js -d:release -d:nodejs -o:tmp/export.mjs examples/nifty_tokyo/export_scene.nim")
 run("node tmp/node_modules/esbuild/bin/esbuild tmp/export.mjs --bundle --platform=node --format=esm " &
   "--packages=external --define:import.meta.env.BASE_URL=\\\"./tmp/tokyo-platform/public/\\\" --outfile=tmp/bake.mjs")

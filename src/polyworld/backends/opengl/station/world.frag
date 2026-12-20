@@ -138,7 +138,7 @@ float visibility(vec3 n){
       angle+=2.3999632;
     }
   }
-  if(mode==0 && offset.x==0.){
+  if(mode!=1 && offset.x==0.){
     vec3 a=(vec3(-7.42,-.37,nose-240.)-pos)/sun;
     vec3 b=(vec3(-4.56,2.72,nose)-pos)/sun;
     vec3 l=min(a,b), h=max(a,b);
@@ -200,16 +200,29 @@ void main(){
   direct*=power*visibility(n);
   vec3 glow=emission*paint.a*(paintGlow ? base : litWindows ? texture(windowLight,st).rgb :
     emissionMap ? texel.rgb : vec3(1.));
-  if(mode==2){
-    bounce*=vec3(.045,.119,.211);
-    direct*=vec3(.012,.035,.058);
-    vec3 lamp=vec3(sign(pos.x)*2.97,3.2,floor(pos.z/4.)*4.+2.)-pos;
+  bounce*=mix(1.,texel.a,ao);
+  vec3 color=direct+bounce;
+  if(transit.x>=0.){
+    // The light failure travels out from the player. Only every third
+    // emergency tube retains power at the height of the eclipse.
+    float t=transit.x, corona=transit.z;
+    float delay=clamp((pos.z-transit.w)*.021,-.53,.61);
+    float loss=smoothstep(.52,.596,t-delay)*(1.-smoothstep(12.53,12.63,t+delay*.78));
+    float alive=step(1.5,mod(floor(pos.z*.25),3.));
+    float bulb=step(3.14,pos.y)*step(pos.y,3.25);
+    vec3 electrical=mix(vec3(1.),vec3(.061,.118,.18),loss);
+    glow*=electrical*mix(vec3(1.),mix(vec3(.045),vec3(1.1,2.77,3.21),alive*corona),loss*bulb);
+    float night=smoothstep(.46,1.,t-delay)*(1.-smoothstep(12.25,12.71,t+delay*.46));
+    float surge=exp(-9.*abs(t-2.26-delay*.75))+.84*exp(-7.*abs(t-12.25-delay*.39));
+    float phase=sin(motionTime*3.04+pos.z*.23);
+    vec3 shade=bounce*vec3(.036,.119,.211)*(.53+corona*.62);
+    shade+=direct*(vec3(.26,.088,.028)*corona*(1.+.071*phase)+vec3(.012,.035,.058));
+    vec3 lamp=vec3(sign(pos.x)*2.97,3.2,floor((pos.z-4.)/12.)*12.+10.)-pos;
     lamp.z=sign(lamp.z)*max(0.,abs(lamp.z)-1.28);
-    bounce+=vec3(.40,.61,.83)*max(0.,dot(n,normalize(lamp)))*diffuse/(1.+dot(lamp,lamp)*.32);
-    glow*=1.18;
+    shade+=vec3(.057,.238,.385)*max(0.,dot(n,normalize(lamp+.0001)))*base*corona/(1.+dot(lamp,lamp)*.15);
+    color=mix(color,shade,night)+surge*(direct*vec3(1.4,.96,.72)+base*vec3(.63,.45,.26));
   }
-  vec3 color=(direct+bounce*mix(1.,texel.a,ao))+glow;
-  vec3 haze=mode==1 ? vec3(.255,.529,.83) : mode==2 ? vec3(.037,.082,.106) : vec3(.65,.556,.46);
-  float fog=(mode==1 ? .0079 : mode==2 ? .0106 : .0076)/gl_FragCoord.w;
-  rgb=vec4(mix(haze,color,exp(-fog*fog)),opacity*(packedRoughness || ao>0. ? 1. : texel.a));
+  vec3 haze=mode==1 ? vec3(.255,.529,.83) : mix(vec3(.65,.556,.46),vec3(.037,.082,.106),transit.y);
+  float fog=(mode==1 ? .0079 : .0076+.003*transit.y)/gl_FragCoord.w;
+  rgb=vec4(mix(haze,color+glow,exp(-fog*fog)),opacity*(packedRoughness || ao>0. ? 1. : texel.a));
 }

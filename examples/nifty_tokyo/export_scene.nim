@@ -16,6 +16,7 @@ import {batchScene} from './tokyo-platform/src/batch'
 import {pondPlants} from './tokyo-platform/src/pond'
 import {riverGrass} from './tokyo-platform/src/rivergrass'
 import {passingTrain} from './train'
+import {print as ticketPrint,turbulence} from './eclipse'
 
 globalThis.document={createElement:()=>createCanvas(1,1)}
 T.ImageLoader.prototype.loadAsync=function(name){return loadImage(this.path+name)}
@@ -173,5 +174,7 @@ await riverGrass(ruins)
 const train=new T.Group()
 await passingTrain(train)
 `exportScene`(train.children[0])
+surfaces.ticket=`mapId`(ticketPrint())
+surfaces.eddies=`mapId`(turbulence())
 writeFileSync(output+'station.json',JSON.stringify({version:1,scenes,textures,surfaces,obstacles}))
 """.}

@@ -4,6 +4,66 @@ import polyworld/[niftyvm, stations, niftypack]
 from windy/common import Button
 
 suite "Ground-level walking":
+  test "the front moves for 3.35 seconds, night holds and the train restarts":
+    let s = Station()
+    s.spawn(2, 10, 0, 0)
+    proc tick(count: int) =
+      for i in 0..<count:
+        s.advance(0.05, vec2(0), vec2(0), false, false)
+    s.mode = Summer
+    tick(33)
+    check s.transit.crossing
+    check abs(s.transit.elapsed-1.65) < 0.0001
+    tick(34)
+    check not s.transit.crossing
+    check s.transit.source == Summer
+    s.mode = Night
+    tick(67)
+    check s.transit.source == Night
+    check s.transit.eclipse.y == 1
+    check s.transit.eclipse.w == 10
+    let train = s.transit.railSeconds
+    tick(600)
+    check s.transit.motion > 30
+    check abs(s.transit.eclipse.z-1) < 0.0001
+    check s.transit.railSeconds == train
+    s.mode = Sunset
+    tick(67)
+    check s.transit.railSeconds > train
+    check s.transit.source == Sunset
+    check s.transit.eclipse.y == 0
+    check s.fps.position == vec2(2,10)
+
+  test "the idle glance releases at the current angle on movement or mouse input":
+    for input in ["walk", "mouse", "crouch"]:
+      let s = Station()
+      s.spawn(2, 10, 0, 0)
+      s.mode = Night
+      for i in 1..45: s.advance(0.05, vec2(0), vec2(0), false, false)
+      let angle = vec2(s.fps.yaw, s.fps.pitch)
+      check angle.x < -0.1 and angle.y > 0.05
+      let walk = if input == "walk": vec2(0,1) else: vec2(0)
+      let mouse = if input == "mouse": vec2(5,0) else: vec2(0)
+      s.advance(0.05, walk, mouse, false, input == "crouch")
+      for i in 1..50: s.advance(0.05, vec2(0), vec2(0), false, false)
+      check abs(s.fps.yaw - (angle.x - mouse.x*0.00192)) < 0.0001
+      check abs(s.fps.pitch - angle.y) < 0.0001
+      check s.transit.source == Night
+
+  test "rapid T taps reverse a partial crossing while walking":
+    let s = Station()
+    s.spawn(2, 10, 0, 0)
+    s.mode = Summer
+    for i in 1..8: s.advance(0.05, vec2(0,1), vec2(0), false, false)
+    s.mode = Night
+    s.advance(0.05, vec2(0,1), vec2(2,0), false, false)
+    check abs(s.transit.elapsed - 0.35) < 0.0001
+    check s.fps.yaw < 0
+    check s.fps.position.y < 10
+    for i in 1..80: s.advance(0.05, vec2(0), vec2(0), false, false)
+    check s.transit.source == Night
+    check not s.transit.crossing
+
   test "keep the player on the platform, even at sprint speed":
     let s = Station()
     s.spawn(3, -53, 0, 0)
@@ -59,8 +119,10 @@ suite "Ground-level walking":
       check vm.station.fps.yaw < 0
       check vm.scene.camera.eyeY < 1.4
       let before = vm.station.fps.position
+      let crossing = vm.station.transit
       check vm.reload().ok
       vm.step(FrameInput(dtMilli: 0))
+      check vm.station.transit == crossing
       check vm.station.fps.position == before
       check vm.station.mode == Summer
       check vm.reload(preserveState = false).ok

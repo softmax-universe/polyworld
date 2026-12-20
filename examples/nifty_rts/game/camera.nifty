@@ -30,7 +30,7 @@ func eyeZ(cam: FieldCamera): EyeCoord =
   return cam.focusZ + cam.lift * 12000 / InitialLift
 
 proc applyView(cam: FieldCamera) =
-  setPosition(cam.lens.node, eyeX(cam), eyeY(cam), eyeZ(cam))
+  cam.lens.position = Vec3(eyeX(cam), eyeY(cam), eyeZ(cam))
   lookAt(cam.lens, cam.focusX, TargetY, cam.focusZ)
   useCamera(cam.lens)
 

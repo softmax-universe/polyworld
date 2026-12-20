@@ -14,11 +14,34 @@ and call `render(scene, camera)`. The camera may live under a rig or outside
 the submitted tree. The previous `newNode`, `setCamera`, `draw` and `box`
 interfaces remain available for older packages.
 
+The scene module exposes properties on typed handles. A `let` handle can
+update the node it refers to. The script keeps its own simulation data.
+
+```nim
+let hero = newMesh(BoxGeometry(1000, 1000, 1000), MeshToonMaterial(248, 194, 46))
+add(scene.root, hero)
+hero.position = Vec3(0, 500, 1000)
+hero.rotation.y = 1571
+hero.scale = Vec3(760, 760, 760)
+hero.visible = true
+camera.position = Vec3(0, 2000, 5000)
+lookAt(camera, 0, 500, 1000)
+render(scene, camera)
+```
+
+Nifty resolves the accessor at compile time. Assigning a whole vector
+uses one host write. Updating a component reads the local vector, changes
+one coordinate and writes the vector back. For a large batch such as the
+RTS units, use a whole vector when all three coordinates are known.
+Older `setPosition(node, x, y, z)`, `setRotation` and `setScale` calls
+must migrate to `node.position = Vec3(x, y, z)` and its equivalents.
+
 | Intent | Nifty API and behavior |
 | --- | --- |
 | Group objects | `newGroup()` creates an empty transform. `add(parent, child)` maintains a single parent, preserves the local pose and rejects cycles. A scene root cannot be parented. |
-| Inspect or detach | `childCount`, `childAt` (zero-based), `getParent` and `isValid` support bounded inspection. Missing parents and out-of-range indices return an invalid handle. `remove(parent, child)` detaches without freeing. Reattach to reuse the same node. |
-| Place and orient | `setPosition` uses local millimeters. `setRotation` takes XYZ Euler angles in milliradians. `setScale` takes nonzero factors with 1000 representing 1. `setVisible` hides or reveals a subtree. Baked terrain stays at world identity. |
+| Inspect or detach | Read `node.parent`, `node.childCount` and `childAt(node, index)` with a zero-based index. Check missing parents and out-of-range children with `isValid`. Use `remove(parent, child)` to detach a node for reuse. |
+| Place and orient | `.position` uses local millimeters. `.rotation` uses XYZ Euler angles in milliradians. `.scale` uses nonzero factors with 1000 representing 1. Baked terrain stays at world identity. Cameras expose position and rotation directly and cannot be scaled. |
+| Show and hide | `.visible` reads and writes the local flag. Hiding a node hides the entire subtree while preserving each child's own flag. |
 | Create box meshes | `newMesh(BoxGeometry(w, h, d), MeshToonMaterial(r, g, b))` copies the dimensions and RGB values into a mesh node. All boxes use the same native unit cube. |
 | Aim and project | Vertical field of view is in degrees, clipping distances in millimeters and aspect follows the viewport. Cameras look along local −Z with +Y up. `lookAt` takes a world position. Call `useCamera` before same-frame picking if moving the camera before `render`. |
 | Animate | `loadModel` loads an embedded GLB during setup. Resolve `clip` names once and `sample` with instance time in milliseconds. Native skinning and the shadow pass receive the same world matrix. |
@@ -48,11 +71,14 @@ currently require desktop OpenGL.
 - [Tokyo Subway](../examples/nifty_tokyo/game/main.nifty) imports
   `polyworld_station`. Attach the `root` of `loadStation` to the scene.
   Its `present`, `flooded` and `train` groups contain batches that share
-  native instance buffers. Moving the train changes a single group transform.
+  native instance buffers. The train keeps its lateral offset while
+  `platform.train.position.z` moves the whole group along the tracks.
   `walkStation` updates the perspective camera.
 - [Poseidon](../examples/nifty_poseidon/game/main.nifty) imports
   `polyworld_ocean`. Attach the `node` of `newOcean` to the scene and use
-  `flyOcean` to update the camera. The ocean renderer runs the wave simulation
+  `flyOcean` to update the camera. Assign whole settings to the write-only
+  `sea.view`, `sea.wind`, `sea.foam`, `sea.surface` and `sea.lighting` properties.
+  The ocean renderer runs the wave simulation
   and sky and water shaders. It needs OpenGL 4.3 compute support.
 
 ## 2. Current prototype

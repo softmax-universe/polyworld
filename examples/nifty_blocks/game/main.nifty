@@ -63,8 +63,8 @@ proc setBlock(x: 0 .. Side - 1, y: 0 .. Levels - 1, z: 0 .. Side - 1, present: b
   solid[index] = present
 
 proc rail(x: int, y: int, z: int, w: int, h: int, d: int) =
-  let rod = box(w, h, d, 218, 230, 229)
-  setPosition(rod, x, y, z)
+  let rod = newMesh(BoxGeometry(w, h, d), MeshToonMaterial(218, 230, 229))
+  rod.position = Vec3(x, y, z)
   add(preview, rod)
 
 proc setup() =
@@ -73,17 +73,18 @@ proc setup() =
   add(scene.root, camera3d.node)
   let floor = ground(50000, 1000, 201, 201, 201, 188, 188, 188)
   add(scene.root, floor)
-  let pad = box(20200, 320, 20200, 203, 203, 203)
-  setPosition(pad, 10000, -160, 10000)
+  let pad = newMesh(BoxGeometry(20200, 320, 20200), MeshToonMaterial(203, 203, 203))
+  pad.position = Vec3(10000, -160, 10000)
   add(scene.root, pad)
-  setPosition(floor, 10000, -330, 10000)
+  floor.position = Vec3(10000, -330, 10000)
+  let gridMaterial = MeshToonMaterial(182, 182, 182)
   for k in 0 ..< 21:
-    let across = box(20000, 8, 26, 182, 182, 182)
-    let along = box(26, 8, 20000, 182, 182, 182)
+    let across = newMesh(BoxGeometry(20000, 8, 26), gridMaterial)
+    let along = newMesh(BoxGeometry(26, 8, 20000), gridMaterial)
     add(scene.root, across)
     add(scene.root, along)
-    setPosition(across, 10000, 1, k * 1000)
-    setPosition(along, k * 1000, 1, 10000)
+    across.position = Vec3(10000, 1, k * 1000)
+    along.position = Vec3(k * 1000, 1, 10000)
   # Reserve one mesh per cell, but only attach occupied cells to the tree.
   let shape = BoxGeometry(998, 998, 998)
   let concrete = MeshToonMaterial(168, 168, 168)
@@ -94,7 +95,7 @@ proc setup() =
     let x = index % Side
     let y = index / (Side * Side)
     let z = index / Side % Side
-    setPosition(blockNode, x * 1000 + 500, y * 1000 + 500, z * 1000 + 500)
+    blockNode.position = Vec3(x * 1000 + 500, y * 1000 + 500, z * 1000 + 500)
     blockNodes[index] = blockNode
   # A stepped wall and a freestanding lintel show side and top attachments.
   for x in 5 ..< 10:
@@ -241,10 +242,10 @@ proc frame() =
     setBlock(place.x, place.y, place.z, true)
     target = aim(dx, dy, dz)
   let place = target.place
-  setVisible(preview, place.valid)
-  setPosition(preview, place.x * 1000 + 500, place.y * 1000 + 500, place.z * 1000 + 500)
+  preview.visible = place.valid
+  preview.position = Vec3(place.x * 1000 + 500, place.y * 1000 + 500, place.z * 1000 + 500)
   let eye = player.y + 1540
-  setPosition(camera3d.node, player.x, eye, player.z)
+  camera3d.position = Vec3(player.x, eye, player.z)
   lookAt(camera3d, player.x + dx, eye + dy, player.z + dz)
   render(scene, camera3d)
   let view = viewportSize()

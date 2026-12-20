@@ -4,6 +4,13 @@ Build the runner from the Polyworld repository root. All five examples run offli
 once the art packs are ready. Start with Walker, RTS and Voxel.
 Walker uses the astronaut pack from the adjacent Polyworld art checkout.
 
+All five games create a retained scene during `setupFrame`, update properties
+on its existing handles and submit it with `render(scene, camera)`. Build the
+runner with the Nifty revision in `nimby.lock` to enable property syntax.
+Walker shows vector assignment and scaling, RTS updates groups of meshes,
+Voxel attaches and detaches blocks, Tokyo moves one axis of the train group,
+and Poseidon updates typed ocean settings.
+
 Gameplay compiles to native AMD64 or ARM64 code by default. To debug a game
 in the interpreter, append `--interpreted` to its launch command. Hot reload
 and benchmarks use the same mode. Press **R** after editing a script, or add

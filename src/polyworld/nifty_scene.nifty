@@ -22,6 +22,11 @@ proc pointerOnGround(): GroundPoint =
 object Node =
   token: int
 
+object Vec3 =
+  x: int
+  y: int
+  z: int
+
 object Scene =
   root: Node
 
@@ -92,21 +97,48 @@ func getParent(node: Node): Node =
 func childCount(node: Node): int =
   return sceneChildCount(node.token)
 
+func getChildCount(node: Node): int =
+  return childCount(node)
+
 func childAt(node: Node, index: int): Node =
   return Node(sceneChild(node.token, index))
 
-proc setPosition(node: Node, x: int, y: int, z: int) =
-  discard scenePosition(node.token, x, y, z)
+# Local transforms use millimetres, milliradians and thousandths of unit scale.
+func getPosition(node: Node): Vec3 =
+  return Vec3(scenePositionAt(node.token, 0), scenePositionAt(node.token, 1), scenePositionAt(node.token, 2))
 
-# XYZ Euler angles in milliradians. A scale of 1000 is identity.
-proc setRotation(node: Node, x: int, y: int, z: int) =
-  discard sceneRotation(node.token, x, y, z)
+proc setPosition(node: Node, value: Vec3) =
+  discard scenePosition(node.token, value.x, value.y, value.z)
 
-proc setScale(node: Node, x: int, y: int, z: int) =
-  discard sceneScale(node.token, x, y, z)
+func getRotation(node: Node): Vec3 =
+  return Vec3(sceneRotationAt(node.token, 0), sceneRotationAt(node.token, 1), sceneRotationAt(node.token, 2))
+
+proc setRotation(node: Node, value: Vec3) =
+  discard sceneRotation(node.token, value.x, value.y, value.z)
+
+func getScale(node: Node): Vec3 =
+  return Vec3(sceneScaleAt(node.token, 0), sceneScaleAt(node.token, 1), sceneScaleAt(node.token, 2))
+
+proc setScale(node: Node, value: Vec3) =
+  discard sceneScale(node.token, value.x, value.y, value.z)
+
+func getPosition(camera: PerspectiveCamera): Vec3 =
+  return camera.node.position
+
+proc setPosition(camera: PerspectiveCamera, value: Vec3) =
+  camera.node.position = value
+
+func getRotation(camera: PerspectiveCamera): Vec3 =
+  return camera.node.rotation
+
+proc setRotation(camera: PerspectiveCamera, value: Vec3) =
+  camera.node.rotation = value
 
 proc setYaw(node: Node, yaw: int) =
   discard sceneYaw(node.token, yaw)
+
+func getVisible(node: Node): bool =
+  return sceneIsVisible(node.token) != 0
 
 proc setVisible(node: Node, visible: bool) =
   if visible:

@@ -58,12 +58,15 @@ type
       modelYaw*: float32
       modelScale*: float32
 
+  Milli3 = array[3, int64]
   SceneNode = ref object
     kind: NodeKind
     parent: int
     children: seq[int]
     visible: bool
-    position, rotation, scaling: Vec3
+    # A component edit must preserve the other two integers exactly.
+    positionMilli, rotationMilli, scaleMilli: Milli3
+    position: Vec3 # Also retains the sub-millimetre eye of native controllers.
     # A camera looks down local -Z. Preserve the target distance for picking.
     focus, cameraUp: Vec3
     fov, near, far: float32
@@ -149,7 +152,8 @@ proc node(g: SceneGraph, id: int64): SceneNode =
 
 proc makeNode(g: SceneGraph, kind: NodeKind): int64 =
   if g.nodes.len >= MaxSceneNodes: raise newException(ValueError, "Scene node limit reached")
-  g.nodes.add SceneNode(kind: kind, visible: true, scaling: vec3(1), local: mat4())
+  g.nodes.add SceneNode(kind: kind, visible: true,
+    scaleMilli: [1000'i64, 1000, 1000], local: mat4())
   g.nodes.len.int64
 
 proc primitive*(g: SceneGraph, cmd: DrawCommand): int64 =
@@ -193,15 +197,38 @@ proc batchGroup*(g: SceneGraph, layer, count: int): int64 =
     g.node(id).parent = result.int
     group.children.add(id.int)
 
+proc milli(n: int64): float32 = n.float32 / 1000
+
+proc vector(v: Milli3): Vec3 =
+  vec3(milli(v[0]), milli(v[1]), milli(v[2]))
+
+proc milliVector(v: Vec3): Milli3 =
+  [round(v.x.float64 * 1000).int64, round(v.y.float64 * 1000).int64,
+    round(v.z.float64 * 1000).int64]
+
+proc axis(i: int64): int =
+  if i notin 0'i64..2: raise newException(ValueError, "Invalid scene vector axis")
+  i.int
+
 proc localMatrix(n: SceneNode): Mat4 =
   if n.dirty:
-    let r = n.rotation
     if n.kind == CameraNode and n.focus != vec3(0):
       n.local = translate(n.position) * transpose(lookAt(vec3(0), n.focus, n.cameraUp))
     else:
-      n.local = translate(n.position) * rotateX(r.x) * rotateY(r.y) * rotateZ(r.z) * scale(n.scaling)
+      let r = n.rotationMilli.vector
+      n.local = translate(n.position) * rotateX(r.x) * rotateY(r.y) * rotateZ(r.z) * scale(n.scaleMilli.vector)
     n.dirty = false
   n.local
+
+proc localRotation(n: SceneNode): Milli3 =
+  if n.kind != CameraNode or n.focus == vec3(0): return n.rotationMilli
+  # lookAt and flight controllers supply an orientation instead of Euler angles.
+  # Decompose the local X * Y * Z rotation only when the script reads it.
+  let m = n.localMatrix
+  let y = arcsin(clamp(m[2, 0], -1'f32, 1'f32))
+  if abs(m[2, 0]) > 0.9999999'f32:
+    return milliVector(vec3(arctan2(m[1, 2], m[1, 1]), y, 0))
+  milliVector(vec3(arctan2(-m[2, 1], m[2, 2]), y, arctan2(-m[1, 0], m[0, 0])))
 
 proc parentMatrix(g: SceneGraph, n: SceneNode): Mat4 =
   result = mat4()
@@ -219,6 +246,7 @@ proc poseCamera*(g: SceneGraph, id: int64, eye, direction, up: Vec3, fov: float3
   ## Controllers write a local pose. Parent motion is applied at submission.
   let n = g.cameraNode(id)
   n.position = eye
+  n.positionMilli = milliVector(eye)
   n.focus = direction
   n.cameraUp = up
   n.fov = fov
@@ -255,7 +283,7 @@ proc submit*(g: SceneGraph, root: int64, commands: var seq[DrawCommand]) =
       x = world[3, 0]
       y = world[3, 1]
       z = world[3, 2]
-      yaw = p.yaw + n.rotation.y
+      yaw = p.yaw + milli(n.rotationMilli[1])
     if n.kind == MeshNode:
       var cmd = n.primitive
       cmd.matrixWorld = world
@@ -287,7 +315,6 @@ proc submit*(g: SceneGraph, root: int64, commands: var seq[DrawCommand]) =
     for i in countdown(n.children.high, 0):
       g.pending.add((n.children[i], world, yaw))
 
-proc milli(n: int64): float32 = n.float32 / 1000
 proc rgb(n: int64): uint8 = clamp(n, 0, 255).uint8
 
 proc chargeUi(g: SceneGraph) =
@@ -381,14 +408,23 @@ func buttonPressed(button: int): bool =
     let n = g.node(a[0])
     if a[1] < 0 or a[1] >= n.children.len: return 0
     n.children[a[1]])
+  host.addQuery("scenePositionAt", 2, proc(a: openArray[int64]): int64 =
+    g.node(a[0]).positionMilli[axis(a[1])])
+  host.addQuery("sceneRotationAt", 2, proc(a: openArray[int64]): int64 =
+    g.node(a[0]).localRotation[axis(a[1])])
+  host.addQuery("sceneScaleAt", 2, proc(a: openArray[int64]): int64 =
+    g.node(a[0]).scaleMilli[axis(a[1])])
+  host.addQuery("sceneIsVisible", 1, proc(a: openArray[int64]): int64 =
+    int64(g.node(a[0]).visible))
   host.addFunction("scenePosition", 4, proc(a: openArray[int64]): int64 =
     let n = g.node(a[0])
-    n.position = vec3(milli(a[1]), milli(a[2]), milli(a[3]))
+    n.positionMilli = [a[1], a[2], a[3]]
+    n.position = n.positionMilli.vector
     n.dirty = true
     0)
   host.addFunction("sceneRotation", 4, proc(a: openArray[int64]): int64 =
     let n = g.node(a[0])
-    n.rotation = vec3(milli(a[1]), milli(a[2]), milli(a[3]))
+    n.rotationMilli = [a[1], a[2], a[3]]
     n.focus = vec3(0)
     n.dirty = true
     0)
@@ -396,12 +432,13 @@ func buttonPressed(button: int): bool =
     let n = g.node(a[0])
     if n.kind == CameraNode or a[1] == 0 or a[2] == 0 or a[3] == 0:
       raise newException(ValueError, "Invalid scale")
-    n.scaling = vec3(milli(a[1]), milli(a[2]), milli(a[3]))
+    n.scaleMilli = [a[1], a[2], a[3]]
     n.dirty = true
     0)
   host.addFunction("sceneYaw", 2, proc(a: openArray[int64]): int64 =
     let n = g.node(a[0])
-    n.rotation.y = milli(a[1])
+    n.rotationMilli = n.localRotation
+    n.rotationMilli[1] = a[1]
     n.focus = vec3(0)
     n.dirty = true
     0)

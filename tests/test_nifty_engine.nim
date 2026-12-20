@@ -86,27 +86,31 @@ thread main() =
     lens = newPerspectiveCamera(68, 50, 900000)
     let rig = newGroup()
     add(world.root, rig)
-    setPosition(rig, 4000, 0, 0)
+    rig.position.x = 4000
     add(rig, lens.node)
-    setPosition(lens.node, 1000, 2000, 3000)
+    lens.position = Vec3(1000, 2000, 3000)
     lookAt(lens, 0, 0, 0)
     arm = newGroup()
     add(world.root, arm)
-    setPosition(arm, 1000, 2000, 3000)
-    setScale(arm, 2000, 3000, 4000)
-    setRotation(arm, 1571, 0, 0)
+    arm.position = Vec3(1000, 2000, 3000)
+    arm.scale = Vec3(2000, 1000, 4000)
+    arm.scale.y = 3000
+    arm.rotation.x = 1571
     cube = newMesh(BoxGeometry(100, 200, 300), MeshToonMaterial(10, 20, 30))
-    setPosition(cube, 0, 1000, 0)
-    setRotation(cube, 0, 0, 1571)
+    cube.position.y = 1000
+    cube.rotation = Vec3(0, 0, 1571)
     add(arm, cube)
     add(arm, cube)
-    inspected = childCount(arm) == 1 and childAt(arm, 0).token == cube.token and getParent(cube).token == arm.token and not isValid(childAt(arm, 1))
+    inspected = arm.childCount == 1 and childAt(arm, 0).token == cube.token and cube.parent.token == arm.token and not isValid(childAt(arm, 1))
+    inspected = inspected and lens.position.x == 1000 and cube.position.y == 1000 and arm.visible
   else:
-    if frameIndex == 1: setVisible(arm, false)
+    if frameIndex == 1:
+      arm.visible = false
+      inspected = not arm.visible and cube.visible
     if frameIndex == 2: add(world.root, cube)
     if frameIndex == 3:
       remove(world.root, cube)
-      inspected = childCount(arm) == 0 and not isValid(getParent(cube))
+      inspected = arm.childCount == 0 and not isValid(cube.parent)
     render(world, lens)
 """)])
     let vm = initNiftyVm(game)
@@ -123,6 +127,7 @@ thread main() =
     check length(m * vec3(1, 0, 0) - vec3(1, 2, 9)) < 0.003
     vm.step(FrameInput(frameIndex: 1))
     check vm.scene.commands.len == 0
+    check vm.mainRuntime.getGlobal("inspected").asBool()
     vm.step(FrameInput(frameIndex: 2))
     require vm.scene.commands.len == 1
     check vm.scene.commands[0].matrixWorld * vec3(0) == vec3(0, 1, 0)
@@ -130,9 +135,91 @@ thread main() =
     check vm.scene.commands.len == 0
     check vm.mainRuntime.getGlobal("inspected").asBool()
 
+  test "camera rotation properties read lookAt and retain the other axes on edit":
+    let game = tmpDir / "camera_properties.zip"
+    buildZipFromFiles(game, [("game.json", """{"api":"scene"}"""), ("main.nifty", """
+import polyworld_scene
+var world: Scene
+var camera: PerspectiveCamera
+var yaw: int
+thread main() =
+  if setupFrame:
+    world = newScene()
+    camera = newPerspectiveCamera(55, 100, 250000)
+    add(world.root, camera.node)
+  else:
+    if frameIndex == 0:
+      lookAt(camera, -1000, 0, 0)
+    else:
+      lookAt(camera, -1000, 0, -1000)
+    camera.rotation.z = 250
+    yaw = camera.node.rotation.y
+    render(world, camera)
+""")])
+    let vm = initNiftyVm(game)
+    defer: vm.close()
+    vm.step(FrameInput())
+    check vm.mainRuntime.getGlobal("yaw").asInt() == 1571
+    check length(vm.scene.camera.direction - vec3(-1, 0, 0)) < 0.001
+    vm.step(FrameInput(frameIndex: 1))
+    check vm.mainRuntime.getGlobal("yaw").asInt() == 785
+    check length(vm.scene.camera.direction - normalize(vec3(-1, 0, -1))) < 0.001
+    check vm.scene.camera.up.y < 0.98
+
+  test "node properties preserve exact local values across frames, aliases and reload":
+    let game = tmpDir / "properties"
+    createDir(game)
+    writeFile(game / "game.json", """{"api":"scene"}""")
+    let entry = game / "main.nifty"
+    let source = """
+import polyworld_scene
+var item: Node
+var ok: bool
+var observedZ: int
+func getSpawn(n: Node): Vec3 =
+  return Vec3(16777217, 99, 211)
+proc update() =
+  let alias = item
+  alias.position.y = -42
+  alias.rotation.y = 171
+  observedZ = item.position.z
+  ok = item.position.x == 16777217 and item.position.y == -42
+  ok = ok and item.rotation.x == -101 and item.rotation.y == 171 and item.rotation.z == 212
+  ok = ok and item.scale.x == 1000 and item.scale.y == 1000 and item.scale.z == 1000
+thread main() =
+  if setupFrame:
+    item = newGroup()
+    item.position = item.spawn
+    item.rotation = Vec3(-101, 0, 212)
+  else:
+    update()
+"""
+    for interpreted in [false, true]:
+      writeFile(entry, source)
+      let vm = initNiftyVm(game, interpreted = interpreted)
+      defer: vm.close()
+      vm.step(FrameInput())
+      check vm.mainRuntime.getGlobal("ok").asBool()
+      let edited = source.replace("-42", "-56")
+      writeFile(entry, edited)
+      let change = vm.reload()
+      checkpoint change.error
+      require change.ok and change.reusedRuntime
+      check change.stats.recompiledDefs == 1
+      vm.step(FrameInput(frameIndex: 1))
+      check vm.mainRuntime.getGlobal("ok").asBool()
+      check vm.mainRuntime.getGlobal("observedZ").asInt() == 211
+      writeFile(entry, edited.replace("99, 211", "99, 305"))
+      let rebuild = vm.reload()
+      checkpoint rebuild.error
+      require rebuild.ok and not rebuild.reusedRuntime
+      vm.step(FrameInput(frameIndex: 2))
+      check vm.mainRuntime.getGlobal("observedZ").asInt() == 305
+
   test "native graph rejects cycles, invalid frusta and forged camera handles":
     for invalid in ["add(child, group)", "discard newPerspectiveCamera(60, 500, 100)",
-                    "render(world, PerspectiveCamera(group))"]:
+                    "render(world, PerspectiveCamera(group))", "group.scale.z = 0",
+                    "discard Node(0).position", "discard scenePositionAt(group.token, 3)"]:
       let game = tmpDir / "invalid_scene.zip"
       buildZipFromFiles(game, [("game.json", """{"api":"scene"}"""), ("main.nifty", """
 import polyworld_scene
@@ -162,10 +249,10 @@ thread main() =
     group = newGroup()
     let water = newOcean(Sky, Sky)
     add(group, water.node)
-    setPosition(group, 0, 2500, 0)
+    group.position.y = 2500
   else:
     if frameIndex == 1: add(world.root, group)
-    if frameIndex == 2: setVisible(group, false)
+    if frameIndex == 2: group.visible = false
     render(world, camera)
 """)])
     let vm = initNiftyVm(game)
@@ -531,7 +618,7 @@ thread main() =
     check abs(vm.scene.camera.eyeY - cameraY - 0.3) < 0.001
     check vm.mainRuntime.getGlobal("playerZ").asInt() == -1400
     let reordered = source
-      .replace("root = newNode()", "discard newNode()\n  root = newNode()")
+      .replace("scene = newScene()", "discard newGroup()\n  scene = newScene()")
       .replace("courtyardMap = newMinimap()", "discard newImage(1, 1)\n  courtyardMap = newMinimap()")
     writeFile(gameDir / "main.nifty", reordered)
     let reload = vm.reload()

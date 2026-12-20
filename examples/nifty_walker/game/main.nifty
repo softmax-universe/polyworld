@@ -112,11 +112,14 @@ proc initWorld() =
   coinZ[4] = -5000
   coinX[5] = 0
   coinZ[5] = 11500
+  let shape = BoxGeometry(1000, 1000, 1000)
+  let gold = MeshToonMaterial(248, 194, 46)
   for i in 0 ..< CoinCount:
+    coins[i] = newMesh(shape, gold)
     if i == 5:
-      coins[i] = box(520, 520, 520, 248, 194, 46)
+      coins[i].scale = Vec3(520, 520, 520)
     else:
-      coins[i] = box(760, 760, 760, 248, 194, 46)
+      coins[i].scale = Vec3(760, 760, 760)
     add(scene.root, coins[i])
 
 func groundHeightAt(x: -18000 .. 18000, z: -18000 .. 18000): 0 .. 4000 =
@@ -153,7 +156,7 @@ func groundHeightAt(x: -18000 .. 18000, z: -18000 .. 18000): 0 .. 4000 =
 
 proc placeBox(parent: Node, x: int, y: int, z: int, sx: int, sy: int, sz: int, r: int, g: int, b: int) =
   let item = newMesh(BoxGeometry(sx, sy, sz), MeshToonMaterial(r, g, b))
-  setPosition(item, x, y, z)
+  item.position = Vec3(x, y, z)
   add(parent, item)
 
 proc buildPillar(x: -18000 .. 18000, z: -18000 .. 18000, h: 1000 .. 10000, r: 0 .. 255, g: 0 .. 255, b: 0 .. 255) =
@@ -210,7 +213,7 @@ proc buildLevel() =
 
   # Clean all-white arch behind the upper platform.
   let arch = newGroup()
-  setPosition(arch, 0, 0, 14500)
+  arch.position.z = 14500
   add(scene.root, arch)
   placeBox(arch, -2800, 2200, 0, 1000, 4400, 1000, 240, 240, 238)
   placeBox(arch, 2800, 2200, 0, 1000, 4400, 1000, 240, 240, 238)
@@ -220,11 +223,11 @@ proc updateCoins() =
   let bob = clampTrig(sinMilli((animTimeMilli % 6283) * 3)) / 8
   for i in 0 ..< CoinCount:
     let floorY = groundHeightAt(coinX[i], coinZ[i])
-    setVisible(coins[i], (takenMask bitand (1 shl i)) == 0)
+    coins[i].visible = (takenMask bitand (1 shl i)) == 0
     if i == 5:
-      setPosition(coins[i], coinX[i], floorY + 2100 + bob, coinZ[i])
+      coins[i].position = Vec3(coinX[i], floorY + 2100 + bob, coinZ[i])
     else:
-      setPosition(coins[i], coinX[i], floorY + 380, coinZ[i])
+      coins[i].position = Vec3(coinX[i], floorY + 380, coinZ[i])
 
 proc updatePanel() =
   if buttonPressed(KeyF1):
@@ -382,7 +385,7 @@ proc updateCamera() =
   let targetX = playerX
   let targetY = playerY + 1350
   let targetZ = playerZ
-  setPosition(camera3d.node, eyeX, eyeY, eyeZ)
+  camera3d.position = Vec3(eyeX, eyeY, eyeZ)
   lookAt(camera3d, targetX, targetY, targetZ)
 
 proc updateHero() =
@@ -404,8 +407,8 @@ proc updateHero() =
   else:
     activeClip = idleClip
     clipTime = animTimeMilli
-  setPosition(hero, playerX, playerY, playerZ)
-  setRotation(hero, 0, playerYaw, 0)
+  hero.position = Vec3(playerX, playerY, playerZ)
+  hero.rotation = Vec3(0, playerYaw, 0)
   sample(hero, activeClip, clipTime)
 
 proc drawMinimap() =

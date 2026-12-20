@@ -1,6 +1,6 @@
 ## Persistent compiler state for a single game. The provider only sees sources
 ## admitted by the pack loader, never filesystem or art-pack paths.
-import std/[sets, tables]
+import std/[sets, strutils, tables]
 import nifty/[hotreload, lexer, scripting]
 import niftypack
 
@@ -99,7 +99,15 @@ proc setupInputs*(bundle: PackBundle): Table[string, seq[string]] =
         inSetup = skipElse or (t.text == "if" and tokens[i+1].text == "setupFrame" and
           tokens[i+2].text == ":")
       lineStart = false
-      if name.len > 0 and not skipElse: routines[name].add(t.text)
+      if name.len > 0 and not skipElse:
+        routines[name].add(t.text)
+        # A property in setup can call a script-defined helper implicitly.
+        # A component write such as rig.pose.x = v can reach both accessors.
+        if t.kind == IdentToken and i > 0 and tokens[i-1].text == "." and
+            tokens[i+1].text != "(":
+          let suffix = t.text.capitalizeAscii()
+          if tokens[i+1].text != "=": routines[name].add("get" & suffix)
+          if tokens[i+1].text in ["=", "."]: routines[name].add("set" & suffix)
   while pending.len > 0:
     let name = pending.pop()
     if name in result or name notin routines: continue

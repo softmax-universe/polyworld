@@ -98,15 +98,15 @@ proc controls() =
   if buttonPressed(KeyMinus):
     if chop >= 10: chop = chop - 10
     else: chop = 0
-  if buttonPressed(Key1): oceanView(sea, 0, 16000, 68000, 0, 2000, -20000, 55)
-  if buttonPressed(Key2): oceanView(sea, 0, 3200, 60000, 0, 2000, -40000, 65)
-  if buttonPressed(Key3): oceanView(sea, 0, 90000, 180000, 0, 0, -60000, 55)
-  if buttonPressed(Key4): oceanView(sea, 0, -4000, 0, 0, 6000, -1500, 90)
+  if buttonPressed(Key1): sea.view = OceanView(Vec3(0, 16000, 68000), Vec3(0, 2000, -20000), 55)
+  if buttonPressed(Key2): sea.view = OceanView(Vec3(0, 3200, 60000), Vec3(0, 2000, -40000), 65)
+  if buttonPressed(Key3): sea.view = OceanView(Vec3(0, 90000, 180000), Vec3(0, 0, -60000), 55)
+  if buttonPressed(Key4): sea.view = OceanView(Vec3(0, -4000, 0), Vec3(0, 6000, -1500), 90)
   if show: panel()
-  setWind(sea, wind, direction, amplitude, spread)
-  setFoam(sea, threshold, coverage, wake, blur)
-  setSurface(sea, brightness, relief, milk, detail, scatter)
-  setLighting(sea, sky, blue, azimuth, elevation, power)
+  sea.wind = OceanWind(wind, direction, amplitude, spread)
+  sea.foam = OceanFoam(threshold, coverage, wake, blur)
+  sea.surface = OceanSurface(brightness, relief, milk, detail, scatter)
+  sea.lighting = OceanLighting(sky, blue, azimuth, elevation, power)
   if buttonPressed(Key5): faceOceanSun(sea)
   if frozen: flyOcean(sea, lens, chop, 0)
   else: flyOcean(sea, lens, chop, rate)
@@ -136,7 +136,7 @@ thread main() =
     detail = 10
     scatter = 100
     lighting()
-    setLighting(sea, sky, blue, azimuth, elevation, power)
+    sea.lighting = OceanLighting(sky, blue, azimuth, elevation, power)
   else:
     controls()
     render(world, lens)

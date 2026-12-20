@@ -4,27 +4,58 @@ import polyworld_scene
 object Ocean =
   node: Node
 
+object OceanView =
+  eye: Vec3
+  target: Vec3
+  fov: int
+
+object OceanWind =
+  speed: int
+  heading: int
+  amplitude: int
+  spread: int
+
+object OceanFoam =
+  threshold: int
+  coverage: int
+  decayTenths: int
+  spread: int
+
+object OceanSurface =
+  brightness: int
+  relief: int
+  milk: int
+  detail: int
+  scatter: int
+
+object OceanLighting =
+  sky: int
+  palette: int
+  azimuthTenths: int
+  elevationTenths: int
+  power: int
+
 proc newOcean(day: int, sunset: int): Ocean =
   return Ocean(Node(sceneOcean(day, sunset)))
 
-proc oceanView(water: Ocean, x: int, y: int, z: int, tx: int, ty: int, tz: int, fov: int) =
-  discard sceneOceanView(x, y, z, tx, ty, tz, fov, water.node.token)
+proc setView(water: Ocean, view: OceanView) =
+  discard sceneOceanView(view.eye.x, view.eye.y, view.eye.z, view.target.x, view.target.y, view.target.z, view.fov, water.node.token)
 
 proc faceOceanSun(water: Ocean) =
   discard sceneOceanSun(water.node.token)
 
 # Wind speed in tenths of m/s, heading in degrees, other settings in percent.
-proc setWind(water: Ocean, speed: int, heading: int, amplitude: int, spread: int) =
-  discard sceneOceanWind(speed, heading, amplitude, spread, water.node.token)
+proc setWind(water: Ocean, wind: OceanWind) =
+  discard sceneOceanWind(wind.speed, wind.heading, wind.amplitude, wind.spread, water.node.token)
 
-proc setFoam(water: Ocean, threshold: int, coverage: int, decayTenths: int, spread: int) =
-  discard sceneOceanFoam(threshold, coverage, decayTenths, spread, water.node.token)
+proc setFoam(water: Ocean, foam: OceanFoam) =
+  discard sceneOceanFoam(foam.threshold, foam.coverage, foam.decayTenths, foam.spread, water.node.token)
 
-proc setSurface(water: Ocean, bright: int, relief: int, milk: int, detail: int, scatter: int) =
-  discard sceneOceanSurface(bright, relief, milk, detail, scatter, water.node.token)
+proc setSurface(water: Ocean, surface: OceanSurface) =
+  discard sceneOceanSurface(surface.brightness, surface.relief, surface.milk, surface.detail, surface.scatter, water.node.token)
 
-proc setLighting(water: Ocean, sky: int, palette: int, azimuthTenths: int, elevationTenths: int, power: int) =
-  discard sceneOceanLighting(sky, palette, azimuthTenths, elevationTenths, power, water.node.token)
+proc setLighting(water: Ocean, light: OceanLighting) =
+  discard sceneOceanLighting(light.sky, light.palette, light.azimuthTenths, light.elevationTenths, light.power, water.node.token)
 
 proc flyOcean(water: Ocean, camera: PerspectiveCamera, chop: int, rate: int) =
   discard sceneOceanFly(chop, rate, water.node.token, camera.node.token)

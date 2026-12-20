@@ -85,7 +85,7 @@ var rallyRing: Node
 proc blockAt(parent: Node, x: int, y: int, z: int, w: int, h: int, d: int, shade: int): Node =
   let n = newMesh(BoxGeometry(w, h, d), MeshToonMaterial(shade, shade, shade))
   add(parent, n)
-  setPosition(n, x, y, z)
+  n.position = Vec3(x, y, z)
   return n
 
 proc outline(size: 100 .. 3000, color: int): Node =
@@ -125,7 +125,7 @@ proc setup() =
   for f in 0 ..< FarmLimit:
     farmCubes[f] = blockAt(scene.root, 0, FarmHeight / 2, 0, 2 * FarmHalf, FarmHeight, 2 * FarmHalf, 148)
   homeRing = outline(2540, 251)
-  setPosition(homeRing, HomeX, terrainHeight(HomeX, HomeZ, AutoLayer), HomeZ)
+  homeRing.position = Vec3(HomeX, terrainHeight(HomeX, HomeZ, AutoLayer), HomeZ)
   farmRing = outline(1630, 251)
   preview = outline(1500, 82)
   rallyRing = outline(620, 247)
@@ -527,32 +527,32 @@ proc update() =
 proc visuals() =
   for i in 0 ..< Total:
     let u = world.units[i]
-    setVisible(unitCubes[i], u.hp > 0)
+    unitCubes[i].visible = u.hp > 0
     if u.hp > 0:
-      setPosition(unitCubes[i], u.x, terrainHeight(u.x, u.z, AutoLayer) + 400, u.z)
-      setRotation(unitCubes[i], 0, facingAt(u, ui.remainder), 0)
+      unitCubes[i].position = Vec3(u.x, terrainHeight(u.x, u.z, AutoLayer) + 400, u.z)
+      unitCubes[i].rotation = Vec3(0, facingAt(u, ui.remainder), 0)
     if i < Allies:
-      setVisible(rings[i], u.hp > 0 and isSelected(i))
-      if isSelected(i): setPosition(rings[i], u.x, terrainHeight(u.x, u.z, AutoLayer), u.z)
+      rings[i].visible = u.hp > 0 and isSelected(i)
+      if isSelected(i): rings[i].position = Vec3(u.x, terrainHeight(u.x, u.z, AutoLayer), u.z)
   for f in 0 ..< FarmLimit:
     let farm = world.farms[f]
-    setVisible(farmCubes[f], farm.reserved)
+    farmCubes[f].visible = farm.reserved
     if farm.reserved:
       var height = FarmHeight / 2
       if not farm.built: height = 5 - FarmHeight / 2
-      setPosition(farmCubes[f], farm.x, terrainHeight(farm.x, farm.z, AutoLayer) + height, farm.z)
-  setVisible(home, world.homeHp > 0)
-  setVisible(enemy, world.enemyHp > 0)
-  setVisible(homeRing, ui.selection == HQ)
+      farmCubes[f].position = Vec3(farm.x, terrainHeight(farm.x, farm.z, AutoLayer) + height, farm.z)
+  home.visible = world.homeHp > 0
+  enemy.visible = world.enemyHp > 0
+  homeRing.visible = ui.selection == HQ
   let f = ui.selection
-  setVisible(farmRing, f >= FarmId and f < FarmId + FarmLimit)
+  farmRing.visible = f >= FarmId and f < FarmId + FarmLimit
   if f >= FarmId and f < FarmId + FarmLimit:
     let farm = world.farms[f - FarmId]
-    setPosition(farmRing, farm.x, terrainHeight(farm.x, farm.z, AutoLayer), farm.z)
-  setVisible(preview, ui.placing and ui.hasSite and ui.validSite)
-  setPosition(preview, ui.previewX, terrainHeight(ui.previewX, ui.previewZ, AutoLayer), ui.previewZ)
-  setVisible(rallyRing, world.rally and ui.selection == HQ)
-  setPosition(rallyRing, world.rallyX, terrainHeight(world.rallyX, world.rallyZ, VisibleSurface), world.rallyZ)
+    farmRing.position = Vec3(farm.x, terrainHeight(farm.x, farm.z, AutoLayer), farm.z)
+  preview.visible = ui.placing and ui.hasSite and ui.validSite
+  preview.position = Vec3(ui.previewX, terrainHeight(ui.previewX, ui.previewZ, AutoLayer), ui.previewZ)
+  rallyRing.visible = world.rally and ui.selection == HQ
+  rallyRing.position = Vec3(world.rallyX, terrainHeight(world.rallyX, world.rallyZ, VisibleSurface), world.rallyZ)
   render(scene, camera3d)
 
 thread main() =

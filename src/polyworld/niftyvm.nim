@@ -12,7 +12,7 @@
 import
   std/[hashes, json, math, monotimes, strutils, tables, times],
   nifty/scripting,
-  flatty/binny, gltf, nifty2d, niftygraph, niftypack
+  flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain
 from windy/common import Button
 export nifty2d, niftygraph
 
@@ -120,6 +120,7 @@ type
   NiftyVm* = ref object
     graphics*: Graphics2D
     graph*: SceneGraph
+    terrain*: ScriptTerrain
     target: BindingTarget
     inSetup: bool
     gamePath*: string
@@ -394,6 +395,11 @@ proc buildMainHost(target: BindingTarget): Host =
   if vm.graph != nil:
     let graph = vm.graph
     graph.installGraph(result)
+    vm.terrain.installTerrain(result, proc(): bool = vm.inSetup,
+      proc(work: int64) = vm.mainRuntime.chargeWork(work))
+    result.addFunction("sceneTerrain", 0, proc(a: openArray[int64]): int64 =
+      if not vm.terrain.ready: raise newException(NiftyVmError, "Bake terrain before creating its scene node")
+      graph.primitive(DrawCommand(kind: DrawTerrainCmd)))
     result.addData("setupFrame", false)
     result.addFunction("sceneLoadModel", 2, proc(a: openArray[int64]): int64 =
       if not vm.inSetup: raise newException(NiftyVmError, "Load models during setup")
@@ -643,6 +649,7 @@ proc initNiftyVm*(
 
     if result.bundle.manifest.sceneApi:
       result.graph = SceneGraph()
+      result.terrain = ScriptTerrain()
       for source in result.bundle.scripts.mvalues:
         source = result.graph.compileTextConstants(source)
     result.target = BindingTarget(instance: result)
@@ -756,6 +763,7 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
     vm.target = candidate.target
     vm.target.instance = vm
     vm.graph = candidate.graph
+    vm.terrain = candidate.terrain
     vm.graphics = candidate.graphics
     vm.bundle = candidate.bundle
     vm.assets = candidate.assets

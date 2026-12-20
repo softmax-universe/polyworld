@@ -168,6 +168,36 @@ All per-frame inputs are read-only host data updated in O(1) before each tick:
 
 ---
 
+### 4.4 Layered terrain and navigation
+
+Scene games can import `polyworld_terrain`. The Nifty game describes its map,
+places buildings, and issues movement orders. Nim owns the same quad layers,
+terrain renderer, and Pathy traversal topology used by Light vs. Dark and
+Gods of the Arena.
+
+| Topic | Nim | Nifty |
+| --- | --- | --- |
+| Map setup | Stores tile corners and edge connections. Bakes geometry and walkability from those tiles. | In `setupFrame`, call `terrainNewLayer(originX, originZ, width, depth, kind)` for the ground and any slab or water layers. Paint tiles with `terrainRect`, set slopes with `terrainCorners`, optionally apply seeded `terrainPerlin`, then call `terrainBake()`. |
+| Drawing and picking | Draws the ground, bridge undersides, and water. Tests the cursor ray against the visible surface. | Attach `terrainNode()` to a scene root at the world origin. Draw the root normally. Use `terrainHeight(x, z, layer)` when placing scene nodes. |
+| Queries and route searches | Checks layer connections, water, unit clearance, and registered building footprints. Searches and smooths routes with the requested radius. | Use `terrainFootprint(x, z, halfSize, layer)` for buildable terrain. Use `terrainLine(x1, z1, layer1, x2, z2, layer2, radius)` for a swept segment. With the same arguments, `terrainRoute` returns a waypoint count. Read `routePoint(i)` before the next search. Zero means no route. |
+| Moving units | Caches each unit's route, replans when blockers change, and avoids other registered units. | Once per simulation tick, call `navBeginTick()`, publish agents with `navPlace(slot, x, z, layer, radius, moving)`, then call `navMove(slot, goalX, goalZ, goalLayer, stride)` in stable order. Read `agentPosition(slot)` for x, z, and layer. A nonzero move result means the agent reached its destination or its available approach. |
+| Changing obstacles | Tracks square blockers per layer and invalidates cached routes. | Register or resize one with `navBlock(slot, x, z, layer, halfSize)`. Zero half-size removes a blocker, and zero radius removes an agent. `navReset()` clears both for a new match. |
+
+Layer origins are world tile coordinates. Rectangle and corner edits are local
+to their layer. One tile is 1,000 mm. Tile heights and slab thickness use 125 mm
+steps. Movement, clearance, sampled surface heights, and Perlin amplitude and
+spacing use millimeters. Use `AutoLayer` for the highest walkable floor at a
+point, or retain an explicit layer to move under a bridge. For height queries,
+`AutoLayer` samples the highest solid surface and `VisibleSurface` includes water.
+
+Each VM supports up to eight layers totaling 16,384 cells, 128 agent slots,
+and 64 blocker slots. The movement controller starts up to three new path
+searches per tick and continues pending moves on subsequent ticks. Terrain
+geometry is immutable after baking. Reloading the game script rebuilds it.
+
+See the [Relay Field map](../examples/nifty_rts/game/landscape.nifty) and
+[fixed-step simulation](../examples/nifty_rts/game/field.nifty) for a playable example.
+
 ## 5. Package & Art-Pack Sandboxing (`niftypack.nim`)
 
 A game is distributed as a `.zip` archive (or loaded from a local directory

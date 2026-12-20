@@ -130,7 +130,7 @@ proc showSwing(i: Slot, u: Unit) =
   let active = u.hp > 0 and age < SwingMs
   setVisible(swings[i].pivot, active)
   if not active: return
-  setPosition(swings[i].pivot, u.x, 825 + age / 3, u.z)
+  setPosition(swings[i].pivot, u.x, terrainHeight(u.x, u.z, AutoLayer) + 825 + age / 3, u.z)
   setYaw(swings[i].pivot, u.strikeYaw - 900 + 1650 * age / SwingMs)
   for k in 0 ..< ArcPieces:
     let delay = (ArcPieces - 1 - k) * 12
@@ -145,12 +145,14 @@ proc startMatch() =
   applyView(view)
 
 proc setup() =
+  discard clearScene(152, 152, 152)
   unitPortrait = portrait(false)
   farmPortrait = portrait(true)
   root = newNode()
-  add(root, ground(32000, 2000, 213, 213, 213, 190, 190, 190))
-  home = blockAt(root, HomeX, HqHalf, HomeZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 238)
-  enemy = blockAt(root, EnemyX, HqHalf, EnemyZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 59)
+  makeFieldTerrain()
+  add(root, terrainNode())
+  home = blockAt(root, HomeX, terrainHeight(HomeX, HomeZ, AutoLayer) + HqHalf, HomeZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 238)
+  enemy = blockAt(root, EnemyX, terrainHeight(EnemyX, EnemyZ, AutoLayer) + HqHalf, EnemyZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 59)
   for i in 0 ..< Total:
     var shade = 239
     if i >= Allies: shade = 67
@@ -160,7 +162,7 @@ proc setup() =
   for f in 0 ..< FarmLimit:
     farmCubes[f] = blockAt(root, 0, FarmHeight / 2, 0, 2 * FarmHalf, FarmHeight, 2 * FarmHalf, 148)
   homeRing = outline(2540, 251)
-  setPosition(homeRing, HomeX, 0, HomeZ)
+  setPosition(homeRing, HomeX, terrainHeight(HomeX, HomeZ, AutoLayer), HomeZ)
   farmRing = outline(1630, 251)
   preview = outline(1500, 82)
   orderRing = outline(620, 247)
@@ -174,6 +176,19 @@ object Slab =
 
 # Picks can land beyond the playable grid when the ray crosses a raised face.
 type PickCoord = -300000 .. 300000
+object RayPoint =
+  x: PickCoord
+  z: PickCoord
+
+# Express the terrain hit's ray at y=0 for the existing vertical slab tests.
+proc planePoint(x: PickCoord, z: PickCoord): RayPoint =
+  let h = terrainHeight(x, z, VisibleSurface)
+  let dy = eyeY(view) - h
+  if dy <= 0: return RayPoint(x, z)
+  let px = x + (x - eyeX(view)) * h / dy
+  let pz = z + (z - eyeZ(view)) * h / dy
+  if px >= -300000 and px <= 300000 and pz >= -300000 and pz <= 300000: return RayPoint(px, pz)
+  return RayPoint(x, z)
 
 func slab(g: Component, eye: Component, center: Coord, half: 0 .. 1500, eyeHeight: EyeHeight): Slab =
   let delta = eye - g
@@ -185,19 +200,20 @@ func slab(g: Component, eye: Component, center: Coord, half: 0 .. 1500, eyeHeigh
   if a <= b: return Slab(a, b)
   return Slab(b, a)
 
-func topHit(ax: Slab, az: Slab, height: 0 .. 3000): int =
-  var low = 0
+func topHit(ax: Slab, az: Slab, base: Coord, height: 0 .. 3000): int =
+  var low: int = base
   if ax.low > low: low = ax.low
   if az.low > low: low = az.low
-  var high: int = height
+  var high: int = base + height
   if ax.high < high: high = ax.high
   if az.high < high: high = az.high
-  if high >= low: return high
+  if high >= low: return high + 32000
   return -1
 
 proc hitHeight(gx: PickCoord, gz: PickCoord, x: Coord, z: Coord, half: 0 .. 1500, height: 0 .. 3000): int =
   let h = eyeY(view)
-  return topHit(slab(gx, eyeX(view), x, half, h), slab(gz, eyeZ(view), z, half, h), height)
+  return topHit(slab(gx, eyeX(view), x, half, h), slab(gz, eyeZ(view), z, half, h),
+    bound(terrainHeight(x, z, AutoLayer), -30000, 30000), height)
 
 proc hitUnit(gx: PickCoord, gz: PickCoord, u: Unit): int =
   # Test the pointer ray in the cube's local axes, including after a turn.
@@ -211,7 +227,7 @@ proc hitUnit(gx: PickCoord, gz: PickCoord, u: Unit): int =
   let h = eyeY(view)
   let ax = slab((c * dx - s * dz) / 1000, (c * ex - s * ez) / 1000, 0, 400, h)
   let az = slab((s * dx + c * dz) / 1000, (s * ex + c * ez) / 1000, 0, 400, h)
-  return topHit(ax, az, 800)
+  return topHit(ax, az, bound(terrainHeight(u.x, u.z, AutoLayer), -30000, 30000), 800)
 
 proc pickFriendly(x: PickCoord, z: PickCoord): int =
   var best = hitHeight(x, z, HomeX, HomeZ, HqHalf, 2 * HqHalf)
@@ -297,21 +313,22 @@ proc command(gx: PickCoord, gz: PickCoord) =
   let z = bound(gz, -29500, 29500)
   let onGrid = x == gx and z == gz
   if ui.selection == HQ:
-    if not onGrid: return
+    if not onGrid or terrainLayerAt(x, z) < 0: return
     world.rally = true
     world.rallyX = x
     world.rallyZ = z
   elif ui.selection == Squad or (ui.selection >= 0 and ui.selection < Allies):
     var target: -2 .. Total - 1 = -1
-    var best = hitHeight(gx, gz, EnemyX, EnemyZ, HqHalf, 2 * HqHalf)
+    let ray = planePoint(gx, gz)
+    var best = hitHeight(ray.x, ray.z, EnemyX, EnemyZ, HqHalf, 2 * HqHalf)
     if best >= 0: target = -2
     for j in Allies ..< Total:
       if world.units[j].hp > 0:
-        let hit = hitUnit(gx, gz, world.units[j])
+        let hit = hitUnit(ray.x, ray.z, world.units[j])
         if hit > best:
           best = hit
           target = j
-    if target == -1 and not onGrid: return
+    if target == -1 and (not onGrid or terrainLayerAt(x, z) < 0): return
     if ui.selection == Squad and target == -1: formUp(x, z)
     else:
       for i in 0 ..< Allies:
@@ -469,7 +486,8 @@ proc selectWithin(bounds: Rect) =
   for i in 0 ..< Allies:
     ui.picked[i] = false
     if world.units[i].hp > 0:
-      let p = worldToScreen(world.units[i].x, 400, world.units[i].z)
+      let u = world.units[i]
+      let p = worldToScreen(u.x, terrainHeight(u.x, u.z, AutoLayer) + 400, u.z)
       ui.picked[i] = p.visible and p.x >= bounds.x and p.x <= bounds.x + bounds.w and
         p.y >= bounds.y and p.y <= bounds.y + bounds.h
   refreshSelection()
@@ -512,7 +530,8 @@ proc handleWorld(over: bool) =
     if ui.validSite and buttonPressed(MouseLeft):
       if buildFarm(world, i, ui.previewX, ui.previewZ): ui.placing = false
   elif click:
-    choose(pickFriendly(p.x, p.z))
+    let ray = planePoint(p.x, p.z)
+    choose(pickFriendly(ray.x, ray.z))
   elif buttonPressed(MouseRight):
     command(p.x, p.z)
 
@@ -534,30 +553,31 @@ proc visuals() =
     showSwing(i, u)
     setVisible(unitCubes[i], u.hp > 0)
     if u.hp > 0:
-      setPosition(unitCubes[i], u.x, 400, u.z)
+      setPosition(unitCubes[i], u.x, terrainHeight(u.x, u.z, AutoLayer) + 400, u.z)
       setYaw(unitCubes[i], facingAt(u, ui.remainder))
     if i < Allies:
       setVisible(rings[i], u.hp > 0 and isSelected(i))
-      if isSelected(i): setPosition(rings[i], u.x, 0, u.z)
+      if isSelected(i): setPosition(rings[i], u.x, terrainHeight(u.x, u.z, AutoLayer), u.z)
   for f in 0 ..< FarmLimit:
     let farm = world.farms[f]
     setVisible(farmCubes[f], farm.reserved)
     if farm.reserved:
       var height = FarmHeight / 2
       if not farm.built: height = 5 - FarmHeight / 2
-      setPosition(farmCubes[f], farm.x, height, farm.z)
+      setPosition(farmCubes[f], farm.x, terrainHeight(farm.x, farm.z, AutoLayer) + height, farm.z)
   setVisible(home, world.homeHp > 0)
   setVisible(enemy, world.enemyHp > 0)
   setVisible(homeRing, ui.selection == HQ)
   let f = ui.selection
   setVisible(farmRing, f >= FarmId and f < FarmId + FarmLimit)
   if f >= FarmId and f < FarmId + FarmLimit:
-    setPosition(farmRing, world.farms[f - FarmId].x, 0, world.farms[f - FarmId].z)
+    let farm = world.farms[f - FarmId]
+    setPosition(farmRing, farm.x, terrainHeight(farm.x, farm.z, AutoLayer), farm.z)
   setVisible(preview, ui.placing and ui.hasSite and ui.validSite)
-  setPosition(preview, ui.previewX, 0, ui.previewZ)
+  setPosition(preview, ui.previewX, terrainHeight(ui.previewX, ui.previewZ, AutoLayer), ui.previewZ)
   setVisible(orderRing, ui.orderTicks > 0 or (world.rally and ui.selection == HQ))
-  if ui.orderTicks > 0: setPosition(orderRing, ui.orderX, 0, ui.orderZ)
-  else: setPosition(orderRing, world.rallyX, 0, world.rallyZ)
+  if ui.orderTicks > 0: setPosition(orderRing, ui.orderX, terrainHeight(ui.orderX, ui.orderZ, VisibleSurface), ui.orderZ)
+  else: setPosition(orderRing, world.rallyX, terrainHeight(world.rallyX, world.rallyZ, VisibleSurface), world.rallyZ)
   draw(root)
 
 thread main() =

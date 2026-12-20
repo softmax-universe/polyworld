@@ -10,6 +10,8 @@ import
   chroma, gltf, pixie, silky, vmath, windy,
   characters, modelresources, niftypack, niftyvm, renderer,
   rtscameras, screenocclusions, screenshots, shadows, toon, viewers
+import niftyterrain, pathing, quadterrain
+from assets import NoTrees, NoRocks, TerrainAssets
 
 from silky/widgets as silkyWidgets import nil
 
@@ -544,6 +546,29 @@ proc runEngine*(options: EngineOptions) =
 
   var unitCube = makeUnitCube()
   var gridGround = makeGridGround()
+  var bakedTerrain: ScriptTerrain
+  var terrainInitializedHere = false
+  proc tint(rgb: int): Vec3 =
+    vec3((rgb shr 16).float32, ((rgb shr 8) and 255).float32, (rgb and 255).float32) / 255'f32
+  proc prepareTerrain() =
+    if bakedTerrain == vm.terrain: return
+    vm.terrain.activate()
+    if not terrainInitializedHere:
+      let grid = newImage(64, 64)
+      grid.fill(rgbx(255,255,255,255))
+      for i in 0..<64:
+        grid[i,0] = rgbx(207,207,207,255)
+        grid[0,i] = rgbx(207,207,207,255)
+      initTerrain(treeStyle=NoTrees, rockStyle=NoRocks,
+        settings=TerrainAssets(size:64), materialImages=[grid])
+      terrainInitializedHere = true
+    let palette = vm.terrain.palette
+    setEnvironmentPalette(color(1,1,1,1), color(0.64,0.64,0.64,1), scene.toon.lightDirection)
+    setTileMaterial(GrassTile.int,0,0,tint(palette[0]),tint(palette[2]),0)
+    setTileMaterial(StoneTile.int,0,0,tint(palette[1]),tint(palette[2]),1)
+    terrainTextureScale = 1
+    bakeTerrain(rebuildWalkability=false)
+    bakedTerrain = vm.terrain
   var skyDome = makeSkyDome()
   defer:
     unitCube.clearModelGpu()
@@ -594,6 +619,11 @@ proc runEngine*(options: EngineOptions) =
     vm.graph.pickGround = proc(): GroundHit =
       let camera = cameraMatrices(vm.scene.camera, window.size)
       let (origin, ray) = mouseRay(window.mousePos.vec2, window.size.vec2, camera.projection * camera.view)
+      if vm.terrain.ready:
+        vm.terrain.activate()
+        let hit = pickSurfacePoint(origin, ray)
+        if hit.hit: return (true, round(hit.position.x*1000).int64, round(hit.position.z*1000).int64)
+        # Continue the camera drag on the reference plane beyond the map edge.
       if abs(ray.y) < 0.0001: return
       let t = -origin.y / ray.y
       if not (t >= 0 and t <= 1): return
@@ -819,10 +849,17 @@ proc runEngine*(options: EngineOptions) =
       window.title = &"{vm.bundle.manifest.title} | Nifty {backendLabel(vm.mainBackend)} | script {smoothMicros:.1f} us{reloadBadge}"
 
     let (eye, view, projection) = cameraMatrices(vm.scene.camera, window.size)
+    var drawLayers = false
+    for cmd in vm.scene.commands:
+      if cmd.kind == DrawTerrainCmd:
+        prepareTerrain()
+        drawLayers = true
+        break
 
     discard captureTarget.beginScreenshotFrame(window)
     if sunShadowsActive():
       sunDepthPasses(window.size):
+        if drawLayers: drawTerrainSunDepth()
         for cmd in vm.scene.commands:
           case cmd.kind
           of DrawBoxCmd:
@@ -874,12 +911,14 @@ proc runEngine*(options: EngineOptions) =
     scene.toon.lighting = UnlitLighting
     scene.toon.tint = color(1, 1, 1, 1)
     scene.toon.transform = translate(eye)
-    scene.toon.draw(skyDome)
+    if not drawLayers: scene.toon.draw(skyDome)
     scene.toon.lighting = savedLighting
 
     # Pass 1: Static level scenery (ground, boxes, static models).
     for cmd in vm.scene.commands:
       case cmd.kind
+      of DrawTerrainCmd:
+        drawTerrain(projection * view, drawProps=false)
       of DrawGroundCmd:
         let size = cmd.halfSize * 2.0'f32
         scene.toon.tint = color(
@@ -937,6 +976,10 @@ proc runEngine*(options: EngineOptions) =
           )
 
     scene.finishCharacters()
+    if drawLayers:
+      for span in waterLayerRanges:
+        if span.len > 0:
+          drawSolidWater(projection * view, tint(vm.terrain.palette[3]), 1, 0, span.a, span.len, false)
     occlusion.applyScreenOcclusion(window.size, projection, captureTarget.framebuffer)
 
     # Pass 3: Script-registered Silky UI windows (sliders, checkboxes, labels).

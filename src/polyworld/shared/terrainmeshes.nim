@@ -2312,7 +2312,8 @@ proc initTerrain*(
   rockStyle: RockStyle = LowPolyRocks,
   extraTiles: openArray[string] = [],
   settings = DefaultTerrainAssets,
-  extraImages: openArray[GeneratedTileImages] = []
+  extraImages: openArray[GeneratedTileImages] = [],
+  materialImages: openArray[Image] = []
 ) =
   ## Initializes terrain rendering once before bakeTerrain.
   ## Extra generated tile names append after SurfaceNames without splat stamps.
@@ -2359,7 +2360,16 @@ proc initTerrain*(
     splatColorArray = createTextureArray(stamps.colors, false)
     splatHeightArray = createTextureArray(stamps.heights, false)
   else:
-    if settings.compressed:
+    if materialImages.len > 0:
+      var materials: seq[seq[Image]]
+      terrainAverageColors.setLen(0)
+      for image in materialImages:
+        if image.width != settings.size or image.height != settings.size:
+          raise newException(QuadTerrainError, "Terrain material size mismatch")
+        materials.add mipChain(image)
+        terrainAverageColors.add averageColor(image)
+      terrainTextureArray = createTextureArray(materials, true)
+    elif settings.compressed:
       for name in settings.materials:
         terrainMaterialPaths.add DataRoot & "/terrain/cartoon_textures/" &
           name & ".ktx2"

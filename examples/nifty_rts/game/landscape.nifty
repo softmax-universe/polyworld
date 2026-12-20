@@ -1,0 +1,25 @@
+import polyworld_terrain
+
+var fieldGround: int
+
+proc makeFieldTerrain() =
+  # Packed RGB for ground, bridge decks, banks, and water.
+  discard terrainPalette(12369084, 14342874, 8421504, 6710886)
+  fieldGround = terrainNewLayer(-32, -32, 64, 64, GroundLayer)
+  let decks = terrainNewLayer(-32, -32, 64, 64, SlabLayer)
+  let river = terrainNewLayer(-32, -32, 64, 64, WaterLayer)
+  discard terrainRect(fieldGround, 0, 0, 64, 64, 0, 0, OpenTile)
+  for row in 0 ..< 64:
+    let z = row - 32
+    let bend = sinMilli(z * 190)
+    var bank = 32
+    if bend > 380: bank = 33
+    if bend < -380: bank = 31
+    let crossing = (z >= -4 and z <= 3) or (z >= 13 and z <= 16) or (z >= -19 and z <= -16)
+    if crossing: bank = 32
+    discard terrainRect(fieldGround, bank, row, 3, 1, 0, 0, MissingTile)
+    discard terrainRect(river, bank, row, 3, 1, -4, 0, OpenTile)
+    if crossing:
+      discard terrainRect(decks, bank, row, 3, 1, 0, 2, OpenTile)
+  discard terrainPerlin(fieldGround, 37, 480, 5500)
+  discard terrainBake()

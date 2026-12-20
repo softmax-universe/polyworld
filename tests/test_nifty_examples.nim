@@ -4,6 +4,7 @@ from windy/common import Button
 import vmath
 from polyworld/rtscameras import pickGroundPoint
 import polyworld/niftyvm
+from polyworld/pathing import surfaceHeight, layerHeight, pickSurfacePoint
 
 proc frame(vm: NiftyVm, dt = 50, pressed: set[Button] = {}, down: set[Button] = {}) =
   vm.step(FrameInput(dtMilli: dt.int64, pressed: pressed, down: down))
@@ -226,7 +227,7 @@ suite "Nifty single-player examples":
   test "HQ charges once per click, trains serially and rallies completed cubes":
     let f = openField()
     defer: f.close()
-    check f.vm.scene.commands[0].kind == DrawGroundCmd
+    check f.vm.scene.commands[0].kind == DrawTerrainCmd
     check f.vm.boxes(2.2, 2.2, 2.2).len == 2
     check f.vm.cubes(true).len == 3
     check f.vm.cubes(false).len == 3
@@ -277,13 +278,14 @@ suite "Nifty single-player examples":
     check f.credits == 45
     check f.rate == 0
     require f.vm.boxes(1.4, 0.18, 1.4).len == 1
-    check f.vm.boxes(1.4, 0.18, 1.4)[0].boxY < 0
+    let siteHeight = surfaceHeight(-3, -3)
+    check f.vm.boxes(1.4, 0.18, 1.4)[0].boxY < siteHeight
     f.clickWorld(-2600, 3500, MouseRight) # Cancel construction and refund.
     check f.credits == 65
     f.clickHud(BuildButton)
     f.clickWorld(-3000, -3000, MouseLeft)
     f.ticks(35)
-    check f.vm.boxes(1.4, 0.18, 1.4)[0].boxY > 0
+    check f.vm.boxes(1.4, 0.18, 1.4)[0].boxY > siteHeight
     check f.vm.boxes(0.135, 0.044, 1.18).len == 0
     check f.rate == 1
     let bank = f.credits
@@ -452,6 +454,40 @@ suite "Nifty single-player examples":
     check f.vm.cubes(true)[0].boxX == parked.boxX
     check f.vm.cubes(true)[0].worldYaw == parked.worldYaw
 
+  test "cubes route around the river via a deck and follow the native ground heights":
+    let f = openField()
+    defer: f.close()
+    f.step(keys = {Key3})
+    f.clickWorld(-5500, 10000, MouseRight)
+    f.ticks(70)
+    f.step(keys = {KeyF})
+    f.clickWorld(2500, 10000, MouseLeft)
+    check f.credits == 65
+    check f.vm.boxes(1.4, 0.18, 1.4).len == 0
+    f.step(keys = {MouseRight})
+    let water = pickSurfacePoint(vec3(2.5, 4, 9.5), vec3(0,-1,0))
+    require water.hit and water.position.y == -0.5
+    f.clickWorld(9500, 10000, MouseRight)
+    var crossed = false
+    var high = -Inf
+    var low = Inf
+    for i in 0 ..< 200:
+      f.step(50)
+      require f.vm.cubes(true).len == 3
+      let u = f.vm.cubes(true)[2]
+      var height: float32
+      if not layerHeight(0,u.boxX,u.boxZ,height):
+        require layerHeight(1,u.boxX,u.boxZ,height)
+        crossed = true
+      check abs(u.boxY - 0.4 - height) < 0.001
+      high = max(high,height.float)
+      low = min(low,height.float)
+      if u.boxX == 9.5 and u.boxZ == 10: break
+    let arrived = f.vm.cubes(true)[2]
+    check arrived.boxX == 9.5 and arrived.boxZ == 10
+    check high - low >= 0.125
+    check crossed
+
   test "a full army can spawn and move together without overlapping":
     let f = openField()
     defer: f.close()
@@ -482,6 +518,19 @@ suite "Nifty single-player examples":
           dist = min(dist, hypot(unit.boxX.float - x, unit.boxZ.float - z))
         checkpoint "Formation slot " & $row & ", " & $col
         check dist < 0.01
+    f.clickWorld(15000, -18000, MouseRight)
+    var allAcross = false
+    for tick in 0 ..< 500:
+      f.step(100)
+      let units = f.vm.cubes(true)
+      require units.len == 24
+      allAcross = true
+      for i, unit in units:
+        if unit.boxX < 6: allAcross = false
+        for j in 0 ..< i:
+          require hypot(unit.boxX - units[j].boxX, unit.boxZ - units[j].boxZ) >= 1.1319
+      if allAcross: break
+    check allAcross
 
   test "a melee swing starts in reach, sweeps in front of the cube, and clears between hits":
     let f = openField()
@@ -581,7 +630,11 @@ suite "Nifty single-player examples":
       f.step(50)
       if f.vm.cubes(true).len == 0: break
     require f.vm.cubes(true).len == 0
-    f.ticks(200)
+    # Allow for the return trip through a bridge and a single attacker at the HQ.
+    for tick in 0 ..< 350:
+      f.step(50)
+      if f.vm.boxes(2.2, 2.2, 2.2).len == 1: break
+    f.ticks(4)
     discard f.line("Graphite wins!")
     discard f.line("White HQ destroyed.")
     let button = f.line("Restart")

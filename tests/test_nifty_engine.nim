@@ -162,6 +162,53 @@ thread main() =
     check vm.graphics.surfaces.len == 2
     check vm.graphics.placements.len == 1
 
+  test "native terrain routes cross layers, respect bridge blockers and rebuild on reload":
+    let game = tmpDir / "layered_navigation.zip"
+    buildZipFromFiles(game, [
+      ("game.json", """{"api":"scene"}"""),
+      ("main.nifty", """
+import polyworld_terrain
+
+var mapped: bool
+var routed: bool
+var closed: bool
+var reopened: bool
+var underpass: bool
+
+thread main() =
+  if setupFrame:
+    let land = terrainNewLayer(-3, -2, 6, 4, GroundLayer)
+    discard terrainRect(land, 0, 0, 6, 4, 0, 0, OpenTile)
+    discard terrainRect(land, 2, 0, 2, 4, 0, 0, MissingTile)
+    let deck = terrainNewLayer(-1, 1, 2, 1, SlabLayer)
+    discard terrainRect(deck, 0, 0, 2, 1, 0, 2, OpenTile)
+    let overhead = terrainNewLayer(-3, -2, 2, 4, SlabLayer)
+    discard terrainRect(overhead, 0, 0, 2, 4, 24, 2, OpenTile)
+    discard terrainBake()
+    mapped = terrainLayerAt(0, -500) == AutoLayer and terrainLayerAt(0, 1500) == deck
+    let count = terrainRoute(-1800, -500, land, 1800, -500, land, 100)
+    if count > 1:
+      let last = routePoint(count - 1)
+      routed = last.x == 1800 and last.z == -500 and last.layer == land
+    discard navBlock(0, 0, 1500, deck, 750)
+    closed = terrainLine(-1800, 1500, land, 1800, 1500, land, 100) == 0 and
+      terrainRoute(-1800, -500, land, 1800, -500, land, 100) == 0
+    discard navBlock(0, 0, 1500, deck, 0)
+    reopened = terrainLine(-1800, 1500, land, 1800, 1500, land, 100) != 0
+    discard navBlock(1, -2200, 0, overhead, 500)
+    underpass = terrainLine(-2200, -1200, land, -2200, 1200, land, 100) != 0 and
+      terrainLine(-2200, -1200, overhead, -2200, 1200, overhead, 100) == 0 and
+      terrainHeight(-2200, 0, overhead) == 3000 and terrainHeight(-2200, 0, land) == 0
+""")])
+    let vm = initNiftyVm(game, requireNative = true)
+    defer: vm.close()
+    for run in 0 .. 1:
+      if run == 1: require vm.reload(preserveState = false).ok
+      vm.step(FrameInput())
+      for name in ["mapped", "routed", "closed", "reopened", "underpass"]:
+        checkpoint name
+        check vm.mainRuntime.getGlobal(name).asBool()
+
   test "Pixie allocation bills the active native script work budget":
     let game = tmpDir / "image_budget.zip"
     buildZipFromFiles(game, [("main.nifty", """

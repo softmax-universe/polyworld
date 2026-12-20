@@ -409,10 +409,11 @@ proc triangleHeight(tile: Tile, offsetX, offsetZ: float32): float32 =
     h[1] * (1 - offsetZ) + h[2] * (1 - offsetX) +
       h[3] * (offsetX + offsetZ - 1)
 
-proc layerHeight(
+proc layerHeight*(
     layerIndex: int, worldX, worldZ: float32, height: var float32
 ): bool =
   ## Samples one layer's top surface; false when no tile exists there.
+  if layerIndex < 0 or layerIndex >= layers.len: return false
   let
     layer = layers[layerIndex]
     tileX = int(floor(worldX + HalfGrid)) - layer.originX

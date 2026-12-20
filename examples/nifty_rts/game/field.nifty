@@ -1,5 +1,25 @@
 import host
-import navigation
+import landscape
+
+const Allies = 24
+const Total = 27
+const FarmLimit = 12
+const UnitGap = 1132  # Diameter of a circle enclosing a rotating 800 mm cube.
+type Slot = 0 .. Total - 1
+type Coord = -30000 .. 30000
+object Point =
+  x: Coord
+  z: Coord
+
+func bound(v: int, lo: Coord, hi: Coord): Coord =
+  if v < lo: return lo
+  if v > hi: return hi
+  return v
+
+func distance2(x: Coord, z: Coord, bx: Coord, bz: Coord): int =
+  let dx = x - bx
+  let dz = z - bz
+  return dx * dx + dz * dz
 
 const UnitRadius = UnitGap / 2
 const HqHalf = 1100
@@ -34,13 +54,6 @@ object Unit =
   hp: -10 .. 40
   cooldown: 0 .. AttackTicks
   moving: bool
-  routing: bool
-  corner: Point
-  waiting: 0 .. 8
-  yielding: bool
-  detour: bool
-  waypoint: Point
-  retry: 0 .. 6
   site: -1 .. FarmLimit - 1
   target: -2 .. Total - 1  # -2 is the opposing HQ, -1 is idle.
 
@@ -63,8 +76,6 @@ object World =
   rallyX: Coord
   rallyZ: Coord
 
-var layoutChanged: bool
-var plansLeft: 0 .. 2
 
 func wrapYaw(angle: -2 * HalfTurn .. 2 * HalfTurn): Yaw =
   if angle > HalfTurn: return angle - FullTurn
@@ -124,7 +135,9 @@ proc start(w: var World) =
     fresh.units[i] = freshUnit(-4550, 2400 - i * 1550)
     fresh.units[Allies + i] = freshUnit(4300 + i * 400, 1650 - i * 1650)
   w = fresh
-  layoutChanged = true
+  discard navReset()
+  discard navBlock(0, HomeX, HomeZ, AutoLayer, HqHalf)
+  discard navBlock(1, EnemyX, EnemyZ, AutoLayer, HqHalf)
 
 func income(w: World): 0 .. FarmLimit =
   var rate: 0 .. FarmLimit = 0
@@ -150,7 +163,8 @@ proc enqueue(w: var World): bool =
   w.queue = w.queue + 1
   return true
 
-func clearSite(w: World, x: Coord, z: Coord, half: 0 .. 1000): bool =
+proc clearSite(w: World, x: Coord, z: Coord, half: 0 .. 1000): bool =
+  if terrainFootprint(x, z, half, fieldGround) == 0: return false
   if overlaps(x, z, HomeX, HomeZ, HqHalf + half): return false
   if overlaps(x, z, EnemyX, EnemyZ, HqHalf + half): return false
   for f in 0 ..< FarmLimit:
@@ -172,21 +186,12 @@ proc cancelSite(w: var World, i: Slot) =
   let f = w.units[i].site
   if f >= 0:
     w.farms[f].reserved = false
-    obstacles[2 + f].clearance = 0
-    layoutChanged = true
+    discard navBlock(2 + f, 0, 0, AutoLayer, 0)
     w.units[i].site = -1
     deposit(w, FarmPrice)
 
-proc resetRoute(u: var Unit) =
-  u.routing = false
-  u.waiting = 0
-  u.yielding = false
-  u.detour = false
-  u.retry = 0
-
 proc orderMove(w: var World, i: Slot, x: Coord, z: Coord) =
   cancelSite(w, i)
-  resetRoute(w.units[i])
   w.units[i].goalX = x
   w.units[i].goalZ = z
   w.units[i].moving = true
@@ -199,103 +204,21 @@ proc buildFarm(w: var World, i: Slot, x: Coord, z: Coord): bool =
   if not clearSite(w, x, z, FarmHalf): return false
   w.credits = w.credits - FarmPrice
   w.farms[f] = Farm(x, z, true, false)
-  layoutChanged = true
-  resetRoute(w.units[i])
+  discard navBlock(2 + f, x, z, AutoLayer, FarmHalf)
   w.units[i].site = f
   w.units[i].moving = false
   w.units[i].target = -1
   return true
 
-proc prepareObstacles(w: World) =
-  obstacles[0] = Obstacle(Point(HomeX, HomeZ), HqHalf + UnitRadius, false)
-  obstacles[1] = Obstacle(Point(EnemyX, EnemyZ), HqHalf + UnitRadius, false)
-  for f in 0 ..< FarmLimit:
-    obstacles[2 + f].clearance = 0
-    if w.farms[f].reserved:
-      obstacles[2 + f] = Obstacle(Point(w.farms[f].x, w.farms[f].z), FarmHalf + UnitRadius, false)
-  for j in 0 ..< Total:
-    obstacles[Buildings + j].clearance = 0
-    if w.units[j].hp > 0:
-      obstacles[Buildings + j] = Obstacle(Point(w.units[j].x, w.units[j].z), UnitGap, true)
-
 proc advance(w: var World, i: Slot, x: Coord, z: Coord): bool =
-  if w.units[i].retry > 0:
-    w.units[i].retry = w.units[i].retry - 1
-    return false
-  let origin = Point(w.units[i].x, w.units[i].z)
-  var goal = Point(x, z)
-  for j in 0 ..< Buildings:
-    let o = obstacles[j]
-    if crosses(goal, goal, o):
-      goal = buildingApproach(origin, goal, o)
-      break
-  if origin.x == goal.x and origin.z == goal.z: return true
-
-  var leg = goal
-  if w.units[i].routing: leg = w.units[i].corner
-  if blockedByBuilding(origin, toward(origin, leg, 2400)):
-    if plansLeft == 0: return false
-    plansLeft = plansLeft - 1
-    leg = buildingWaypoint(origin, goal)
-    w.units[i].detour = false
-    if leg.x == origin.x and leg.z == origin.z:
-      w.units[i].routing = false
-      w.units[i].retry = 6
-      return false
-    w.units[i].corner = leg
-    w.units[i].routing = true
-
-  var aim = leg
-  if w.units[i].detour: aim = w.units[i].waypoint
-  var step = toward(origin, aim, 200)
-  var id = firstBlocker(i, origin, step)
-  if id < 0 and not w.units[i].detour:
-    let ahead = firstBlocker(i, origin, toward(origin, aim, 2000))
-    if ahead >= Buildings and ahead < Buildings + Total and not w.units[ahead - Buildings].moving:
-      id = ahead
-  if id >= Buildings and id < Buildings + Total:
-    let o = obstacles[id]
-    let other = w.units[id - Buildings]
-    if crosses(goal, goal, o) and not other.moving and lengthBetween(origin, goal) <= UnitGap + 200:
-      return true
-    # Give crossing traffic time to pass before committing to a detour.
-    if other.moving and w.units[i].waiting < 8:
-      w.units[i].waiting = w.units[i].waiting + 1
-      return false
-    let giveWay = other.moving and i > id - Buildings
-    let sharedPassage = other.routing and w.units[i].routing and
-      distance2(leg.x, leg.z, other.corner.x, other.corner.z) < UnitGap * UnitGap
-    # At a shared entrance let one cube pass before the next takes the corner.
-    aim = origin
-    w.units[i].yielding = false
-    if giveWay and sharedPassage:
-      aim = yieldPoint(i, origin, o)
-      w.units[i].yielding = aim.x != origin.x or aim.z != origin.z
-    if not w.units[i].yielding:
-      aim = detourPoint(i, origin, leg, o)
-      if giveWay and aim.x == origin.x and aim.z == origin.z:
-        aim = yieldPoint(i, origin, o)
-        w.units[i].yielding = true
-    w.units[i].waypoint = aim
-    w.units[i].detour = true
-    step = toward(origin, aim, 200)
-    id = firstBlocker(i, origin, step)
-  if id >= 0 or (origin.x == step.x and origin.z == step.z):
-    w.units[i].detour = false
-    w.units[i].retry = 4
-    return false
-
-  w.units[i].waiting = 0
-  facePoint(w.units[i], step)
-  obstacles[Buildings + i].center = step
-  w.units[i].x = step.x
-  w.units[i].z = step.z
-  if step.x == aim.x and step.z == aim.z:
-    w.units[i].detour = false
-    if w.units[i].yielding: w.units[i].retry = 6
-    w.units[i].yielding = false
-  if step.x == leg.x and step.z == leg.z: w.units[i].routing = false
-  return step.x == goal.x and step.z == goal.z
+  let arrived = navMove(i, x, z, AutoLayer, 200) != 0
+  let p = agentPosition(i)
+  let step = Point(bound(p.x, -30000, 30000), bound(p.z, -30000, 30000))
+  if step.x != w.units[i].x or step.z != w.units[i].z:
+    facePoint(w.units[i], step)
+    w.units[i].x = step.x
+    w.units[i].z = step.z
+  return arrived
 
 proc production(w: var World) =
   if w.queue == 0: return
@@ -343,13 +266,14 @@ proc tick(w: var World) =
     deposit(w, income(w))
     w.second = 0
   production(w)
-  prepareObstacles(w)
-  if layoutChanged:
-    rebuildRoutes()
-    layoutChanged = false
-
-  # Spread simultaneous group path requests over fixed simulation ticks.
-  plansLeft = 2
+  discard navBeginTick()
+  for i in 0 ..< Total:
+    let u = w.units[i]
+    var radius = UnitRadius
+    if u.hp <= 0: radius = 0
+    var moving = 0
+    if u.moving: moving = 1
+    discard navPlace(i, u.x, u.z, AutoLayer, radius, moving)
   for i in 0 ..< Total:
     if w.units[i].hp > 0:
       let f = w.units[i].site
@@ -357,7 +281,6 @@ proc tick(w: var World) =
         let farm = w.farms[f]
         if overlaps(w.units[i].x, w.units[i].z, farm.x, farm.z, FarmHalf + UnitRadius + 160):
           w.farms[f].built = true
-          resetRoute(w.units[i])
           w.units[i].site = -1
         else: discard advance(w, i, farm.x, farm.z)
       elif w.units[i].moving:
@@ -386,7 +309,7 @@ proc tick(w: var World) =
             if i < Allies: damage = 9
             if w.units[foe].hp > 0: w.units[foe].hp = w.units[foe].hp - damage
             if w.units[foe].hp <= 0:
-              obstacles[Buildings + foe].clearance = 0
+              discard navPlace(foe, w.units[foe].x, w.units[foe].z, AutoLayer, 0, 0)
               cancelSite(w, foe)
         elif w.units[i].target >= 0:
           discard advance(w, i, w.units[foe].x, w.units[foe].z)

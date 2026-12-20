@@ -11,6 +11,7 @@ const
 type
   DrawCommandKind* = enum
     DrawGroundCmd
+    DrawTerrainCmd
     DrawBoxCmd
     DrawCharacterCmd
     DrawModelCmd
@@ -18,6 +19,7 @@ type
   DrawCommand* = object
     worldYaw*: float32
     case kind*: DrawCommandKind
+    of DrawTerrainCmd: discard
     of DrawGroundCmd:
       groundX*, groundY*, groundZ*: float32
       halfSize*: float32
@@ -141,6 +143,9 @@ proc submit*(g: SceneGraph, root: int64, commands: var seq[DrawCommand]) =
       var cmd = n.primitive
       cmd.worldYaw = yaw
       case cmd.kind
+      of DrawTerrainCmd:
+        if x != 0 or y != 0 or z != 0 or yaw != 0:
+          raise newException(ValueError, "Layered terrain uses world coordinates")
       of DrawCharacterCmd:
         cmd.charX = x
         cmd.charY = y

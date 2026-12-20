@@ -1,0 +1,33 @@
+import host
+import polyworld_scene
+
+proc terrainNode(): Node =
+  return Node(sceneTerrain())
+
+const GroundLayer = 0
+const SlabLayer = 1
+const WaterLayer = 2
+const TileExists = 1
+const TileConnectedEast = 2
+const TileConnectedSouth = 4
+const TileImpassable = 8
+const OpenTile = 7
+const MissingTile = 0
+const AutoLayer = -1
+const VisibleSurface = -2
+
+func terrainHeight(x: int, z: int, layer: int): -32000 .. 32000 =
+  let h = terrainSurface(x, z, layer)
+  if h >= -32000 and h <= 32000: return h
+  return 0
+
+object NavPoint =
+  x: int
+  z: int
+  layer: int
+
+proc routePoint(index: int): NavPoint =
+  return NavPoint(terrainWaypoint(index, 0), terrainWaypoint(index, 1), terrainWaypoint(index, 2))
+
+func agentPosition(agent: int): NavPoint =
+  return NavPoint(navPosition(agent, 0), navPosition(agent, 1), navPosition(agent, 2))

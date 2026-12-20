@@ -15,6 +15,8 @@ or yard. Escape closes the window. Each session starts with the original layout.
 ## Relay Field
 
 Command white cubes on the grid. Destroy the large graphite HQ to win.
+The map has low Perlin hills and a river with three crossings. Units take the
+bridges automatically. Place farms on either bank.
 You start with 65 credits. Only completed farms generate income.
 When either HQ falls, the result menu names the winner. Click **Restart** to
 play a fresh match.
@@ -39,6 +41,9 @@ play a fresh match.
   continues while you give other orders. The army supports 24 units.
 
 The [simulation](nifty_rts/game/field.nifty) advances in 50 ms steps.
+The [map script](nifty_rts/game/landscape.nifty) builds three native terrain
+layers. Polyworld bakes and draws their surfaces, and Pathy searches the same
+layer topology used by the movement controller.
 The [game script](nifty_rts/game/main.nifty) handles picking, commands, and the HUD.
 
 ## Ash Yard

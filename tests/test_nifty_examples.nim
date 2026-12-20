@@ -3,7 +3,7 @@ import std/[math, strutils, unittest]
 from windy/common import Button
 import vmath
 from polyworld/rtscameras import pickGroundPoint
-import polyworld/niftyvm
+import polyworld/[niftyvm, niftyeffects, particleshaders]
 from polyworld/pathing import surfaceHeight, layerHeight, pickSurfacePoint
 
 proc frame(vm: NiftyVm, dt = 50, pressed: set[Button] = {}, down: set[Button] = {}) =
@@ -28,10 +28,13 @@ type
     labels: seq[HudLine]
     point: GroundHit
     picks: int
+    effects: seq[EffectRequest]
 
 proc step(f: Field, dt = 0, keys: set[Button] = {}, held: set[Button] = {}, wheel = 0) =
   f.labels.setLen(0)
   f.vm.step(FrameInput(dtMilli: dt.int64, pressed: keys, down: held, mouseScrollMilli: wheel.int64))
+
+  f.effects.add f.vm.effects.requests
 
 proc openField(): Field =
   let f = Field(vm: initNiftyVm("examples/nifty_rts/game", requireNative = true))
@@ -532,48 +535,57 @@ suite "Nifty single-player examples":
       if allAcross: break
     check allAcross
 
-  test "a melee swing starts in reach, sweeps in front of the cube, and clears between hits":
+  test "valid RTS orders use the Light vs Dark mark at the destination":
     let f = openField()
     defer: f.close()
-    proc trail(friendly: bool): seq[DrawCommand] =
-      for c in f.vm.scene.commands:
-        if c.kind == DrawBoxCmd and abs(c.boxSx - 0.214) < 0.001 and (c.boxR > 128) == friendly:
-          result.add(c)
+    f.effects.setLen(0)
+    f.clickWorld(-12000, 6000, MouseRight)
+    require f.effects.len == 1
+    check f.effects[0].op == MarkOp and not f.effects[0].attack
+    check f.effects[0].origin == vec3(-12, surfaceHeight(-12, 6) + 0.025'f, 6)
+    f.effects.setLen(0)
+    f.clickWorld(2500, 10000, MouseRight) # Water.
+    f.step(keys = {Key1})
+    check f.effects.len == 0
+    f.clickWorld(6800, -1800, MouseRight)
+    require f.effects.len == 1
+    check f.effects[0].op == MarkOp and f.effects[0].attack
+    check abs(f.effects[0].origin.y - (surfaceHeight(6.8, -1.8) + 2.225)) < 0.002
+    f.effects.setLen(0)
+    f.step(keys = {KeyF})
+    f.clickWorld(-4000, 5000, MouseLeft)
+    require f.effects.len == 1
+    check f.effects[0].op == MarkOp and not f.effects[0].attack
+
+  test "a melee strike emits one forward particle span at contact":
+    let f = openField()
+    defer: f.close()
     f.step(keys = {Key1})
     f.clickWorld(4300, 1650, MouseRight)
-    var sawEnemySwing = false
+    var friendly, enemy: bool
     for t in 0 ..< 100:
       f.step(50)
-      sawEnemySwing = sawEnemySwing or trail(false).len > 0
-      if trail(true).len > 0: break
-    require trail(true).len == 1
-    let attacker = f.vm.cubes(true)[0]
-    let target = f.vm.cubes(false)[0]
-    let dx = target.boxX - attacker.boxX
-    let dz = target.boxZ - attacker.boxZ
-    let distance = hypot(dx, dz)
-    check distance >= 1.1319 and distance <= 1.343
-    check (sin(attacker.worldYaw) * dx + cos(attacker.worldYaw) * dz) / distance > 0.96
-
-    let tip = trail(true)[0]
-    f.step(75)
-    let arc = trail(true)
-    require arc.len == 5
-    for part in arc:
-      let sx = part.boxX - attacker.boxX
-      let sz = part.boxZ - attacker.boxZ
-      check abs(hypot(sx, sz) - 0.855) < 0.002
-      check (dx * sx + dz * sz) / distance > 0.5
-    check hypot(arc[^1].boxX - tip.boxX, arc[^1].boxZ - tip.boxZ) > 0.4
-    sawEnemySwing = sawEnemySwing or trail(false).len > 0
-    f.step(100)
-    check trail(true).len in 1 ..< arc.len
-    f.step(25)
-    check trail(true).len == 0
-    for t in 0 ..< 12:
-      f.step(50)
-      sawEnemySwing = sawEnemySwing or trail(false).len > 0
-    check sawEnemySwing
+      for event in f.vm.effects.requests:
+        if event.op != SpanOp or event.kind != MeleeSweep: continue
+        let tip = event.target - event.origin
+        check abs(tip.length - 0.855) < 0.003
+        for own in [true, false]:
+          for u in f.vm.cubes(own):
+            if hypot(event.origin.x - u.boxX, event.origin.z - u.boxZ) > 0.002: continue
+            check abs(event.origin.y - u.boxY - 0.425) < 0.002
+            var inReach = false
+            for other in f.vm.cubes(not own):
+              let dx = other.boxX - u.boxX
+              let dz = other.boxZ - u.boxZ
+              let dist = hypot(dx, dz)
+              if dist <= 1.344 and (tip.x * dx + tip.z * dz) / dist > 0.81: inReach = true
+            check inReach
+            if own: friendly = true
+            else: enemy = true
+      if friendly and enemy: break
+    check friendly and enemy
+    f.step()
+    check f.vm.effects.requests.len == 0
 
   test "squad can destroy the graphite HQ in melee, finish the last swing and reset":
     let f = openField()
@@ -594,9 +606,19 @@ suite "Nifty single-player examples":
       let dz = max(0.0, abs(u.boxZ + 1.8) - 1.1)
       if hypot(dx, dz) <= 0.901: closeToHq = true
     check closeToHq
-    check f.vm.boxes(0.214, 0.047, 0.052).len > 0 # Tip of the killing swing.
+    var hqBursts, unitBursts: int
+    for event in f.effects:
+      if event.op != SpanOp or event.kind != DebrisBurst: continue
+      if abs(event.origin.x - 6.8) < 0.001 and abs(event.origin.z + 1.8) < 0.001:
+        check abs(dist(event.origin, event.target) - 2.2) < 0.001
+        inc hqBursts
+      elif abs(dist(event.origin, event.target) - 0.8) < 0.001: inc unitBursts
+    check hqBursts == 1
+    # One cube finished training during the attack.
+    check unitBursts == initialUnits.len + 1 - f.vm.boxes(0.8, 0.8, 0.8).len
+    check unitBursts > 0
     f.ticks(4)
-    check f.vm.boxes(0.214, 0.047, 0.052).len == 0
+    check f.vm.effects.requests.len == 0
     discard f.line("White wins!")
     discard f.line("Graphite HQ destroyed.")
     check f.vm.boxes(2.2, 2.2, 2.2).len == 1
@@ -606,7 +628,10 @@ suite "Nifty single-player examples":
     f.step(keys = {KeyQ, KeyA}, held = {MouseMiddle}, wheel = 1000)
     check f.vm.scene.camera == endCamera
     check f.picks == picks
+    f.effects.setLen(0)
     f.clickHud("Restart")
+    require f.effects.len == 1
+    check f.effects[0].op == ClearOp
     discard f.line("Headquarters")
     let units = f.vm.boxes(0.8, 0.8, 0.8)
     require units.len == initialUnits.len

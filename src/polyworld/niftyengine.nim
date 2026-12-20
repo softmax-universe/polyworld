@@ -11,6 +11,7 @@ import
   characters, modelresources, niftypack, niftyvm, renderer,
   rtscameras, screenocclusions, screenshots, shadows, toon, viewers
 import niftyterrain, pathing, quadterrain
+import niftyeffects, particles, clickmarks
 from assets import NoTrees, NoRocks, TerrainAssets
 
 from silky/widgets as silkyWidgets import nil
@@ -545,6 +546,44 @@ proc runEngine*(options: EngineOptions) =
     scene.context.destroy()
 
   var unitCube = makeUnitCube()
+  var
+    particleSystem: ParticleSystem
+    particleReady = false
+    orderMarks: array[bool, ClickMarkSystem]
+    marksReady: array[bool, bool]
+  defer:
+    if particleReady: particleSystem.closeParticles()
+    for attack in [false, true]:
+      if marksReady[attack]: orderMarks[attack].closeClickMarks()
+
+  proc clearEffects() =
+    particleSystem.clearParticles()
+    for marks in orderMarks.mitems: marks.clearClickMarks()
+
+  proc renderEffects(dt: float32, view, projection: Mat4) =
+    if vm.effects == nil: return
+    particleSystem.advanceParticles(dt)
+    for marks in orderMarks.mitems: marks.advanceClickMarks(dt)
+    for event in vm.effects.requests:
+      if event.op in {BurstOp, SpanOp, FlightOp} and not particleReady:
+        particleSystem = initParticleSystem()
+        particleReady = true
+      case event.op
+      of BurstOp: particleSystem.emitParticleBurst(event.kind, event.origin)
+      of SpanOp: particleSystem.emitParticleSpan(event.kind, event.origin, event.target)
+      of FlightOp: particleSystem.emitParticleFlight(event.kind, event.origin, event.target, event.duration)
+      of MarkOp:
+        if not marksReady[event.attack]:
+          orderMarks[event.attack] = initClickMarks(orderMarkSettings(event.attack))
+          marksReady[event.attack] = true
+        orderMarks[event.attack].emitClickMark(event.origin)
+      of ClearOp: clearEffects()
+    let vp = projection * view
+    particleSystem.drawParticles(vp,
+      vec3(view[0,0], view[1,0], view[2,0]), vec3(view[0,1], view[1,1], view[2,1]),
+      -vec3(view[0,2], view[1,2], view[2,2]))
+    for attack in [false, true]:
+      if marksReady[attack]: orderMarks[attack].drawClickMarks(vp)
   var gridGround = makeGridGround()
   var bakedTerrain: ScriptTerrain
   var terrainInitializedHere = false
@@ -729,6 +768,7 @@ proc runEngine*(options: EngineOptions) =
     let artChanged = res.assetsChanged or (newArtFp != lastArtFingerprint)
     lastFingerprint = sourceFingerprint(options.gameZipPath, options.artPackPaths)
     if res.ok:
+      clearEffects()
       releaseImageTextures()
       bindSceneUi()
       if artChanged:
@@ -981,6 +1021,7 @@ proc runEngine*(options: EngineOptions) =
         if span.len > 0:
           drawSolidWater(projection * view, tint(vm.terrain.palette[3]), 1, 0, span.a, span.len, false)
     occlusion.applyScreenOcclusion(window.size, projection, captureTarget.framebuffer)
+    renderEffects(dtMilli.float32 / 1000'f, view, projection)
 
     # Pass 3: Script-registered Silky UI windows (sliders, checkboxes, labels).
     if vm.graph == nil and vm.uiWindows.len > 0:

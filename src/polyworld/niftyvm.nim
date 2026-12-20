@@ -12,7 +12,7 @@
 import
   std/[hashes, json, math, monotimes, strutils, tables, times],
   nifty/scripting,
-  flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain
+  flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects
 from windy/common import Button
 export nifty2d, niftygraph
 
@@ -120,6 +120,7 @@ type
   NiftyVm* = ref object
     graphics*: Graphics2D
     graph*: SceneGraph
+    effects*: EffectQueue
     terrain*: ScriptTerrain
     target: BindingTarget
     inSetup: bool
@@ -395,6 +396,7 @@ proc buildMainHost(target: BindingTarget): Host =
   if vm.graph != nil:
     let graph = vm.graph
     graph.installGraph(result)
+    vm.effects.installEffects(result)
     vm.terrain.installTerrain(result, proc(): bool = vm.inSetup,
       proc(work: int64) = vm.mainRuntime.chargeWork(work))
     result.addFunction("sceneTerrain", 0, proc(a: openArray[int64]): int64 =
@@ -649,6 +651,7 @@ proc initNiftyVm*(
 
     if result.bundle.manifest.sceneApi:
       result.graph = SceneGraph()
+      result.effects = EffectQueue()
       result.terrain = ScriptTerrain()
       for source in result.bundle.scripts.mvalues:
         source = result.graph.compileTextConstants(source)
@@ -763,6 +766,7 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
     vm.target = candidate.target
     vm.target.instance = vm
     vm.graph = candidate.graph
+    vm.effects = candidate.effects
     vm.terrain = candidate.terrain
     vm.graphics = candidate.graphics
     vm.bundle = candidate.bundle
@@ -805,6 +809,7 @@ proc step*(vm: NiftyVm, input: FrameInput) =
   vm.scene.commands.setLen(0)
   vm.graphics.placements.setLen(0)
   if vm.graph != nil:
+    if vm.totalTicks > 0: vm.effects.requests.setLen(0)
     vm.graph.overUi = input.overUi
     vm.graph.captured = input.captured
     vm.graph.captureRequest = KeepCapture

@@ -4,13 +4,13 @@
 ## - Native ARM64/AMD64 compilation and 3rd-person walker gameplay verification
 
 from windy/common import Button
-from vmath import ivec2
+import vmath
 
 import
   std/[os, strutils, unittest],
   nifty/scripting,
   zippy/ziparchives,
-  polyworld/[niftypack, niftyvm]
+  polyworld/[niftypack, niftyvm, niftyeffects, particleshaders]
 
 proc buildZipFromFiles(zipPath: string, files: openArray[(string, string)]) =
   let stage = zipPath & "_stage"
@@ -161,6 +161,30 @@ thread main() =
     vm.step(FrameInput())
     check vm.graphics.surfaces.len == 2
     check vm.graphics.placements.len == 1
+
+  test "particle bursts and flights cross the native boundary once in world units":
+    let game = tmpDir / "particles.zip"
+    buildZipFromFiles(game, [("game.json", """{"api":"scene"}"""), ("main.nifty", """
+import polyworld_particles
+thread main() =
+  if setupFrame: discard emitParticleBurst(CombatSparks, -1000, 250, 1500)
+  elif frameIndex == 0: discard emitParticleFlight(MagicBolt, 0, 0, 0, 3000, 1000, 2000, 350)
+""")])
+    let vm = initNiftyVm(game, requireNative = true)
+    defer: vm.close()
+    for run in 0 .. 1:
+      if run == 1: require vm.reload().ok
+      vm.step(FrameInput(frameIndex: 0))
+      require vm.effects.requests.len == 2
+      let burst = vm.effects.requests[0]
+      check burst.op == BurstOp and burst.kind == CombatSparks
+      check burst.origin == vec3(-1, 0.25, 1.5)
+      let flight = vm.effects.requests[1]
+      check flight.op == FlightOp and flight.kind == MagicBolt
+      check flight.target == vec3(3, 1, 2)
+      check abs(flight.duration - 0.35'f) < 0.0001
+      vm.step(FrameInput(frameIndex: 1))
+      check vm.effects.requests.len == 0
 
   test "native terrain routes cross layers, respect bridge blockers and rebuild on reload":
     let game = tmpDir / "layered_navigation.zip"

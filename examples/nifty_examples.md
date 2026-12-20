@@ -30,8 +30,9 @@ play a fresh match.
 - Left-click one unit, or drag a box around several white cubes. **1–3** select
   the first three units and **A** selects all units. Right-click ground to move
   the selection in formation, or right-click an enemy cube or the enemy HQ to
-  attack. Cubes close to melee range, turn toward their target, and sweep a
-  short arc in front of them with each hit. They move around farms,
+  attack. A green ring marks a move, rally point, or farm placement. A red ring
+  marks an attack target. Cubes sweep a short particle arc with each melee hit.
+  Destroyed units and headquarters scatter gray fragments. Units move around farms,
   construction sites, and both headquarters.
 - With one unit selected, click **Build farm** or press **F**, then left-click
   open ground. Right-click cancels placement. The builder walks to the site

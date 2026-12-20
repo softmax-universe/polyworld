@@ -12,8 +12,6 @@ const Squad = -2
 const Empty = -3
 const FarmId = Allies
 const FarmHeight = 180
-const SwingMs = 200
-const ArcPieces = 5
 const Heading = staticText("Bold")
 const Small = staticText("Hud")
 const Mission = staticText("Relay Field")
@@ -66,13 +64,6 @@ object UI =
   previewX: Coord
   previewZ: Coord
   remainder: 0 .. TickMs - 1
-  orderTicks: 0 .. 25
-  orderX: Coord
-  orderZ: Coord
-
-object Swing =
-  pivot: Node
-  trail: array[ArcPieces, Node]
 
 var world: World
 var view: FieldCamera
@@ -84,12 +75,11 @@ var home: Node
 var enemy: Node
 var homeRing: Node
 var unitCubes: array[Total, Node]
-var swings: array[Total, Swing]
 var rings: array[Allies, Node]
 var farmCubes: array[FarmLimit, Node]
 var farmRing: Node
 var preview: Node
-var orderRing: Node
+var rallyRing: Node
 
 proc blockAt(parent: Node, x: int, y: int, z: int, w: int, h: int, d: int, shade: int): Node =
   let n = box(w, h, d, shade, shade, shade)
@@ -106,37 +96,8 @@ proc outline(size: 100 .. 3000, color: int): Node =
     discard blockAt(n, 0, 20, offset, size, 30, 65, color)
   return n
 
-proc makeSwing(i: Slot): Swing =
-  var swing: Swing
-  swing.pivot = newNode()
-  add(root, swing.pivot)
-  setVisible(swing.pivot, false)
-  # Join short tangents into a tapered crescent, in the attacker's local space.
-  for k in 0 ..< ArcPieces:
-    let angle = (k - 2) * 235
-    var width = 32 + 30 * k
-    if k == ArcPieces - 1: width = 52
-    var shade = 151 + 25 * k
-    if i >= Allies: shade = 118 - 21 * k
-    let x = bound(sinMilli(angle), -1000, 1000) * 855 / 1000
-    let z = bound(cosMilli(angle), -1000, 1000) * 855 / 1000
-    let part = blockAt(swing.pivot, x, k * 14, z, 214, 30 + width / 3, width, shade)
-    setYaw(part, angle)
-    swing.trail[k] = part
-  return swing
-
-proc showSwing(i: Slot, u: Unit) =
-  let age = (AttackTicks - u.cooldown) * TickMs + ui.remainder
-  let active = u.hp > 0 and age < SwingMs
-  setVisible(swings[i].pivot, active)
-  if not active: return
-  setPosition(swings[i].pivot, u.x, terrainHeight(u.x, u.z, AutoLayer) + 825 + age / 3, u.z)
-  setYaw(swings[i].pivot, u.strikeYaw - 900 + 1650 * age / SwingMs)
-  for k in 0 ..< ArcPieces:
-    let delay = (ArcPieces - 1 - k) * 12
-    setVisible(swings[i].trail[k], age >= delay and age < SwingMs - delay)
-
 proc startMatch() =
+  discard clearEffects()
   start(world)
   var fresh: UI
   fresh.selection = HQ
@@ -157,7 +118,6 @@ proc setup() =
     var shade = 239
     if i >= Allies: shade = 67
     unitCubes[i] = blockAt(root, 0, 400, 0, 800, 800, 800, shade)
-    swings[i] = makeSwing(i)
   for i in 0 ..< Allies: rings[i] = outline(1210, 250)
   for f in 0 ..< FarmLimit:
     farmCubes[f] = blockAt(root, 0, FarmHeight / 2, 0, 2 * FarmHalf, FarmHeight, 2 * FarmHalf, 148)
@@ -165,7 +125,7 @@ proc setup() =
   setPosition(homeRing, HomeX, terrainHeight(HomeX, HomeZ, AutoLayer), HomeZ)
   farmRing = outline(1630, 251)
   preview = outline(1500, 82)
-  orderRing = outline(620, 247)
+  rallyRing = outline(620, 247)
   startMatch()
 
 # Clip the pointer ray against each cube's X and Z slabs, using height along
@@ -312,6 +272,10 @@ proc command(gx: PickCoord, gz: PickCoord) =
   let x = bound(gx, -29500, 29500)
   let z = bound(gz, -29500, 29500)
   let onGrid = x == gx and z == gz
+  var mark = MoveMark
+  var markX = x
+  var markZ = z
+  var lift = 25
   if ui.selection == HQ:
     if not onGrid or terrainLayerAt(x, z) < 0: return
     world.rally = true
@@ -329,6 +293,16 @@ proc command(gx: PickCoord, gz: PickCoord) =
           best = hit
           target = j
     if target == -1 and (not onGrid or terrainLayerAt(x, z) < 0): return
+    if target == -2:
+      mark = AttackMark
+      markX = EnemyX
+      markZ = EnemyZ
+      lift = HqHalf * 2 + 25
+    elif target >= 0:
+      mark = AttackMark
+      markX = world.units[target].x
+      markZ = world.units[target].z
+      lift = 825
     if ui.selection == Squad and target == -1: formUp(x, z)
     else:
       for i in 0 ..< Allies:
@@ -338,9 +312,7 @@ proc command(gx: PickCoord, gz: PickCoord) =
             world.units[i].moving = false
             world.units[i].target = target
   else: return
-  ui.orderX = x
-  ui.orderZ = z
-  ui.orderTicks = 25
+  discard emitClickMark(mark, markX, terrainHeight(markX, markZ, VisibleSurface) + lift, markZ)
 
 func under(px: int, py: int, x: Component, y: Component, width: Component, height: Component): bool =
   return px >= x and py >= y and px < x + width and py < y + height
@@ -528,7 +500,9 @@ proc handleWorld(over: bool) =
     ui.hasSite = true
     ui.validSite = clearSite(world, ui.previewX, ui.previewZ, FarmHalf)
     if ui.validSite and buttonPressed(MouseLeft):
-      if buildFarm(world, i, ui.previewX, ui.previewZ): ui.placing = false
+      if buildFarm(world, i, ui.previewX, ui.previewZ):
+        ui.placing = false
+        discard emitClickMark(MoveMark, ui.previewX, terrainHeight(ui.previewX, ui.previewZ, AutoLayer) + 25, ui.previewZ)
   elif click:
     let ray = planePoint(p.x, p.z)
     choose(pickFriendly(ray.x, ray.z))
@@ -550,7 +524,6 @@ proc update() =
 proc visuals() =
   for i in 0 ..< Total:
     let u = world.units[i]
-    showSwing(i, u)
     setVisible(unitCubes[i], u.hp > 0)
     if u.hp > 0:
       setPosition(unitCubes[i], u.x, terrainHeight(u.x, u.z, AutoLayer) + 400, u.z)
@@ -575,9 +548,8 @@ proc visuals() =
     setPosition(farmRing, farm.x, terrainHeight(farm.x, farm.z, AutoLayer), farm.z)
   setVisible(preview, ui.placing and ui.hasSite and ui.validSite)
   setPosition(preview, ui.previewX, terrainHeight(ui.previewX, ui.previewZ, AutoLayer), ui.previewZ)
-  setVisible(orderRing, ui.orderTicks > 0 or (world.rally and ui.selection == HQ))
-  if ui.orderTicks > 0: setPosition(orderRing, ui.orderX, terrainHeight(ui.orderX, ui.orderZ, VisibleSurface), ui.orderZ)
-  else: setPosition(orderRing, world.rallyX, terrainHeight(world.rallyX, world.rallyZ, VisibleSurface), world.rallyZ)
+  setVisible(rallyRing, world.rally and ui.selection == HQ)
+  setPosition(rallyRing, world.rallyX, terrainHeight(world.rallyX, world.rallyZ, VisibleSurface), world.rallyZ)
   draw(root)
 
 thread main() =
@@ -592,7 +564,6 @@ thread main() =
     let pending = ui.remainder + bound(dtMilli, 0, 2 * TickMs)
     for step in 0 ..< 2:
       if pending >= (step + 1) * TickMs:
-        if ui.orderTicks > 0: ui.orderTicks = ui.orderTicks - 1
         tick(world)
         pruneSelection()
     if pending >= 0: ui.remainder = pending % TickMs
@@ -600,5 +571,4 @@ thread main() =
       if resultMenu(): startMatch()
     elif world.homeHp <= 0 or world.enemyHp <= 0:
       choose(Empty)
-      ui.orderTicks = 0
     visuals()

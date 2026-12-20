@@ -129,7 +129,7 @@ proc drawParticles*(
         if smoke or effect.kind in {
           ArrowWake, LeafBolt, LeafBurst, BloomSeed, BloomPetals, RootLeaves,
           IceShard, FrostBurst, IceShatter, BlizzardShards, SnowSquall,
-          CatapultImpact, SiegeFireTrail
+          CatapultImpact, SiegeFireTrail, MeleeSweep, DebrisBurst
         }:
           AlphaBlend
         else:

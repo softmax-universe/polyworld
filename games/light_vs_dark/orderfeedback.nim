@@ -1,21 +1,8 @@
-## Game-owned order colors; never change the shared games' gold click effect.
+## Light vs. Dark uses the shared move and attack colors for its footprints.
 import chroma, vmath
-import polyworld/[clickmarks, fxmeshes, pathing, shapes]
+import polyworld/[clickmarks, pathing, shapes]
 
-proc orderFeedbackColor*(attack: bool): ColorRGBX =
-  ## Same semantic tint for the curve, its destination slots and committed marks.
-  if attack: rgbx(255, 72, 65, 210)
-  else: rgbx(80, 245, 145, 210)
-
-proc orderMarkSettings*(attack: bool): FxSettings =
-  result = clickMarkSettings()
-  result.radius *= 0.5'f32
-  result.height *= 0.5'f32
-  let color = orderFeedbackColor(attack)
-  let tint = vec3(color.r.float32, color.g.float32, color.b.float32) / 255'f32
-  result.startColor = vec4(tint, 0.95)
-  result.endColor = vec4(tint * 0.85'f32, 0)
-  result.edgeColor = vec4(tint, 1)
+export orderFeedbackColor, orderMarkSettings
 
 proc footprintQuads*(at: Vec3, forward: Vec2, left: bool,
     scale = 1'f, groundLift = 0'f): array[3, array[4, Vec3]] =

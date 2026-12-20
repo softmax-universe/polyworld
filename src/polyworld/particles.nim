@@ -44,6 +44,8 @@ type
 proc effectParticleCount(kind: ParticleEffectKind): int =
   ## Returns the bounded instance count for one semantic effect.
   case kind
+  of MeleeSweep: 18
+  of DebrisBurst: 25
   of CombatSparks:
     24
   of MagicBolt:
@@ -105,6 +107,8 @@ proc effectLifetime(
 ): float32 =
   ## Returns how long one effect must remain available for drawing.
   case kind
+  of MeleeSweep: 0.20'f
+  of DebrisBurst: 0.50'f
   of CombatSparks:
     0.9'f
   of MagicBolt:

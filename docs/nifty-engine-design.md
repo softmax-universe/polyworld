@@ -198,6 +198,24 @@ geometry is immutable after baking. Reloading the game script rebuilds it.
 See the [Relay Field map](../examples/nifty_rts/game/landscape.nifty) and
 [fixed-step simulation](../examples/nifty_rts/game/field.nifty) for a playable example.
 
+### 4.5 Particles and order markers
+
+Scene games import `polyworld_particles` and emit effects when a game event
+occurs. The native renderer ages, depth-tests, draws, and retires them between
+script calls. Coordinates are world-space millimeters.
+
+| Script call | Use |
+| --- | --- |
+| `emitParticleBurst(kind, x, y, z)` | Play a one-shot preset at a point. |
+| `emitParticleSpan(kind, x, y, z, toX, toY, toZ)` | Supply an origin and endpoint. For `MeleeSweep` the endpoint sets the forward direction and reach. For `DebrisBurst` the span length scales the fragments. |
+| `emitParticleFlight(kind, x, y, z, toX, toY, toZ, durationMs)` | Play a travelling preset such as `MagicBolt` for the specified flight time. |
+| `emitClickMark(style, x, y, z)` | Play Light vs. Dark’s expanding green `MoveMark` or red `AttackMark` at the accepted destination. |
+| `clearEffects()` | Clear active particles and marks when starting another round. |
+
+The module exports named constants for Polyworld's one-shot particle presets.
+Each frame accepts up to 128 requests. The renderer retains up to 192 particle
+effects and 12 marks of each color. A successful script reload clears live effects.
+
 ## 5. Package & Art-Pack Sandboxing (`niftypack.nim`)
 
 A game is distributed as a `.zip` archive (or loaded from a local directory

@@ -1,5 +1,6 @@
 import host
 import landscape
+import polyworld_particles
 
 const Allies = 24
 const Total = 27
@@ -48,7 +49,6 @@ object Unit =
   z: Coord
   yaw: Yaw
   desiredYaw: Yaw
-  strikeYaw: Yaw
   goalX: Coord
   goalZ: Coord
   hp: -10 .. 40
@@ -100,7 +100,10 @@ proc beginStrike(u: var Unit, p: Point): bool =
   facePoint(u, p)
   let turn = wrapYaw(u.desiredYaw - u.yaw)
   if u.cooldown > 0 or turn < -260 or turn > 260: return false
-  u.strikeYaw = u.desiredYaw
+  let y = terrainHeight(u.x, u.z, AutoLayer) + 825
+  let dx = bound(sinMilli(u.desiredYaw), -1000, 1000) * 855 / 1000
+  let dz = bound(cosMilli(u.desiredYaw), -1000, 1000) * 855 / 1000
+  discard emitParticleSpan(MeleeSweep, u.x, y, u.z, u.x + dx, y, u.z + dz)
   u.cooldown = AttackTicks
   return true
 
@@ -255,8 +258,12 @@ proc production(w: var World) =
             return
         return
 
+proc breakApart(x: Coord, z: Coord, halfSize: 0 .. 1500) =
+  let y = terrainHeight(x, z, AutoLayer) + halfSize
+  discard emitParticleSpan(DebrisBurst, x, y, z, x + 2 * halfSize, y, z)
+
 proc tick(w: var World) =
-  # Finish turns and the killing swing even after the match ends.
+  # Finish turns even after the match ends.
   for i in 0 ..< Total:
     if w.units[i].cooldown > 0: w.units[i].cooldown = w.units[i].cooldown - 1
     if w.units[i].hp > 0: w.units[i].yaw = facingAt(w.units[i], TickMs)
@@ -309,6 +316,9 @@ proc tick(w: var World) =
             if i < Allies: damage = 9
             if w.units[foe].hp > 0: w.units[foe].hp = w.units[foe].hp - damage
             if w.units[foe].hp <= 0:
+              breakApart(w.units[foe].x, w.units[foe].z, 400)
+              let site = w.units[foe].site
+              if site >= 0: breakApart(w.farms[site].x, w.farms[site].z, 100)
               discard navPlace(foe, w.units[foe].x, w.units[foe].z, AutoLayer, 0, 0)
               cancelSite(w, foe)
         elif w.units[i].target >= 0:
@@ -317,7 +327,12 @@ proc tick(w: var World) =
           if beginStrike(w.units[i], contact):
             if i < Allies and w.enemyHp > 0: w.enemyHp = w.enemyHp - 8
             if i >= Allies and w.homeHp > 0: w.homeHp = w.homeHp - 6
-            if w.homeHp <= 0 or w.enemyHp <= 0: return
+            if w.homeHp <= 0:
+              breakApart(HomeX, HomeZ, HqHalf)
+              return
+            if w.enemyHp <= 0:
+              breakApart(EnemyX, EnemyZ, HqHalf)
+              return
         elif i >= Allies and nearest < 5500 * 5500:
           discard advance(w, i, w.units[foe].x, w.units[foe].z)
         elif i < Allies and target == -2:

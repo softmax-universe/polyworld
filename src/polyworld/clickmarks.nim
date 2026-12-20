@@ -2,7 +2,7 @@
 
 import
   std/math,
-  vmath,
+  chroma, vmath,
   fxmeshes
 
 const
@@ -60,6 +60,21 @@ proc clickMarkSettings*(): FxSettings =
   result.edgeColor = vec4(1.0, 0.92, 0.55, 1.0)
   result.fadeIn = 0
   result.fadeOut = 0.45
+
+proc orderFeedbackColor*(attack: bool): ColorRGBX =
+  ## Same semantic tint for the curve, its destination slots and committed marks.
+  if attack: rgbx(255, 72, 65, 210)
+  else: rgbx(80, 245, 145, 210)
+
+proc orderMarkSettings*(attack: bool): FxSettings =
+  result = clickMarkSettings()
+  result.radius *= 0.5'f32
+  result.height *= 0.5'f32
+  let color = orderFeedbackColor(attack)
+  let tint = vec3(color.r.float32, color.g.float32, color.b.float32) / 255'f32
+  result.startColor = vec4(tint, 0.95)
+  result.endColor = vec4(tint * 0.85'f32, 0)
+  result.edgeColor = vec4(tint, 1)
 
 proc initClickMarks*(settings = clickMarkSettings()): ClickMarkSystem =
   ## Creates the shared click cylinder and uploads it once.
@@ -125,6 +140,9 @@ proc drawLoopingClickMarks*(
       system.time,
       life
     )
+
+proc clearClickMarks*(system: var ClickMarkSystem) =
+  system.marks.setLen(0)
 
 proc closeClickMarks*(system: var ClickMarkSystem) =
   ## Releases click-mark GPU resources.

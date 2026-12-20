@@ -47,8 +47,12 @@ type ParticleEffectKind* = enum
     ## Finite wall and roof flames with rising smoke over building dimensions.
   CatapultImpact,
     ## A compact stone strike with a short flash, chips and a fading dust cloud.
-  SiegeFireTrail
+  SiegeFireTrail,
     ## Fire, sparks and soot shed by an airborne catapult stone.
+  MeleeSweep,
+    ## A short horizontal crescent facing from the origin toward the target.
+  DebrisBurst
+    ## Gray chips scattering from the origin. Span length scales the burst.
 
 var
   uParticleViewProjection*: Uniform[Mat4]
@@ -164,6 +168,46 @@ proc evaluateParticle(
     return
   var state: float32 = particleId * 17.0'f +
     uParticleSeed * 0.123'f
+
+  if uParticleEffectKind == MeleeSweep.ord.int32:
+    let
+      tail = particleId / 17.0'f
+      phase = (elapsed - tail * 0.055'f) / 0.145'f
+    if phase < 0.0'f or phase >= 1.0'f: return
+    let
+      delta = uParticleTarget - uParticleOrigin
+      forward = safeParticleDirection(vec3(delta.x, 0.0'f, delta.z))
+      side = vec3(forward.z, 0.0'f, -forward.x)
+      angle = -0.96'f + phase * 1.92'f
+      radius = clamp(length(delta), 0.1'f, 4.0'f)
+    position += (forward * cos(angle) + side * sin(angle)) * radius
+    position.y += phase * 0.12'f
+    size = 0.045'f * (1.0'f - 0.64'f * tail)
+    let shade = mix(0.97'f, 0.26'f, tail)
+    color = vec4(vec3(shade), (1.0'f - tail * 0.55'f) * (1.0'f - phase * phase))
+    life = phase
+    alive = 1.0'f
+    return
+
+  if uParticleEffectKind == DebrisBurst.ord.int32:
+    let
+      lifetime = 0.24'f + particleRandom(state) * 0.26'f
+      phase = elapsed / lifetime
+    if phase >= 1.0'f: return
+    let
+      scale = clamp(length(uParticleTarget - uParticleOrigin), 0.4'f, 2.5'f)
+      angle = particleRandom(state) * 6.2831853'f
+      speed = (0.8'f + particleRandom(state) * 2.1'f) * scale
+      lift = (1.2'f + particleRandom(state) * 1.7'f) * scale
+    velocity = vec3(cos(angle) * speed, lift, sin(angle) * speed)
+    position += velocity * elapsed
+    position.y -= 4.0'f * scale * elapsed * elapsed
+    size = (0.028'f + particleRandom(state) * 0.042'f) * scale * (1.0'f - phase * 0.65'f)
+    let shade = 0.17'f + particleRandom(state) * 0.68'f
+    color = vec4(vec3(shade), 1.0'f - phase * phase)
+    life = phase
+    alive = 1.0'f
+    return
 
   if uParticleEffectKind == CatapultImpact.ord.int32:
     let
@@ -1198,6 +1242,8 @@ proc gameParticleVertex*(
       (uParticleEffectKind == BlizzardShards.ord.int32 and length(velocity) > 0.001'f):
     fragmentCrystal = 1.0'f
   size *= 2.0'f
+  if uParticleEffectKind == DebrisBurst.ord.int32:
+    fragmentCrystal = 2.0'f
   let corner: Vec2 = fragmentUv * 2.0'f - 1.0'f
   var
     right: Vec3 = uParticleCameraRight

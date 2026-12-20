@@ -61,7 +61,7 @@ object UI =
   hasSite: bool
   previewX: Coord
   previewZ: Coord
-  remainder: 0 .. 150
+  remainder: 0 .. TickMs - 1
   orderTicks: 0 .. 25
   orderX: Coord
   orderZ: Coord
@@ -156,8 +156,9 @@ proc hitHeight(gx: PickCoord, gz: PickCoord, x: Coord, z: Coord, half: 0 .. 1500
 
 proc hitUnit(gx: PickCoord, gz: PickCoord, u: Unit): int =
   # Test the pointer ray in the cube's local axes, including after a turn.
-  let c = bound(cosMilli(u.yaw), -1000, 1000)
-  let s = bound(sinMilli(u.yaw), -1000, 1000)
+  let yaw = facingAt(u, ui.remainder)
+  let c = bound(cosMilli(yaw), -1000, 1000)
+  let s = bound(sinMilli(yaw), -1000, 1000)
   let dx = gx - u.x
   let dz = gz - u.z
   let ex = eyeX(view) - u.x
@@ -475,7 +476,7 @@ proc visuals() =
     setVisible(unitCubes[i], u.hp > 0)
     if u.hp > 0:
       setPosition(unitCubes[i], u.x, 400, u.z)
-      setYaw(unitCubes[i], u.yaw)
+      setYaw(unitCubes[i], facingAt(u, ui.remainder))
     if i < Allies:
       setVisible(rings[i], u.hp > 0 and isSelected(i))
       if isSelected(i): setPosition(rings[i], u.x, 0, u.z)
@@ -509,13 +510,11 @@ thread main() =
     let over = interface()
     if world.homeHp > 0 and world.enemyHp > 0:
       handleWorld(over)
-      let elapsed = bound(dtMilli, 0, 100)
-      if elapsed >= 0 and elapsed <= 100 and ui.remainder < 50:
-        ui.remainder = ui.remainder + elapsed
+      let pending = ui.remainder + bound(dtMilli, 0, 2 * TickMs)
       for step in 0 ..< 2:
-        if ui.remainder >= 50:
-          ui.remainder = ui.remainder - 50
+        if pending >= (step + 1) * TickMs:
           if ui.orderTicks > 0: ui.orderTicks = ui.orderTicks - 1
           tick(world)
           pruneSelection()
+      if pending >= 0: ui.remainder = pending % TickMs
     visuals()

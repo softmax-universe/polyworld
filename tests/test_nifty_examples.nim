@@ -324,13 +324,64 @@ suite "Nifty single-player examples":
     f.drag(425, 260, 300, 680) # A world drag can finish over the HUD.
     discard f.line("Unit")
 
-  test "cubes pass a stationary unit without intersecting and face each actual step":
+  test "unit turns smoothly between ticks and takes the short arc through a half turn":
+    let f = openField()
+    defer: f.close()
+    f.step(keys = {Key3})
+    f.clickWorld(-4350, -8000, MouseRight)
+    f.step(50)
+    let start = f.vm.cubes(true)[2]
+    for frame in 1 .. 4:
+      f.step(10)
+      let unit = f.vm.cubes(true)[2]
+      check unit.boxX == start.boxX and unit.boxZ == start.boxZ
+      check abs(unit.worldYaw - start.worldYaw - 0.07 * frame.float) < 0.002
+      f.step()
+      check f.vm.cubes(true)[2].worldYaw == unit.worldYaw
+    f.step(10)
+    f.ticks(16)
+    let moving = f.vm.cubes(true)[2]
+    require moving.worldYaw > 3.0
+    let x = round(moving.boxX * 1000).int64
+    let z = round(moving.boxZ * 1000).int64
+    f.clickWorld(x - 200, z - 5000, MouseRight)
+    var previous = moving.worldYaw
+    for frame in 0 ..< 30:
+      f.step(10)
+      let yaw = f.vm.cubes(true)[2].worldYaw
+      let turn = arctan2(sin(yaw - previous), cos(yaw - previous))
+      check turn >= -0.002 and turn < 0.02
+      previous = yaw
+    check previous < -3.0
+
+  test "frame timing does not change a moving unit's facing or position":
+    let slow = openField()
+    defer: slow.close()
+    let fast = openField()
+    defer: fast.close()
+    for f in [slow, fast]:
+      f.step(keys = {Key1})
+      f.clickWorld(-1500, 2400, MouseRight)
+      f.step(73)
+    for i in 0 ..< 6:
+      slow.step(100)
+      for dt in [16, 17, 17, 16, 17, 17]: fast.step(dt)
+      let a = slow.vm.cubes(true)[0]
+      let b = fast.vm.cubes(true)[0]
+      check a.worldYaw == b.worldYaw
+      check a.boxX == b.boxX and a.boxZ == b.boxZ
+      if i == 0:
+        for f in [slow, fast]: f.clickWorld(-8000, 6000, MouseRight)
+
+  test "cubes turn gradually around a stationary unit without wobbling or intersecting":
     let f = openField()
     defer: f.close()
     f.step(keys = {Key1})
     f.clickWorld(-4550, -4000, MouseRight)
     var previous = f.vm.cubes(true)[0]
     var sidestepped = false
+    var lastHeading = 0.0
+    var hasHeading = false
     var lastTurn = 0.0
     for k in 0 ..< 85:
       f.step(50)
@@ -342,20 +393,24 @@ suite "Nifty single-player examples":
       let u = units[0]
       let dx = u.boxX - previous.boxX
       let dz = u.boxZ - previous.boxZ
+      let visibleTurn = u.worldYaw - previous.worldYaw
+      check abs(arctan2(sin(visibleTurn), cos(visibleTurn))) < 0.351
       if abs(dx) + abs(dz) > 0.0001:
-        check abs(sin(u.worldYaw) - dx / hypot(dx, dz)) < 0.002
-        check abs(cos(u.worldYaw) - dz / hypot(dx, dz)) < 0.002
         if abs(dx) > 0.05: sidestepped = true
-        let turn = arctan2(sin(u.worldYaw - previous.worldYaw), cos(u.worldYaw - previous.worldYaw)).float
-        if k > 1:
+        let heading = arctan2(dx, dz).float
+        if hasHeading:
+          let turn = arctan2(sin(heading - lastHeading), cos(heading - lastHeading))
           check not (abs(turn) > 0.4 and abs(lastTurn) > 0.4 and turn * lastTurn < 0)
-        lastTurn = turn
-      else:
-        check u.worldYaw == previous.worldYaw
+          lastTurn = turn
+        lastHeading = heading
+        hasHeading = true
       previous = u
     check sidestepped
     check abs(previous.boxX + 4.55) < 0.001
     check abs(previous.boxZ + 4) < 0.001
+    check abs(arctan2(sin(previous.worldYaw - lastHeading), cos(previous.worldYaw - lastHeading))) < 0.002
+    f.ticks(10)
+    check f.vm.cubes(true)[0].worldYaw == previous.worldYaw
 
   test "units clear both headquarters, build from outside, and pass a row of solid farms":
     let f = openField()

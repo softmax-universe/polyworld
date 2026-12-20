@@ -13,12 +13,18 @@ const UnitPrice = 15
 const FarmPrice = 20
 const BuildTicks = 80
 const QueueLimit = 6
+const TickMs = 50
+const HalfTurn = 3142
+const FullTurn = 6283
+const MaxTurnPerTick = 350  # Milliradians per 50 ms.
 
 type FarmSlot = 0 .. FarmLimit - 1
+type Yaw = -HalfTurn .. HalfTurn
 object Unit =
   x: Coord
   z: Coord
-  yaw: int
+  yaw: Yaw
+  travelYaw: Yaw
   goalX: Coord
   goalZ: Coord
   hp: -10 .. 40
@@ -55,6 +61,21 @@ object World =
 
 var layoutChanged: bool
 var plansLeft: 0 .. 2
+
+func wrapYaw(angle: -2 * HalfTurn .. 2 * HalfTurn): Yaw =
+  if angle > HalfTurn: return angle - FullTurn
+  if angle < -HalfTurn: return angle + FullTurn
+  return angle
+
+# Sample the turn from the start of this tick. Follow the short arc and ease
+# into the final heading, including after the last movement step.
+func facingAt(u: Unit, elapsed: 0 .. TickMs): Yaw =
+  let delta = wrapYaw(u.travelYaw - u.yaw)
+  var turn = delta
+  if delta < -1 or delta > 1: turn = delta / 2
+  if turn > MaxTurnPerTick: turn = MaxTurnPerTick
+  if turn < -MaxTurnPerTick: turn = -MaxTurnPerTick
+  return wrapYaw(u.yaw + turn * elapsed / TickMs)
 
 func overlaps(x: Coord, z: Coord, bx: Coord, bz: Coord, gap: 0 .. 3000): bool =
   return x > bx - gap and x < bx + gap and z > bz - gap and z < bz + gap
@@ -239,7 +260,8 @@ proc advance(w: var World, i: Slot, x: Coord, z: Coord): bool =
     return false
 
   w.units[i].waiting = 0
-  w.units[i].yaw = atan2Milli(step.x - origin.x, step.z - origin.z)
+  let direction = atan2Milli(step.x - origin.x, step.z - origin.z)
+  if direction >= -HalfTurn and direction <= HalfTurn: w.units[i].travelYaw = direction
   obstacles[Buildings + i].center = step
   w.units[i].x = step.x
   w.units[i].z = step.z
@@ -301,6 +323,7 @@ proc tick(w: var World) =
   plansLeft = 2
   for i in 0 ..< Total:
     if w.units[i].hp > 0:
+      w.units[i].yaw = facingAt(w.units[i], TickMs)
       if w.units[i].cooldown > 0: w.units[i].cooldown = w.units[i].cooldown - 1
       let f = w.units[i].site
       if f >= 0:

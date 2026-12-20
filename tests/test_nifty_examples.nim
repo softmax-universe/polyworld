@@ -205,3 +205,39 @@ suite "Nifty single-player examples":
     for i in 0 ..< 35: vm.frame(down = {KeyUp})
     vm.frame(pressed = {MouseLeft})
     check vm.placed.len == initial # A ray into the sky has no support.
+
+  test "Ash Yard removes only the nearest cube per right-click and frees its cell":
+    let vm = initNiftyVm("examples/nifty_blocks/game", requireNative = true)
+    defer: vm.close()
+    vm.frame()
+    let initial = vm.placed.len
+    vm.frame(pressed = {MouseRight}) # Floor at spawn
+    check vm.placed.len == initial
+    check vm.graph.captureRequest == KeepCapture
+    vm.frame(pressed = {MouseLeft})
+    let back = vm.placed[^1]
+    vm.frame(pressed = {MouseLeft})
+    require vm.placed.len == initial + 2
+    vm.frame(pressed = {MouseRight})
+    require vm.placed.len == initial + 1
+    check vm.placed[^1].boxZ == back.boxZ
+    vm.frame(down = {MouseRight})
+    check vm.placed.len == initial + 1
+    vm.frame(pressed = {MouseRight})
+    check vm.placed.len == initial
+    # A frequently edited cell must keep working beyond the scene node limit.
+    for i in 0 ..< MaxSceneNodes + 1:
+      vm.frame(pressed = {MouseLeft})
+      vm.frame(pressed = {MouseRight})
+    vm.frame(pressed = {MouseLeft})
+    require vm.placed.len == initial + 1
+    check vm.placed[^1].boxX == back.boxX
+    vm.frame(pressed = {MouseRight})
+    for i in 0 ..< 4: vm.frame(down = {KeyA})
+    vm.frame(pressed = {MouseRight}) # One of the two starting blocks
+    check vm.placed.len == initial - 1
+    for i in 0 ..< 32: vm.frame(down = {KeyW})
+    check vm.scene.camera.eyeZ < 13.0
+    vm.frame(pressed = {MouseMiddle}, down = {MouseMiddle})
+    check vm.graph.captureRequest == StartCapture
+    check vm.placed.len == initial - 1

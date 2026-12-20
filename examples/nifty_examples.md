@@ -37,10 +37,12 @@ The [game script](nifty_rts/game/main.nifty) handles picking, commands, and the 
 
 Build with a single gray cube on a 20 × 20 yard, up to six blocks high.
 
-- **WASD** moves. Hold the right mouse button and drag, or use the arrow keys, to look.
+- **WASD** moves. Hold the middle mouse button and drag, or use the arrow keys, to look.
 - **Space** jumps. Placed blocks and the starting structures support the player.
 - Aim at the floor or a block face. The wireframe marks the empty cell where
   one left-click will place a cube. Face placement supports stacking and overhangs.
+- Right-click to remove the first gray cube under the crosshair. Each click
+  removes one block, including blocks in the starting structures. The floor stays in place.
 
 The [building script](nifty_blocks/game/main.nifty) handles movement, voxel
 occupancy, face picking, and placement. The same controls are exercised in

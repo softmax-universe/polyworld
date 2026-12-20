@@ -8,7 +8,7 @@ const Header = staticText("Bold")
 const Small = staticText("Hud")
 const Title = staticText("ASH YARD")
 const Material = staticText("Gray block")
-const Help = staticText("WASD move    /    RMB drag or arrows look    /    Space jump    /    LMB place")
+const Help = staticText("WASD move    /    MMB drag or arrows look    /    Space jump    /    LMB place    /    RMB remove")
 const Side = 20
 const Levels = 6
 type Coord = -50000 .. 50000
@@ -25,15 +25,19 @@ object Builder =
 
 object Target =
   valid: bool
-  x: Cell
-  y: Cell
-  z: Cell
+  x: 0 .. Side - 1
+  y: 0 .. Levels - 1
+  z: 0 .. Side - 1
+
+object AimResult =
+  place: Target
+  hit: Target
 
 var player: Builder
 var root: Node
 var preview: Node
 var solid: array[Side * Side * Levels, bool]
-var target: Target
+var blockNodes: array[Side * Side * Levels, Node]
 
 func limit(v: int, lo: -50000 .. 50000, hi: -50000 .. 50000): Coord =
   if v < lo: return lo
@@ -49,13 +53,16 @@ proc occupied(x: Cell, y: Cell, z: Cell): bool =
   if y >= Levels: return false
   return solid[(y * Side + z) * Side + x]
 
-proc putBlock(x: 0 .. Side - 1, y: 0 .. Levels - 1, z: 0 .. Side - 1) =
+proc setBlock(x: 0 .. Side - 1, y: 0 .. Levels - 1, z: 0 .. Side - 1, present: bool) =
   let index = (y * Side + z) * Side + x
-  if not solid[index]:
-    solid[index] = true
+  if solid[index] == present: return
+  if blockNodes[index].token == 0:
     let blockNode = box(998, 998, 998, 168, 168, 168)
     setPosition(blockNode, x * 1000 + 500, y * 1000 + 500, z * 1000 + 500)
     add(root, blockNode)
+    blockNodes[index] = blockNode
+  setVisible(blockNodes[index], present)
+  solid[index] = present
 
 proc rail(x: int, y: int, z: int, w: int, h: int, d: int) =
   let rod = box(w, h, d, 218, 230, 229)
@@ -80,15 +87,15 @@ proc setup() =
   # A stepped wall and a freestanding lintel show side and top attachments.
   for x in 5 ..< 10:
     for y in 0 ..< 4:
-      if x == 5 or x == 9 or y == 3: putBlock(x, y, 5)
+      if x == 5 or x == 9 or y == 3: setBlock(x, y, 5, true)
   for x in 12 ..< 16:
     for y in 0 ..< 4:
       if y <= x - 12:
-        putBlock(x, y, 7)
-        putBlock(x, y, 6)
-  for z in 3 ..< 6: putBlock(15, 0, z)
-  putBlock(8, 0, 12)
-  putBlock(9, 0, 12)
+        setBlock(x, y, 7, true)
+        setBlock(x, y, 6, true)
+  for z in 3 ..< 6: setBlock(15, 0, z, true)
+  setBlock(8, 0, 12, true)
+  setBlock(9, 0, 12, true)
   preview = newNode()
   add(root, preview)
   for i in 0 ..< 2:
@@ -118,8 +125,8 @@ proc hitsBody(x: Coord, y: Coord, z: Coord): bool =
   return false
 
 proc movePlayer(dt: 0 .. 50) =
-  if buttonPressed(MouseRight): discard captureMouse()
-  if mouseCaptured() != 0 and not buttonDown(MouseRight): discard releaseMouse()
+  if buttonPressed(MouseMiddle): discard captureMouse()
+  if mouseCaptured() != 0 and not buttonDown(MouseMiddle): discard releaseMouse()
   let turn = limit(mouseDeltaXMilli, -50000, 50000)
   let tilt = limit(mouseDeltaYMilli, -50000, 50000)
   var yaw: -10000 .. 10000 = player.yaw + turn / 250
@@ -166,7 +173,8 @@ func boundary(origin: Coord, cell: Cell, direction: Direction): int =
   if direction > 0: return ((cell + 1) * 1000 - origin) * 1000 / direction
   return (cell * 1000 - origin) * 1000 / direction
 
-proc aim(dx: Direction, dy: Direction, dz: Direction): Target =
+proc aim(dx: Direction, dy: Direction, dz: Direction): AimResult =
+  var found: AimResult
   let eye = limit(player.y + 1540, 0, 22000)
   var x = cellOf(player.x)
   var y = cellOf(eye)
@@ -192,16 +200,17 @@ proc aim(dx: Direction, dy: Direction, dz: Direction): Target =
       elif dz < 0 and z > -99: nz = z - 1
     if nx < 0 or nx >= Side or nz < 0 or nz >= Side: break
     if occupied(nx, ny, nz):
-      if y < 0 or y >= Levels: break
+      if ny >= 0 and ny < Levels: found.hit = Target(true, nx, ny, nz)
+      if x < 0 or x >= Side or y < 0 or y >= Levels or z < 0 or z >= Side: break
       let insideX = player.x + 240 >= x * 1000 and player.x - 240 < (x + 1) * 1000
       let insideZ = player.z + 240 >= z * 1000 and player.z - 240 < (z + 1) * 1000
       let insideY = player.y < (y + 1) * 1000 and player.y + 1700 > y * 1000
-      if insideX and insideY and insideZ: break
-      return Target(true, x, y, z)
+      if not (insideX and insideY and insideZ): found.place = Target(true, x, y, z)
+      break
     x = nx
     y = ny
     z = nz
-  return Target(false, 0, 0, 0)
+  return found
 
 proc frame() =
   let dt = limit(dtMilli, 1, 50)
@@ -210,16 +219,18 @@ proc frame() =
   let dx = trig(sinMilli(player.yaw)) * cp / 1000
   let dy = trig(sinMilli(player.pitch))
   let dz = -trig(cosMilli(player.yaw)) * cp / 1000
-  target = aim(dx, dy, dz)
-  if target.valid and buttonPressed(MouseLeft):
-    let x = target.x
-    let y = target.y
-    let z = target.z
-    if x >= 0 and x < Side and y >= 0 and y < Levels and z >= 0 and z < Side:
-      putBlock(x, y, z)
-      target = aim(dx, dy, dz)
-  setVisible(preview, target.valid)
-  setPosition(preview, target.x * 1000 + 500, target.y * 1000 + 500, target.z * 1000 + 500)
+  var target = aim(dx, dy, dz)
+  if buttonPressed(MouseRight) and target.hit.valid:
+    let hit = target.hit
+    setBlock(hit.x, hit.y, hit.z, false)
+    target = aim(dx, dy, dz)
+  elif buttonPressed(MouseLeft) and target.place.valid:
+    let place = target.place
+    setBlock(place.x, place.y, place.z, true)
+    target = aim(dx, dy, dz)
+  let place = target.place
+  setVisible(preview, place.valid)
+  setPosition(preview, place.x * 1000 + 500, place.y * 1000 + 500, place.z * 1000 + 500)
   let eye = player.y + 1540
   discard setCamera(player.x, eye, player.z, player.x + dx, eye + dy, player.z + dz)
   draw(root)
@@ -228,7 +239,7 @@ proc frame() =
   hudText(Header, Title, 32, 25)
   hudRect(33, 57, 12, 12, 168)
   hudText(Small, Material, 52, 51)
-  hudRect(18, view.y - 54, 544, 36, 42)
+  hudRect(18, view.y - 54, 690, 36, 42)
   hudText(Small, Help, 32, view.y - 48)
   hudRect(view.x / 2 - 5, view.y / 2 - 1, 11, 3, 46)
   hudRect(view.x / 2 - 1, view.y / 2 - 5, 3, 11, 46)

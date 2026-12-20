@@ -18,7 +18,18 @@ nim c --nimcache:"$out/c-clip" -o:"$out/clips.exe" tools/lvd/battle_clips.nim
 & "$out/clips.exe" "$out/battles.csv" "$out/site/media" "--concrete-manifest=$out/tiers.json"
 & "$out/clips.exe" "$out/supplement.csv" "$out/site/media" "--concrete-manifest=$out/supplement.json"
 & "$out/catalog.exe" export $out
+nim c -r --nimcache:"$out/c-armies" -o:"$out/render-armies.exe" tools/lvd/render_armies.nim "$out/portraits" --counter-chart
+nim c -r --nimcache:"$out/c-page" -o:"$out/page.exe" tools/lvd/atlas/build.nim $out
 ```
+
+The viewer reuses saved battle trials and the counter chart uses portraits from
+the game renderer. For viewer-only edits, reuse the existing export and portraits
+and run just the last command. Open `site/index.html#counters` or run
+`node tools/lvd/atlas/check.cjs tmp/lvd-balance-site/site` with Playwright Core
+and Chrome available. The chart groups direct tier tests by the units that
+fight, with separate recordings for each budget. Mixed formations and upgrades
+do not establish counters. The Results layer uses the tier threshold on wins,
+while Goals follows the test's declared objective, including survival and holds.
 
 The tier layouts and the upgrade break-even poster define the battle list.
 The first CSV covers the three tiers. The second uses the upgrade poster’s

@@ -105,6 +105,103 @@ await page.locator('#toggle').click();
 await page.locator('#battlesTab').click();
 assert.equal(await page.locator('.card').count(),48);
 assert.equal(await page.locator('#featured.fail').count(),1);
+await page.locator('#countersTab').click();
+assert.equal(await page.locator('#featured').isVisible(),false);
+assert.equal(await page.locator('#counters [data-unit]').count(),12);
+assert.equal(await page.locator('.reserve [data-unit]').count(),3);
+assert.equal(await page.locator('#paths g').count(),26);
+await page.waitForFunction(()=>[...document.querySelectorAll('#counters img')].every(i=>i.naturalWidth));
+for(const width of [320,390,415,630,631,768,1001,1024,1161,1440]){
+  await page.setViewportSize({width,height:960});
+  await page.waitForTimeout(60);
+  assert(await page.evaluate(()=>{
+    const map=$('counterMap').getBoundingClientRect();
+    return document.documentElement.scrollWidth<=innerWidth&&
+      [...document.querySelectorAll('#counterMap button span')].every(el=>{
+        const r=el.getBoundingClientRect();
+        return r.left>=map.left-1&&r.right<=map.right+1;
+      });
+  }),'Counter chart overflow at '+width);
+}
+// Independently check every drawn arrowhead against all wins, including reversed trials.
+const chartIssues=await page.evaluate(()=>{
+  const bad=[], pair=(a,b)=>[a,b].sort().join('-');
+  const armyKey=u=>u.summon?{SpidersSpell:'Spiders',RaiseDeadSpell:'Skeletons',DaemonSpell:'Daemon'}[u.summon]:u.kind;
+  const expected=new Map();
+  for(const c of BATTLES.cases){
+    if(c.group>=4||c.a.healers||c.a.soldiers)continue;
+    const a=armyKey(c.a),b=armyKey(c.b),id=pair(a,b);
+    if(!expected.has(id))expected.set(id,{tips:new Set(),ids:[]});
+    const entry=expected.get(id);entry.ids.push(c.id);
+    for(const [winner,target] of [['A',b],['B',a]]){
+      if(c.trials.filter(t=>t[2]===winner).length>=c.trials.length*BATTLES.target)entry.tips.add(target);
+    }
+  }
+  for(const id of Array.from(document.querySelectorAll('#paths g'),g=>g.dataset.edge)){
+    const g=document.querySelector('[data-edge="'+id+'"]');
+    const [a,b]=g.dataset.edge.split('-'),key=pair(a,b),entry=expected.get(key);
+    const tips=[...g.querySelectorAll('.tip')];
+    if(!entry||tips.length!==entry.tips.size){bad.push(key);continue}
+    for(const tip of tips){
+      const pt=tip.getBoundingClientRect(),x=pt.left+pt.width/2,y=pt.top+pt.height/2;
+      const distance=k=>{
+        const r=document.querySelector('[data-unit="'+k+'"]').getBoundingClientRect();
+        return Math.hypot(r.left+r.width/2-x,r.top+r.height/2-y);
+      };
+      if(!entry.tips.delete(distance(a)<distance(b)?a:b))bad.push('direction '+key);
+    }
+    g.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    const linked=[...document.querySelectorAll('#pairInfo [data-film]')].map(el=>el.dataset.film);
+    if(linked.join()!==entry.ids.join())bad.push('recordings '+key);
+    expected.delete(key);
+  }
+  document.querySelector('.paneltabs [data-view="triangle"]').click();
+  if(expected.size)bad.push('missing tested pairs');
+  return bad;
+});
+assert.deepEqual(chartIssues,[]);
+assert.equal(await page.locator('#paths .strong').count(),3);
+assert.equal(await page.locator('[data-edge="Archers-Skeletons"].unclear').count(),1);
+await page.locator('#counters button[data-mode="goals"]').click();
+assert.equal(await page.locator('[data-edge="Soldiers-Archers"] .tip').count(),2);
+assert.equal(await page.locator('[data-edge="Soldiers-Archers"] .defense').count(),1);
+await page.locator('#counters button[data-mode="results"]').click();
+await page.locator('.charttools [data-view="missing"]').click();
+assert.equal(await page.locator('#pairInfo .duel').count(),40);
+const missingKeys=await page.locator('#pairInfo .duel').evaluateAll(nodes=>nodes.map(n=>n.dataset.view));
+const drawnKeys=await page.locator('#paths g').evaluateAll(nodes=>nodes.map(n=>n.dataset.edge));
+assert.equal(new Set(missingKeys.concat(drawnKeys)).size,66);
+const coverage=await page.locator('#counters [data-unit]').evaluateAll(nodes=>nodes.map(n=>[n.dataset.unit,+n.querySelector('em').textContent]));
+for(const [unit,count] of coverage)assert.equal(count,missingKeys.filter(key=>key.split('-').includes(unit)).length);
+await page.locator('[data-unit="Workers"]').click();
+assert.equal(await page.locator('#paths .strong').count(),0);
+assert.equal(await page.locator('.gaps button').count(),11);
+await page.locator('.gaps button').first().click();
+assert.equal(await page.locator('#pairInfo h3').innerText(),'No direct test');
+assert.equal(await page.locator('#pairInfo [data-film]').count(),0);
+await page.locator('[data-unit="Mages"]').click();
+assert.equal(await page.locator('#paths .strong').count(),0);
+assert(await page.locator('#pairInfo [data-film]').count()>0);
+await page.locator('[data-unit="Soldiers"]').click();
+assert.equal(await page.locator('#paths .strong').count(),7);
+await page.locator('[data-edge="Soldiers-Archers"]').press('Enter');
+assert.equal(await page.locator('#pairInfo [data-film]').count(),2);
+await page.locator('#pairInfo .return').click();
+await page.locator('[data-edge="Soldiers-Riders"] .shaft').click();
+await page.locator('#pairInfo [data-film="soldiers11-riders5-u0"]').click();
+await page.waitForFunction(()=>document.querySelector('#film').currentTime>0.05);
+assert.equal(await page.locator('#counters').isVisible(),false);
+await page.goBack();
+await page.waitForSelector('#pairInfo [data-film="soldiers11-riders5-u0"]');
+assert(await page.locator('#film').evaluate(v=>v.paused));
+await page.reload({timeout:30000});
+await page.waitForSelector('#pairInfo [data-film="soldiers11-riders5-u0"]');
+await page.setViewportSize({width:390,height:950});
+await page.locator('[data-unit="Archers"]').click();
+assert.equal(await page.locator('#pairInfo h3').innerText(),'Archers');
+await page.locator('#buildsTab').click();
+assert.equal(await page.locator('#browse .card').count(),9);
+console.log('Counter chart verified for all 66 pairs, both layers, keyboard and playback');
 const bad = await page.evaluate(async()=>{const fails=[];for(const c of [...BATTLES.cases,...BATTLES.openings.goals]){
  const v=document.createElement('video');v.muted=true;v.preload='auto';v.src='media/'+c.id+'.mp4';
  await new Promise(done=>{v.onloadeddata=()=>{if(Math.abs(v.duration-c.frames.length/c.fps)>0.05||v.videoWidth!==960)fails.push(c.id);done()};v.onerror=()=>{fails.push(c.id);done()}});

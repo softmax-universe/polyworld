@@ -86,9 +86,18 @@ proc main() =
   let output = if paramCount() > 0: paramStr(1) else: "tmp/lvd-balance-poster/armies"
   let mode = if paramCount() > 1: paramStr(2) else: ""
   let buildMode = mode == "--build-goals"
+  let counters = mode == "--counter-chart"
   createDir(output)
   var cases = newJArray()
-  if mode == "--upgrade-matchups":
+  if counters:
+    for kind in UnitKind:
+      let side = if kind in {MageUnit, ClericUnit, SummonUnit, SkeletonUnit, SpiderUnit}: "b" else: "a"
+      let spec = %*{"id": UnitNames[kind]}
+      spec[side] = %*{"kind": "BuildLineup", "units": {($kind): 1}}
+      cases.add spec
+    for kind in ["GuardTowers", "CannonTowers"]:
+      cases.add %*{"id": kind, "a": {"kind": kind, "count": 1}}
+  elif mode == "--upgrade-matchups":
     let source = if paramCount() > 2: paramStr(3) else: "docs/lvd-balance/upgrade-matchups.json"
     cases = upgradeCases(source, output)
   elif buildMode:
@@ -134,8 +143,9 @@ proc main() =
       let key = $player & ":" & army["kind"].getStr & ":" & $count &
         ":" & $army.getOrDefault("healers").getInt & ":" &
         $army.getOrDefault("soldiers").getInt & ":" & summon & ":" & $corpses &
-        (if buildMode and not units.isNil: ":" & $units else: "")
-      let path = output / (spec["id"].getStr & (if buildMode: "" else: "-" & side) & ".png")
+        (if not units.isNil: ":" & $units else: "")
+      let suffix = if counters or buildMode: "" else: "-" & side
+      let path = output / (spec["id"].getStr & suffix & ".png")
       if key in cache:
         cache[key].writeFile(path)
         continue
@@ -161,7 +171,9 @@ proc main() =
           let position = if buildMode: rowAxis * lateral + depthAxis * depth
             else: vec3(lateral, 0, depth)
           var pose: CharacterPose
-          let facing = if kind in {KnightUnit, CatapultUnit}: 1.25'f else: 0.35'f
+          let facing = if kind in {KnightUnit, CatapultUnit}: 1.25'f
+            elif counters: 0.88'f
+            else: 0.35'f
           scene.prepareCharacter(pose, model, position, facing,
             model.clipIndex(kind.unitClip(IdleAnimation)), 0.35'f + (i mod 7).float32 * 0.11'f)
           low = min(low, pose.toon.bounds.min)
@@ -207,7 +219,8 @@ proc main() =
           troops(SkeletonUnit, corpses, player)
         troops(ClericUnit, army.getOrDefault("healers").getInt, player)
       let center = (low + high) / 2
-      let eye = center + normalize(vec3(4, 6, 9)) * 90
+      let elevation = if counters and spec["id"].getStr != "Spider": 3.5'f else: 6'f
+      let eye = center + normalize(vec3(4, elevation, 9)) * 90
       let view = lookAt(eye, center, vec3(0, 1, 0))
       var extent = 0.1'f
       let aspect = Width.float32 / Height.float32
@@ -227,7 +240,9 @@ proc main() =
         scene.beginCharacters(window, view, projection, eye)
         glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer)
         glViewport(0, 0, Width, Height)
-        if buildMode:
+        if counters:
+          glClearColor(0, 0, 0, 0)
+        elif buildMode:
           glClearColor(20.0'f / 255, 30.0'f / 255, 43.0'f / 255, 1)
         else:
           glClearColor(0.055, 0.08, 0.11, 1)
@@ -239,8 +254,13 @@ proc main() =
           let image = newImage(Width, Height)
           glReadPixels(0, 0, Width, Height, GL_RGBA, GL_UNSIGNED_BYTE, image.data[0].addr)
           image.flipVertical()
-          image.writeFile(path)
-          cache[key] = image
+          if counters:
+            let bounds = image.opaqueBounds()
+            doAssert bounds.w > 0 and bounds.h > 0, path
+            image.subImage(bounds).writeFile(path)
+          else:
+            image.writeFile(path)
+            cache[key] = image
         window.swapBuffers()
         pollEvents()
       echo path

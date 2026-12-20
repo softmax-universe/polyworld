@@ -15,7 +15,8 @@ proc run(args: seq[string]) =
 
 setCurrentDir(getAppDir())
 let target = paramStr(1)
-if target notin ["local","remote","prepare"]: quit("Usage: publish local|remote|prepare")
+if target notin ["local","remote","prepare","viewer"]:
+  quit("Usage: publish local|remote|prepare|viewer", 1)
 var batches: Table[string, JsonNode]
 var total = 0
 for file in walkDirRec(root):
@@ -23,14 +24,23 @@ for file in walkDirRec(root):
   let ext = splitFile(name).ext
   doAssert ext in types.toTable and not name.contains("..")
   inc total
+  # Updating the hosted viewer should leave recordings and trial data alone.
+  if target == "viewer" and not (name.startsWith("assets/counter-") or
+      name in ["index.html","atlas.js","atlas.css","openings.js","counters.js","counters.css"]):
+    continue
   let key = if '/' in name: "balance/" & name else: "balance/v2/" & name
   batches.mgetOrPut(ext, newJArray()).add %*{"key": key, "file":absolutePath(file)}
-doAssert total == 207 and batches[".mp4"].len == 57
+doAssert total == 222
+if target == "viewer":
+  doAssert batches[".png"].len == 13 and ".mp4" notin batches
+else:
+  doAssert batches[".mp4"].len == 57
 echo total, " site files"
 for (ext,mime) in types:
   if ext notin batches: continue
   let manifest = "batch-" & ext[1..^1] & ".json"
   writeFile(manifest, $batches[ext])
   if target != "prepare":
-    run(@["r2","bulk","put",bucket, "--" & target, "--filename",manifest,
+    let destination = if target == "viewer": "remote" else: target
+    run(@["r2","bulk","put",bucket, "--" & destination, "--filename",manifest,
       "--content-type",mime,"--concurrency","8"])

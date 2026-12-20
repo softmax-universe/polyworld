@@ -1,0 +1,167 @@
+/* The counter field uses the same terrain and roster as the recordings. */
+#counters{scroll-margin-top:180px}
+.charthead,.charttools,.charttools div,.chartbody,.chartkey,.chartkey span,.paneltabs,.reserve,.duelunits,.gaps {
+  display:flex;align-items:center
+}
+.charthead{justify-content:space-between;gap:20px;margin:28px 0 20px}
+.charthead h2{font-size:37px}
+.charthead p,#pairInfo p{color:var(--mute);font-size:14px;margin:6px 0}
+.charttools{gap:13px}
+.charttools div,.paneltabs{padding:4px;border:1px solid #383746;background:#101017;border-radius:9px}
+.charttools button,.paneltabs button{font-size:14px;white-space:nowrap;padding:7px 15px;border-radius:6px;color:var(--mute)}
+.charttools .outline{padding:11px 15px;color:var(--gold)}
+.charttools button:hover,.paneltabs button:hover{color:var(--cream)}
+.charttools button[aria-pressed=true],.paneltabs button[aria-pressed=true]{
+  background:#362d2b;box-shadow:inset 0 0 0 1px #e7bb742e;color:var(--gold)
+}
+#counters b{font:13px var(--mono);opacity:.86}
+.chartbody{align-items:stretch;gap:18px}
+.mapwrap,#inspector{border:1px solid #46414b;border-radius:15px;overflow:hidden;background:#1b1b26}
+.mapwrap{min-width:0;flex:1;background:#131c20;border-color:#625a43}
+#counterMap{
+  position:relative;isolation:isolate;aspect-ratio:960/590;container-type:inline-size;
+  background:radial-gradient(ellipse at 48% 50%,#536843,#233b35 70%,#14252b);
+}
+#counterMap:before,#counterMap:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1}
+#counterMap:before{background:url(assets/counter-field.png);background-size:30% auto;opacity:.29;mix-blend-mode:luminosity}
+#counterMap:after{
+  box-shadow:inset 0 0 70px #080e1bb0;
+  background:linear-gradient(#e4e2b009 1px,transparent 1px),linear-gradient(90deg,#e4e2b009 1px,transparent 1px);
+  background-size:5cqw 5cqw;background-position:center
+}
+#counterMap button{
+  width:9.4cqw;height:10.6cqw;position:absolute;transform:translate(-50%,-50%);
+  display:grid;place-items:center;gap:0;isolation:isolate;border-radius:45%;color:#fff;
+}
+#counterMap button:before,#counterMap button:after{position:absolute;content:"";pointer-events:none;z-index:-1}
+#counterMap button:before{
+  width:8.6cqw;aspect-ratio:1;border-radius:50%;top:0;
+  background:radial-gradient(ellipse at 50% 73%,#576553,#253d3a 75%);border:2px solid #c2d2bf90;
+  box-shadow:0 0 0 3px #0a141d85,0 5px 10px #070e1e90,inset 0 0 0 3px #121c27a1
+}
+#counterMap button:after{width:65%;height:12%;background:#07101caf;border-radius:50%;filter:blur(3px);bottom:22%}
+#counterMap button.lit:before,#counterMap button:hover:before,#counterMap button:focus-visible:before{
+  border-color:#ffda84;background:radial-gradient(ellipse at 50% 75%,#a48448,#50472b 78%);
+  box-shadow:0 0 0 3px #2e230e,0 0 0 4px #eccc7c9e,0 0 25px #ffd8796b,inset 0 0 0 3px #38281c96
+}
+#counterMap button.gap:before{border-style:dashed;border-color:#f5c88c}
+#counterMap button img{
+  height:8.7cqw;width:9cqw;object-fit:contain;object-position:center bottom;position:absolute;bottom:2.55cqw;
+  filter:drop-shadow(0 3px 2px #0008) brightness(1.3) saturate(1.2);transition:transform .15s
+}
+#counterMap button[data-unit=Riders] img,#counterMap button[data-unit=Spiders] img{width:10.6cqw;bottom:2.75cqw}
+#counterMap button:is([data-unit=Archers],[data-unit=Spiders],[data-unit=Skeletons]) img{scale:-1 1}
+#counterMap button:hover img{transform:translateY(-4%) scale(1.08)}
+#counterMap button span{
+  position:absolute;bottom:-.1cqw;white-space:nowrap;
+  font-size:clamp(11px,1.5cqw,16px);line-height:1.3;font-weight:bold;
+  padding:.28cqw .85cqw;border:1px solid #788478;border-radius:6px;
+  background:#131c23;box-shadow:0 3px 7px #05091570
+}
+#counterMap button.lit span,#counterMap button:hover span{border-color:#ffdb88;background:#33291e;color:#ffe09b}
+#paths{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#paths g{color:#fff1ce;cursor:pointer;outline:none;opacity:.5}
+#paths .strong{color:#ffda78;opacity:1;filter:drop-shadow(0 2px 2px #161406)}
+#paths .hit{stroke:transparent;stroke-width:23;pointer-events:stroke}
+#paths .shaft{stroke-width:2.2}
+#paths .tip{fill:currentColor;stroke-width:1.6}
+#paths .defense{fill:#233b35;stroke-width:2.6}
+#paths .unclear .shaft{stroke-dasharray:2 8;stroke-width:3}
+#paths .strong .shaft{stroke-width:3.4}
+#paths g:hover,#paths g:focus-visible{color:white;opacity:1;filter:drop-shadow(0 0 5px #ffda64)}
+#paths g:hover .shaft,#paths g:focus-visible .shaft{stroke-width:5}
+#counters:not([data-view=triangle]) #paths g.soft:not(:hover,:focus-visible){opacity:.15}
+#counters[data-view=all] #paths .strong:not(:hover,:focus-visible){opacity:.84}
+.reserve{gap:clamp(12px,2.3vw,36px);justify-content:center;padding:10px;background:#121c22;border-top:1px solid #8a926052}
+.reserve>span,#pairInfo h4{color:var(--mute);text-transform:uppercase;letter-spacing:.09em;font:12px/1.4 var(--mono)}
+.reserve button{gap:8px;font-size:14px;position:relative}
+.reserve button[aria-pressed=true],.reserve button.paired,.return,.coverage button{color:var(--gold)}
+.mapwrap button em{display:none}
+#counters[data-view=missing] .mapwrap button em{
+  display:grid;place-items:center;position:absolute;background:#ffd18a;color:#362515;
+  border-radius:50%;border:2px solid #462b1d;font-weight:bold;font-style:normal;
+  top:-6px;right:-7px;width:26px;height:26px;box-shadow:0 2px 3px #0a0c1b66
+}
+#counters[data-view=missing] .reserve button em{top:-6px;right:auto;left:-6px;font-size:12px;width:22px;height:22px}
+.reserve img,.duel img,.duelunits img{width:40px;height:40px;object-fit:contain;filter:brightness(1.3)}
+.reserve img{border-radius:50%;border:1px dashed #818382;background:#32333b;padding:3px}
+.reserve button:hover img,.reserve button[aria-pressed=true] img,.reserve button.paired img{border-color:var(--gold);border-style:solid}
+#inspector{display:flex;flex-direction:column;width:clamp(326px,27vw,374px);background:linear-gradient(155deg,#242332,#191923);padding:20px 0 0}
+.paneltabs{margin:0 20px}.paneltabs button{flex:1;padding-inline:6px}
+#pairInfo{padding:22px 23px 24px;flex:1 1 0;min-height:0;overflow-y:auto;scrollbar-color:#575064 #151520;scrollbar-width:thin}
+#pairInfo h3{margin:0;color:var(--cream);font:normal 29px/1.12 var(--serif);letter-spacing:-.035em}
+#pairInfo h4{margin:18px 0 8px;display:flex;justify-content:space-between}
+#pairInfo p{margin-bottom:16px}
+#pairInfo .duel{width:100%;text-align:left;justify-content:flex-start;gap:12px;padding:10px 0;font-size:14px;border-bottom:1px solid #ffffff16}
+.duel span+img{margin-left:auto}
+.duel svg{width:16px;color:var(--mute)}
+.duel:hover svg,.coverage button:hover,.return:hover{color:var(--cream)}
+.duel i,.chartkey i{font:normal 21px/1 var(--sans);color:var(--gold);padding-inline:4px;vertical-align:-1px}
+.duel img{width:34px;height:37px}
+.coverage{margin-top:24px}
+.coverage strong{display:block;font-weight:400;font-size:23px;color:var(--cream)}
+.coverage strong span{color:var(--mute);font-size:14px}
+.coverage meter{width:100%;height:15px;display:block;margin:2px 0 16px;background:transparent;border:none}
+.coverage meter::-webkit-meter-bar{background:#393848;border:none}
+.coverage meter::-webkit-meter-optimum-value{background:var(--gold)}
+.coverage meter::-moz-meter-bar{background:var(--gold)}
+.coverage button,.return{font-size:14px}
+.gaps{gap:7px;flex-wrap:wrap}
+.gaps button{border:1px dashed #82765f;border-radius:5px;padding:5px 8px;font-size:13px}
+.duelunits{justify-content:space-evenly;margin:16px 0 20px}
+.duelunits button{flex-direction:column;font-weight:bold}.duelunits i{color:var(--mute);font:italic 20px var(--serif)}
+.duelunits img{width:65px;height:65px}
+.recording .shot{position:relative;flex:none}.recording .shot img{display:block;width:82px;height:auto;border-radius:6px;filter:brightness(.75)}
+.recording .shot svg{position:absolute;inset:0;margin:auto;width:20px;height:20px;color:white}
+.recording small{display:block;color:var(--mute);font-size:12px;margin-top:3px}
+.recording small:is(.meets,.misses){color:var(--result)}
+.chartkey{gap:12px 28px;flex-wrap:wrap;font-size:13px;color:#c3c0ca;margin-top:18px}
+.chartkey span{gap:6px}
+@media(max-width:1160px){
+  .version{display:none}.topin{gap:12px}#sections button{padding-inline:10px}
+  #inspector{width:310px}.chartbody{gap:12px}.reserve{gap:14px}.reserve>span{font-size:11px}
+  .reserve button{font-size:13px}.reserve img{width:32px;height:32px}
+  #pairInfo{padding:16px 17px}.paneltabs{margin-inline:16px}
+  #pairInfo .duel{gap:6px;font-size:13px}
+}
+@media(max-width:1000px){
+  #sections{order:3;width:100%}#sections button{flex:1}
+  .topin{height:auto;flex-wrap:wrap;padding:6px 0}.brand img{width:78px;height:54px}
+  .chartbody{display:block}#inspector{width:100%;margin-top:15px;padding-top:15px}
+  #pairInfo{flex:auto;max-height:500px}.paneltabs{max-width:410px}
+  .charthead{flex-wrap:wrap;gap:10px}.charthead p{font-size:13px}
+}
+@media(max-width:650px){
+  .charthead{margin:16px 0 13px}.charthead h2{font-size:30px}
+  .charttools{width:100%;justify-content:space-between;gap:4px}
+  .charttools button,.charttools .outline{font-size:13px;padding-inline:10px}
+  .chartkey{gap:9px;font-size:12px;justify-content:space-between}
+  .reserve{flex-wrap:wrap;gap:6px 16px;padding:8px 6px}
+  .reserve>span{width:100%;text-align:center}.reserve button{gap:4px;font-size:12px}
+  .reserve img{width:26px;height:26px}
+  #sections button{font-size:13px;gap:5px;padding-inline:5px}
+  #sections span{display:none}
+  #counters[data-view=missing] .mapwrap button em{font-size:12px;width:21px;height:21px}
+  #counters[data-view=missing] .reserve button em{position:static;border:0;width:17px;height:17px;font-size:10px}
+  #counters[data-view=missing] .reserve img{display:none}
+}
+@media(max-width:630px){
+  #counterMap{aspect-ratio:560/650}
+  #counterMap button{width:12.5cqw;height:14cqw}
+  #counterMap button:before{width:11.2cqw}
+  #counterMap button img{width:12cqw;height:11.5cqw;bottom:3.8cqw}
+  #counterMap button[data-unit=Riders] img,#counterMap button[data-unit=Spiders] img{width:14cqw;bottom:4cqw}
+  #counterMap button span{font-size:clamp(9px,2.75cqw,13px);padding:2px 4px}
+  #paths .soft{opacity:.34}
+  #counterMap button[data-unit$=Towers] span{line-height:1.1;white-space:normal}
+}
+@media(max-width:410px){
+  #sections button{font-size:12px;padding-inline:3px;gap:3px}
+  #sections svg{width:14px;height:14px}
+  .charttools button,.charttools .outline{font-size:12px;padding-inline:7px}
+  .reserve{gap:6px}
+}
+@media(max-width:355px){
+  #sections svg{display:none}.reserve img{display:none}
+  .charttools button,.charttools .outline{padding-inline:5px}
+}

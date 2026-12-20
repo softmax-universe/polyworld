@@ -166,8 +166,15 @@ function setMoment(c){
 }
 function pick(c,autoplay=false,scroll=false,save=true){
   if(!c)return;
+  const fromChart=!$('counters').hidden;
+  if(fromChart){
+    $('counters').hidden=true;
+    $('featured').hidden=$('browse').hidden=false;
+    $('countersTab').setAttribute('aria-pressed',false);
+    document.querySelector('footer a').hidden=false;
+  }
   stopPreview();film.pause();
-  if(!selected||c.build!==buildMode)changeSection(c.build);
+  if(fromChart||!selected||c.build!==buildMode)changeSection(c.build);
   selected=c;
   $('featured').classList.toggle('pass',c.passed);
   $('featured').classList.toggle('fail',!c.passed);
@@ -255,7 +262,8 @@ function modal(title,html){
   $('dialog').showModal();$('dialog').scrollTop=0;
 }
 function explainMethod(){
-  modal('How it works','<h3>Read the recording</h3><p>A green check and border mean the recorded trial met the goal. A red cross and border mean it missed. The filter follows the recording. Blue is the side being tested. A win requires eliminating the opposing force. Holding allows a draw or timeout. Survival requires a win or at least one survivor after 180 seconds.</p>'+
+  modal('How it works','<h3>Counter chart</h3><p>Results arrows point from the side that won at least 75% of trials toward its opponent. Goals show which side the rule asks to win, hold or survive. Two arrowheads mean different army sizes favor opposite sides. A dotted line without an arrow means neither side reached the win threshold. Select a pair to check the armies, costs and videos. Mixed groups and upgrades cannot establish a direct counter. Summons fight after their casters withdraw.</p>'+
+    '<h3>Read the recording</h3><p>A green check and border mean the recorded trial met the goal. A red cross and border mean it missed. The filter follows the recording. Blue is the side being tested. A win requires eliminating the opposing force. Holding allows a draw or timeout. Survival requires a win or at least one survivor after 180 seconds.</p>'+
     '<h3>Compare all 16 trials</h3><p>Each battle has one video, the first trial with seed 1 and blue on the left. The bars cover eight seeds played from both sides. Each segment is a blue win, purple win or a gray draw or timeout. The separate sample result requires 12 of 16 trials to meet the tier goal. A single recording can differ from that result.</p>'+
     '<h3>Upgrade comparisons</h3><p>The ten cells use the army sizes from the upgrade poster. Upgraded units face extra troops of similar cost. Nine wins are needed for a majority. The two Rider speed comparisons show the change in speed alongside the fight, with no overall win threshold. Costs count one wood as half a gold.</p>'+
     '<h3>Build orders</h3><p>These are the fastest completed openings among the poster’s shortlisted one- and two-Hall plans replayed on Battle Map, seed 42, with an idle opponent. Click a step to pause there. Show completions to see when training, research and construction finish. Times use the game clock.</p>'+
@@ -280,8 +288,9 @@ function fullscreen(){
 }
 $('battlesTab').querySelector('span').textContent=battles.length;
 $('buildsTab').querySelector('span').textContent=builds.length;
-$('battlesTab').onclick=()=>{if(buildMode)pick(battles[0])};
-$('buildsTab').onclick=()=>{if(!buildMode)pick(builds[0])};
+$('battlesTab').onclick=()=>{if(buildMode||!$('counters').hidden)pick(battles[0])};
+$('buildsTab').onclick=()=>{if(!buildMode||!$('counters').hidden)pick(builds[0])};
+$('countersTab').onclick=()=>{if($('counters').hidden)openCounters(true)};
 $('status').onchange=gallery;
 $('stepList').onclick=e=>{const button=e.target.closest('[data-line]');if(button)jumpStep(+button.dataset.line)};
 $('showDone').onchange=()=>{showSteps(selected);refresh()};
@@ -314,13 +323,16 @@ $('share').onclick=async()=>{
  try{await navigator.clipboard.writeText(url);notice('Link copied')}catch{window.prompt('Copy this matchup link',url)}
 };
 document.addEventListener('keydown',e=>{
- if($('dialog').open||/INPUT|SELECT|TEXTAREA|BUTTON|A/.test(e.target.tagName)||e.ctrlKey||e.altKey||e.metaKey)return;
+ if(!$('counters').hidden||$('dialog').open||/INPUT|SELECT|TEXTAREA|BUTTON|A/.test(e.target.tagName)||e.ctrlKey||e.altKey||e.metaKey)return;
  if(e.code==='Space'){e.preventDefault();toggle()}
  if(e.code==='KeyF')fullscreen();
  if(['ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();film.currentTime=Math.max(0,film.currentTime+(e.code==='ArrowLeft'?-2:2))}
 });
-const initial=()=>all.find(c=>c.id===location.hash.slice(1))||all[0];
-window.onpopstate=()=>pick(initial(),false,true,false);
+function route(scroll){
+  if(/^#counters(?:\/|$)/.test(location.hash))openCounters(false);
+  else pick(all.find(c=>c.id===location.hash.slice(1))||all[0],false,scroll,false);
+}
+window.onpopstate=()=>route(true);
 $('footer').textContent='Light vs Dark v'+db.version+'  ·  '+fmt(battles.length*db.seeds*2)+' battle trials · '+builds.length+' build orders';
 $('version').textContent='Game v'+db.version;
-pick(initial(),false,false,false);
+route(false);

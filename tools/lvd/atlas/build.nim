@@ -18,6 +18,7 @@ const
     ("link", "m10 9 4-4a4.2 4.2 0 1 1 6 6l-4 4M8 9l-4 4a4.2 4.2 0 1 0 6 6l4-4m-5 2 6-6"),
     ("sort", "M7 4v16m-4-4 4 4 4-4M17 20V4m-4 4 4-4 4 4"),
     ("arrow", "M3 12h17m-6-6 6 6-6 6"),
+    ("network", "M12 2l3 3-3 3-3-3 3-3ZM5 15l3 3-3 3-3-3 3-3Zm14 0 3 3-3 3-3-3 3-3ZM10 7l-4 7m8-7 4 7M8 18h8"),
     ("data", "M4 4v16h17M9 15v-5m5 5V5m5 10v-3"),
     ("download", "M12 3v12m-5-5 5 5 5-5M3 16v4h18v-4"),
     ("target", ""),
@@ -67,7 +68,9 @@ proc navigation(): XmlNode =
         <>img(src="assets/logo.png", alt="Light vs Dark"), <>i(newText("")),
         <>h1(newText("Balance Atlas"))),
       <>nav(id="sections", aria-label="Atlas sections",
-        tab("battlesTab", "swords", "Battles"), tab("buildsTab", "hammer", "Build orders")),
+        tab("battlesTab", "swords", "Battles"),
+        <>button(id="countersTab", aria-pressed="false", icon("network"), newText("Counters")),
+        tab("buildsTab", "hammer", "Build orders")),
       <>span(id="version", class="version", newText("")),
       <>button(id="help", class="outline", aria-label="How it works",
         icon("book"), newText("How it works"))))
@@ -148,12 +151,14 @@ proc page(): string =
     <>meta(name="theme-color", content="#101117"),
     <>title(newText("Balance Atlas · Light vs Dark")),
     <>link(rel="icon", href="assets/battle.png"),
-    <>link(rel="stylesheet", href="atlas.css?v=2"))
-  for name in ["battles", "openings", "atlas"]:
-    head.add <>script(src=name & ".js?v=2", Defer="", newText(""))
+    <>link(rel="stylesheet", href="atlas.css?v=2"),
+    <>link(rel="stylesheet", href="counters.css?v=3"))
+  for name in ["battles", "openings", "counters", "atlas"]:
+    head.add <>script(src=name & ".js?v=3", Defer="", newText(""))
   let body = <>body(sprites(), navigation(),
     <>main(class="wrap",
       <>noscript(newText("Enable JavaScript to explore the battle recordings.")),
+      <>section(id="counters", hidden="", aria-labelledby="counterTitle", newText("")),
       <>section(class="feature", id="featured", aria-label="Selected battle", player(), details()),
       gallery(),
       <>footer(<>span(id="footer", newText("")), <>a(href="#featured", newText("Back to player ↑")))),
@@ -174,8 +179,15 @@ proc assemble(outDir: string) =
   createDir(outDir / "publish")
   for file in ["worker.mjs", "wrangler.toml"]:
     copyFile(here / file, outDir / "publish" / file)
-  for file in ["atlas.css", "atlas.js", "openings.js"]:
+  for file in ["atlas.css", "atlas.js", "openings.js", "counters.css", "counters.js"]:
     copyFile(here / file, site / file)
+  for unit in ["Archer", "Soldier", "Rider", "Catapult", "Worker", "Necrolyte",
+      "Warlock", "Daemon", "Skeleton", "Spider", "GuardTowers", "CannonTowers"]:
+    let portrait = outDir / "portraits" / (unit & ".png")
+    if not fileExists(portrait):
+      quit("Generate portraits with render_armies OUTPUT_ROOT/portraits --counter-chart first", 1)
+    copyFile(portrait, assets / ("counter-" & unit & ".png"))
+  copyFile(art / "terrain" / "tiles" / "grass-1.rgb.png", assets / "counter-field.png")
   for file in ["OverpassMono-Regular.ttf", "Rubik-Regular.ttf", "Rubik-Bold.ttf",
       "OFL-OverpassMono.txt", "OFL-Rubik.txt"]:
     copyFile(art / "fonts" / file, assets / file)

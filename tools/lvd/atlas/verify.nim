@@ -23,6 +23,6 @@ for line in p.lines:
     echo "Failed response ", line
   else:
     expected.del(parts[2])
-doAssert expected.len == 0 and n == 207 and p.waitForExit == 0
+doAssert expected.len == 0 and n == 222 and p.waitForExit == 0
 p.close()
 echo "Checked all ",n," file sizes and status codes."

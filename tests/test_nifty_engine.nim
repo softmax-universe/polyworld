@@ -66,6 +66,7 @@ suite "Polyworld Nifty Engine":
     let attempt = vm.reload()
     require attempt.ok
     check attempt.backend == InterpretScript
+    check attempt.reusedRuntime
     check vm.initBackend == InterpretScript
     vm.step(FrameInput())
     check vm.scene.hudNumbers[0] == 23
@@ -326,7 +327,11 @@ thread main() =
     let vm = initNiftyVm(game)
     defer: vm.close()
     for run in 0 .. 1:
-      if run == 1: require vm.reload().ok
+      if run == 1:
+        require vm.reload().reusedRuntime
+        vm.step(FrameInput(frameIndex: 1))
+        check vm.effects.requests.len == 0 # A live reload must not replay setup bursts.
+        require vm.reload(preserveState = false).ok
       vm.step(FrameInput(frameIndex: 0))
       require vm.effects.requests.len == 2
       let burst = vm.effects.requests[0]
@@ -507,12 +512,32 @@ thread main() =
     let before = vm.scene.commands
     let oldGraphics = vm.graphics
     let source = readFile(gameDir / "main.nifty")
+    let runtime = vm.mainRuntime
+    let graph = vm.graph
+    let cameraY = vm.scene.camera.eyeY
+    let edited = source.replace("playerY + 1500 + vertDist", "playerY + 1800 + vertDist")
+    require edited != source
+    writeFile(gameDir / "main.nifty", edited)
+    let hot = vm.reload()
+    checkpoint hot.error
+    require hot.ok and hot.reusedRuntime
+    check hot.stats.recompiledDefs == 1
+    check hot.stats.nativeCacheMisses == 1
+    check hot.stats.nativeCacheHits > 1
+    check vm.mainRuntime == runtime
+    check vm.graph == graph
+    check vm.graphics == oldGraphics
+    vm.step(FrameInput(dtMilli: 16))
+    check abs(vm.scene.camera.eyeY - cameraY - 0.3) < 0.001
+    check vm.mainRuntime.getGlobal("playerZ").asInt() == -1400
     let reordered = source
       .replace("root = newNode()", "discard newNode()\n  root = newNode()")
       .replace("courtyardMap = newMinimap()", "discard newImage(1, 1)\n  courtyardMap = newMinimap()")
     writeFile(gameDir / "main.nifty", reordered)
     let reload = vm.reload()
+    checkpoint reload.error
     require reload.ok
+    check not reload.reusedRuntime
     check vm.graphics != oldGraphics
     check vm.graphics.surfaces.len == 4
     vm.graphics.viewport = ivec2(1000, 720)
@@ -536,8 +561,84 @@ thread main() =
     vm.step(FrameInput(dtMilli: 100, down: {KeyW}))
     check vm.mainRuntime.getGlobal("playerZ").asInt() == -800
     writeFile(gameDir / "main.nifty", reordered)
+    let recovered = vm.reload()
+    check recovered.ok and recovered.reusedRuntime
+    check vm.graphics == workingGraphics
     require vm.reload(preserveState = false).ok
     check vm.mainRuntime.getGlobal("walkSpeed").asInt() == 2519
+
+  test "incremental module edits survive compile failure, revert and layout change":
+    let dir = tmpDir / "edit_module"
+    createDir(dir)
+    let main = dir / "main.nifty"
+    let helper = dir / "motion.nifty"
+    const source = """
+import motion
+var ticks: 0 .. 100
+thread main() =
+  if ticks < 100: ticks = ticks + 1
+  discard setHudNumber(0, ticks)
+  discard setHudNumber(1, distance(5))
+"""
+    const routine = "func distance(x: 0 .. 10): 0 .. 100 =\n  return x * 2\n"
+    writeFile(main, source)
+    writeFile(helper, routine)
+    let vm = initNiftyVm(dir)
+    defer: vm.close()
+    let runtime = vm.mainRuntime
+    vm.step(FrameInput())
+    check vm.scene.hudNumbers[1] == 10
+    let noop = vm.reload()
+    check noop.reusedRuntime and noop.stats.changedFiles == 0
+    writeFile(helper, routine & "# comment\n")
+    let comment = vm.reload()
+    check comment.reusedRuntime and comment.stats.changedFiles == 1
+    check comment.stats.recompiledDefs == 0 and comment.stats.nativeCacheMisses == 0
+    writeFile(helper, routine.replace("* 2", "* 11"))
+    check not vm.reload().ok
+    check vm.mainRuntime == runtime
+    vm.step(FrameInput())
+    check vm.scene.hudNumbers[1] == 10
+    writeFile(helper, routine.replace("* 2", "* 3"))
+    let change = vm.reload()
+    checkpoint change.error
+    require change.ok and change.reusedRuntime
+    check change.stats.checkedFiles == 2 and change.stats.changedFiles == 1
+    check change.stats.recompiledDefs == 1 and not change.stats.fullRecompile
+    check change.stats.nativeCacheHits > 0 and change.stats.nativeCacheMisses == 1
+    vm.step(FrameInput())
+    check vm.scene.hudNumbers[0] == 3 and vm.scene.hudNumbers[1] == 15
+    writeFile(helper, routine)
+    let revert = vm.reload()
+    check revert.reusedRuntime and revert.stats.nativeCacheMisses == 0
+    check vm.mainRuntime == runtime
+    vm.step(FrameInput())
+    check vm.scene.hudNumbers[0] == 4 and vm.scene.hudNumbers[1] == 10
+    writeFile(main, source.replace("0 .. 100", "0 .. 200"))
+    let layout = vm.reload()
+    require layout.ok and layout.stats.fullRecompile and not layout.reusedRuntime
+    check vm.mainRuntime != runtime
+    vm.step(FrameInput())
+    check vm.scene.hudNumbers[0] == 5
+
+  test "repacked code-only game keeps native globals and cached functions":
+    let game = tmpDir / "editable.zip"
+    const source = """
+var ticks: 0 .. 100
+thread main() =
+  if ticks < 100: ticks = ticks + 1
+  discard setHudNumber(0, ticks + 10)
+"""
+    buildZipFromFiles(game, [("main.nifty", source)])
+    let vm = initNiftyVm(game)
+    defer: vm.close()
+    vm.step(FrameInput())
+    buildZipFromFiles(game, [("main.nifty", source.replace("+ 10)", "+ 20)"))])
+    let edit = vm.reload()
+    require edit.ok and edit.reusedRuntime
+    check edit.stats.recompiledDefs == 1 and edit.stats.nativeCacheMisses == 1
+    vm.step(FrameInput())
+    check vm.scene.hudNumbers[0] == 22
 
   test "hot reload preserves scalar state on live directory edits and survives bad edits":
     let gameDir = tmpDir / "hot_reload_dir"

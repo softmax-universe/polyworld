@@ -15,7 +15,8 @@ coin nodes, then calls `render(scene, camera3d)`. For example,
 `scrubber(WalkLabel, walkSpeed)` edits the script variable in place and
 takes its limits from the variable's declared range. F1 hides or reopens
 the controls. R reloads compatible game state and F5 resets the game.
-Scene setup runs again in either case to recreate node and clip references.
+Movement and camera edits keep the existing nodes and clips. Setup edits
+and resets rebuild those handles.
 
 ## Scripted 2D graphics
 
@@ -35,8 +36,8 @@ All three modules share integer coordinates on the native Nifty backend.
 scene and ordinary UI in submission order, using the final pixels for that
 frame. Reusing an image at another position reuses its GPU texture.
 
-Keep image values for the life of the script and recreate them during setup on
-reload. Each game can retain up to 64 images, each up to 1024 pixels on a side,
+Create images in setup. Live edits keep their handles and resets recreate
+them. Each game can retain up to 64 images, each up to 1024 pixels on a side,
 with a combined limit of 4,194,304 pixels and 256 visible placements per frame.
 Image allocation and raster operations count toward the script work budget.
 
@@ -66,9 +67,10 @@ nim c --nimcache:tmp/cache_engine_tests -o:tmp/test_nifty_engine tests/test_nift
 
 ## AI Hot Code Reloading
 
-The engine accepts either a `.zip` package or a sandboxed game directory and
-reloads on an explicit signal once all edits are finished (preserving compatible
-scalar game state, or keeping the previous version running if compilation fails):
+The player accepts a ZIP or a game directory. Edit `updateCamera` and press
+**R** to try a live change while keeping the current scene. The
+[reload status](../../docs/nifty-engine-design.md#7-ai-hot-code-reloading-protocol)
+shows how many functions were reused. For automated edits use a signal file.
 
 ```sh
 # Launch against the editable game directory with PID, signal, and status files

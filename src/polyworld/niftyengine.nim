@@ -416,9 +416,15 @@ proc writeStatusJson(path: string, vm: NiftyVm, ok: bool, errorMsg: string,
     "pid": pid,
     "game": vm.bundle.manifest.title,
     "backend": backendLabel(vm.mainBackend),
-    "compileMillis": vm.compileMillis,
+    "compileMillis": if ok: vm.compileMillis else: vm.lastReload.compileMillis,
     "reloadCount": vm.reloadCount,
     "preservedGlobals": preservedGlobals,
+    "reusedRuntime": vm.lastReload.reusedRuntime,
+    "fullRecompile": vm.lastReload.stats.fullRecompile,
+    "changedFiles": vm.lastReload.stats.changedFiles,
+    "recompiledDefs": vm.lastReload.stats.recompiledDefs,
+    "nativeCacheHits": vm.lastReload.stats.nativeCacheHits,
+    "nativeCacheMisses": vm.lastReload.stats.nativeCacheMisses,
     "uiWidgets": widgetsJson,
     "hudNumbers": hudJson,
     "recentLogs": logsJson,
@@ -732,7 +738,6 @@ proc runEngine*(options: EngineOptions) =
     lastTitleUpdate = getMonoTime()
     lastAutoCheck = getMonoTime()
     lastFingerprint = sourceFingerprint(options.gameZipPath, options.artPackPaths)
-    lastArtFingerprint = sourceFingerprint("", options.artPackPaths)
     statusPending = true
     lastPreserved = 0
     smoothMicros = 0.0
@@ -755,19 +760,21 @@ proc runEngine*(options: EngineOptions) =
     let res = vm.reload(preserveState = preserveState)
     lastPreserved = res.preservedGlobals
     statusPending = true
-    let newArtFp = sourceFingerprint("", options.artPackPaths)
-    let artChanged = res.assetsChanged or (newArtFp != lastArtFingerprint)
-    lastFingerprint = sourceFingerprint(options.gameZipPath, options.artPackPaths)
+    if options.autoReload:
+      lastFingerprint = sourceFingerprint(options.gameZipPath, options.artPackPaths)
     if res.ok:
-      clearEffects()
-      releaseImageTextures()
-      bindSceneUi()
-      if artChanged:
-        lastArtFingerprint = newArtFp
+      if not res.reusedRuntime:
+        clearEffects()
+        releaseImageTextures()
+        bindSceneUi()
+      if res.assetsChanged:
         var nextGpu = loadGpuAssets(vm)
         releaseGpuAssets(gpuAssets)
         gpuAssets = nextGpu
-      echo &"[hot-reload #{res.reloadCount}] OK ({reason}) in {res.compileMillis:.2f} ms | {backendLabel(res.backend)} | preserved {res.preservedGlobals} globals"
+      let mode = if res.reusedRuntime: "live" else: "rebuilt"
+      echo &"[hot-reload #{res.reloadCount}] OK ({reason}) in {res.compileMillis:.2f} ms | " &
+        &"{backendLabel(res.backend)} | {mode} | definitions rebuilt {res.stats.recompiledDefs} | " &
+        &"native cache {res.stats.nativeCacheHits} hits, {res.stats.nativeCacheMisses} misses"
     else:
       stderr.writeLine(&"[hot-reload] FAILED ({reason}): {res.error} (keeping previous version)")
 

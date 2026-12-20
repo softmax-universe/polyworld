@@ -37,7 +37,7 @@ reflections, **T** to switch to midday, or **P** to try tropical water.
 
 The low viewpoints stay at a fixed height. A crest can cover the deck
 camera and a passing trough can expose the dive camera. Hold Q to dive
-deeper. A script reload preserves the wave clock and rebuilds foam history.
+deeper. Live edits preserve the wave clock and foam history.
 
 ## How it works
 

@@ -12,7 +12,7 @@
 import
   std/[hashes, json, math, monotimes, strutils, tables, times],
   nifty/scripting,
-  flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects
+  flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects, niftyreload
 from windy/common import Button, KeyC, KeyQ, KeyE, MouseRight
 from vmath import mat4, vec2, vec3, translate, rotateY, `*`, `-`, `/`, x, y, z, w
 import stations, oceans
@@ -110,6 +110,8 @@ type
     assetsChanged*: bool
     backend*: ScriptBackend
     reloadCount*: int
+    reusedRuntime*: bool
+    stats*: ReloadStats
 
   BindingTarget = ref object
     instance: NiftyVm
@@ -132,6 +134,10 @@ type
     artPackPaths*: seq[string]
     limits*: Limits
     bundle*: PackBundle
+    compiler: GameCompiler
+    assetStamp: string
+    setupInputs: Table[string, seq[string]]
+    lastReload*: ReloadResult
     assets*: seq[AssetRecord]
     uiWindows*: seq[UiWindowRecord]
     uiWidgets*: seq[UiWidgetRecord]
@@ -389,11 +395,6 @@ proc runInitScript(vm: NiftyVm, limits: Limits, interpreted: bool) =
 proc buildMainHost(target: BindingTarget): Host =
   template vm: NiftyVm = target.instance
   result = initHost(allowImports = true, allowExterns = false)
-  result.registerVirtualModules(
-    vm.bundle,
-    vm.bundle.manifest.entry,
-    vm.bundle.manifest.initScript
-  )
 
   vm.graphics.install2d(result, proc(work: int64) = vm.mainRuntime.chargeWork(work))
   if vm.graph != nil:
@@ -747,22 +748,23 @@ proc extractTopLevelVarNames(source: string): seq[string] =
       if name.len > 0 and name notin result:
         result.add(name)
 
-proc initNiftyVm*(
-    gameZipPath: string,
-    artPackPaths: openArray[string] = [],
-    limits = defaultVmLimits(),
-    interpreted = false
-): NiftyVm =
-  ## Loads a game `.zip` (or directory) and mounted art-pack `.zip`s, runs
-  ## optional `init.nifty`, and compiles `main.nifty` into the sandboxed VM.
-  let t0 = getMonoTime()
+proc prepareScripts(bundle: PackBundle): SceneGraph =
+  if bundle.manifest.sceneApi:
+    result = SceneGraph()
+    for path, source in bundle.scripts.mpairs:
+      if path != bundle.manifest.initScript:
+        source = result.compileTextConstants(source)
+
+proc loadGame(gameZipPath: string, artPackPaths: openArray[string], limits: Limits,
+    interpreted: bool, bundle: PackBundle, graph: SceneGraph, compiler: GameCompiler,
+    assetStamp: string): NiftyVm =
   let backend = if interpreted: InterpretScript else: nativeScriptBackend()
   result = NiftyVm(
     graphics: Graphics2D(),
     gamePath: gameZipPath,
     artPackPaths: @artPackPaths,
     limits: limits,
-    bundle: openPackBundle(gameZipPath, artPackPaths),
+    bundle: bundle, compiler: compiler, assetStamp: assetStamp, graph: graph,
     scene: FrameScene(skyR: 118, skyG: 178, skyB: 232)
   )
   try:
@@ -773,25 +775,21 @@ proc initNiftyVm*(
     # Run optional startup script (may load assets by virtual path from zips).
     result.runInitScript(limits, interpreted)
 
-    if result.bundle.manifest.sceneApi:
-      result.graph = SceneGraph()
+    if result.graph != nil:
       result.effects = EffectQueue()
       result.terrain = ScriptTerrain()
-      for source in result.bundle.scripts.mvalues:
-        source = result.graph.compileTextConstants(source)
     result.target = BindingTarget(instance: result)
     let mainHost = result.target.buildMainHost()
     let entrySource = result.bundle.scripts[result.bundle.manifest.entry]
     result.scalarGlobalNames = extractTopLevelVarNames(entrySource)
-    result.mainProgram = compile(
-      entrySource,
-      mainHost,
-      limits = limits,
-      backend = backend
-    )
+    if result.compiler == nil:
+      result.compiler = newGameCompiler(bundle, mainHost, limits, backend)
+    result.mainProgram = result.compiler.program
     result.mainBackend = result.mainProgram.backend()
-    result.mainRuntime = initRuntime(result.mainProgram)
+    result.mainRuntime = if compiler == nil: initRuntime(result.mainProgram)
+                         else: initRuntime(result.mainProgram, mainHost)
     if result.graph != nil:
+      result.setupInputs = bundle.setupInputs()
       result.inSetup = true
       result.mainRuntime.setData("setupFrame", true)
       discard result.mainRuntime.run()
@@ -815,11 +813,21 @@ proc initNiftyVm*(
       mouseLeft: result.mainProgram.inputId("mouseLeft"),
       mouseRight: result.mainProgram.inputId("mouseRight")
     )
-    result.compileMillis = float64(inNanoseconds(getMonoTime() - t0)) / 1_000_000.0
-  except CatchableError as e:
+  except CatchableError:
     if result.target != nil: result.target.instance = nil
-    result.bundle.close()
-    raise e
+    raise
+
+proc initNiftyVm*(gameZipPath: string, artPackPaths: openArray[string] = [],
+    limits = defaultVmLimits(), interpreted = false): NiftyVm =
+  let t0 = getMonoTime()
+  let bundle = openPackBundle(gameZipPath, artPackPaths)
+  try:
+    result = loadGame(gameZipPath, artPackPaths, limits, interpreted, bundle,
+      bundle.prepareScripts(), nil, bundle.gameZip.assetFingerprint(artPackPaths))
+    result.compileMillis = float64(inNanoseconds(getMonoTime() - t0)) / 1_000_000.0
+  except CatchableError:
+    bundle.close()
+    raise
 
 proc assetsEqual(a, b: seq[AssetRecord]): bool =
   if a.len != b.len:
@@ -831,16 +839,47 @@ proc assetsEqual(a, b: seq[AssetRecord]): bool =
   true
 
 proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
-  ## Re-reads and recompiles the game package into a candidate VM, preserves
-  ## compatible scalar globals if requested, and atomically swaps it in.
-  ## On any error, keeps the existing VM running untouched.
+  ## Live edits use the existing compiler, runtime and scene. Re-run setup in
+  ## isolation for a reset, resource edits or changes to persistent layout.
+  let t0 = getMonoTime()
+  var
+    next: PackBundle
+    advanced = false
+    stats: ReloadStats
+  defer:
+    result.compileMillis = float64(inNanoseconds(getMonoTime() - t0)) / 1_000_000.0
+    result.stats = stats
+    vm.lastReload = result
+    if result.ok: vm.compileMillis = result.compileMillis
   try:
-    let candidate = initNiftyVm(
-      vm.gamePath,
-      vm.artPackPaths,
-      limits = vm.limits,
-      interpreted = vm.mainBackend == InterpretScript
-    )
+    next = openPackBundle(vm.gamePath)
+    let graph = next.prepareScripts()
+    let stamp = next.gameZip.assetFingerprint(vm.artPackPaths)
+    var compiler: GameCompiler
+    if vm.compiler != nil and sameProject(vm.bundle, next):
+      compiler = vm.compiler
+      stats = compiler.refresh(vm.bundle, next)
+      advanced = true
+      let canKeep = preserveState and not stats.fullRecompile and
+        stamp == vm.assetStamp and
+        (not vm.hasInitScript or sameInitSources(vm.bundle, next)) and
+        (graph == nil or (graph.sameTextConstants(vm.graph) and
+          (stats.recompiledDefs == 0 or next.setupInputs() == vm.setupInputs)))
+      if canKeep and vm.mainRuntime.canPreserveGlobals(compiler.program) and
+          compiler.sync(vm.mainRuntime):
+        vm.mainProgram = compiler.program
+        next.artPacks = move(vm.bundle.artPacks)
+        vm.bundle.close()
+        vm.bundle = next
+        vm.lastReloadError = ""
+        inc vm.reloadCount
+        return ReloadResult(ok: true, reusedRuntime: true, backend: vm.mainBackend,
+          reloadCount: vm.reloadCount, preservedGlobals: vm.scalarGlobalNames.len)
+    else:
+      stats.fullRecompile = true
+    next.mountArtPacks(vm.artPackPaths)
+    let candidate = loadGame(vm.gamePath, vm.artPackPaths, vm.limits,
+      vm.mainBackend == InterpretScript, next, graph, compiler, stamp)
     var preserved = 0
     if preserveState:
       for name in candidate.scalarGlobalNames:
@@ -852,7 +891,7 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
           except CatchableError:
             discard
 
-    let changed = not assetsEqual(vm.assets, candidate.assets)
+    let changed = stamp != vm.assetStamp or not assetsEqual(vm.assets, candidate.assets)
     # Preserve clip counts for unchanged character assets until GPU reloads.
     if not changed:
       for i in 0 ..< candidate.assets.len:
@@ -902,6 +941,9 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
     vm.oceanNode = candidate.oceanNode
     vm.graphics = candidate.graphics
     vm.bundle = candidate.bundle
+    vm.compiler = candidate.compiler
+    vm.setupInputs = candidate.setupInputs
+    vm.assetStamp = candidate.assetStamp
     vm.assets = candidate.assets
     vm.uiWindows = candidate.uiWindows
     vm.uiWidgets = candidate.uiWidgets
@@ -913,7 +955,6 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
     vm.hasInitScript = candidate.hasInitScript
     vm.inputIds = candidate.inputIds
     vm.scalarGlobalNames = candidate.scalarGlobalNames
-    vm.compileMillis = candidate.compileMillis
     vm.totalTicks = 0
     inc vm.reloadCount
     vm.lastReloadError = ""
@@ -921,13 +962,20 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
 
     result = ReloadResult(
       ok: true,
-      compileMillis: vm.compileMillis,
       preservedGlobals: preserved,
       assetsChanged: changed,
       backend: vm.mainBackend,
       reloadCount: vm.reloadCount
     )
   except CatchableError as e:
+    if next != nil: next.close()
+    # Setup can fail after compilation. Restore the compiler's source snapshot
+    # as well as keeping the old scene, so the next edit can still use the cache.
+    if advanced:
+      try:
+        discard vm.compiler.refresh(next, vm.bundle)
+      except CatchableError:
+        vm.compiler = nil
     vm.lastReloadError = e.msg
     result = ReloadResult(
       ok: false,

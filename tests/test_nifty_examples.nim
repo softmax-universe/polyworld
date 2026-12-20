@@ -702,7 +702,11 @@ suite "Nifty single-player examples":
     check vm.scene.camera.eyeY > floorEye
     for i in 0 ..< 35: vm.frame()
     check abs(vm.scene.camera.eyeY - floorEye) < 0.001
-    require vm.reload().ok
+    let live = vm.reload()
+    require live.ok and live.reusedRuntime
+    vm.frame()
+    check vm.placed.len == initial + 3
+    require vm.reload(preserveState = false).ok
     vm.frame()
     check vm.placed.len == initial
     for i in 0 ..< 25: vm.frame(down = {KeyDown})

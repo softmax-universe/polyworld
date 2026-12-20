@@ -6,7 +6,8 @@ Walker uses the astronaut pack from the adjacent Polyworld art checkout.
 
 Gameplay compiles to native AMD64 or ARM64 code by default. To debug a game
 in the interpreter, append `--interpreted` to its launch command. Hot reload
-and benchmarks use the same mode.
+and benchmarks use the same mode. Press **R** after editing a script, or add
+`--auto-reload` to watch for changes. **F5** starts over from setup.
 
 ```sh
 nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworld_nifty.nim

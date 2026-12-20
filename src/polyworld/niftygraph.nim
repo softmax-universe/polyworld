@@ -135,6 +135,10 @@ proc compileTextConstants*(g: SceneGraph, source: string): string =
         line = "const " & t[1].text & " = " & $g.byText[literal]
   lines.join("\n")
 
+proc sameTextConstants*(a, b: SceneGraph): bool =
+  ## A changed string can still be assigned the same integer by the preprocessor.
+  a.texts == b.texts
+
 proc literal*(g: SceneGraph, id: int64): string =
   if id < 0 or id >= g.texts.len: raise newException(ValueError, "Unknown text constant")
   g.texts[id]

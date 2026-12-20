@@ -241,14 +241,16 @@ proc packNameFromPath(path: string): string =
   if result.len == 0:
     result = "pack"
 
+proc mountArtPacks*(bundle: PackBundle, paths: openArray[string]) =
+  for path in paths:
+    bundle.artPacks.add(openMountedZip(path, packNameFromPath(path)))
+
 proc openPackBundle*(gameZipPath: string, artPackPaths: openArray[string] = []): PackBundle =
   ## Opens a game `.zip` and optional read-only art-pack `.zip` files.
   result = PackBundle()
   try:
     result.gameZip = openMountedZip(gameZipPath, "game")
-    for packPath in artPackPaths:
-      let name = packNameFromPath(packPath)
-      result.artPacks.add(openMountedZip(packPath, name))
+    result.mountArtPacks(artPackPaths)
 
     if result.gameZip.hasEntry("game.json"):
       let rawManifest = readFromZip(result.gameZip, "game.json", MaxManifestBytes)
@@ -310,11 +312,13 @@ proc listAssetFiles*(bundle: PackBundle): seq[string] =
       result.add(pack.name & ":" & path)
   result.sort()
 
-proc fingerprintPath(path: string, lines: var seq[string]) =
+proc fingerprintPath(path: string, lines: var seq[string], assetsOnly = false) =
   if dirExists(path):
     var files: seq[string]
     for fullPath in walkDirRec(path, yieldFilter = {pcFile}):
       let rel = relativePath(fullPath, path).replace('\\', '/')
+      if assetsOnly and (rel.endsWith(".nifty") or rel == "game.json"):
+        continue
       if rel.startsWith(".") or rel.endsWith("/.DS_Store") or rel == ".DS_Store":
         continue
       files.add(fullPath)
@@ -341,4 +345,19 @@ proc sourceFingerprint*(gamePath: string, artPackPaths: openArray[string] = []):
   fingerprintPath(gamePath, lines)
   for packPath in artPackPaths:
     fingerprintPath(packPath, lines)
+  lines.join("\n")
+
+proc assetFingerprint*(game: MountedZip, artPackPaths: openArray[string]): string =
+  ## Script-only ZIPs can be replaced without invalidating the scene. For
+  ## archives with embedded art, conservatively treat a repack as an art edit.
+  var lines: seq[string]
+  if game.isDir:
+    fingerprintPath(game.sourcePath, lines, assetsOnly = true)
+  else:
+    for path in game.entries.keys:
+      if path != "game.json" and not path.endsWith(".nifty"):
+        fingerprintPath(game.sourcePath, lines)
+        break
+  for path in artPackPaths:
+    fingerprintPath(path, lines)
   lines.join("\n")

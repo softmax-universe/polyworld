@@ -23,8 +23,9 @@ interfaces remain available for older packages.
 | Aim and project | Vertical field of view is in degrees, clipping distances in millimeters and aspect follows the viewport. Cameras look along local −Z with +Y up. `lookAt` takes a world position. Call `useCamera` before same-frame picking if moving the camera before `render`. |
 | Animate | `loadModel` loads an embedded GLB during setup. Resolve `clip` names once and `sample` with instance time in milliseconds. Native skinning and the shadow pass receive the same world matrix. |
 
-Node handles are scoped to one VM. Assignment copies a handle. Setup runs
-again on reload to rebuild handles. The graph permits 4,096 nodes per game,
+Node handles are scoped to one VM. Assignment copies a handle. Live code
+edits retain handles. A reset or scene rebuild recreates them during setup.
+The graph permits 4,096 nodes per game,
 including detached nodes. It caches local matrices and reuses its iterative
 traversal stack and draw command buffer. Adding a fresh leaf bypasses the
 ancestor walk. Reparenting a subtree charges work for its ancestor checks
@@ -77,7 +78,7 @@ they use:
 - Checked integer and Boolean operations
 - Scalar (`int` / `bool`) host callbacks
 
-1. **Optional legacy startup — `init.nifty` (runs once on load / reload)**
+1. **Optional legacy startup — `init.nifty` (runs on load and rebuild)**
    - Uses `AutoScript` by default to support string asset paths and UI labels.
      With `--interpreted`, it always uses `InterpretScript`.
    - Loads art assets from the game zip or mounted art packs (`loadCharacter`,
@@ -179,7 +180,7 @@ script calls. Coordinates are world-space millimeters.
 
 The module exports named constants for Polyworld's one-shot particle presets.
 Each frame accepts up to 128 requests. The renderer retains up to 192 particle
-effects and 12 marks of each color. A successful script reload clears live effects.
+effects and 12 marks of each color. Live edits keep effects. A rebuild clears them.
 
 ## 5. Package & Art-Pack Sandboxing (`niftypack.nim`)
 
@@ -240,19 +241,28 @@ walker_art.zip          # mounted read-only via `--art-pack`
 
 ## 7. AI Hot Code Reloading Protocol
 
-To let an AI agent edit multiple files cleanly without triggering broken
-mid-edit reloads, hot reloading is **signal-driven**:
+**R** applies edits. **F5** resets the game. Pass `--auto-reload` to check for
+edits every 200 ms. For multi-file edits, use the signal file instead and
+trigger one reload when all files are ready.
 
-1. Engine launches with `--pid-file`, `--reload-signal`, and `--status-file`.
-2. AI edits one or more `.nifty` files (or repacks the game `.zip`).
-3. AI signals the engine:
-   - `kill -USR1 <pid>` (or `echo reload > <signal-file>`) → hot-reload
-     **preserving compatible scalar globals** (`playerX/Y/Z`, camera, score).
-   - `kill -USR2 <pid>` (or `echo reset > <signal-file>`) → full state reset.
-4. Engine compiles a fresh candidate VM, rebinds host callbacks, swaps
-   atomically on success (reloading GPU assets only if assets/art-packs changed),
-   or **keeps the previous version running** on error.
-5. Engine atomically writes structured JSON to `--status-file`:
+Each game owns a Nifty `HotProgram` backed by the pack's validated virtual
+scripts. Nifty checks changed definitions and their dependents and reuses
+cached AMD64 or ARM64 code for unchanged functions. On compatible edits,
+`syncRuntime` keeps the runtime, globals (including arrays), scene, textures
+and effects. A comment-only edit recompiles zero definitions.
+
+Edits to the setup branch, its helpers, static text, persistent layouts,
+assets or the module structure can require a separate runtime. The engine
+runs setup there, preserves compatible scalar values on **R**, and switches
+only after success. A reset always runs setup from scratch. Repacking a ZIP
+with embedded art is treated as an asset change. Compilation or setup errors
+leave the previous game running.
+
+1. Launch with `--pid-file`, `--reload-signal` and `--status-file`.
+2. Edit the game directory or replace the game ZIP.
+3. Write `reload`, `reset` or `status` to the signal file. On POSIX, SIGUSR1
+   reloads and SIGUSR2 resets.
+4. Read the status file. An example response follows.
    ```json
    {
      "ok": true,
@@ -262,12 +272,20 @@ mid-edit reloads, hot reloading is **signal-driven**:
      "compileMillis": 13.4,
      "reloadCount": 2,
      "preservedGlobals": 11,
+     "reusedRuntime": true,
+     "fullRecompile": false,
+     "changedFiles": 1,
+     "recompiledDefs": 1,
+     "nativeCacheHits": 204,
+     "nativeCacheMisses": 1,
      "error": "",
      "timestampUnix": 1797649200
    }
    ```
-   If `"ok"` is `false`, `"error"` contains the exact Nifty compiler diagnostic
-   so the AI can repair the proof or syntax error and re-signal immediately.
+   `fullRecompile` describes compiler invalidation. `reusedRuntime` describes
+   whether the running game kept its state in place. A reset can reuse all
+   compiled code while replacing the runtime. If `ok` is false, fix the
+   diagnostic in `error` and trigger another reload.
 
 ---
 

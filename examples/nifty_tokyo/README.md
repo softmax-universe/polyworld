@@ -47,7 +47,7 @@ overlays remain available.
 The source constructs its models procedurally. [The packer](pack_tokyo.nim)
 uses the Nim JS backend to call those builders and rasterize the signs
 without a browser. It bakes the two station models, train, material maps,
-HDR skies, probe volumes and collision data into an approximately 510 MiB
+HDR skies, probe volumes and collision data into an approximately 518 MiB
 directory pack in `tmp/tokyo_art`. Each mesh stream uses 16 MiB pages
 so the existing per-entry sandbox limit stays in force. Game scripts receive
 no filesystem access or shader source.
@@ -55,11 +55,13 @@ no filesystem access or shader source.
 The [OpenGL passes](../../src/polyworld/backends/opengl/stationrenderer.nim)
 use Polyworld's shader programs and frame targets. The native shaders implement
 directional light probes, sun shadows, surface wear, leaf transmission,
-volumetric sunlight, temporal antialiasing and film grading. Water uses two
-planar reflections for the tracks and the puddles. Metal and glass approximate
-the original filtered environment with the sky and probe field. T switches
-immediately. The WebGPU transition, avatar, webcam and streaming systems are
-outside this example.
+volumetric sunlight, contact shadows, temporal antialiasing, bloom and film
+grading. The renderer captures and filters a station cubemap the first time
+you enter each mode. Glass and metal use it for highlights. The water pass
+traces reflections against the scene depth and uses the cubemap for offscreen
+rays. The WebGPU transition, avatar, webcam and streaming systems are outside
+this example. Rebuild older art packs to include the separate window lighting
+and material maps.
 
 ## Verify
 
@@ -70,6 +72,33 @@ script, checks the rendered frames and writes three views under `tmp/livetest`.
 nim c -r --nimcache:tmp/cache_station -o:tmp/test_nifty_station tests/test_nifty_station.nim
 nim c -r --nimcache:tmp/cache_station_gl -o:tmp/test_nifty_station_gl tests/test_nifty_station_gl.nim
 ```
+
+### Compare with the original in Chrome
+
+This optional check needs Chrome with WebGPU. Create a second checkout of
+the pinned source for Vite and Playwright once, after preparing the art.
+
+```sh
+git clone tmp/tokyo-platform tmp/tokyo_browser
+npm ci --prefix tmp/tokyo_browser --ignore-scripts --no-audit --no-fund
+```
+
+Run the GL test above and then run the browser capture and comparison.
+
+```sh
+nim js -d:nodejs -o:tmp/tokyo_browser/reference.mjs tests/capture_nifty_station.nim
+node tmp/tokyo_browser/reference.mjs
+nim c -r --nimcache:tmp/cache_compare -o:tmp/compare tests/compare_nifty_station.nim
+```
+
+The reference capture fixes the clock at 16 ms per frame and reads the
+original WebGPU canvas on frame 12, before browser UI compositing. Both
+renderers use the first-person spawn and a 1600 × 900 viewport. The comparison
+checks camera matrices, field of view, dimensions and time before measuring
+absolute RGB errors on the original pixel grid. The two difference images
+under `tmp/livetest` show absolute channel differences multiplied by three.
+Open `tmp/livetest/comparison.html` and drag across either frame to compare.
+Night is specific to this port and has no equivalent reference.
 
 The original station code is © 2026 norio, under the [MIT license](LICENSE).
 The pack includes the original [asset credits](https://github.com/norio/tokyo-platform/blob/66be30773d9e396975f0b93f82faf935b3d9e141/CREDITS.md)

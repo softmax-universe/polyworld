@@ -79,13 +79,13 @@ proc start(w: var World) =
     w.units[i] = freshUnit(-4550, 2400 - i * 1550)
     w.units[Allies + i] = freshUnit(4300 + i * 400, 1650 - i * 1650)
 
-func income(w: World): 1 .. 37 =
-  var rate: 1 .. 37 = 1
+func income(w: World): 0 .. FarmLimit =
+  var rate: 0 .. FarmLimit = 0
   for f in 0 ..< FarmLimit:
-    if w.farms[f].built and rate <= 34: rate = rate + 3
+    if w.farms[f].built and rate < FarmLimit: rate = rate + 1
   return rate
 
-proc deposit(w: var World, amount: 0 .. 37) =
+proc deposit(w: var World, amount: 0 .. 9999) =
   let sum = w.credits + amount
   if sum > 9999: w.credits = 9999
   else: w.credits = sum

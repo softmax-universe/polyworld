@@ -15,6 +15,7 @@ or yard. Escape closes the window. Each session starts with the original layout.
 ## Relay Field
 
 Command white cubes on the grid. Destroy the large graphite HQ to win.
+You start with 65 credits. Only completed farms generate income.
 
 - Hold the middle mouse button and drag to pan. Scroll up to zoom in at the
   cursor, or scroll down to zoom out.
@@ -29,8 +30,7 @@ Command white cubes on the grid. Destroy the large graphite HQ to win.
 - With one unit selected, click **Build farm** or press **F**, then left-click
   open ground. Right-click cancels placement. The builder walks to the site
   and completes the farm. Giving it a new move order before completion refunds
-  the 20 credits. Each completed farm adds three credits per second to the
-  headquarters' base income of one.
+  the 20 credits. Each completed farm earns one credit per second.
 - Click **HQ** in the unit or farm panel to return to the queue. Training
   continues while you give other orders. The army supports 24 units.
 

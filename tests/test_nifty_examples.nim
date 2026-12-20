@@ -93,6 +93,15 @@ proc ticks(f: Field, count: int) =
   for i in 0 ..< count: f.step(50)
   f.step()
 
+proc fundFromFarm(f: Field, target: int) =
+  f.step(keys = {Key1})
+  f.step(keys = {KeyF})
+  f.clickWorld(-4000, 5000, MouseLeft)
+  f.ticks(40)
+  require f.rate == 1
+  f.ticks(max(0, target - f.credits) * 20)
+  f.step(keys = {KeyH})
+
 proc viewProjection(f: Field): Mat4 =
   let c = f.vm.scene.camera
   let size = f.vm.graphics.viewport
@@ -243,7 +252,7 @@ suite "Nifty single-player examples":
     f.clickWorld(-9000, -600, MouseLeft)
     discard f.line("Headquarters")
     check f.queued == 0
-    f.ticks(1400)
+    f.fundFromFarm(7 * 15)
     let bank = f.credits
     for k in 0 ..< 7: f.step(keys = {KeyQ})
     f.step()
@@ -257,32 +266,35 @@ suite "Nifty single-player examples":
     f.clickWorld(-2000, 3500, MouseRight)
     f.ticks(20)
     check f.vm.cubes(true)[0].boxX == -2
+    check f.credits == 65
+    check f.rate == 0
     f.clickHud(BuildButton)
     f.clickWorld(-6800, 1800, MouseLeft) # HQ footprint
-    check f.credits == 66
+    check f.credits == 65
     check f.vm.boxes(1.4, 0.18, 1.4).len == 0
     f.clickWorld(-3000, -3000, MouseLeft)
-    check f.credits == 46
-    check f.rate == 1
+    f.ticks(20)
+    check f.credits == 45
+    check f.rate == 0
     require f.vm.boxes(1.4, 0.18, 1.4).len == 1
     check f.vm.boxes(1.4, 0.18, 1.4)[0].boxY < 0
     f.clickWorld(-2600, 3500, MouseRight) # Cancel construction and refund.
-    check f.credits == 66
+    check f.credits == 65
     f.clickHud(BuildButton)
     f.clickWorld(-3000, -3000, MouseLeft)
     f.ticks(35)
     check f.vm.boxes(1.4, 0.18, 1.4)[0].boxY > 0
     check f.vm.boxes(0.135, 0.044, 1.18).len == 0
-    check f.rate == 4
+    check f.rate == 1
     let bank = f.credits
     f.ticks(20)
-    check f.credits == bank + 4
+    check f.credits == bank + 1
     f.clickWorld(-3580, -3630, MouseLeft) # Ray through the visible top of the farm.
     discard f.line("Farm")
     f.clickHud("HQ   [H]")
     f.clickHud(QueueButton)
     check f.queued == 1
-    check f.credits == bank + 4 - 15
+    check f.credits == bank + 1 - 15
 
   test "box selects friendly unit centers in either direction and orders just those cubes":
     let f = openField()
@@ -365,7 +377,10 @@ suite "Nifty single-player examples":
       f.step(keys = {KeyF})
       f.clickWorld(-14000, z, MouseLeft)
       walk(80)
-    require f.rate == 10
+    require f.rate == 3
+    let bank = f.credits
+    walk(20)
+    check f.credits == bank + 3
     f.clickWorld(-17500, 6000, MouseRight)
     walk(100)
     require abs(f.vm.cubes(true)[0].boxX + 17.5) < 0.001
@@ -385,8 +400,7 @@ suite "Nifty single-player examples":
   test "a full army can spawn and move together without overlapping":
     let f = openField()
     defer: f.close()
-    # Enough base income for all 21 additional unit orders.
-    f.ticks(5100)
+    f.fundFromFarm(21 * 15)
     for i in 0 ..< 21:
       f.clickWorld(-8000 - (i div 6) * 1360, -3500 - (i mod 6) * 1360, MouseRight)
       f.step(keys = {KeyQ})

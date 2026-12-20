@@ -47,7 +47,7 @@ layers. Polyworld bakes and draws their surfaces, and Pathy searches the same
 layer topology used by the movement controller.
 The [game script](nifty_rts/game/main.nifty) handles picking, commands, and the HUD.
 
-## Ash Yard
+## voxel
 
 Build with a single gray cube on a 20 × 20 yard, up to six blocks high.
 

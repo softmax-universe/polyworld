@@ -672,7 +672,7 @@ suite "Nifty single-player examples":
     check f.vm.cubes(true).len == 3 and f.vm.cubes(false).len == 3
     check f.vm.boxes(2.2, 2.2, 2.2).len == 2
 
-  test "Ash Yard places one gray cube per click, against the floor, a side and a top":
+  test "voxel places one gray cube per click, against the floor, a side and a top":
     let vm = initNiftyVm("examples/nifty_blocks/game", requireNative = true)
     defer: vm.close()
     vm.frame()
@@ -712,7 +712,7 @@ suite "Nifty single-player examples":
     vm.frame(pressed = {MouseLeft})
     check vm.placed.len == initial # A ray into the sky has no support.
 
-  test "Ash Yard removes only the nearest cube per right-click and frees its cell":
+  test "voxel removes only the nearest cube per right-click and frees its cell":
     let vm = initNiftyVm("examples/nifty_blocks/game", requireNative = true)
     defer: vm.close()
     vm.frame()

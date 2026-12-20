@@ -1,4 +1,4 @@
-## Ash Yard -- first-person building with one material.
+## voxel is a first-person building game with one material.
 import polyworld_scene
 import windy
 import silky
@@ -6,7 +6,7 @@ import pixie
 
 const Header = staticText("Bold")
 const Small = staticText("Hud")
-const Title = staticText("ASH YARD")
+const Title = staticText("voxel")
 const Material = staticText("Gray block")
 const Help = staticText("WASD move    /    MMB drag or arrows look    /    Space jump    /    LMB place    /    RMB remove")
 const Side = 20

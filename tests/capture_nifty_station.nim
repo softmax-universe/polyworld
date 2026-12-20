@@ -1,7 +1,7 @@
 ## Optional reference capture for compare_nifty_station. Compile with Nim JS
 ## into the upstream checkout so we use its locked Vite and Playwright modules.
-## The Vite transform changes only the clock and reads the canvas before it is
-## presented. This leaves the source checkout and the WebGPU passes intact.
+## The Vite transform fixes the clock, starts the original events and reads the
+## canvas before presentation. The checkout and WebGPU passes stay intact.
 when not defined(js):
   {.error: "Compile this capture with nim js -d:nodejs. See examples/nifty_tokyo/README.md".}
 
@@ -30,9 +30,17 @@ const server=await createServer({
       const source=code.replaceAll('\r','')
       if(!source.includes(clock)||!source.includes(schedule))
         throw Error('Unknown upstream main.ts. Check the pinned revision.')
-      return source.replace(clock,'const dt='+delta).replace(schedule,[
+      const start='let prev=performance.now(),elapsed=0,dustTime=0'
+      if(!source.includes(start))throw Error('Unknown station clock')
+      return source.replace(start,[
+        start,
+        "const shot=params.get('year')",
+        "const limit=shot==='wave'?98:shot==='eclipse'?320:shot==='sky'?440:"+frames,
+        "if(shot==='wave') transit.travel()",
+        "if(shot==='eclipse'||shot==='sky'){transit.seconds=0;transit.impactZ=walk.z;transit.manual=shot==='eclipse'}"
+      ].join('\n')).replace(clock,'const dt='+delta).replace(schedule,[
         'perf.end(now)',
-        'if(elapsed < '+((frames-.5)*delta)+') requestAnimationFrame(frame)',
+        'if(elapsed < (limit-.5)*dt) requestAnimationFrame(frame)',
         'else {',
         '  globalThis.png=canvas.toDataURL()',
         '  globalThis.reference={elapsed,fov:camera.fov,aspect:camera.aspect,',
@@ -48,7 +56,9 @@ try {
   await server.listen()
   browser=await chromium.launch({channel:'chrome',headless:true,
     args:['--enable-gpu','--force-color-profile=srgb']})
-  for(const year of ['2026','2126']){
+  const shots=process.argv.slice(2)
+  for(const year of shots.length?shots:['2026','2126','wave','eclipse','sky']){
+    if(!['2026','2126','wave','eclipse','sky'].includes(year)) throw Error('Unknown shot')
     const page=await browser.newPage({
       locale:'ja-JP',viewport:{width:1600,height:900},deviceScaleFactor:1})
     page.on('pageerror',e=>console.error(e.message))

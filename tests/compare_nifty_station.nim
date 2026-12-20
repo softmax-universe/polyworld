@@ -57,7 +57,7 @@ proc compare(year, scene, title: string): string =
   result = &"""
     <section>
       <h2>{title}</h2>
-      <p>Mean absolute RGB error <b>{mae:.2f} / 255</b> ·
+      <p>{camera["elapsed"].getFloat:.3f} s · Mean absolute RGB error <b>{mae:.2f} / 255</b> ·
          <b>{within10.float*100/n.float:.2f}%</b> of pixels within 10 on every channel ·
          <a href="difference{year}.png">Difference ×3</a></p>
       <div class="pair">
@@ -84,9 +84,12 @@ const header = """<!doctype html>
   .pair:focus-within{outline:2px solid #b4e5c7}
 </style>
 <h1>Kōenji Station</h1>
-<p>Drag across either frame to compare Chrome on the left with Nim on the right.
-Both cameras start at the same spot. Frame 12 · 192 ms · 1600 × 900 · 61° vertical field of view.</p>
+<p>Drag across each frame to compare Chrome on the left with Nim on the right.
+Both cameras start at the same spot. 1600 × 900 · 61° vertical field of view.</p>
 """
 let sunset = compare("2026", "sunset", "2026 · Sunset")
 let summer = compare("2126", "summer", "2126 · Flooded platform")
-writeFile(root / "comparison.html", header & sunset & summer & "</html>")
+let wave = compare("wave", "wave", "Time crossing")
+let night = compare("eclipse", "night", "Eclipse")
+let sky = compare("sky", "sky", "Eclipse · Sky")
+writeFile(root / "comparison.html", header & wave & night & sky & sunset & summer & "</html>")

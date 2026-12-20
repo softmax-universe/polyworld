@@ -6,9 +6,15 @@ Click the window to look around. Walk with WASD or the arrow keys, hold Shift
 to run and C to crouch. Escape releases the pointer, then exits on a second
 press. R reloads the script and keeps your position. F5 resets the walk.
 
-T cycles through the 2026 sunset, the flooded summer of 2126 and a new
-night view of the intact station. You keep your position and viewing angle.
-All three views use the same platform boundaries and obstacle boxes.
+T cycles through the 2026 sunset, the flooded summer of 2126 and the eclipse.
+Each crossing lasts 3.35 seconds. Walk or look around as the wave passes.
+All three views use the same platform boundaries and obstacles.
+
+Stand still when entering the eclipse to look up at the disk automatically.
+Moving the mouse, walking or crouching immediately returns control to you.
+For a close look at the floating return ticket, stay near the starting point
+and aim down the platform. The eclipse lasts until the next T press. Its
+collapse restores daylight and restarts the train.
 
 ## Run
 
@@ -47,7 +53,7 @@ overlays remain available.
 The source constructs its models procedurally. [The packer](pack_tokyo.nim)
 uses the Nim JS backend to call those builders and rasterize the signs
 without a browser. It bakes the two station models, train, material maps,
-HDR skies, probe volumes and collision data into an approximately 518 MiB
+HDR skies, ticket artwork, turbulence, probes and collision data into a 519 MiB
 directory pack in `tmp/tokyo_art`. Each mesh stream uses 16 MiB pages
 so the existing per-entry sandbox limit stays in force. Game scripts receive
 no filesystem access or shader source.
@@ -56,21 +62,36 @@ The [OpenGL passes](../../src/polyworld/backends/opengl/stationrenderer.nim)
 use Polyworld's shader programs and frame targets. The native shaders implement
 directional light probes, sun shadows, surface wear, leaf transmission,
 volumetric sunlight, contact shadows, temporal antialiasing, bloom and film
-grading. The renderer captures and filters a station cubemap the first time
-you enter each mode. Glass and metal use it for highlights. The water pass
+grading. The renderer prepares both station cubemaps and shadow maps at
+startup. Glass and metal use the cubemaps for highlights. The water pass
 traces reflections against the scene depth and uses the cubemap for offscreen
-rays. The WebGPU transition, avatar, webcam and streaming systems are outside
-this example. Rebuild older art packs to include the separate window lighting
-and material maps.
+rays. Rebuild older packs with the command above to include the eclipse art.
+
+During a crossing the renderer shades both scenes from one camera. Each
+linear frame stores view depth in alpha, including the water surface. The
+front in [crossing.frag](../../src/polyworld/backends/opengl/station/crossing.frag)
+follows the nearer surface, with the original erosion texture shaping the
+golden rim. Temporal accumulation resumes when the crossing ends.
+The original automatic eclipse is now the third selectable mode. Its timing
+holds before collapse, while the sky, 216 bent tickets and 12,000 embers
+continue moving. The avatar, webcam and streaming systems are outside this
+example.
 
 ## Verify
 
 Run these after baking. The GL test drives a full T cycle through the native
-script, checks the rendered frames and writes three views under `tmp/livetest`.
+script, checks the rendered frames and writes five views under `tmp/livetest`.
 
 ```sh
 nim c -r --nimcache:tmp/cache_station -o:tmp/test_nifty_station tests/test_nifty_station.nim
 nim c -r --nimcache:tmp/cache_station_gl -o:tmp/test_nifty_station_gl tests/test_nifty_station_gl.nim
+```
+
+With FFmpeg and libtheora installed, record a 22-second cycle in
+`tmp/livetest/transitions.ogv` using scripted mouse, walking and T inputs.
+
+```sh
+nim c -r --nimcache:tmp/cache_record -o:tmp/record_station tests/record_nifty_station.nim
 ```
 
 ### Compare with the original in Chrome
@@ -91,14 +112,15 @@ node tmp/tokyo_browser/reference.mjs
 nim c -r --nimcache:tmp/cache_compare -o:tmp/compare tests/compare_nifty_station.nim
 ```
 
-The reference capture fixes the clock at 16 ms per frame and reads the
-original WebGPU canvas on frame 12, before browser UI compositing. Both
-renderers use the first-person spawn and a 1600 × 900 viewport. The comparison
-checks camera matrices, field of view, dimensions and time before measuring
-absolute RGB errors on the original pixel grid. The two difference images
+The browser capture fixes the clock at 16 ms per frame and reads the
+WebGPU canvas before browser UI compositing. It starts the original travel
+and eclipse events directly. Both renderers use the first-person spawn and
+a 1600 × 900 viewport. Compare the two resting views at 192 ms, the wave at
+1.568 seconds, the ticket at 5.12 seconds and the sky at 7.04 seconds.
+The comparison checks camera matrices, field of view, dimensions and time
+before measuring absolute RGB errors on the original pixel grid. The difference images
 under `tmp/livetest` show absolute channel differences multiplied by three.
-Open `tmp/livetest/comparison.html` and drag across either frame to compare.
-Night is specific to this port and has no equivalent reference.
+Open `tmp/livetest/comparison.html` and drag across any frame to compare.
 
 The original station code is © 2026 norio, under the [MIT license](LICENSE).
 The pack includes the original [asset credits](https://github.com/norio/tokyo-platform/blob/66be30773d9e396975f0b93f82faf935b3d9e141/CREDITS.md)

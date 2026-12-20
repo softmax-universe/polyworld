@@ -1,6 +1,6 @@
 import pixie
 
-# Draw the same three faces as the world geometry, with a heading mark or furrows.
+# Plain isometric silhouettes for the two build buttons.
 proc portrait(farm: bool): Image =
   let img = newImage(38, 38)
   var top = rgba(238, 238, 238, 255)
@@ -19,9 +19,4 @@ proc portrait(farm: bool): Image =
     var side = rgba(175, 175, 175, 255)
     if x >= 18: side = rgba(124, 124, 124, 255)
     fillRect(img, rect(x, component(low + 1), 1, component(depth)), side)
-  if farm:
-    for k in 0 ..< 4:
-      strokeLine(img, ivec2(5 + k * 4, 16 - k * 2), ivec2(19 + k * 4, 23 - k * 2), 2, rgba(106, 106, 106, 255))
-  else:
-    strokeLine(img, ivec2(10, 11), ivec2(15, 14), 2, rgba(112, 112, 112, 255))
   return img

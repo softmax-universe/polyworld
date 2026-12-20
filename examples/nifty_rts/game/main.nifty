@@ -11,6 +11,7 @@ const HQ = -1
 const Squad = -2
 const Empty = -3
 const FarmId = Allies
+const FarmHeight = 180
 const Heading = staticText("Bold")
 const Small = staticText("Hud")
 const Mission = staticText("Relay Field")
@@ -103,20 +104,15 @@ proc setup() =
   ui.selection = HQ
   root = newNode()
   add(root, ground(32000, 2000, 213, 213, 213, 190, 190, 190))
-  home = blockAt(root, HomeX, 1100, HomeZ, 2200, 2200, 2200, 238)
-  enemy = blockAt(root, EnemyX, 1100, EnemyZ, 2200, 2200, 2200, 59)
+  home = blockAt(root, HomeX, HqHalf, HomeZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 238)
+  enemy = blockAt(root, EnemyX, HqHalf, EnemyZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 59)
   for i in 0 ..< Total:
     var shade = 239
     if i >= Allies: shade = 67
     unitCubes[i] = blockAt(root, 0, 400, 0, 800, 800, 800, shade)
-    var mark = 108
-    if i >= Allies: mark = 164
-    discard blockAt(unitCubes[i], 0, 409, 255, 300, 18, 75, mark)
   for i in 0 ..< Allies: rings[i] = outline(1210, 250)
   for f in 0 ..< FarmLimit:
-    farmCubes[f] = blockAt(root, 0, 90, 0, 1400, 180, 1400, 148)
-    for row in 0 ..< 4:
-      discard blockAt(farmCubes[f], -495 + row * 330, 112, 0, 135, 44, 1180, 198)
+    farmCubes[f] = blockAt(root, 0, FarmHeight / 2, 0, 2 * FarmHalf, FarmHeight, 2 * FarmHalf, 148)
   homeRing = outline(2540, 251)
   setPosition(homeRing, HomeX, 0, HomeZ)
   farmRing = outline(1630, 251)
@@ -172,7 +168,7 @@ proc hitUnit(gx: PickCoord, gz: PickCoord, u: Unit): int =
   return topHit(ax, az, 800)
 
 proc pickFriendly(x: PickCoord, z: PickCoord): int =
-  var best = hitHeight(x, z, HomeX, HomeZ, 1100, 2200)
+  var best = hitHeight(x, z, HomeX, HomeZ, HqHalf, 2 * HqHalf)
   var choice = Empty
   if best >= 0: choice = HQ
   for i in 0 ..< Allies:
@@ -183,7 +179,7 @@ proc pickFriendly(x: PickCoord, z: PickCoord): int =
         choice = i
   for f in 0 ..< FarmLimit:
     if world.farms[f].built:
-      let hit = hitHeight(x, z, world.farms[f].x, world.farms[f].z, 700, 224)
+      let hit = hitHeight(x, z, world.farms[f].x, world.farms[f].z, FarmHalf, FarmHeight)
       if hit > best:
         best = hit
         choice = FarmId + f
@@ -261,7 +257,7 @@ proc command(gx: PickCoord, gz: PickCoord) =
     world.rallyZ = z
   elif ui.selection == Squad or (ui.selection >= 0 and ui.selection < Allies):
     var target: -2 .. Total - 1 = -1
-    var best = hitHeight(gx, gz, EnemyX, EnemyZ, 1100, 2200)
+    var best = hitHeight(gx, gz, EnemyX, EnemyZ, HqHalf, 2 * HqHalf)
     if best >= 0: target = -2
     for j in Allies ..< Total:
       if world.units[j].hp > 0:
@@ -452,7 +448,7 @@ proc handleWorld(over: bool) =
     ui.previewX = snapped(p.x)
     ui.previewZ = snapped(p.z)
     ui.hasSite = true
-    ui.validSite = clearSite(world, ui.previewX, ui.previewZ, 700)
+    ui.validSite = clearSite(world, ui.previewX, ui.previewZ, FarmHalf)
     if ui.validSite and buttonPressed(MouseLeft):
       if buildFarm(world, i, ui.previewX, ui.previewZ): ui.placing = false
   elif click:
@@ -487,8 +483,8 @@ proc visuals() =
     let farm = world.farms[f]
     setVisible(farmCubes[f], farm.reserved)
     if farm.reserved:
-      var height = 90
-      if not farm.built: height = -85
+      var height = FarmHeight / 2
+      if not farm.built: height = 5 - FarmHeight / 2
       setPosition(farmCubes[f], farm.x, height, farm.z)
   setVisible(home, world.homeHp > 0)
   setVisible(enemy, world.enemyHp > 0)

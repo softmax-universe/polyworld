@@ -221,6 +221,7 @@ suite "Nifty single-player examples":
     check f.vm.boxes(2.2, 2.2, 2.2).len == 2
     check f.vm.cubes(true).len == 3
     check f.vm.cubes(false).len == 3
+    check f.vm.boxes(0.3, 0.018, 0.075).len == 0
     check f.credits == 65
     f.clickWorld(-5800, -3000, MouseRight) # HQ rally point
     f.clickHud(QueueButton)
@@ -271,7 +272,7 @@ suite "Nifty single-player examples":
     f.clickWorld(-3000, -3000, MouseLeft)
     f.ticks(35)
     check f.vm.boxes(1.4, 0.18, 1.4)[0].boxY > 0
-    check f.vm.boxes(0.135, 0.044, 1.18).len == 4
+    check f.vm.boxes(0.135, 0.044, 1.18).len == 0
     check f.rate == 4
     let bank = f.credits
     f.ticks(20)
@@ -318,6 +319,7 @@ suite "Nifty single-player examples":
     f.clickWorld(-4550, -4000, MouseRight)
     var previous = f.vm.cubes(true)[0]
     var sidestepped = false
+    var lastTurn = 0.0
     for k in 0 ..< 85:
       f.step(50)
       let units = f.vm.cubes(true)
@@ -332,12 +334,53 @@ suite "Nifty single-player examples":
         check abs(sin(u.worldYaw) - dx / hypot(dx, dz)) < 0.002
         check abs(cos(u.worldYaw) - dz / hypot(dx, dz)) < 0.002
         if abs(dx) > 0.05: sidestepped = true
+        let turn = arctan2(sin(u.worldYaw - previous.worldYaw), cos(u.worldYaw - previous.worldYaw)).float
+        if k > 1:
+          check not (abs(turn) > 0.4 and abs(lastTurn) > 0.4 and turn * lastTurn < 0)
+        lastTurn = turn
       else:
         check u.worldYaw == previous.worldYaw
       previous = u
     check sidestepped
     check abs(previous.boxX + 4.55) < 0.001
     check abs(previous.boxZ + 4) < 0.001
+
+  test "units clear both headquarters, build from outside, and pass a row of solid farms":
+    let f = openField()
+    defer: f.close()
+    proc walk(ticks: int) =
+      for t in 0 ..< ticks:
+        f.step(50)
+        let buildings = f.vm.boxes(2.2, 2.2, 2.2) & f.vm.boxes(1.4, 0.18, 1.4)
+        for u in f.vm.boxes(0.8, 0.8, 0.8):
+          for b in buildings:
+            let gap = max(abs(u.boxX - b.boxX), abs(u.boxZ - b.boxZ))
+            require gap >= b.boxSx / 2 + 0.5659
+      f.step()
+    f.step(keys = {Key1})
+    f.clickWorld(-11000, 2400, MouseRight) # Direct path goes through the white HQ.
+    walk(85)
+    check abs(f.vm.cubes(true)[0].boxX + 11) < 0.001
+    for z in [4000, 6000, 8000]:
+      f.step(keys = {KeyF})
+      f.clickWorld(-14000, z, MouseLeft)
+      walk(80)
+    require f.rate == 10
+    f.clickWorld(-17500, 6000, MouseRight)
+    walk(100)
+    require abs(f.vm.cubes(true)[0].boxX + 17.5) < 0.001
+    f.clickWorld(-10000, 6000, MouseRight) # The gaps are narrower than a cube.
+    walk(130)
+    let unit = f.vm.cubes(true)[0]
+    check abs(unit.boxX + 10) < 0.001
+    check abs(unit.boxZ - 6) < 0.001
+    f.clickWorld(-14000, 6000, MouseRight) # A move order directly onto the middle farm.
+    walk(80)
+    let parked = f.vm.cubes(true)[0]
+    check abs(parked.boxX + 12.734) < 0.002
+    walk(20)
+    check f.vm.cubes(true)[0].boxX == parked.boxX
+    check f.vm.cubes(true)[0].worldYaw == parked.worldYaw
 
   test "a full army can spawn and move together without overlapping":
     let f = openField()

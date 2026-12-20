@@ -24,8 +24,8 @@ Command white cubes on the grid. Destroy the large graphite HQ to win.
   selected to set the rally point for new units.
 - Left-click one unit, or drag a box around several white cubes. **1–3** select
   the first three units and **A** selects all units. Right-click ground to move
-  the selection in formation, or right-click an enemy cube to attack. The stripe
-  on top of each unit points in its direction of travel.
+  the selection in formation, or right-click an enemy cube to attack. Units
+  move around farms, construction sites, and both headquarters.
 - With one unit selected, click **Build farm** or press **F**, then left-click
   open ground. Right-click cancels placement. The builder walks to the site
   and completes the farm. Giving it a new move order before completion refunds

@@ -1,11 +1,10 @@
 import host
+import navigation
 
-const Allies = 24
-# Diameter of the circle enclosing a rotating 800 mm cube.
-const UnitGap = 1132
+const UnitRadius = UnitGap / 2
+const HqHalf = 1100
+const FarmHalf = 700
 const FormationGap = 1250
-const Total = 27
-const FarmLimit = 12
 const HomeX = -6800
 const HomeZ = 1800
 const EnemyX = 6800
@@ -15,8 +14,6 @@ const FarmPrice = 20
 const BuildTicks = 80
 const QueueLimit = 6
 
-type Coord = -30000 .. 30000
-type Slot = 0 .. Total - 1
 type FarmSlot = 0 .. FarmLimit - 1
 object Unit =
   x: Coord
@@ -27,6 +24,13 @@ object Unit =
   hp: -10 .. 40
   cooldown: 0 .. 12
   moving: bool
+  routing: bool
+  corner: Point
+  waiting: 0 .. 8
+  yielding: bool
+  detour: bool
+  waypoint: Point
+  retry: 0 .. 6
   site: -1 .. FarmLimit - 1
   target: -2 .. Total - 1  # -2 is the opposing HQ, -1 is idle.
 
@@ -49,29 +53,31 @@ object World =
   rallyX: Coord
   rallyZ: Coord
 
-func bound(v: int, lo: Coord, hi: Coord): Coord =
-  if v < lo: return lo
-  if v > hi: return hi
-  return v
-
-func distance2(x: Coord, z: Coord, bx: Coord, bz: Coord): int =
-  let dx = x - bx
-  let dz = z - bz
-  return dx * dx + dz * dz
+var layoutChanged: bool
+var plansLeft: 0 .. 2
 
 func overlaps(x: Coord, z: Coord, bx: Coord, bz: Coord, gap: 0 .. 3000): bool =
   return x > bx - gap and x < bx + gap and z > bz - gap and z < bz + gap
 
 func freshUnit(x: Coord, z: Coord): Unit =
-  return Unit(x, z, 0, x, z, 40, 0, false, -1, -1)
+  var u: Unit
+  u.x = x
+  u.z = z
+  u.goalX = x
+  u.goalZ = z
+  u.hp = 40
+  u.site = -1
+  u.target = -1
+  return u
 
 proc start(w: var World) =
+  layoutChanged = true
   w.credits = 65
   w.homeHp = 100
   w.enemyHp = 100
   for i in 0 ..< 3:
     w.units[i] = freshUnit(-4550, 2400 - i * 1550)
-    w.units[Allies + i] = freshUnit(4300 + i * 580, 1650 - i * 1650)
+    w.units[Allies + i] = freshUnit(4300 + i * 400, 1650 - i * 1650)
 
 func income(w: World): 1 .. 37 =
   var rate: 1 .. 37 = 1
@@ -98,12 +104,12 @@ proc enqueue(w: var World): bool =
   return true
 
 func clearSite(w: World, x: Coord, z: Coord, half: 0 .. 1000): bool =
-  if overlaps(x, z, HomeX, HomeZ, 1100 + half): return false
-  if overlaps(x, z, EnemyX, EnemyZ, 1100 + half): return false
+  if overlaps(x, z, HomeX, HomeZ, HqHalf + half): return false
+  if overlaps(x, z, EnemyX, EnemyZ, HqHalf + half): return false
   for f in 0 ..< FarmLimit:
-    if w.farms[f].reserved and overlaps(x, z, w.farms[f].x, w.farms[f].z, 700 + half): return false
+    if w.farms[f].reserved and overlaps(x, z, w.farms[f].x, w.farms[f].z, FarmHalf + half): return false
   for i in 0 ..< Total:
-    if w.units[i].hp > 0 and overlaps(x, z, w.units[i].x, w.units[i].z, 400 + half): return false
+    if w.units[i].hp > 0 and overlaps(x, z, w.units[i].x, w.units[i].z, UnitRadius + half): return false
   return true
 
 func freeFarm(w: World): int =
@@ -119,11 +125,21 @@ proc cancelSite(w: var World, i: Slot) =
   let f = w.units[i].site
   if f >= 0:
     w.farms[f].reserved = false
+    obstacles[2 + f].clearance = 0
+    layoutChanged = true
     w.units[i].site = -1
     deposit(w, FarmPrice)
 
+proc resetRoute(u: var Unit) =
+  u.routing = false
+  u.waiting = 0
+  u.yielding = false
+  u.detour = false
+  u.retry = 0
+
 proc orderMove(w: var World, i: Slot, x: Coord, z: Coord) =
   cancelSite(w, i)
+  resetRoute(w.units[i])
   w.units[i].goalX = x
   w.units[i].goalZ = z
   w.units[i].moving = true
@@ -133,55 +149,106 @@ proc buildFarm(w: var World, i: Slot, x: Coord, z: Coord): bool =
   let f = freeFarm(w)
   if i >= Allies or w.units[i].hp <= 0 or w.units[i].site >= 0: return false
   if f < 0 or f >= FarmLimit or w.credits < FarmPrice: return false
-  if not clearSite(w, x, z, 700): return false
+  if not clearSite(w, x, z, FarmHalf): return false
   w.credits = w.credits - FarmPrice
   w.farms[f] = Farm(x, z, true, false)
+  layoutChanged = true
+  resetRoute(w.units[i])
   w.units[i].site = f
   w.units[i].moving = false
   w.units[i].target = -1
   return true
 
-func openStep(w: World, i: Slot, x: Coord, z: Coord): bool =
+proc prepareObstacles(w: World) =
+  obstacles[0] = Obstacle(Point(HomeX, HomeZ), HqHalf + UnitRadius, false)
+  obstacles[1] = Obstacle(Point(EnemyX, EnemyZ), HqHalf + UnitRadius, false)
+  for f in 0 ..< FarmLimit:
+    obstacles[2 + f].clearance = 0
+    if w.farms[f].reserved:
+      obstacles[2 + f] = Obstacle(Point(w.farms[f].x, w.farms[f].z), FarmHalf + UnitRadius, false)
   for j in 0 ..< Total:
-    if j != i and w.units[j].hp > 0:
-      if distance2(x, z, w.units[j].x, w.units[j].z) < UnitGap * UnitGap: return false
-  return true
+    obstacles[Buildings + j].clearance = 0
+    if w.units[j].hp > 0:
+      obstacles[Buildings + j] = Obstacle(Point(w.units[j].x, w.units[j].z), UnitGap, true)
 
-proc stepBy(w: var World, i: Slot, dx: Coord, dz: Coord): bool =
-  let x = bound(w.units[i].x + dx, -30000, 30000)
-  let z = bound(w.units[i].z + dz, -30000, 30000)
-  if x == w.units[i].x and z == w.units[i].z: return false
-  if not openStep(w, i, x, z): return false
-  w.units[i].yaw = atan2Milli(x - w.units[i].x, z - w.units[i].z)
-  w.units[i].x = x
-  w.units[i].z = z
-  return true
+proc advance(w: var World, i: Slot, x: Coord, z: Coord): bool =
+  if w.units[i].retry > 0:
+    w.units[i].retry = w.units[i].retry - 1
+    return false
+  let origin = Point(w.units[i].x, w.units[i].z)
+  var goal = Point(x, z)
+  for j in 0 ..< Buildings:
+    let o = obstacles[j]
+    if crosses(goal, goal, o):
+      goal = buildingApproach(origin, goal, o)
+      break
+  if origin.x == goal.x and origin.z == goal.z: return true
 
-proc advance(w: var World, i: Slot, x: Coord, z: Coord) =
-  let dx = x - w.units[i].x
-  let dz = z - w.units[i].z
-  let length = vectorLength(dx, dz)
-  if length <= 0 or length >= 100000: return
-  var sx = bound(dx, -200, 200)
-  var sz = bound(dz, -200, 200)
-  if length > 200:
-    sx = bound(dx * 200 / length, -200, 200)
-    sz = bound(dz * 200 / length, -200, 200)
-  if stepBy(w, i, sx, sz): return
-  if length <= UnitGap + 200:
-    # A passing unit can occupy a formation slot for a few ticks.
-    # Stop at occupied destinations only when the occupant has settled there.
-    for j in 0 ..< Total:
-      if j != i and w.units[j].hp > 0 and not w.units[j].moving and w.units[j].site < 0:
-        if distance2(x, z, w.units[j].x, w.units[j].z) < UnitGap * UnitGap:
-          w.units[i].moving = false
-          return
-  # Prefer passing on the right, then try the opposite side in tight groups.
-  for turn in 0 ..< 2:
-    let side = 1 - turn * 2
-    if stepBy(w, i, bound((sx + side * sz) * 707 / 1000, -200, 200),
-        bound((sz - side * sx) * 707 / 1000, -200, 200)): return
-    if stepBy(w, i, bound(side * sz, -200, 200), bound(-side * sx, -200, 200)): return
+  var leg = goal
+  if w.units[i].routing: leg = w.units[i].corner
+  if blockedByBuilding(origin, toward(origin, leg, 2400)):
+    if plansLeft == 0: return false
+    plansLeft = plansLeft - 1
+    leg = buildingWaypoint(origin, goal)
+    w.units[i].detour = false
+    if leg.x == origin.x and leg.z == origin.z:
+      w.units[i].routing = false
+      w.units[i].retry = 6
+      return false
+    w.units[i].corner = leg
+    w.units[i].routing = true
+
+  var aim = leg
+  if w.units[i].detour: aim = w.units[i].waypoint
+  var step = toward(origin, aim, 200)
+  var id = firstBlocker(i, origin, step)
+  if id < 0 and not w.units[i].detour:
+    let ahead = firstBlocker(i, origin, toward(origin, aim, 2000))
+    if ahead >= Buildings and ahead < Buildings + Total and not w.units[ahead - Buildings].moving:
+      id = ahead
+  if id >= Buildings and id < Buildings + Total:
+    let o = obstacles[id]
+    let other = w.units[id - Buildings]
+    if crosses(goal, goal, o) and not other.moving and lengthBetween(origin, goal) <= UnitGap + 200:
+      return true
+    # Give crossing traffic time to pass before committing to a detour.
+    if other.moving and w.units[i].waiting < 8:
+      w.units[i].waiting = w.units[i].waiting + 1
+      return false
+    let giveWay = other.moving and i > id - Buildings
+    let sharedPassage = other.routing and w.units[i].routing and
+      distance2(leg.x, leg.z, other.corner.x, other.corner.z) < UnitGap * UnitGap
+    # At a shared entrance let one cube pass before the next takes the corner.
+    aim = origin
+    w.units[i].yielding = false
+    if giveWay and sharedPassage:
+      aim = yieldPoint(i, origin, o)
+      w.units[i].yielding = aim.x != origin.x or aim.z != origin.z
+    if not w.units[i].yielding:
+      aim = detourPoint(i, origin, leg, o)
+      if giveWay and aim.x == origin.x and aim.z == origin.z:
+        aim = yieldPoint(i, origin, o)
+        w.units[i].yielding = true
+    w.units[i].waypoint = aim
+    w.units[i].detour = true
+    step = toward(origin, aim, 200)
+    id = firstBlocker(i, origin, step)
+  if id >= 0 or (origin.x == step.x and origin.z == step.z):
+    w.units[i].detour = false
+    w.units[i].retry = 4
+    return false
+
+  w.units[i].waiting = 0
+  w.units[i].yaw = atan2Milli(step.x - origin.x, step.z - origin.z)
+  obstacles[Buildings + i].center = step
+  w.units[i].x = step.x
+  w.units[i].z = step.z
+  if step.x == aim.x and step.z == aim.z:
+    w.units[i].detour = false
+    if w.units[i].yielding: w.units[i].retry = 6
+    w.units[i].yielding = false
+  if step.x == leg.x and step.z == leg.z: w.units[i].routing = false
+  return step.x == goal.x and step.z == goal.z
 
 proc production(w: var World) =
   if w.queue == 0: return
@@ -189,12 +256,29 @@ proc production(w: var World) =
   if w.progress == BuildTicks:
     for i in 0 ..< Allies:
       if w.units[i].hp <= 0:
-        # Reuse the nearest empty exit, including when units have moved away.
-        for k in 0 ..< 36:
-          let x = HomeX + 1900 + (k / 6) * FormationGap
-          let z = HomeZ + ((k % 6) - 2) * FormationGap
-          if clearSite(w, x, z, 400) and openStep(w, i, x, z):
-            w.units[i] = freshUnit(x, z)
+        # Prefer an open exit facing the rally point before using a wider ring.
+        var rally = Point(HomeX + 1900, HomeZ)
+        if w.rally: rally = Point(w.rallyX, w.rallyZ)
+        for ring in 0 ..< 3:
+          let normal = 1900 + ring * FormationGap
+          var best = 9000000000
+          var spawn = rally
+          for k in 0 ..< 12:
+            let along = (k % 3 - 1) * FormationGap
+            var dx = normal
+            var dz = along
+            if k >= 3 and k < 6: dx = -normal
+            if k >= 6:
+              dx = along
+              dz = normal
+              if k >= 9: dz = -normal
+            let p = Point(HomeX + dx, HomeZ + dz)
+            let d = distance2(p.x, p.z, rally.x, rally.z)
+            if d < best and clearSite(w, p.x, p.z, UnitRadius):
+              best = d
+              spawn = p
+          if best < 9000000000:
+            w.units[i] = freshUnit(spawn.x, spawn.z)
             if w.rally: orderMove(w, i, w.rallyX, w.rallyZ)
             w.progress = 0
             if w.queue > 0: w.queue = w.queue - 1
@@ -208,19 +292,26 @@ proc tick(w: var World) =
     deposit(w, income(w))
     w.second = 0
   production(w)
+  prepareObstacles(w)
+  if layoutChanged:
+    rebuildRoutes()
+    layoutChanged = false
+
+  # Spread simultaneous group path requests over fixed simulation ticks.
+  plansLeft = 2
   for i in 0 ..< Total:
     if w.units[i].hp > 0:
       if w.units[i].cooldown > 0: w.units[i].cooldown = w.units[i].cooldown - 1
       let f = w.units[i].site
       if f >= 0:
         let farm = w.farms[f]
-        if distance2(w.units[i].x, w.units[i].z, farm.x, farm.z) <= 1300 * 1300:
+        if overlaps(w.units[i].x, w.units[i].z, farm.x, farm.z, FarmHalf + UnitRadius + 160):
           w.farms[f].built = true
+          resetRoute(w.units[i])
           w.units[i].site = -1
-        else: advance(w, i, farm.x, farm.z)
+        else: discard advance(w, i, farm.x, farm.z)
       elif w.units[i].moving:
-        advance(w, i, w.units[i].goalX, w.units[i].goalZ)
-        if w.units[i].x == w.units[i].goalX and w.units[i].z == w.units[i].goalZ:
+        if advance(w, i, w.units[i].goalX, w.units[i].goalZ):
           w.units[i].moving = false
       else:
         var foe: Slot = 0
@@ -242,19 +333,21 @@ proc tick(w: var World) =
             var damage: 5 .. 9 = 5
             if i < Allies: damage = 9
             if w.units[foe].hp > 0: w.units[foe].hp = w.units[foe].hp - damage
-            if w.units[foe].hp <= 0: cancelSite(w, foe)
+            if w.units[foe].hp <= 0:
+              obstacles[Buildings + foe].clearance = 0
+              cancelSite(w, foe)
             w.units[i].cooldown = 12
         elif i < Allies and distance2(w.units[i].x, w.units[i].z, EnemyX, EnemyZ) <= 3700 * 3700:
           if w.units[i].cooldown == 0 and w.enemyHp > 0:
             w.enemyHp = w.enemyHp - 8
             w.units[i].cooldown = 12
         elif (target >= 0 and w.units[i].target >= 0) or (i >= Allies and nearest < 5500 * 5500):
-          advance(w, i, w.units[foe].x, w.units[foe].z)
+          discard advance(w, i, w.units[foe].x, w.units[foe].z)
         elif i < Allies and target == -2:
-          advance(w, i, EnemyX, EnemyZ)
+          discard advance(w, i, EnemyX, EnemyZ)
         elif i >= Allies and distance2(w.units[i].x, w.units[i].z, HomeX, HomeZ) <= 3700 * 3700:
           if w.units[i].cooldown == 0 and w.homeHp > 0:
             w.homeHp = w.homeHp - 6
             w.units[i].cooldown = 12
         elif i >= Allies and armySize(w) == 0:
-          advance(w, i, HomeX, HomeZ)
+          discard advance(w, i, HomeX, HomeZ)

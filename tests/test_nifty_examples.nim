@@ -37,7 +37,7 @@ proc step(f: Field, dt = 0, keys: set[Button] = {}, held: set[Button] = {}, whee
   f.effects.add f.vm.effects.requests
 
 proc openField(): Field =
-  let f = Field(vm: initNiftyVm("examples/nifty_rts/game", requireNative = true))
+  let f = Field(vm: initNiftyVm("examples/nifty_rts/game"))
   f.vm.graphics.viewport = ivec2(1028, 720)
   f.vm.graph.overlayText = proc(font, label: string, x, y: int) = f.labels.add((label, x, y))
   f.vm.graph.projectPoint = proc(x, y, z: int64): ProjectedPoint =
@@ -673,7 +673,7 @@ suite "Nifty single-player examples":
     check f.vm.boxes(2.2, 2.2, 2.2).len == 2
 
   test "voxel places one gray cube per click, against the floor, a side and a top":
-    let vm = initNiftyVm("examples/nifty_blocks/game", requireNative = true)
+    let vm = initNiftyVm("examples/nifty_blocks/game")
     defer: vm.close()
     vm.frame()
     let initial = vm.placed.len
@@ -713,7 +713,7 @@ suite "Nifty single-player examples":
     check vm.placed.len == initial # A ray into the sky has no support.
 
   test "voxel removes only the nearest cube per right-click and frees its cell":
-    let vm = initNiftyVm("examples/nifty_blocks/game", requireNative = true)
+    let vm = initNiftyVm("examples/nifty_blocks/game")
     defer: vm.close()
     vm.frame()
     let initial = vm.placed.len

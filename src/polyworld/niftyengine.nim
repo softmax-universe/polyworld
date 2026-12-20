@@ -55,7 +55,7 @@ type
   EngineOptions* = object
     gameZipPath*: string
     artPackPaths*: seq[string]
-    requireNative*: bool
+    interpreted*: bool
     width*: int32 = 1280
     height*: int32 = 720
     vsync*: bool = true
@@ -345,12 +345,8 @@ proc releaseGpuAssets(assets: var seq[GpuAsset]) =
         item.model.clearModelGpu()
 
 proc runBenchmark*(options: EngineOptions) =
-  ## Headless native-speed benchmark: measures pure Nifty game-logic throughput.
-  let vm = initNiftyVm(
-    options.gameZipPath,
-    options.artPackPaths,
-    requireNative = options.requireNative
-  )
+  ## Measure Nifty game-logic throughput without rendering.
+  let vm = initNiftyVm(options.gameZipPath, options.artPackPaths, interpreted = options.interpreted)
   defer:
     vm.close()
 
@@ -470,11 +466,7 @@ proc runEngine*(options: EngineOptions) =
       except CatchableError:
         discard
 
-  let vm = initNiftyVm(
-    options.gameZipPath,
-    options.artPackPaths,
-    requireNative = options.requireNative
-  )
+  let vm = initNiftyVm(options.gameZipPath, options.artPackPaths, interpreted = options.interpreted)
   defer:
     vm.close()
 

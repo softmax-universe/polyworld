@@ -10,10 +10,11 @@ import
 proc printUsage() =
   echo "Polyworld Nifty Engine"
   echo "Usage: polyworld_nifty <game.zip|game_dir> [options]"
+  echo "Gameplay compiles to native AMD64 or ARM64 by default."
   echo ""
   echo "Options:"
   echo "  --art-pack <pack.zip>      Mount a read-only art pack zip (repeatable)"
-  echo "  --require-native           Fail if main.nifty cannot compile to native ARM64/AMD64"
+  echo "  --interpreted              Run Nifty scripts in the interpreter"
   echo "  --pid-file <path>          Write engine PID here so external tools can send SIGUSR1/SIGUSR2"
   echo "  --reload-signal <path>     Watch for a trigger file (write 'reload' or 'reset' to reload)"
   echo "  --status-file <path>       Write structured JSON reload status after startup & each reload"
@@ -22,7 +23,7 @@ proc printUsage() =
   echo "  --vsync <true|false>       Enable/disable vsync (default true)"
   echo "  --screenshot <out.png>     Render N frames, save screenshot, and exit"
   echo "  --frames <N>               Frames before saving screenshot (default 20)"
-  echo "  --benchmark-ticks <N>      Run N headless script ticks and print native speed"
+  echo "  --benchmark-ticks <N>      Run N headless script ticks and print throughput"
   echo "  --help, -h                 Show this help"
 
 proc parseWindowSize(raw: string): tuple[w, h: int32] =
@@ -33,6 +34,7 @@ proc parseWindowSize(raw: string): tuple[w, h: int32] =
 
 proc parseCli(args: seq[string]): EngineOptions =
   result = EngineOptions()
+  var explicitNative = false
   var i = 0
   while i < args.len:
     let arg = args[i]
@@ -41,7 +43,9 @@ proc parseCli(args: seq[string]): EngineOptions =
       printUsage()
       quit(0)
     of "--require-native":
-      result.requireNative = true
+      explicitNative = true # Compatibility with older launch commands.
+    of "--interpreted":
+      result.interpreted = true
     of "--auto-reload":
       result.autoReload = true
     of "--pid-file":
@@ -91,6 +95,8 @@ proc parseCli(args: seq[string]): EngineOptions =
         raise newException(ValueError, "Unexpected positional argument: " & arg)
     inc i
 
+  if explicitNative and result.interpreted:
+    raise newException(ValueError, "--require-native and --interpreted cannot be combined")
   if result.gameZipPath.len == 0:
     printUsage()
     quit(1)

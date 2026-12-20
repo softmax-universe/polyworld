@@ -60,7 +60,14 @@ The prototype runs a capability-sandboxed Nifty VM in the native Polyworld
 process. `niftypack.nim` reads game packages and art packs, `niftyvm.nim`
 builds the script host, and `niftyengine.nim` runs the window and renderer.
 
-## 3. Current two-phase execution (`init.nifty` + `main.nifty`)
+## 3. Native gameplay and optional legacy setup
+
+By default, the player and benchmark compile the gameplay entry point to
+AMD64 or ARM64 machine code. If native compilation fails, the game reports
+the error and stops loading. Pass `--interpreted` to run scripts in the
+interpreter explicitly. Hot reload keeps the selected backend, and a failed
+reload keeps the previous game running. All five scene examples run setup
+in the same program as gameplay using `setupFrame`.
 
 Nifty's in-memory native code generator (`Arm64Script` / `Amd64Script` via
 `nifty/scripting`) compiles scripts directly to native CPU machine code when
@@ -70,12 +77,9 @@ they use:
 - Checked integer and Boolean operations
 - Scalar (`int` / `bool`) host callbacks
 
-To combine **ergonomic string-based asset/UI setup** with **native machine-code
-per-frame speed**, the engine splits execution into two phases:
-
-1. **Startup Phase — `init.nifty` (runs once on load / reload)**
-   - Runs under `AutoScript` (typically `InterpretScript` because it passes string
-     asset paths and UI labels).
+1. **Optional legacy startup — `init.nifty` (runs once on load / reload)**
+   - Uses `AutoScript` by default to support string asset paths and UI labels.
+     With `--interpreted`, it always uses `InterpretScript`.
    - Loads art assets from the game zip or mounted art packs (`loadCharacter`,
      `loadModel`) and declares Silky UI widgets (`uiWindow`, `uiSlider`,
      `uiCheckbox`, `uiLabel`).
@@ -83,8 +87,7 @@ per-frame speed**, the engine splits execution into two phases:
 2. **Per-Frame Phase — `main.nifty` (runs every frame at 60–120+ FPS)**
    - Uses **fixed-point milli-units** (`1000 = 1.0 meter / 1.0 second / 1.0 radian`)
      and pure scalar integer/bool callbacks.
-   - Compiles directly to **in-memory ARM64/AMD64 machine code** (enforced with
-     `--require-native`).
+   - Compiles directly to **in-memory ARM64/AMD64 machine code** by default.
    - Measured throughput on the 3rd-person walker demo (Apple Silicon):
      - Compile time (zip → verified ARM64 code): **~13 ms**
      - Execution time: **~2.9 µs/tick** (**~347,000 ticks/sec**)

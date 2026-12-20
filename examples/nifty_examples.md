@@ -4,13 +4,17 @@ Build the runner from the Polyworld repository root. All five examples run offli
 once the art packs are ready. Start with Walker, RTS and Voxel.
 Walker uses the astronaut pack from the adjacent Polyworld art checkout.
 
+Gameplay compiles to native AMD64 or ARM64 code by default. To debug a game
+in the interpreter, append `--interpreted` to its launch command. Hot reload
+and benchmarks use the same mode.
+
 ```sh
 nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworld_nifty.nim
 nim c --nimcache:tmp/cache_pack_walker -o:tmp/pack_walker examples/nifty_walker/pack_walker.nim
 ./tmp/pack_walker --art-root ../polyworld_art --out-dir tmp/nifty_walker
-./tmp/polyworld_nifty examples/nifty_walker/game --art-pack tmp/nifty_walker/walker_art.zip --require-native
-./tmp/polyworld_nifty examples/nifty_rts/game --require-native
-./tmp/polyworld_nifty examples/nifty_blocks/game --require-native
+./tmp/polyworld_nifty examples/nifty_walker/game --art-pack tmp/nifty_walker/walker_art.zip
+./tmp/polyworld_nifty examples/nifty_rts/game
+./tmp/polyworld_nifty examples/nifty_blocks/game
 ```
 
 See the [scene API](../docs/nifty-engine-design.md) and [Walker controls](nifty_walker/README.md).
@@ -76,8 +80,8 @@ once before launching the station. [Poseidon](nifty_poseidon/README.md)
 includes both skies and requires OpenGL 4.3 compute shaders.
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_tokyo/game --art-pack tmp/tokyo_art --require-native
-./tmp/polyworld_nifty examples/nifty_poseidon/game --require-native
+./tmp/polyworld_nifty examples/nifty_tokyo/game --art-pack tmp/tokyo_art
+./tmp/polyworld_nifty examples/nifty_poseidon/game
 ```
 
 In Tokyo, click to look around, walk with **WASD** and press **T** to change

@@ -93,7 +93,7 @@ suite "Ground-level walking":
     if not fileExists("tmp/tokyo_art/station.json"):
       skip()
     else:
-      let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"], requireNative = true)
+      let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"])
       defer: vm.close()
       check vm.station.model.obstacles.len == 31
       check vm.station.model.scenes[1].len > 50

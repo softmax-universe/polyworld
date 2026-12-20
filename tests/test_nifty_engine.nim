@@ -31,6 +31,45 @@ suite "Polyworld Nifty Engine":
   let walkerDir = if fileExists("tmp/nifty_walker/walker_art.zip"): "tmp/nifty_walker"
                   else: "build/nifty_walker"
 
+  test "default startup and reload reject interpreter-only gameplay":
+    let game = tmpDir / "native_only"
+    createDir(game)
+    let entry = game / "main.nifty"
+    writeFile(entry, "thread main() =\n  discard setHudNumber(0, 42)\n")
+    let vm = initNiftyVm(game)
+    defer: vm.close()
+    check vm.mainBackend == nativeScriptBackend()
+
+    # Valid Nifty, but the native backend cannot issue string output.
+    writeFile(entry, "thread main() =\n  echo \"hello\"\n")
+    expect ScriptError:
+      discard initNiftyVm(game)
+    let attempt = vm.reload()
+    check not attempt.ok
+    check "native" in attempt.error
+    vm.step(FrameInput())
+    check vm.scene.hudNumbers[0] == 42
+
+  test "explicit interpreter mode stays active when reloading native-capable scripts":
+    let game = tmpDir / "interpreted"
+    createDir(game)
+    let entry = game / "main.nifty"
+    writeFile(game / "init.nifty", "thread main() =\n  discard 0\n")
+    writeFile(entry, "thread main() =\n  echo \"hello\"\n  discard setHudNumber(0, 17)\n")
+    let vm = initNiftyVm(game, interpreted = true)
+    defer: vm.close()
+    check vm.initBackend == InterpretScript
+    check vm.mainBackend == InterpretScript
+    vm.step(FrameInput())
+    check vm.scene.hudNumbers[0] == 17
+    writeFile(entry, "thread main() =\n  discard setHudNumber(0, 23)\n")
+    let attempt = vm.reload()
+    require attempt.ok
+    check attempt.backend == InterpretScript
+    check vm.initBackend == InterpretScript
+    vm.step(FrameInput())
+    check vm.scene.hudNumbers[0] == 23
+
   test "native scenes compose XYZ, scale, camera rigs, visibility and local reparenting":
     let game = tmpDir / "graph.zip"
     buildZipFromFiles(game, [("game.json", """{"api":"scene"}"""), ("main.nifty", """
@@ -69,7 +108,7 @@ thread main() =
       inspected = childCount(arm) == 0 and not isValid(getParent(cube))
     render(world, lens)
 """)])
-    let vm = initNiftyVm(game, requireNative = true)
+    let vm = initNiftyVm(game)
     defer: vm.close()
     vm.step(FrameInput())
     require vm.scene.commands.len == 1
@@ -104,7 +143,7 @@ thread main() =
   add(group, child)
   """ & invalid & "\n")])
       expect ValueError, ScriptError:
-        discard initNiftyVm(game, requireNative = true)
+        discard initNiftyVm(game)
 
   test "only visible submitted nodes select a world pass":
     let game = tmpDir / "passes.zip"
@@ -128,7 +167,7 @@ thread main() =
     if frameIndex == 2: setVisible(group, false)
     render(world, camera)
 """)])
-    let vm = initNiftyVm(game, requireNative = true)
+    let vm = initNiftyVm(game)
     defer: vm.close()
     vm.step(FrameInput())
     check vm.scene.commands.len == 0
@@ -262,7 +301,7 @@ thread main() =
     rectPixel = getPixel(canvas, ivec2(2, 3)).packed
     line = getPixel(canvas, ivec2(6, 14)).packed
 """)])
-    let vm = initNiftyVm(game, requireNative = true)
+    let vm = initNiftyVm(game)
     defer: vm.close()
     vm.graphics.viewport = ivec2(100, 80)
     vm.step(FrameInput())
@@ -284,7 +323,7 @@ thread main() =
   if setupFrame: discard emitParticleBurst(CombatSparks, -1000, 250, 1500)
   elif frameIndex == 0: discard emitParticleFlight(MagicBolt, 0, 0, 0, 3000, 1000, 2000, 350)
 """)])
-    let vm = initNiftyVm(game, requireNative = true)
+    let vm = initNiftyVm(game)
     defer: vm.close()
     for run in 0 .. 1:
       if run == 1: require vm.reload().ok
@@ -338,7 +377,7 @@ thread main() =
       terrainLine(-2200, -1200, overhead, -2200, 1200, overhead, 100) == 0 and
       terrainHeight(-2200, 0, overhead) == 3000 and terrainHeight(-2200, 0, land) == 0
 """)])
-    let vm = initNiftyVm(game, requireNative = true)
+    let vm = initNiftyVm(game)
     defer: vm.close()
     for run in 0 .. 1:
       if run == 1: require vm.reload(preserveState = false).ok
@@ -356,7 +395,7 @@ thread main() =
 """)])
     var limits = defaultVmLimits()
     limits.maxWork = 2000
-    let vm = initNiftyVm(game, limits = limits, requireNative = true)
+    let vm = initNiftyVm(game, limits = limits)
     defer: vm.close()
     expect(ExecutionLimitError):
       vm.step(FrameInput())
@@ -371,11 +410,10 @@ thread main() =
     require fileExists(artZip)
     require fileExists(gameZip)
 
-    let vm = initNiftyVm(gameZip, [artZip], requireNative = true)
+    let vm = initNiftyVm(gameZip, [artZip])
     defer: vm.close()
 
-    when defined(arm64) or defined(amd64):
-      check vm.mainBackend.isNativeBackend()
+    check vm.mainBackend.isNativeBackend()
     check vm.graph != nil
     check vm.assets.len == 1
     check vm.assets[0].kind == CharacterAsset
@@ -447,7 +485,7 @@ thread main() =
       removeDir(gameDir)
     copyDir("examples/nifty_walker/game", gameDir)
     let art = walkerDir / "walker_art.zip"
-    let vm = initNiftyVm(gameDir, [art], requireNative = true)
+    let vm = initNiftyVm(gameDir, [art])
     defer: vm.close()
 
     var calls = 0
@@ -520,10 +558,9 @@ thread main() =
   discard setHudNumber(1, 1)
 """)
 
-    let vm = initNiftyVm(gameDir, requireNative = true)
+    let vm = initNiftyVm(gameDir)
     defer: vm.close()
-    when defined(arm64) or defined(amd64):
-      check vm.mainBackend.isNativeBackend()
+    check vm.mainBackend.isNativeBackend()
 
     # Step 3 times -> score = 30, revision tag = 1
     for i in 0 ..< 3:

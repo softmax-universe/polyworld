@@ -38,7 +38,7 @@ Copy-Item ..\openal\deps\win64\soft_oal.dll tmp\
 Launch from the same directory.
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_tokyo/game --art-pack tmp/tokyo_art --require-native
+./tmp/polyworld_nifty examples/nifty_tokyo/game --art-pack tmp/tokyo_art
 ```
 
 ## Implementation

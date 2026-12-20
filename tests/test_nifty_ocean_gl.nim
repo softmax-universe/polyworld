@@ -5,7 +5,7 @@ import polyworld/[niftyvm, oceans, renderer, viewers]
 import polyworld/backends/opengl/oceanrenderer
 
 proc main() =
-  let vm = initNiftyVm("examples/nifty_poseidon/game", [], requireNative = true)
+  let vm = initNiftyVm("examples/nifty_poseidon/game")
   defer: vm.close()
   let size = ivec2(1600,900)
   let window = newGameWindow("Ocean rendering", size, vsync=false, visible=false, openglVersion=OpenGL4Dot3)

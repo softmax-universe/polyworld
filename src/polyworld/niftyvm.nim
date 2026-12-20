@@ -130,7 +130,6 @@ type
     inSetup: bool
     gamePath*: string
     artPackPaths*: seq[string]
-    requireNative*: bool
     limits*: Limits
     bundle*: PackBundle
     assets*: seq[AssetRecord]
@@ -154,13 +153,13 @@ type
     lastReloadError*: string
 
 proc nativeScriptBackend*(): ScriptBackend =
-  ## Returns the host CPU's in-memory machine-code backend when available.
+  ## Select a native backend without silently falling back to the interpreter.
   when defined(arm64):
     Arm64Script
   elif defined(amd64):
     Amd64Script
   else:
-    InterpretScript
+    raise newException(NiftyVmError, "Native Nifty gameplay requires AMD64 or ARM64. Use --interpreted on this CPU.")
 
 proc backendLabel*(backend: ScriptBackend): string =
   case backend
@@ -250,7 +249,7 @@ proc registerVirtualModules(host: var Host, bundle: PackBundle, excludeEntry, ex
       continue
     host.addModule(path, source)
 
-proc runInitScript(vm: NiftyVm, limits: Limits) =
+proc runInitScript(vm: NiftyVm, limits: Limits, interpreted: bool) =
   let initPath = vm.bundle.manifest.initScript
   if initPath.len == 0 or initPath notin vm.bundle.scripts:
     return
@@ -381,7 +380,7 @@ proc runInitScript(vm: NiftyVm, limits: Limits) =
     vm.bundle.scripts[initPath],
     host,
     limits = limits,
-    backend = AutoScript
+    backend = if interpreted: InterpretScript else: AutoScript
   )
   vm.initBackend = program.backend()
   let runtime = initRuntime(program)
@@ -751,17 +750,17 @@ proc extractTopLevelVarNames(source: string): seq[string] =
 proc initNiftyVm*(
     gameZipPath: string,
     artPackPaths: openArray[string] = [],
-    requireNative = false,
-    limits = defaultVmLimits()
+    limits = defaultVmLimits(),
+    interpreted = false
 ): NiftyVm =
   ## Loads a game `.zip` (or directory) and mounted art-pack `.zip`s, runs
   ## optional `init.nifty`, and compiles `main.nifty` into the sandboxed VM.
   let t0 = getMonoTime()
+  let backend = if interpreted: InterpretScript else: nativeScriptBackend()
   result = NiftyVm(
     graphics: Graphics2D(),
     gamePath: gameZipPath,
     artPackPaths: @artPackPaths,
-    requireNative: requireNative,
     limits: limits,
     bundle: openPackBundle(gameZipPath, artPackPaths),
     scene: FrameScene(skyR: 118, skyG: 178, skyB: 232)
@@ -772,7 +771,7 @@ proc initNiftyVm*(
       discard result.registerAsset(decl.kind, decl.path, decl.scale)
 
     # Run optional startup script (may load assets by virtual path from zips).
-    result.runInitScript(limits)
+    result.runInitScript(limits, interpreted)
 
     if result.bundle.manifest.sceneApi:
       result.graph = SceneGraph()
@@ -782,16 +781,13 @@ proc initNiftyVm*(
         source = result.graph.compileTextConstants(source)
     result.target = BindingTarget(instance: result)
     let mainHost = result.target.buildMainHost()
-    let desiredBackend =
-      if requireNative: nativeScriptBackend()
-      else: AutoScript
     let entrySource = result.bundle.scripts[result.bundle.manifest.entry]
     result.scalarGlobalNames = extractTopLevelVarNames(entrySource)
     result.mainProgram = compile(
       entrySource,
       mainHost,
       limits = limits,
-      backend = desiredBackend
+      backend = backend
     )
     result.mainBackend = result.mainProgram.backend()
     result.mainRuntime = initRuntime(result.mainProgram)
@@ -842,8 +838,8 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
     let candidate = initNiftyVm(
       vm.gamePath,
       vm.artPackPaths,
-      requireNative = vm.requireNative,
-      limits = vm.limits
+      limits = vm.limits,
+      interpreted = vm.mainBackend == InterpretScript
     )
     var preserved = 0
     if preserveState:

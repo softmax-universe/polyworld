@@ -14,7 +14,7 @@ the player if needed (`Copy-Item ..\openal\deps\win64\soft_oal.dll tmp\`).
 
 ```sh
 nim c --nimcache:tmp/cache_engine -o:tmp/polyworld_nifty tools/polyworld_nifty.nim
-./tmp/polyworld_nifty examples/nifty_poseidon/game --require-native --windowSize 1600x900
+./tmp/polyworld_nifty examples/nifty_poseidon/game --windowSize 1600x900
 ```
 
 Poseidon starts in Golden Hour. Press **5** to face the sun and its

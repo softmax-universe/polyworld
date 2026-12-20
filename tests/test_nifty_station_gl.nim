@@ -5,7 +5,7 @@ import polyworld/[niftyvm, stations, renderer, viewers]
 import polyworld/backends/opengl/stationrenderer
 
 proc main() =
-  let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"], requireNative = true)
+  let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"])
   defer: vm.close()
   let size = ivec2(1600, 900)
   vm.graphics.viewport = size

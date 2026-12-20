@@ -52,13 +52,12 @@ nim c -o:tmp/pack_walker examples/nifty_walker/pack_walker.nim
 
 # Play the 3rd-person walker (Arrow keys/WASD to walk, mouse to look, Space to jump, Shift to sprint)
 ./tmp/polyworld_nifty tmp/nifty_walker/walker_game.zip \
-  --art-pack tmp/nifty_walker/walker_art.zip \
-  --require-native
+  --art-pack tmp/nifty_walker/walker_art.zip
 
 # Benchmark pure native Nifty game-logic throughput
 ./tmp/polyworld_nifty tmp/nifty_walker/walker_game.zip \
   --art-pack tmp/nifty_walker/walker_art.zip \
-  --require-native --benchmark-ticks 10000
+  --benchmark-ticks 10000
 
 # Run security, sandbox, hot-reload, and native-execution tests
 nim c --nimcache:tmp/cache_engine_tests -o:tmp/test_nifty_engine tests/test_nifty_engine.nim
@@ -75,7 +74,6 @@ scalar game state, or keeping the previous version running if compilation fails)
 # Launch against the editable game directory with PID, signal, and status files
 ./tmp/polyworld_nifty examples/nifty_walker/game \
   --art-pack tmp/nifty_walker/walker_art.zip \
-  --require-native \
   --pid-file tmp/nifty_walker/engine.pid \
   --reload-signal tmp/nifty_walker/reload.signal \
   --status-file tmp/nifty_walker/reload.status.json

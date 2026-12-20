@@ -11,7 +11,7 @@ proc ease(t, a, b: float): float =
 
 proc main() =
   const file = "tmp/livetest/transitions.ogv"
-  let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"], requireNative = true)
+  let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"])
   defer: vm.close()
   let size = ivec2(1280, 720)
   vm.graphics.viewport = size

@@ -5,7 +5,7 @@ from windy/common import Button
 
 suite "Nifty ocean":
   test "Silky controls change the sea, foam, scattering and sun in the same frame":
-    let vm = initNiftyVm("examples/nifty_poseidon/game", [], requireNative = true)
+    let vm = initNiftyVm("examples/nifty_poseidon/game")
     defer: vm.close()
     var edits = 0
     vm.graph.scrub = proc(label: string, current, low, high: int): int =
@@ -30,7 +30,7 @@ suite "Nifty ocean":
     vm.graph.scrub = nil
 
   test "fly, pause, change sky and preserve state on reload":
-    let vm = initNiftyVm("examples/nifty_poseidon/game", [], requireNative = true)
+    let vm = initNiftyVm("examples/nifty_poseidon/game")
     defer: vm.close()
     let o = vm.ocean
     check o.golden and o.palette == 1

@@ -13,7 +13,9 @@ import
   std/[hashes, json, math, monotimes, strutils, tables, times],
   nifty/scripting,
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects
-from windy/common import Button
+from windy/common import Button, KeyQ, KeyE, MouseRight
+from vmath import vec2, vec3, x, y, z, w, `+`, `/`
+import oceans
 export nifty2d, niftygraph
 
 const
@@ -118,6 +120,9 @@ type
     instance: NiftyVm
 
   NiftyVm* = ref object
+    ocean*: Ocean
+    oceanInput: FrameInput
+    flew: bool
     graphics*: Graphics2D
     graph*: SceneGraph
     effects*: EffectQueue
@@ -403,6 +408,71 @@ proc buildMainHost(target: BindingTarget): Host =
       if not vm.terrain.ready: raise newException(NiftyVmError, "Bake terrain before creating its scene node")
       graph.primitive(DrawCommand(kind: DrawTerrainCmd)))
     result.addData("setupFrame", false)
+    template sea: Ocean =
+      if vm.ocean == nil: raise newException(NiftyVmError, "Load the ocean first")
+      vm.ocean
+    result.addFunction("sceneOcean", 2, proc(a: openArray[int64]): int64 =
+      if not vm.inSetup or vm.ocean != nil:
+        raise newException(NiftyVmError, "Load one ocean during setup")
+      vm.ocean = newOcean(graph.literal(a[0]), graph.literal(a[1]))
+      0)
+    result.addFunction("sceneOceanView", 7, proc(a: openArray[int64]): int64 =
+      let o = sea
+      template coord(i: int): float32 = milliToFloat(clamp(a[i], -100000000'i64, 100000000'i64))
+      o.aim(vec3(coord(0), coord(1), coord(2)), vec3(coord(3), coord(4), coord(5)), a[6].float32)
+      0)
+    result.addFunction("sceneOceanSun", 0, proc(a: openArray[int64]): int64 =
+      let o = sea
+      o.eye = vec3(0,6,0)
+      o.yaw = degToRad(o.sun.x)-PI.float32
+      o.pitch = min(0.30'f32,degToRad(o.sun.y))
+      o.fov = 60
+      0)
+    result.addFunction("sceneOceanWind", 4, proc(a: openArray[int64]): int64 =
+      let o = sea
+      o.wind.x = clamp(a[0],0,300).float32/10
+      o.wind.y = clamp(a[1],0,360).float32
+      o.wind.z = clamp(a[2],0,200).float32/100
+      o.wind.w = clamp(a[3],0,100).float32/100
+      0)
+    result.addFunction("sceneOceanFoam", 4, proc(a: openArray[int64]): int64 =
+      let o = sea
+      o.foam.x = clamp(a[0],-50,150).float32/100
+      o.foam.y = clamp(a[1],20,800).float32/100
+      o.foam.z = clamp(a[2],5,140).float32/10
+      o.foam.w = clamp(a[3],0,400).float32/100
+      0)
+    result.addFunction("sceneOceanSurface", 5, proc(a: openArray[int64]): int64 =
+      let o = sea
+      o.bubbles = vec3(clamp(a[0],20,140).float32,clamp(a[1],0,40).float32,
+        clamp(a[2],0,80).float32)/100'f32
+      o.detail = clamp(a[3],0,50).float32/100
+      o.scatter = clamp(a[4],0,300).float32/100
+      0)
+    result.addFunction("sceneOceanLighting", 5, proc(a: openArray[int64]): int64 =
+      let o = sea
+      o.golden = a[0] != 0
+      o.palette = clamp(a[1],0,1).float32
+      o.sun = vec3(clamp(a[2],0,3600).float32/10,clamp(a[3],0,900).float32/10,
+        clamp(a[4],0,800).float32/100)
+      0)
+    result.addFunction("sceneOceanFly", 2, proc(a: openArray[int64]): int64 =
+      let o = sea
+      if vm.inSetup or vm.flew: raise newException(NiftyVmError, "Fly once per frame")
+      vm.flew = true
+      let i = vm.oceanInput
+      let movement = vec3((i.keyRight-i.keyLeft).float32,
+        ((KeyE in i.down).int-(KeyQ in i.down).int).float32,(i.keyUp-i.keyDown).float32)
+      let mouse = if i.captured and MouseRight in i.down:
+                    vec2(milliToFloat(i.mouseDeltaXMilli),milliToFloat(i.mouseDeltaYMilli))
+                  else: vec2(0)
+      o.chop = clamp(a[0],0,300).float32/100
+      o.fly(milliToFloat(clamp(i.dtMilli,0,100)), clamp(a[1],0,300).float32/100,
+        movement, mouse, if i.overUi: 0'f32 else: milliToFloat(i.mouseScrollMilli), i.keySprint != 0)
+      let at = o.eye + o.forward
+      vm.scene.camera = CameraState(configured: true, eyeX: o.eye.x, eyeY: o.eye.y,
+        eyeZ: o.eye.z, targetX: at.x, targetY: at.y, targetZ: at.z)
+      0, workUnits = 1000)
     result.addFunction("sceneLoadModel", 2, proc(a: openArray[int64]): int64 =
       if not vm.inSetup: raise newException(NiftyVmError, "Load models during setup")
       let path = graph.literal(a[0])
@@ -768,6 +838,11 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
     vm.graph = candidate.graph
     vm.effects = candidate.effects
     vm.terrain = candidate.terrain
+    if preserveState and vm.ocean != nil and candidate.ocean != nil:
+      let skies = candidate.ocean.skies
+      candidate.ocean[] = vm.ocean[]
+      candidate.ocean.skies = skies
+    vm.ocean = candidate.ocean
     vm.graphics = candidate.graphics
     vm.bundle = candidate.bundle
     vm.assets = candidate.assets
@@ -806,6 +881,10 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
 
 proc step*(vm: NiftyVm, input: FrameInput) =
   ## Runs one frame of the game's Nifty script with fresh input and budgets.
+  if vm.ocean != nil:
+    vm.flew = false
+    vm.oceanInput = input
+    vm.ocean.dt = 0
   vm.scene.commands.setLen(0)
   vm.graphics.placements.setLen(0)
   if vm.graph != nil:

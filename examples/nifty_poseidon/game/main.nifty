@@ -1,0 +1,132 @@
+import polyworld_scene
+import windy
+import silky
+
+const Midday = staticText("sky_midday_2k.png")
+const Sunset = staticText("sky_131_2k.png")
+const Controls = staticText("Poseidon   /   H to hide")
+const WindLabel = staticText("Wind (0.1 m/s)")
+const DirectionLabel = staticText("Wind direction")
+const AmpLabel = staticText("Amplitude %")
+const SpreadLabel = staticText("Directionality %")
+const ChopLabel = staticText("Chop %   + / -")
+const TimeLabel = staticText("Time scale %")
+const FoamLabel = staticText("Foam threshold %")
+const ScaleLabel = staticText("Coverage %")
+const WakeLabel = staticText("Wake (0.1 s)")
+const BlurLabel = staticText("Wake spread %")
+const BrightLabel = staticText("Foam brightness %")
+const ReliefLabel = staticText("Relief %")
+const MilkLabel = staticText("Bubble plume %")
+const DetailLabel = staticText("Ripples %")
+const ScatterLabel = staticText("Subsurface %")
+const AzLabel = staticText("Sun azimuth (0.1 deg)")
+const ElLabel = staticText("Sun elevation (0.1 deg)")
+const PowerLabel = staticText("Sun intensity %")
+
+var show: bool
+var frozen: bool
+var sky: 0 .. 1
+var blue: 0 .. 1
+var wind: 0 .. 300
+var chop: 0 .. 300
+var rate: 0 .. 300
+var scatter: 0 .. 300
+var direction: 0 .. 360
+var amplitude: 0 .. 200
+var spread: 0 .. 100
+var threshold: -50 .. 150
+var coverage: 20 .. 800
+var wake: 5 .. 140
+var blur: 0 .. 400
+var brightness: 20 .. 140
+var relief: 0 .. 40
+var milk: 0 .. 80
+var detail: 0 .. 50
+var azimuth: 0 .. 3600
+var elevation: 0 .. 900
+var power: 0 .. 800
+
+proc lighting() =
+  if sky == 0:
+    azimuth = 1226
+    elevation = 515
+    power = 145
+  else:
+    azimuth = 1228
+    elevation = 112
+    power = 115
+
+proc panel() =
+  if beginSubWindow(Controls, show, 20, 20, 348, 620):
+    scrubber(WindLabel, wind)
+    scrubber(DirectionLabel, direction)
+    scrubber(AmpLabel, amplitude)
+    scrubber(SpreadLabel, spread)
+    scrubber(ChopLabel, chop)
+    scrubber(TimeLabel, rate)
+    scrubber(FoamLabel, threshold)
+    scrubber(ScaleLabel, coverage)
+    scrubber(WakeLabel, wake)
+    scrubber(BlurLabel, blur)
+    scrubber(BrightLabel, brightness)
+    scrubber(ReliefLabel, relief)
+    scrubber(MilkLabel, milk)
+    scrubber(DetailLabel, detail)
+    scrubber(ScatterLabel, scatter)
+    scrubber(AzLabel, azimuth)
+    scrubber(ElLabel, elevation)
+    scrubber(PowerLabel, power)
+  endSubWindow()
+
+proc controls() =
+  if buttonPressed(MouseRight): discard captureMouse()
+  if mouseCaptured() != 0 and not buttonDown(MouseRight): discard releaseMouse()
+  if buttonPressed(KeyH): show = not show
+  if buttonPressed(KeySpace): frozen = not frozen
+  if buttonPressed(KeyT):
+    sky = 1 - sky
+    lighting()
+  if buttonPressed(KeyP): blue = 1 - blue
+  if buttonPressed(KeyEqual):
+    if chop <= 290: chop = chop + 10
+    else: chop = 300
+  if buttonPressed(KeyMinus):
+    if chop >= 10: chop = chop - 10
+    else: chop = 0
+  if buttonPressed(Key1): oceanView(0, 16000, 68000, 0, 2000, -20000, 55)
+  if buttonPressed(Key2): oceanView(0, 3200, 60000, 0, 2000, -40000, 65)
+  if buttonPressed(Key3): oceanView(0, 90000, 180000, 0, 0, -60000, 55)
+  if buttonPressed(Key4): oceanView(0, -4000, 0, 0, 6000, -1500, 90)
+  if show: panel()
+  oceanWind(wind, direction, amplitude, spread)
+  oceanFoam(threshold, coverage, wake, blur)
+  oceanSurface(brightness, relief, milk, detail, scatter)
+  oceanLighting(sky, blue, azimuth, elevation, power)
+  if buttonPressed(Key5): faceOceanSun()
+  if frozen: flyOcean(chop, 0)
+  else: flyOcean(chop, rate)
+
+thread main() =
+  if setupFrame:
+    loadOcean(Midday, Sunset)
+    sky = 0
+    blue = 1
+    wind = 105
+    direction = 45
+    amplitude = 48
+    spread = 78
+    chop = 220
+    rate = 100
+    threshold = 32
+    coverage = 250
+    wake = 39
+    blur = 132
+    brightness = 88
+    relief = 18
+    milk = 45
+    detail = 10
+    scatter = 100
+    lighting()
+  else:
+    controls()

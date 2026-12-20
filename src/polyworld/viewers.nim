@@ -240,7 +240,8 @@ proc newGameWindow*(
     size = DefaultWindowSize,
     vsync = true,
     msaa = msaaDisabled,
-    visible = true
+    visible = true,
+    openglVersion = when defined(emscripten): OpenGL3Dot3 else: OpenGL4Dot1
 ): Window =
   ## Creates the viewer and renderer with capture and benchmark windows hidden.
   let
@@ -273,6 +274,7 @@ proc newGameWindow*(
     visible = visible and not captureActive() and not NativeBenchmarkBuild,
     vsync = vsync and not captureActive() and not defined(frameBench) and
       not defined(backendBench),
+    openglVersion = openglVersion,
     msaa = selectedMsaa
   )
   window.prepareDesktopFullscreen()

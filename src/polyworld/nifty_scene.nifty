@@ -1,5 +1,31 @@
 import host
 
+# The two panoramas are mounted asset names. Camera distances are in mm.
+proc loadOcean(day: int, sunset: int) =
+  discard sceneOcean(day, sunset)
+
+proc oceanView(x: int, y: int, z: int, tx: int, ty: int, tz: int, fov: int) =
+  discard sceneOceanView(x, y, z, tx, ty, tz, fov)
+
+proc faceOceanSun() =
+  discard sceneOceanSun()
+
+# Wind speed in tenths of m/s, heading in degrees, other settings in percent.
+proc oceanWind(speed: int, heading: int, amplitude: int, spread: int) =
+  discard sceneOceanWind(speed, heading, amplitude, spread)
+
+proc oceanFoam(threshold: int, coverage: int, decayTenths: int, spread: int) =
+  discard sceneOceanFoam(threshold, coverage, decayTenths, spread)
+
+proc oceanSurface(bright: int, relief: int, milk: int, detail: int, scatter: int) =
+  discard sceneOceanSurface(bright, relief, milk, detail, scatter)
+
+proc oceanLighting(sky: int, palette: int, azimuthTenths: int, elevationTenths: int, power: int) =
+  discard sceneOceanLighting(sky, palette, azimuthTenths, elevationTenths, power)
+
+proc flyOcean(chop: int, rate: int) =
+  discard sceneOceanFly(chop, rate)
+
 object ScreenPoint =
   visible: bool
   x: int

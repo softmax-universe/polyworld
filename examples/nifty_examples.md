@@ -14,17 +14,24 @@ or yard. Escape closes the window. Each session starts with the original layout.
 
 ## Relay Field
 
-Command three white vehicles against three graphite defenders. Disable the relay
-with the antenna on the far side of the board. The scout moves fastest, the
-bulwark fights at medium range, and the lancer has the longest reach.
+Command white cubes on the grid. Destroy the large graphite HQ to win.
 
-- Left-click a friendly vehicle or press **1**, **2**, or **3** to select it.
-- Press **A** to select the squad. A white outline marks each selected unit.
-- Right-click the board to attack-move. Units fire automatically within range
-  and resume their order when the threat is clear.
+- Left-click your HQ or press **H**. Click **Queue unit** or press **Q** to
+  spend 15 credits. Each unit takes four seconds. The bar tracks the current
+  unit and the six slots count paid orders. Right-click ground with the HQ
+  selected to set the rally point for new units.
+- Left-click a unit to select it, or use **1–3** for the first three slots.
+  **A** selects the army. Right-click ground to move or an enemy cube to attack.
+- With one unit selected, click **Build farm** or press **F**, then left-click
+  open ground. Right-click cancels placement. The builder walks to the site
+  and completes the farm. Giving it a new move order before completion refunds
+  the 20 credits. Each completed farm adds three credits per second to the
+  headquarters' base income of one.
+- Click **HQ** in the unit or farm panel to return to the queue. Training
+  continues while you give other orders. The army supports 24 units.
 
-The [RTS script](nifty_rts/game/main.nifty) advances the battle in 50 ms steps.
-The battle ends when the enemy relay falls or all three friendly units are lost.
+The [simulation](nifty_rts/game/field.nifty) advances in 50 ms steps.
+The [game script](nifty_rts/game/main.nifty) handles picking, commands, and the HUD.
 
 ## Ash Yard
 

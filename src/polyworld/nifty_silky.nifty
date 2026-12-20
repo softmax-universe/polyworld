@@ -3,6 +3,9 @@ import host
 proc hudText(font: int, label: int, x: int, y: int) =
   discard silkyDrawText(font, label, x, y)
 
+proc hudNumber(font: int, value: int, x: int, y: int) =
+  discard silkyDrawNumber(font, value, x, y)
+
 proc hudRect(x: int, y: int, width: int, height: int, gray: int) =
   discard silkyDrawRect(x, y, width, height, gray)
 

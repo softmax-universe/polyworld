@@ -1,6 +1,7 @@
 ## Play both asset-free examples through the native VM and their normal controls.
-import std/unittest
+import std/[strutils, unittest]
 from windy/common import Button
+from vmath import ivec2
 import polyworld/niftyvm
 
 proc frame(vm: NiftyVm, dt = 50, pressed: set[Button] = {}, down: set[Button] = {}) =
@@ -12,47 +13,158 @@ proc boxes(vm: NiftyVm, w, h, d: float32): seq[DrawCommand] =
         abs(c.boxSy - h) < 0.001 and abs(c.boxSz - d) < 0.001:
       result.add(c)
 
-proc vehicles(vm: NiftyVm, friendly: bool): seq[DrawCommand] =
-  for c in vm.boxes(0.76, 0.28, 1.02):
-    if (c.boxR == 232) == friendly: result.add(c)
+proc cubes(vm: NiftyVm, friendly: bool): seq[DrawCommand] =
+  for c in vm.boxes(0.8, 0.8, 0.8):
+    if (c.boxR == 239) == friendly: result.add(c)
 
 proc placed(vm: NiftyVm): seq[DrawCommand] = vm.boxes(0.998, 0.998, 0.998)
 
-proc victory(labels: seq[string]): bool =
-  "Relay disabled.   F5 to play again." in labels
+type
+  HudLine = tuple[label: string, x, y: int]
+  Field = ref object
+    vm: NiftyVm
+    labels: seq[HudLine]
+    point: GroundHit
+    picks: int
+
+proc step(f: Field, dt = 0, keys: set[Button] = {}) =
+  f.labels.setLen(0)
+  f.vm.frame(dt, pressed = keys)
+
+proc openField(): Field =
+  let f = Field(vm: initNiftyVm("examples/nifty_rts/game", requireNative = true))
+  f.vm.graphics.viewport = ivec2(1028, 720)
+  f.vm.graph.overlayText = proc(font, label: string, x, y: int) = f.labels.add((label, x, y))
+  f.vm.graph.pickGround = proc(): GroundHit =
+    inc f.picks
+    f.point
+  f.step()
+  f
+
+proc close(f: Field) =
+  f.vm.graph.pickGround = nil
+  f.vm.graph.overlayText = nil
+  f.vm.close()
+
+proc line(f: Field, label: string): HudLine =
+  for l in f.labels:
+    if l.label == label: return l
+  raise newException(ValueError, "Missing HUD text: " & label)
+
+proc numberAt(f: Field, x, y: int): int =
+  for l in f.labels:
+    if l.x == x and l.y == y: return parseInt(l.label)
+  raise newException(ValueError, "Missing HUD number")
+
+proc credits(f: Field): int = f.numberAt(854, 44)
+proc rate(f: Field): int = f.numberAt(933, 46)
+proc queued(f: Field): int = f.numberAt(297, 595)
+
+proc clickHud(f: Field, label: string) =
+  let btn = f.line(label)
+  f.vm.graph.pointerX = btn.x + 2
+  f.vm.graph.pointerY = btn.y + 2
+  let picks = f.picks
+  f.step(keys = {MouseLeft})
+  check f.picks == picks
+  f.step()
+
+proc clickWorld(f: Field, x, z: int64, button: Button) =
+  f.vm.graph.pointerX = 500
+  f.vm.graph.pointerY = 320
+  f.point = (true, x, z)
+  f.step(keys = {button})
+  f.step()
+
+proc ticks(f: Field, count: int) =
+  for i in 0 ..< count: f.step(50)
+  f.step()
+
+const
+  QueueButton = "Queue unit   [Q]     15 credits"
+  BuildButton = "Build farm   [F]     20 credits"
 
 suite "Nifty single-player examples":
-  test "Relay Field selects one unit, then attack-moves the squad to victory":
-    let vm = initNiftyVm("examples/nifty_rts/game", requireNative = true)
-    defer: vm.close()
-    var labels: seq[string]
-    vm.graph.overlayText = proc(font, label: string, x, y: int) = labels.add(label)
-    var cursor: GroundHit = (true, -5500'i64, 700'i64)
-    vm.graph.pickGround = proc(): GroundHit = cursor
-    vm.frame()
-    require vm.vehicles(true).len == 3
-    check vm.vehicles(false).len == 3
-    vm.frame(pressed = {MouseLeft})
-    check "02    Bulwark" in labels
-    cursor = (true, -4000'i64, 700'i64)
-    vm.frame(pressed = {MouseRight})
-    let team = vm.vehicles(true)
-    check team[0].boxX == -5.5 and team[2].boxX == -5.5
-    check team[1].boxX > -5.5
-    cursor = (true, 7800'i64, -2400'i64)
-    vm.frame(pressed = {KeyA, MouseRight})
-    for tick in 0 ..< 450:
-      labels.setLen(0)
-      vm.frame()
-      if labels.victory: break
-    check vm.vehicles(false).len == 0
-    check vm.vehicles(true).len > 0
-    check labels.victory
-    require vm.reload().ok
-    vm.frame()
-    check vm.vehicles(true).len == 3
-    check vm.vehicles(false).len == 3
-    check vm.boxes(1.9, 0.7, 1.7).len == 2
+  test "HQ charges once per click, trains serially and rallies completed cubes":
+    let f = openField()
+    defer: f.close()
+    check f.vm.scene.commands[0].kind == DrawGroundCmd
+    check f.vm.boxes(2.2, 2.2, 2.2).len == 2
+    check f.vm.cubes(true).len == 3
+    check f.vm.cubes(false).len == 3
+    check f.credits == 65
+    f.clickWorld(-5800, -3000, MouseRight) # HQ rally point
+    f.clickHud(QueueButton)
+    f.clickHud(QueueButton)
+    check f.credits == 35
+    check f.queued == 2
+    f.clickWorld(-4550, 2400, MouseLeft)
+    discard f.line("Unit")
+    f.ticks(79)
+    check f.vm.cubes(true).len == 3
+    f.ticks(1)
+    require f.vm.cubes(true).len == 4
+    let spawn = f.vm.cubes(true)[3]
+    f.ticks(25)
+    check f.vm.cubes(true)[3].boxZ < spawn.boxZ - 1
+    f.ticks(55)
+    check f.vm.cubes(true).len == 5
+    # Hit the HQ's upper face, whose ray meets the ground beyond its footprint.
+    f.clickWorld(-9000, -600, MouseLeft)
+    discard f.line("Headquarters")
+    check f.queued == 0
+    f.ticks(1400)
+    let bank = f.credits
+    for k in 0 ..< 7: f.step(keys = {KeyQ})
+    f.step()
+    check f.queued == 6
+    check f.credits == bank - 6 * 15
+
+  test "unit moves, reserves a farm, completes it, then HQ spends its income":
+    let f = openField()
+    defer: f.close()
+    f.clickWorld(-4550, 2400, MouseLeft)
+    f.clickWorld(-2000, 3500, MouseRight)
+    f.ticks(20)
+    check f.vm.cubes(true)[0].boxX == -2
+    f.clickHud(BuildButton)
+    f.clickWorld(-6800, 1800, MouseLeft) # HQ footprint
+    check f.credits == 66
+    check f.vm.boxes(1.4, 1.4, 1.4).len == 0
+    f.clickWorld(-3000, -3000, MouseLeft)
+    check f.credits == 46
+    check f.rate == 1
+    require f.vm.boxes(1.4, 1.4, 1.4).len == 1
+    check f.vm.boxes(1.4, 1.4, 1.4)[0].boxY < 0
+    f.clickWorld(-2600, 3500, MouseRight) # Cancel construction and refund.
+    check f.credits == 66
+    f.clickHud(BuildButton)
+    f.clickWorld(-3000, -3000, MouseLeft)
+    f.ticks(35)
+    check f.vm.boxes(1.4, 1.4, 1.4)[0].boxY > 0
+    check f.rate == 4
+    let bank = f.credits
+    f.ticks(20)
+    check f.credits == bank + 4
+    f.clickWorld(-3850, -4720, MouseLeft) # Ray through the visible top of the farm.
+    discard f.line("Farm")
+    f.clickHud("HQ   [H]")
+    f.clickHud(QueueButton)
+    check f.queued == 1
+    check f.credits == bank + 4 - 15
+
+  test "squad can destroy the graphite HQ and reset":
+    let f = openField()
+    defer: f.close()
+    f.step(keys = {KeyA})
+    f.clickWorld(6800, -1800, MouseRight)
+    f.ticks(450)
+    discard f.line("Enemy HQ destroyed")
+    check f.vm.boxes(2.2, 2.2, 2.2).len == 1
+    require f.vm.reload().ok
+    f.step()
+    check f.vm.cubes(true).len == 3
+    check f.vm.boxes(2.2, 2.2, 2.2).len == 2
 
   test "Ash Yard places one gray cube per click, against the floor, a side and a top":
     let vm = initNiftyVm("examples/nifty_blocks/game", requireNative = true)

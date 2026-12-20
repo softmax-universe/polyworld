@@ -54,6 +54,7 @@ type
   GroundHit* = tuple[valid: bool, x, z: int64]
 
   SceneGraph* = ref object
+    pointerX*, pointerY*: int
     pickGround*: proc(): GroundHit
     hit: GroundHit
     overlayText*: proc(font, label: string, x, y: int)
@@ -169,6 +170,12 @@ proc chargeUi(g: SceneGraph) =
 proc installGraph*(g: SceneGraph, host: var Host) =
   host.addModule("polyworld_scene", SceneModule)
   host.addModule("silky", SilkyModule)
+  host.addQuery("hudPointerX", 0, proc(a: openArray[int64]): int64 = g.pointerX)
+  host.addQuery("hudPointerY", 0, proc(a: openArray[int64]): int64 = g.pointerY)
+  host.addFunction("silkyDrawNumber", 4, proc(a: openArray[int64]): int64 =
+    g.chargeUi()
+    if g.overlayText != nil: g.overlayText(g.literal(a[0]), $a[1], a[2].int, a[3].int)
+    0)
   host.addFunction("pickGround", 0, proc(a: openArray[int64]): int64 =
     if g.pickGround != nil: g.hit = g.pickGround()
     g.hit.valid.int64)

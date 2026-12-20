@@ -790,6 +790,9 @@ proc runEngine*(options: EngineOptions) =
       vm.uiWidgets.setLen(0)
     sk.beginGameUi(window, window.size)
     vm.graphics.viewport = sk.size.ivec2
+    if vm.graph != nil:
+      vm.graph.pointerX = floor(sk.mousePos.x).int
+      vm.graph.pointerY = floor(sk.mousePos.y).int
     vm.step(input)
     if vm.graph != nil and not wantScreenshot:
       case vm.graph.captureRequest

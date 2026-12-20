@@ -1,0 +1,73 @@
+import field
+import polyworld_scene
+import windy
+import vmath
+
+const InitialLift = 13500
+const MinLift = 5000
+const MaxLift = 40000
+const TargetY = 100
+type Lift = MinLift .. MaxLift
+type EyeHeight = MinLift + TargetY .. MaxLift + TargetY
+type EyeCoord = -70000 .. 70000
+
+object FieldCamera =
+  focusX: Coord
+  focusZ: Coord
+  lift: Lift
+  holdingGround: bool
+  anchorX: Component
+  anchorZ: Component
+
+func eyeX(cam: FieldCamera): EyeCoord =
+  return cam.focusX + cam.lift * 4400 / InitialLift
+
+func eyeY(cam: FieldCamera): EyeHeight =
+  return TargetY + cam.lift
+
+func eyeZ(cam: FieldCamera): EyeCoord =
+  return cam.focusZ + cam.lift * 12000 / InitialLift
+
+proc applyView(cam: FieldCamera) =
+  discard setCamera(eyeX(cam), eyeY(cam), eyeZ(cam), cam.focusX, TargetY, cam.focusZ)
+
+func zoomLift(current: Lift, wheel: Component): Lift =
+  let next = current - wheel / 2
+  if next < MinLift: return MinLift
+  if next > MaxLift: return MaxLift
+  return next
+
+proc navigate(cam: var FieldCamera) =
+  let middle = buttonDown(MouseMiddle)
+  if not middle: cam.holdingGround = false
+  let next = zoomLift(cam.lift, component(mouseScrollMilli))
+  if not middle and next == cam.lift: return
+
+  var ground = pointerOnGround()
+  if not cam.holdingGround:
+    cam.anchorX = component(ground.x)
+    cam.anchorZ = component(ground.z)
+  let hadAnchor = cam.holdingGround or ground.valid
+  if next != cam.lift:
+    cam.lift = next
+    applyView(cam)
+    ground = pointerOnGround()
+
+  cam.holdingGround = middle and ground.valid
+  if not ground.valid: return
+  let x = component(ground.x)
+  let z = component(ground.z)
+  if not hadAnchor:
+    cam.anchorX = x
+    cam.anchorZ = z
+    return
+  # Translate the view so the grabbed tile follows the cursor, also during zoom.
+  let fx = bound(cam.focusX + cam.anchorX - x, -29500, 29500)
+  let fz = bound(cam.focusZ + cam.anchorZ - z, -29500, 29500)
+  # Rebase at a map edge so reversing the drag moves the camera immediately.
+  cam.anchorX = component(x + fx - cam.focusX)
+  cam.anchorZ = component(z + fz - cam.focusZ)
+  if fx != cam.focusX or fz != cam.focusZ:
+    cam.focusX = fx
+    cam.focusZ = fz
+    applyView(cam)

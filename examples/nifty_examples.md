@@ -16,6 +16,8 @@ or yard. Escape closes the window. Each session starts with the original layout.
 
 Command white cubes on the grid. Destroy the large graphite HQ to win.
 
+- Hold the middle mouse button and drag to pan. Scroll up to zoom in at the
+  cursor, or scroll down to zoom out.
 - Left-click your HQ or press **H**. Click **Queue unit** or press **Q** to
   spend 15 credits. Each unit takes four seconds. The bar tracks the current
   unit and the six slots count paid orders. Right-click ground with the HQ

@@ -1,14 +1,12 @@
 ## Relay Field -- a single-player cube RTS.
 import field
+import camera
 import portraits
 import polyworld_scene
 import windy
 import silky
 import pixie
 
-const CamX = 4400
-const CamY = 13600
-const CamZ = 12000
 const HQ = -1
 const Squad = -2
 const Empty = -3
@@ -68,6 +66,7 @@ object UI =
   orderZ: Coord
 
 var world: World
+var view: FieldCamera
 var ui: UI
 var root: Node
 var unitPortrait: Image
@@ -123,7 +122,8 @@ proc setup() =
   farmRing = outline(1630, 251)
   preview = outline(1500, 82)
   orderRing = outline(620, 247)
-  discard setCamera(CamX, CamY, CamZ, 0, 100, 0)
+  view.lift = InitialLift
+  applyView(view)
 
 # Clip the pointer ray against each cube's X and Z slabs, using height along
 # the ray as the parameter. The highest hit is the visible face nearest the eye.
@@ -131,13 +131,16 @@ object Slab =
   low: int
   high: int
 
-func slab(g: Component, eye: Component, center: Coord, half: 0 .. 1500): Slab =
+# Picks can land beyond the playable grid when the ray crosses a raised face.
+type PickCoord = -300000 .. 300000
+
+func slab(g: Component, eye: Component, center: Coord, half: 0 .. 1500, eyeHeight: EyeHeight): Slab =
   let delta = eye - g
   if delta == 0:
     if g >= center - half and g <= center + half: return Slab(-30000, 30000)
     return Slab(1, -1)
-  let a = (center - half - g) * CamY / delta
-  let b = (center + half - g) * CamY / delta
+  let a = (center - half - g) * eyeHeight / delta
+  let b = (center + half - g) * eyeHeight / delta
   if a <= b: return Slab(a, b)
   return Slab(b, a)
 
@@ -151,22 +154,24 @@ func topHit(ax: Slab, az: Slab, height: 0 .. 3000): int =
   if high >= low: return high
   return -1
 
-func hitHeight(gx: Coord, gz: Coord, x: Coord, z: Coord, half: 0 .. 1500, height: 0 .. 3000): int =
-  return topHit(slab(gx, CamX, x, half), slab(gz, CamZ, z, half), height)
+proc hitHeight(gx: PickCoord, gz: PickCoord, x: Coord, z: Coord, half: 0 .. 1500, height: 0 .. 3000): int =
+  let h = eyeY(view)
+  return topHit(slab(gx, eyeX(view), x, half, h), slab(gz, eyeZ(view), z, half, h), height)
 
-func hitUnit(gx: Coord, gz: Coord, u: Unit): int =
+proc hitUnit(gx: PickCoord, gz: PickCoord, u: Unit): int =
   # Test the pointer ray in the cube's local axes, including after a turn.
   let c = bound(cosMilli(u.yaw), -1000, 1000)
   let s = bound(sinMilli(u.yaw), -1000, 1000)
   let dx = gx - u.x
   let dz = gz - u.z
-  let ex = CamX - u.x
-  let ez = CamZ - u.z
-  let ax = slab((c * dx - s * dz) / 1000, (c * ex - s * ez) / 1000, 0, 400)
-  let az = slab((s * dx + c * dz) / 1000, (s * ex + c * ez) / 1000, 0, 400)
+  let ex = eyeX(view) - u.x
+  let ez = eyeZ(view) - u.z
+  let h = eyeY(view)
+  let ax = slab((c * dx - s * dz) / 1000, (c * ex - s * ez) / 1000, 0, 400, h)
+  let az = slab((s * dx + c * dz) / 1000, (s * ex + c * ez) / 1000, 0, 400, h)
   return topHit(ax, az, 800)
 
-proc pickFriendly(x: Coord, z: Coord): int =
+proc pickFriendly(x: PickCoord, z: PickCoord): int =
   var best = hitHeight(x, z, HomeX, HomeZ, 1100, 2200)
   var choice = Empty
   if best >= 0: choice = HQ
@@ -245,21 +250,26 @@ proc formUp(x: Coord, z: Coord) =
       let gz = bound(centerZ + (2 * col + 1 - columns) * spacing / 2, -29500, 29500)
       orderMove(world, i, gx, gz)
 
-proc command(x: Coord, z: Coord) =
+proc command(gx: PickCoord, gz: PickCoord) =
+  let x = bound(gx, -29500, 29500)
+  let z = bound(gz, -29500, 29500)
+  let onGrid = x == gx and z == gz
   if ui.selection == HQ:
+    if not onGrid: return
     world.rally = true
     world.rallyX = x
     world.rallyZ = z
   elif ui.selection == Squad or (ui.selection >= 0 and ui.selection < Allies):
     var target: -2 .. Total - 1 = -1
-    var best = hitHeight(x, z, EnemyX, EnemyZ, 1100, 2200)
+    var best = hitHeight(gx, gz, EnemyX, EnemyZ, 1100, 2200)
     if best >= 0: target = -2
     for j in Allies ..< Total:
       if world.units[j].hp > 0:
-        let hit = hitUnit(x, z, world.units[j])
+        let hit = hitUnit(gx, gz, world.units[j])
         if hit > best:
           best = hit
           target = j
+    if target == -1 and not onGrid: return
     if ui.selection == Squad and target == -1: formUp(x, z)
     else:
       for i in 0 ..< Allies:
@@ -283,7 +293,7 @@ proc control(label: int, x: Component, y: Component, w: Component, enabled: bool
   if not enabled: shade = 49
   hudRect(x, y, w, 32, shade)
   hudText(Small, label, x + 10, y + 5)
-  return enabled and hover and not ui.dragging and buttonPressed(MouseLeft)
+  return enabled and hover and not ui.dragging and not buttonDown(MouseMiddle) and buttonPressed(MouseLeft)
 
 proc buildTile(icon: Image, key: int, y: Component, enabled: bool): bool =
   let hovered = under(hudPointerX(), hudPointerY(), 30, y, 62, 62)
@@ -299,7 +309,7 @@ proc buildTile(icon: Image, key: int, y: Component, enabled: bool): bool =
   hudRect(32, y + 2, 58, 58, shade)
   drawImage(icon, ivec2(42, y + 5))
   hudText(Small, key, 35, y + 37)
-  return enabled and hovered and not ui.dragging and buttonPressed(MouseLeft)
+  return enabled and hovered and not ui.dragging and not buttonDown(MouseMiddle) and buttonPressed(MouseLeft)
 
 proc interface(): bool =
   let screen = viewportSize()
@@ -410,6 +420,9 @@ proc selectWithin(bounds: Rect) =
 
 proc handleWorld(over: bool) =
   ui.hasSite = false
+  if buttonDown(MouseMiddle):
+    ui.dragging = false
+    return
   if ui.placing and buttonPressed(MouseRight):
     ui.placing = false
     return
@@ -432,9 +445,10 @@ proc handleWorld(over: bool) =
   if over: return
   if not ui.placing and not click and not buttonPressed(MouseRight): return
   let p = pointerOnGround()
-  if not p.valid or p.x < -29500 or p.x > 29500 or p.z < -29500 or p.z > 29500: return
+  if not p.valid or p.x < -300000 or p.x > 300000 or p.z < -300000 or p.z > 300000: return
   let i = ui.selection
   if ui.placing and i >= 0 and i < Allies:
+    if p.x < -29500 or p.x > 29500 or p.z < -29500 or p.z > 29500: return
     ui.previewX = snapped(p.x)
     ui.previewZ = snapped(p.z)
     ui.hasSite = true
@@ -494,6 +508,7 @@ thread main() =
   if setupFrame:
     setup()
   else:
+    navigate(view)
     update()
     let over = interface()
     if world.homeHp > 0 and world.enemyHp > 0:

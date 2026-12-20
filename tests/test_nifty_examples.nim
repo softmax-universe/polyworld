@@ -1,7 +1,8 @@
 ## Play both asset-free examples through the native VM and their normal controls.
 import std/[math, strutils, unittest]
 from windy/common import Button
-from vmath import ivec2
+import vmath
+from polyworld/rtscameras import pickGroundPoint
 import polyworld/niftyvm
 
 proc frame(vm: NiftyVm, dt = 50, pressed: set[Button] = {}, down: set[Button] = {}) =
@@ -27,9 +28,9 @@ type
     point: GroundHit
     picks: int
 
-proc step(f: Field, dt = 0, keys: set[Button] = {}, held: set[Button] = {}) =
+proc step(f: Field, dt = 0, keys: set[Button] = {}, held: set[Button] = {}, wheel = 0) =
   f.labels.setLen(0)
-  f.vm.frame(dt, pressed = keys, down = held)
+  f.vm.step(FrameInput(dtMilli: dt.int64, pressed: keys, down: held, mouseScrollMilli: wheel.int64))
 
 proc openField(): Field =
   let f = Field(vm: initNiftyVm("examples/nifty_rts/game", requireNative = true))
@@ -92,11 +93,127 @@ proc ticks(f: Field, count: int) =
   for i in 0 ..< count: f.step(50)
   f.step()
 
+proc viewProjection(f: Field): Mat4 =
+  let c = f.vm.scene.camera
+  let size = f.vm.graphics.viewport
+  perspective(55'f32, size.x.float32 / size.y.float32, 0.1'f32, 250'f32) *
+    lookAt(vec3(c.eyeX, c.eyeY, c.eyeZ), vec3(c.targetX, c.targetY, c.targetZ), vec3(0, 1, 0))
+
+proc pointAt(f: Field, world: Vec3) =
+  let clip = f.viewProjection * vec4(world.x, world.y, world.z, 1)
+  let size = f.vm.graphics.viewport.vec2
+  f.vm.graph.pointerX = round((1 + clip.x / clip.w) * size.x / 2).int
+  f.vm.graph.pointerY = round((1 - clip.y / clip.w) * size.y / 2).int
+
 const
   QueueButton = "Q"
   BuildButton = "F"
 
 suite "Nifty single-player examples":
+  test "middle drag and wheel hold the ground under the cursor; clicks use the new camera":
+    let f = openField()
+    defer: f.close()
+    let vm = f.vm
+    proc beneathCursor(): Vec3 =
+      pickGroundPoint(vec2(vm.graph.pointerX.float32, vm.graph.pointerY.float32),
+        vm.graphics.viewport.vec2, f.viewProjection)
+    vm.graph.pickGround = proc(): GroundHit =
+      let p = beneathCursor()
+      (true, round(p.x * 1000).int64, round(p.z * 1000).int64)
+
+    f.pointAt(vec3(-5, 0, 2))
+    let anchor = beneathCursor()
+    let initial = vm.scene.camera
+    f.step(keys = {MouseMiddle}, held = {MouseMiddle})
+    check vm.scene.camera == initial
+    vm.graph.pointerX += 160
+    vm.graph.pointerY -= 60
+    f.step(held = {MouseMiddle})
+    check abs(vm.scene.camera.targetX - initial.targetX) > 1
+    check abs(vm.scene.camera.targetZ - initial.targetZ) > 1
+    check dist(beneathCursor(), anchor) < 0.006
+    f.step(held = {MouseMiddle}, wheel = 250)
+    check vm.scene.camera.eyeY < initial.eyeY
+    check dist(beneathCursor(), anchor) < 0.006
+    f.step()
+    let released = vm.scene.camera
+    vm.graph.pointerX -= 100
+    f.step()
+    check vm.scene.camera == released
+
+    let zoomAnchor = beneathCursor()
+    f.step(wheel = 3000)
+    check vm.scene.camera.eyeY < released.eyeY
+    check dist(beneathCursor(), zoomAnchor) < 0.006
+    f.step(wheel = -3000)
+    check abs(vm.scene.camera.eyeY - released.eyeY) < 0.001
+    check dist(beneathCursor(), zoomAnchor) < 0.006
+    f.step(wheel = 1_000_000)
+    let closest = vm.scene.camera.eyeY
+    f.step(wheel = 3000)
+    check vm.scene.camera.eyeY == closest
+
+    f.pointAt(vec3(-4.55, 0.8, 2.4)) # Top of the first white cube.
+    f.step(keys = {MouseLeft})
+    f.step()
+    discard f.line("Unit")
+    f.step(keys = {KeyF})
+    f.pointAt(vec3(-3, 0, 3))
+    f.step(keys = {MouseLeft})
+    f.step()
+    let farms = vm.boxes(1.4, 0.18, 1.4)
+    require farms.len == 1
+    check farms[0].boxX == -3 and farms[0].boxZ == 3
+    f.pointAt(vec3(-6.8, 2.2, 1.8))
+    f.step(keys = {MouseLeft})
+    f.step()
+    discard f.line("Headquarters")
+
+    f.step(wheel = -1_000_000)
+    let farthest = vm.scene.camera.eyeY
+    check farthest > initial.eyeY
+    f.step(wheel = -3000)
+    check vm.scene.camera.eyeY == farthest
+
+  test "pan can reverse immediately at the map edge and an invalid ground hit releases its anchor":
+    let f = openField()
+    defer: f.close()
+    f.point = (true, 0'i64, 0'i64)
+    f.step(held = {MouseMiddle})
+    f.point = (true, -80000'i64, 80000'i64)
+    f.step(held = {MouseMiddle})
+    let edge = f.vm.scene.camera
+    check edge.targetX == 29.5 and edge.targetZ == -29.5
+    # Include the clamped camera translation and a one-metre reverse drag.
+    f.point = (true, -49500'i64, 49500'i64)
+    f.step(held = {MouseMiddle})
+    check f.vm.scene.camera.targetX == 28.5 and f.vm.scene.camera.targetZ == -28.5
+    f.point.valid = false
+    f.step(held = {MouseMiddle})
+    let before = f.vm.scene.camera
+    f.point = (true, 0'i64, 0'i64)
+    f.step(held = {MouseMiddle})
+    check f.vm.scene.camera == before
+
+    f.step(keys = {Key1})
+    f.clickWorld(-29500, 2400, MouseRight)
+    f.ticks(150)
+    let unit = f.vm.cubes(true)[0]
+    require unit.boxX == -29.5
+    # Pan to the unit, then click its top where the ray meets ground off the grid.
+    f.point = (true, 0'i64, 0'i64)
+    f.step(held = {MouseMiddle})
+    f.point = (true, 58000'i64, -30900'i64)
+    f.step(held = {MouseMiddle})
+    f.step(keys = {KeyH})
+    let cam = f.vm.scene.camera
+    let t = cam.eyeY / (cam.eyeY - 0.8)
+    let gx = round((cam.eyeX + (unit.boxX - cam.eyeX) * t) * 1000).int64
+    let gz = round((cam.eyeZ + (unit.boxZ - cam.eyeZ) * t) * 1000).int64
+    require gx < -29500
+    f.clickWorld(gx, gz, MouseLeft)
+    discard f.line("Unit")
+
   test "HQ charges once per click, trains serially and rallies completed cubes":
     let f = openField()
     defer: f.close()

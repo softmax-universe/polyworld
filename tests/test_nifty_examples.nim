@@ -483,12 +483,66 @@ suite "Nifty single-player examples":
         checkpoint "Formation slot " & $row & ", " & $col
         check dist < 0.01
 
-  test "squad can destroy the graphite HQ and reset":
+  test "a melee swing starts in reach, sweeps in front of the cube, and clears between hits":
+    let f = openField()
+    defer: f.close()
+    proc trail(friendly: bool): seq[DrawCommand] =
+      for c in f.vm.scene.commands:
+        if c.kind == DrawBoxCmd and abs(c.boxSx - 0.214) < 0.001 and (c.boxR > 128) == friendly:
+          result.add(c)
+    f.step(keys = {Key1})
+    f.clickWorld(4300, 1650, MouseRight)
+    var sawEnemySwing = false
+    for t in 0 ..< 100:
+      f.step(50)
+      sawEnemySwing = sawEnemySwing or trail(false).len > 0
+      if trail(true).len > 0: break
+    require trail(true).len == 1
+    let attacker = f.vm.cubes(true)[0]
+    let target = f.vm.cubes(false)[0]
+    let dx = target.boxX - attacker.boxX
+    let dz = target.boxZ - attacker.boxZ
+    let distance = hypot(dx, dz)
+    check distance >= 1.1319 and distance <= 1.343
+    check (sin(attacker.worldYaw) * dx + cos(attacker.worldYaw) * dz) / distance > 0.96
+
+    let tip = trail(true)[0]
+    f.step(75)
+    let arc = trail(true)
+    require arc.len == 5
+    for part in arc:
+      let sx = part.boxX - attacker.boxX
+      let sz = part.boxZ - attacker.boxZ
+      check abs(hypot(sx, sz) - 0.855) < 0.002
+      check (dx * sx + dz * sz) / distance > 0.5
+    check hypot(arc[^1].boxX - tip.boxX, arc[^1].boxZ - tip.boxZ) > 0.4
+    sawEnemySwing = sawEnemySwing or trail(false).len > 0
+    f.step(100)
+    check trail(true).len in 1 ..< arc.len
+    f.step(25)
+    check trail(true).len == 0
+    for t in 0 ..< 12:
+      f.step(50)
+      sawEnemySwing = sawEnemySwing or trail(false).len > 0
+    check sawEnemySwing
+
+  test "squad can destroy the graphite HQ in melee, finish the last swing and reset":
     let f = openField()
     defer: f.close()
     f.step(keys = {KeyA})
     f.clickWorld(6800, -1800, MouseRight)
-    f.ticks(450)
+    for t in 0 ..< 450:
+      f.step(50)
+      if f.vm.boxes(2.2, 2.2, 2.2).len == 1: break
+    var closeToHq = false
+    for u in f.vm.cubes(true):
+      let dx = max(0.0, abs(u.boxX - 6.8) - 1.1)
+      let dz = max(0.0, abs(u.boxZ + 1.8) - 1.1)
+      if hypot(dx, dz) <= 0.901: closeToHq = true
+    check closeToHq
+    check f.vm.boxes(0.214, 0.047, 0.052).len > 0 # Tip of the killing swing.
+    f.ticks(4)
+    check f.vm.boxes(0.214, 0.047, 0.052).len == 0
     discard f.line("Enemy HQ destroyed")
     check f.vm.boxes(2.2, 2.2, 2.2).len == 1
     require f.vm.reload().ok

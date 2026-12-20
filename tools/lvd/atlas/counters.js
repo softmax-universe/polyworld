@@ -189,10 +189,10 @@ function createCounterChart({units,keys,pairs,tested,missing,related}){
       ${img(a)}<span>${name(a)} <i>${arrow}</i> ${name(b)}</span>${img(b)}${icon('next')}</button>`;
   }
   function battleRow(c){
-    const goal={winA:'Win',holdA:'Hold',surviveA:'Outlast'}[c.goal];
+    const goal={winA:'Win',holdA:'Hold'}[c.goal];
     const armyInfo=a=>label(a)+(a.summon?' · '+packageText(a):'');
     return `<button class="duel recording" data-film="${c.id}">
-      <span class="shot"><img src="media/${c.id}.png" alt="">${icon('play')}</span>
+      <span class="shot"><img src="${mediaURL(c.id,'png')}" alt="">${icon('play')}</span>
       <span><strong>${armyInfo(c.a)} vs ${armyInfo(c.b)}</strong>
         <small>${fmt(c.a.cost)} vs ${fmt(c.b.cost)} gold equivalent</small>
         <small>${c.wA} – ${c.wB} wins${c.other?' · '+c.other+' undecided':''}</small>
@@ -227,7 +227,7 @@ function createCounterChart({units,keys,pairs,tested,missing,related}){
     }
     if(view==='triangle'){
       return '<h3>Field triangle</h3>'+
-        note(mode==='results'?'Gold arrows point from the winner to the unit it beats.':'Arrows start at the side with the goal. A hollow tip means hold or outlast.')+
+        note(mode==='results'?'Gold arrows point from the winner to the unit it beats.':'Arrows start at the side with the goal. A hollow tip means hold.')+
         tested.filter(inTriangle).map(pairRow).join('')+
         `<div class="coverage">
           <h4>Matchup coverage</h4>
@@ -261,7 +261,7 @@ function createCounterChart({units,keys,pairs,tested,missing,related}){
     info.scrollTop=0;
     $('chartKey').innerHTML=mode==='results'?
       `<span><i>→</i> At least ${pct(db.target)} wins</span><span><i>↔</i> Winner varies by army size</span><span><i>···</i> No clear winner</span><span>No line · No direct test</span>`:
-      '<span><i>→</i> Win</span><span><i>▷</i> Hold or outlast</span><span><i>↔</i> Goals in both directions</span><span>No line · No direct test</span>';
+      '<span><i>→</i> Win</span><span><i>▷</i> Hold</span><span><i>↔</i> Goals in both directions</span><span>No line · No direct test</span>';
   }
   root.addEventListener('click',e=>{
     const target=e.target.closest('button,[data-edge]');

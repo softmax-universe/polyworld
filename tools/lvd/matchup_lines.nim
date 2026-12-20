@@ -1,5 +1,6 @@
 ## Formation orders for the staged open-field matchups.
 import std/algorithm
+import arena_bounds
 import ../../games/light_vs_dark/tests/trafficfixture
 
 const
@@ -54,8 +55,9 @@ proc spawnMatchupLines*(w: World, owner: int32, roster, opponent: MatchupRoster)
       result.add id
 
 proc moveInRank(w: World, unit: Unit, destination: FixedVec2) =
-  let edge = fixed(w.map.side - 3)
-  let post = clamp(destination, fixedVec2(3'fx, 12'fx), fixedVec2(edge, edge))
+  let lo = fixed(ArenaLow) + FixedHalf
+  let hi = fixed(ArenaHigh) + FixedHalf
+  let post = clamp(destination, fixedVec2(lo, lo), fixedVec2(hi, hi))
   if length(post - unit.body.pos) < 0.22'fx: return
   if unit.state == UnitMoving and unit.hasGoal:
     let goal = fixedVec2(fixed(unit.goal.x.int32) + FixedHalf,
@@ -178,12 +180,5 @@ proc matchupLineOrders*(): MatchupOrders =
             elif bows.len > 0: center(bows) - 1.25'fx * forward
             else: enemy - 2.35'fx * forward
           else: anchor
-        var goal = post
-        # At the edge, slide the whole bow rank sideways along open ground.
-        if kind == ArcherUnit and melee.len > 0 and length(enemy - anchor) < 3.0'fx:
-          let edge = fixed(w.map.side - 3)
-          if post.x < 4'fx or post.x > edge - 1'fx or post.y < 13'fx or post.y > edge - 1'fx:
-            let side = if anchor.y > enemy.y: FixedOne else: -FixedOne
-            goal = anchor + fixedVec2(FixedZero, side * 3'fx)
-        w.moveRank(ranks[owner][kind], foes, goal, forward,
+        w.moveRank(ranks[owner][kind], foes, post, forward,
           swing = kind == SoldierUnit and screen[owner], wrap = wrap)

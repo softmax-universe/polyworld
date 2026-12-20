@@ -3,6 +3,7 @@
 import
   std/[os, strutils, strformat],
   polyworld/rngs,
+  arena_bounds,
   ../../games/light_vs_dark/tests/[trafficfixture, constructionfixture]
 
 type Force = enum
@@ -53,7 +54,7 @@ proc protectArenaHalls*(w: World) =
       let i = w.map.tileIndex(x, y)
       if w.blocker[i] == 0: w.blocker[i] = TreeBlocker
 
-proc archerMicro(w: World, kiteMelee: bool) =
+proc archerMicro(w: World, kiteMelee: bool, bounded = false) =
   # Fire-on-move pauses for real shots, then resumes the retreat. No stat edits.
   if w.tick mod 12 != 0: return
   for u in w.units:
@@ -78,13 +79,17 @@ proc archerMicro(w: World, kiteMelee: bool) =
         w.unitStats(nearest.owner, nearest.kind).rangeTiles == 1:
       let dx = cmp(u.tile.x, nearest.tile.x).int32
       let dy = cmp(u.tile.y, nearest.tile.y).int32
-      let x = clamp(u.tile.x.int32 + 3 * dx, 12'i32, 67'i32)
-      let y = clamp(u.tile.y.int32 + 3 * dy, 12'i32, 67'i32)
+      let lo = if bounded: ArenaLow else: 12'i32
+      let hi = if bounded: ArenaHigh else: 67'i32
+      let x = clamp(u.tile.x.int32 + 3 * dx, lo, hi)
+      let y = clamp(u.tile.y.int32 + 3 * dy, lo, hi)
       if w.tileFree(x, y): discard w.applyMove(u.owner, u.id, x, y)
     elif not u.attackMove:
-      discard w.applyAttackMove(u.owner, u.id, if u.owner == 0: 58 else: 22, 40)
+      let x = if bounded: attackX(u.owner) elif u.owner == 0: 58'i32 else: 22'i32
+      discard w.applyAttackMove(u.owner, u.id, x, ArenaCenter)
 
 proc costMicro*(w: World) = archerMicro(w, true)
+proc arenaMicro*(w: World) = archerMicro(w, true, bounded = true)
 
 const
   CompactSpacing = 0.8'fx
@@ -128,7 +133,9 @@ proc spawnCompactArmy*(w: World, owner: int32, soldiers, archers: int,
 proc orderSkirmishRank(w: World, owner: int32, units: openArray[Unit],
     anchor: FixedVec2, rowsAhead = 0, attack = true) =
   for rank, unit in units:
-    let destination = compactSlot(owner, anchor, rank, units.len, rowsAhead)
+    let destination = clamp(compactSlot(owner, anchor, rank, units.len, rowsAhead),
+      fixedVec2(fixed(ArenaLow) + FixedHalf, fixed(ArenaLow) + FixedHalf),
+      fixedVec2(fixed(ArenaHigh) + FixedHalf, fixed(ArenaHigh) + FixedHalf))
     let x = whole(destination.x)
     let y = whole(destination.y)
     let offset = destination - fixedVec2(fixed(x) + FixedHalf, fixed(y) + FixedHalf)
@@ -196,13 +203,10 @@ proc continueSkirmishRetreat(w: World, owner: int32, bows: openArray[Unit],
   if retreatTick >= 0 and withdrawing and length(center - retreatGoal) > 1'fx and
       w.tick - retreatTick < 4 * TickRate: return
   let away = normalize(center - threat.body.pos)
-  let edge = fixed(w.map.side - 4)
-  retreatGoal = clamp(center + away * 4'fx, fixedVec2(4'fx, 14'fx), fixedVec2(edge, edge))
-  if length(retreatGoal - center) < 2'fx:
-    let low = fixedVec2(retreatGoal.x, max(14'fx, center.y - 4'fx))
-    let high = fixedVec2(retreatGoal.x, min(edge, center.y + 4'fx))
-    retreatGoal = if length(low - threat.body.pos) > length(high - threat.body.pos): low
-      else: high
+  let lo = fixed(ArenaLow) + FixedHalf
+  let hi = fixed(ArenaHigh) + FixedHalf
+  retreatGoal = clamp(center + away * 4'fx, fixedVec2(lo, lo), fixedVec2(hi, hi))
+  if length(retreatGoal - center) < 0.25'fx: return
   w.orderSkirmishRank(owner, bows, retreatGoal, attack = false)
   retreatTick = w.tick
 
@@ -244,7 +248,7 @@ proc mixedFormationMicro*(mixedOwner: int32, versusSoldiers: bool): proc(w: Worl
   let opponent = mixedOwner xor 1
   let forward = if mixedOwner == 0: FixedOne else: -FixedOne
   let screenX = 40.5'fx - forward * 5'fx
-  var searchX = [57.5'fx, 23.5'fx]
+  var searchX = [fixed(attackX(0)) + FixedHalf, fixed(attackX(1)) + FixedHalf]
   var opened = false
   var retreatTick = [-1'i32, -1'i32]
   var retreatGoal: array[2, FixedVec2]
@@ -320,7 +324,7 @@ proc mixedFormationMicro*(mixedOwner: int32, versusSoldiers: bool): proc(w: Worl
         if unit.state != UnitIdle: idle = false
       if idle:
         if abs(rankCenter(units).x - searchX[owner]) < 3'fx:
-          searchX[owner] = if searchX[owner] == 57.5'fx: 23.5'fx else: 57.5'fx
+          searchX[owner] = 2 * (fixed(ArenaCenter) + FixedHalf) - searchX[owner]
         let destination = fixedVec2(searchX[owner], 40.5'fx)
         w.orderSkirmishRank(owner, troops[owner][0], destination)
         w.orderSkirmishRank(owner, troops[owner][1], destination, compactRows(troops[owner][0].len))
@@ -387,12 +391,10 @@ proc archerLane(rank, count: int, centerY: int32): Fixed =
 
 proc archerLineMicro*(owner: int32, closeDuel = false): proc(w: World) {.closure.} =
   ## Orders one Archer line in the open, east-west balance arena.
-  const
-    RetreatStep = 3'i32
-    SideStep = 5'i32
+  const RetreatStep = 3'i32
   let forward = if owner == 0: 1'i32 else: -1'i32
   var
-    advanceX = if owner == 0: 56'i32 else: 23'i32
+    advanceX = attackX(owner)
     retreatX = -1'i32
     centerY = 40'i32
   result = proc(w: World) =
@@ -415,7 +417,6 @@ proc archerLineMicro*(owner: int32, closeDuel = false): proc(w: World) {.closure
     if w.tick mod 12 != 0: return
 
     let halfWidth = (archers.len.int32 - 1) div 2
-    let lastLane = archers.len.int32 - 1 - halfWidth
     var reachedRetreat = retreatX >= 0
     for rank, archer in archers:
       if closeDuel:
@@ -434,24 +435,8 @@ proc archerLineMicro*(owner: int32, closeDuel = false): proc(w: World) {.closure
         nearestMelee = min(nearestMelee, chebyshev(archer.tile, enemy.tile))
 
     if nearestMelee <= 4 and (retreatX < 0 or reachedRetreat):
-      retreatX = clamp(rearX - forward * RetreatStep, 3'i32, w.map.side - 4)
-      if retreatX < 12 or retreatX >= w.map.side - 12:
-        # Turn the retreat along open ground, keeping the same one-tile lanes.
-        var bestY = centerY
-        var bestClearance = -1'i32
-        for offset in [-SideStep, SideStep]:
-          let candidateY = clamp(centerY + offset, 12 + halfWidth, w.map.side - 4 - lastLane)
-          if candidateY == centerY: continue
-          var clearance = int32.high
-          for enemy in enemies:
-            let endLane = clamp(enemy.tile.y.int32, candidateY - halfWidth, candidateY + lastLane)
-            let dx = enemy.tile.x.int32 - retreatX
-            let dy = enemy.tile.y.int32 - endLane
-            clearance = min(clearance, dx * dx + dy * dy)
-          if clearance > bestClearance:
-            bestY = candidateY
-            bestClearance = clearance
-        centerY = bestY
+      # The back rank can fire at the boundary but cannot turn down a side lane.
+      retreatX = clamp(rearX - forward * RetreatStep, ArenaLow, ArenaHigh)
     elif nearestMelee > 5 and reachedRetreat:
       retreatX = -1
     if retreatX < 0 and enemies.len == 0:
@@ -462,7 +447,7 @@ proc archerLineMicro*(owner: int32, closeDuel = false): proc(w: World) {.closure
         if archer.tile != tile2(advanceX, centerY + rank.int32 - halfWidth):
           reachedSearchEnd = false
       if reachedSearchEnd:
-        advanceX = if advanceX == 56: 23'i32 else: 56'i32
+        advanceX = 2 * ArenaCenter - advanceX
     let goalX = if retreatX >= 0: retreatX else: advanceX
     for rank, archer in archers:
       # Spawn order gives stable lanes. Close any gaps left by casualties.

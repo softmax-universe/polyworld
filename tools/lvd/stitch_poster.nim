@@ -98,9 +98,7 @@ proc tierResult(image: Image, spec, baseResult: JsonNode, x, y: int, flipped: bo
     passed = flipped or baseResult["passed"].getBool
     tint = if passed: green else: red
     goal = spec["goal"].getStr
-    wins = baseResult["outcome_counts"].getOrDefault("A").getInt
-    wonMost = wins * 2 > baseResult["trials"].getInt
-    time = if not flipped and passed and (goal == "winA" or (goal == "surviveA" and wonMost)):
+    time = if not flipped and passed and goal == "winA":
         baseResult["median_winning_seconds"].getFloat
       else: baseResult["median_seconds"].getFloat
     seconds = $int(round(time)) & "s"
@@ -108,15 +106,12 @@ proc tierResult(image: Image, spec, baseResult: JsonNode, x, y: int, flipped: bo
       elif passed:
         case goal
         of "winA": "Beats in"
-        of "surviveA": "Outlasts"
         else: "Holds"
       else:
         case goal
         of "winA": "Win target missed"
-        of "surviveA": "Survival target missed"
         else: "Hold target missed"
     timing = if flipped: seconds & " median fight"
-      elif passed and goal == "surviveA" and wonMost: seconds & " median win"
       elif passed: seconds & " median"
       else: seconds & " median fight"
   image.posterResult(x, y, CenterWidth, RowHeight - 8, passed)
@@ -170,7 +165,6 @@ proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark: 
   image.posterResult(cx, y, CenterWidth, RowHeight - 8, passed, partial)
   let relation = case spec["goal"].getStr
     of "winA": "BEATS"
-    of "surviveA": (if showInvestment: "OUTLASTS" else: "LASTS 3 MIN")
     of "holdA": "HOLDS"
     else: "RESISTS"
   image.text(relation, cx + 10, y + 10, CenterWidth - 20, 22, white, centered = true)
@@ -248,7 +242,7 @@ proc sheetHeader(image: Image, report: JsonNode, title: string, shown: int) =
     " matchups shown · 8 seeds × 2 sides · 180s limit", Margin, y, width, 23, muted)
   image.text("RED: misses 75% at a shown level. GREEN: target met. GRAY: unmeasured.",
     Margin, y + 38, width, 21)
-  image.text("Fractions = goal successes. 3 MIN = survive 180s or win earlier.",
+  image.text("Fractions = goal successes. Field battles require elimination.",
     Margin, y + 69, width, 20, muted)
 
 proc sheetFooter(image: Image) =
@@ -378,7 +372,7 @@ proc renderTiers(report: JsonNode, root: string) =
   tiers.add renderTier([@[riders, siege, healing], @[defendGuards, attackGuards],
     @[defendCannons, attackCannons]], root, 2, "")
   let summonSubtitle = if spiderPackages.cases.anyIt(it["a"].hasKey("unlock_gold")):
-      "Army costs shown · Spell unlocks already owned · OUTLASTS means survive 180s or win"
+      "Army costs shown · Spell unlocks already owned · Summons must eliminate the opponent"
     else: ""
   tiers.add renderTier([@[spiderPackages], @[skeletonPackages], @[daemons]], root, 3,
     summonSubtitle)

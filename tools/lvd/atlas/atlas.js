@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const db = window.BATTLES, battles = db.cases, builds = db.openings.goals, all = battles.concat(builds), film = $('film');
 const groups = ['All battles','Tier I','Tier II','Tier III','Upgrades'];
+const mediaURL=(id,ext)=>'media/'+id+'.'+ext+(id.startsWith('build-')||location.protocol==='file:'?'':'?arena='+db.arenaSide);
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>';
 const fmt = n => n.toLocaleString('en-US');
 const time = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -42,8 +43,8 @@ function explain(c) {
     const spell = a.summon==='RaiseDeadSpell'?'raise '+a.deployed+' skeletons from staged corpses':a.summon==='DaemonSpell'?'summons a daemon':'summon '+a.deployed+' spiders';
     return a.count+' '+(a.count===1?'warlock':names[a.kind].toLowerCase())+' '+spell+'. '+(b.summon?packageText(b)+' '+(b.corpses?'raise ':'summon ')+label(b).toLowerCase()+'. ':'')+'Casters withdraw after casting.';
   }
-  if(id.startsWith('archers7-')) return 'The archers fire as they fall back, then sidestep at the edge of the arena. Can the soldiers close the gap?';
-  if(id.startsWith('soldiers17-')) return 'The soldiers keep attacking even when wounded. They need to catch the retreating archers or survive three minutes.';
+  if(id.startsWith('archers7-')) return 'Archers fire as they fall back. The gold line marks the edge of the arena. Can the Soldiers close the gap before the Archers eliminate them?';
+  if(id.startsWith('soldiers17-')) return 'Soldiers keep attacking even when wounded. They must corner and eliminate every Archer.';
   if(id.startsWith('healer-screen')) return 'Six soldiers screen six archers and two auto-healing Necrolytes. Watch whether the riders can break through to the back line.';
   if(a.soldiers) return 'Four archers open with a volley. Five soldiers advance to intercept the enemy while the archers fall back behind them.';
   if(a.healers) return 'Blue brings '+a.healers+' auto-healing '+(a.healers===1?'Necrolyte':'Necrolytes')+(a.healers_prepared?' at full mana':'')+'. Purple buys more '+army(b).toLowerCase()+'. '+(a.research_gold?'Blue pays to unlock Flesh Bind.':'Flesh Bind is already unlocked.');
@@ -60,7 +61,6 @@ function goalText(c){
   if(c.build)return buildGoal(c);
   const team=c.a.research?'upgraded '+army(c.a).toLowerCase():c.a.soldiers||c.a.healers?'the blue army':c.a.summon==='DaemonSpell'?'the Daemon':army(c.a).toLowerCase();
   if(c.goal==='holdA')return 'Defend the towers for 180s or win';
-  if(c.goal==='surviveA')return 'Win or survive for 180 seconds';
   return 'Win with '+team;
 }
 function flag(c){
@@ -105,7 +105,7 @@ function previewCardAt(card){
   stopPreview();previewCard=card;
   previewTimer=setTimeout(()=>{
     if(previewCard!==card||!card.isConnected)return;
-    reel.src='media/'+card.dataset.id+'.mp4';
+    reel.src=mediaURL(card.dataset.id,'mp4');
     card.querySelector('.visual').append(reel);
     reel.play().catch(()=>{});
   },450)
@@ -133,7 +133,7 @@ function gallery(){
       '<span class="bottom"><span class="blue">'+stat(c,'wA')+'</span><span class="type">'+topic(c)+'</span><span class="pink">'+stat(c,'wB')+'</span></span>'+
       '<span class="cardGoal">'+icon('target')+'<span>'+goalText(c)+'</span><strong>'+c.met+'/'+c.trials.length+'</strong></span>';
     return '<button class="card '+(c.passed?'pass':'fail')+'" data-id="'+c.id+'" aria-current="'+(selected===c)+'" aria-label="Play '+title+'. '+goalText(c)+'. '+(c.passed?'Goal met':'Goal missed')+'">'+
-      '<span class="visual"><img loading="lazy" decoding="async" src="media/'+c.id+'.png" alt=""><span class="badge">'+(c.build?'Build order':groups[c.group])+'</span><span class="flag">'+flag(c)+'</span>'+
+      '<span class="visual"><img loading="lazy" decoding="async" src="'+mediaURL(c.id,'png')+'" alt=""><span class="badge">'+(c.build?'Build order':groups[c.group])+'</span><span class="flag">'+flag(c)+'</span>'+
       '<span class="duration">'+time(Math.ceil(c.frames.length/c.fps))+'</span><span class="playmini">'+icon('play')+'</span></span>'+
       '<span class="cardbody">'+main+'</span></button>';
   }).join('');
@@ -188,15 +188,14 @@ function pick(c,autoplay=false,scroll=false,save=true){
   if(!c.build)setMoment(c);
   if(save&&location.hash!=='#'+c.id)history.pushState(null,'','#'+c.id);
   film.pause(); pending=null;
-  const src='media/'+c.id;
-  film.poster=src+'.png'; film.src=src+'.mp4'; film.load(); film.playbackRate=Number($('speed').value);
+  film.poster=mediaURL(c.id,'png'); film.src=mediaURL(c.id,'mp4'); film.load(); film.playbackRate=Number($('speed').value);
   film.setAttribute('aria-label',c.build?'Build order for '+c.title:label(c.a)+' versus '+label(c.b)+'. '+explain(c));
-  $('download').href=src+'.mp4';$('download').download=c.id+'.mp4';
+  $('download').href=film.src;$('download').download=c.id+'.mp4';
   if(c.build){
     renderBuild(c);
   }else{
   $('details').innerHTML=icon('data')+'Trial breakdown'+icon('arrow');
-  $('context').innerHTML=groups[c.group]+' <i></i> '+topic(c);
+  $('context').innerHTML=groups[c.group]+' <i></i> '+topic(c)+' <i></i> '+db.arenaSide+'×'+db.arenaSide;
   let left=shorthand(c.a),right=shorthand(c.b);
   if(c.a.research){left=cardname(c.a);right=cardname(c.b)}
   $('title').innerHTML=left+' <em>vs</em> '+right;
@@ -262,12 +261,12 @@ function modal(title,html){
   $('dialog').showModal();$('dialog').scrollTop=0;
 }
 function explainMethod(){
-  modal('How it works','<h3>Counter chart</h3><p>Results arrows point from the side that won at least 75% of trials toward its opponent. Goals show which side the rule asks to win, hold or survive. Two arrowheads mean different army sizes favor opposite sides. A dotted line without an arrow means neither side reached the win threshold. Select a pair to check the armies, costs and videos. Mixed groups and upgrades cannot establish a direct counter. Summons fight after their casters withdraw.</p>'+
-    '<h3>Read the recording</h3><p>A green check and border mean the recorded trial met the goal. A red cross and border mean it missed. The filter follows the recording. Blue is the side being tested. A win requires eliminating the opposing force. Holding allows a draw or timeout. Survival requires a win or at least one survivor after 180 seconds.</p>'+
+  modal('How it works','<h3>Counter chart</h3><p>Results arrows point from the side that won at least 75% of trials toward its opponent. Goals show which side the rule asks to win or hold. Two arrowheads mean different army sizes favor opposite sides. A dotted line without an arrow means neither side reached the win threshold. Select a pair to check the armies, costs and videos. Mixed groups and upgrades cannot establish a direct counter. Summons fight after their casters withdraw.</p>'+
+    '<h3>Read the recording</h3><p>A green check and border mean the recorded trial met the goal. A red cross and border mean it missed. The filter follows the recording. Blue is the side being tested. A win requires eliminating the opposing force. Holding allows a draw or timeout. Field battles take place in a '+db.arenaSide+' × '+db.arenaSide+' arena. The gold line marks the boundary. A timeout never counts as a field win.</p>'+
     '<h3>Compare all 16 trials</h3><p>Each battle has one video, the first trial with seed 1 and blue on the left. The bars cover eight seeds played from both sides. Each segment is a blue win, purple win or a gray draw or timeout. The separate sample result requires 12 of 16 trials to meet the tier goal. A single recording can differ from that result.</p>'+
     '<h3>Upgrade comparisons</h3><p>The ten cells use the army sizes from the upgrade poster. Upgraded units face extra troops of similar cost. Nine wins are needed for a majority. The two Rider speed comparisons show the change in speed alongside the fight, with no overall win threshold. Costs count one wood as half a gold.</p>'+
     '<h3>Build orders</h3><p>These are the fastest completed openings among the poster’s shortlisted one- and two-Hall plans replayed on Battle Map, seed 42, with an idle opponent. Click a step to pause there. Show completions to see when training, research and construction finish. Times use the game clock.</p>'+
-    '<p>Space pauses the video. Arrow keys seek. F toggles fullscreen.</p><a href="battles.csv?v=2" download>Download '+fmt(battles.length*db.seeds*2)+' trials as CSV ↓</a>');
+    '<p>Space pauses the video. Arrow keys seek. F toggles fullscreen.</p><a href="battles.csv?v=4" download>Download '+fmt(battles.length*db.seeds*2)+' trials as CSV ↓</a>');
 }
 function breakdown(){
   if(selected.build){buildDetails(selected);return}
@@ -278,7 +277,7 @@ function breakdown(){
     text+='<p><span class="'+color+'">'+label(armyData)+'</span> '+(armyData.research?' · '+armyData.research:'')+(armyData.summon?' · '+packageText(armyData):'')+'<br>'+resourceTotal(armyData)+'</p>';
   }
   text+='<h3>'+c.met+' of '+c.trials.length+' trials met the goal</h3><p>'+goalText(c)+'. Blue won '+c.wA+', purple won '+c.wB+', and '+c.other+' ended without a winner. The highlighted row is the recorded battle.'+(c.healed?' Healers restored '+fmt(c.healed)+' HP in this recording.':'')+'</p>';
-  text+='<table><thead><tr><th>Seed</th><th>Blue starts</th><th>Outcome</th><th>Time</th><th>Left¹</th><th>Goal</th></tr></thead><tbody>'+c.trials.map(r=>'<tr class="'+(r===t?'active':'')+'"><td>'+r[0]+'</td><td>'+(r[1]?'Right':'Left')+'</td><td class="'+(r[2]==='A'?'blue':r[2]==='B'?'pink':'')+'">'+outcome(r[2])+'</td><td>'+r[3].toFixed(2)+'s</td><td>'+r[4]+' / '+r[5]+'</td><td>'+(r[6]?'Yes':'No')+'</td></tr>').join('')+'</tbody></table><p>¹ Surviving units or towers, blue / purple. Time is measured in simulation seconds.</p><a href="media/'+c.id+'.mp4" download>Download this battle ↓</a>';
+  text+='<table><thead><tr><th>Seed</th><th>Blue starts</th><th>Outcome</th><th>Time</th><th>Left¹</th><th>Goal</th></tr></thead><tbody>'+c.trials.map(r=>'<tr class="'+(r===t?'active':'')+'"><td>'+r[0]+'</td><td>'+(r[1]?'Right':'Left')+'</td><td class="'+(r[2]==='A'?'blue':r[2]==='B'?'pink':'')+'">'+outcome(r[2])+'</td><td>'+r[3].toFixed(2)+'s</td><td>'+r[4]+' / '+r[5]+'</td><td>'+(r[6]?'Yes':'No')+'</td></tr>').join('')+'</tbody></table><p>¹ Surviving units or towers, blue / purple. Time is measured in simulation seconds.</p><a href="'+mediaURL(c.id,'mp4')+'" download>Download this battle ↓</a>';
   modal('Trial breakdown',text);
 }
 function fullscreen(){

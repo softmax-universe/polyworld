@@ -29,7 +29,7 @@ import statistics
 import sys
 from pathlib import Path
 
-from balance_rules_report import army_outlasts, mirrored_interval, seed_uncertainty
+from balance_rules_report import mirrored_interval, seed_uncertainty
 
 
 NAMES = {"Soldiers": "soldiers", "Archers": "archers", "Riders": "riders",
@@ -37,7 +37,7 @@ NAMES = {"Soldiers": "soldiers", "Archers": "archers", "Riders": "riders",
          "Necrolytes": "healers", "GuardTowers": "guard towers", "CannonTowers": "cannon towers"}
 SUMMONS = {"SpidersSpell": ("spiders", 4), "DaemonSpell": ("daemon", 1),
            "RaiseDeadSpell": ("skeletons", 3)}
-GOALS = {"winA": "BEATS", "surviveA": "OUTLASTS 180s", "holdA": "HOLDS AGAINST", "nonLossA": "IS NOT DEFEATED BY"}
+GOALS = {"winA": "BEATS", "holdA": "HOLDS AGAINST", "nonLossA": "IS NOT DEFEATED BY"}
 POSTER_LINKS = (
     '<p><a href="poster-tier-1.png">Tier 1 battle poster</a> · '
     '<a href="poster-tier-2.png">Tier 2 battle poster</a> · '
@@ -89,8 +89,6 @@ def success(row, goal):
         return row["outcome"] == "A"
     if goal in {"holdA", "nonLossA"}:
         return row["outcome"] != "B"
-    if goal == "surviveA":
-        return army_outlasts(row)
     raise ValueError(f"Unknown goal {goal}")
 
 
@@ -315,8 +313,8 @@ def render_html(report):
         f'<p>{revision_summary(report)} · {battles:,} active battles · {cells} matchup cells</p>',
         '<p><a href="rules-table.html">Balance rules</a> · <a href="poster.png">Archived combined poster</a> · <a href="battles.csv">Raw battles</a> · <a href="rules.json">Rule definitions</a> · <a href="report.json">Validated results</a></p>',
         '<details class="note"><summary>Test conditions and scoring</summary>',
-        '<p>Fixed open-field formations use eight seeds and both faction assignments. The arena excludes new production, reinforcements and tower repairs. Auto Heal, archer kiting and catapult dodging are enabled. Summoners cast once at full mana and leave.</p>',
-        '<p>PASS means at least 75% observed success. “Uncertain” marks an interval that crosses 75%. A hold permits a draw or timeout. A survival target requires 180 seconds or a win. A win requires elimination.</p>',
+        '<p>Fixed formations fight in a 19×19 arena across eight seeds and both faction assignments. The arena excludes new production, reinforcements and tower repairs. Auto Heal, archer kiting and catapult dodging are enabled. Summoners cast once at full mana and leave.</p>',
+        '<p>PASS means at least 75% observed success. “Uncertain” marks an interval that crosses 75%. A hold permits a draw or timeout. A win requires elimination.</p>',
         '<p>Wood counts as half gold. Existing infrastructure and research are included only where a matchup explicitly charges for them. U0/U1/U2 refer to passive upgrades.</p>',
         '<p>Displayed Tier 3 matches use fixed formations and current fielded-army prices. One-time spell unlocks are already owned and listed separately.</p>',
         '</details>']

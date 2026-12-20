@@ -29,7 +29,14 @@ and run just the last command. Open `site/index.html#counters` or run
 and Chrome available. The chart groups direct tier tests by the units that
 fight, with separate recordings for each budget. Mixed formations and upgrades
 do not establish counters. The Results layer uses the tier threshold on wins,
-while Goals follows the test's declared objective, including survival and holds.
+while Goals follows the test's objective of elimination or tower defense.
+
+Battle trials use a 19×19 walkable field centered on tile 40. The dark margin
+and gold line in recordings mark the actual movement boundary. Archers can
+fire while retreating until they reach the edge. Summoners leave the board
+after casting. After six seconds without a change in army HP, idle fighters
+sweep back across the middle to regain contact. Only tower defenses can pass
+with a draw or a timeout. Build orders retain their original map.
 
 The tier layouts and the upgrade break-even poster define the battle list.
 The first CSV covers the three tiers. The second uses the upgrade poster’s

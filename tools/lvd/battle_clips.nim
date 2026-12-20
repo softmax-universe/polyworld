@@ -6,7 +6,7 @@ import polyworld/[characters, chargen, pathing, shadows, quadterrain, toon]
 import polyworld/assets as sharedAssets
 import ../../games/light_vs_dark/[appearances, assets, buildings, groves]
 import ../../games/light_vs_dark/tests/trafficfixture
-import balance_rules, build_order_sim, render_armies
+import arena_bounds, balance_rules, build_order_sim, render_armies
 
 const
   W = 960
@@ -28,6 +28,28 @@ proc xyz(p: FixedVec2, height = 0'f): Vec3 =
 proc screen(matrix: Mat4, point: Vec3): Vec2 =
   let clip = matrix * vec4(point.x, point.y, point.z, 1)
   vec2((clip.x / clip.w + 1) * W.float32 / 2, (1 - clip.y / clip.w) * H.float32 / 2)
+
+proc paintBoundary(im: Image, vp: Mat4) =
+  ## Project tile edges, not tile centers, so the line follows the visible field.
+  const
+    lo = (ArenaLow - ArenaCenter).float32
+    hi = (ArenaHigh + 1 - ArenaCenter).float32
+  let ctx = newContext(im)
+  ctx.beginPath()
+  for i, point in [vec3(lo, 0, lo), vec3(hi, 0, lo), vec3(hi, 0, hi), vec3(lo, 0, hi)]:
+    let p = screen(vp, point)
+    if i == 0: ctx.moveTo(p.x, p.y)
+    else: ctx.lineTo(p.x, p.y)
+  ctx.closePath()
+  ctx.strokeStyle = color(0.11, 0.09, 0.05, 0.75)
+  ctx.lineWidth = 5
+  ctx.stroke()
+  ctx.strokeStyle = color(1, 0.85, 0.54, 0.94)
+  ctx.lineWidth = 2
+  ctx.stroke()
+  ctx.rect(-1, -1, W + 2, H + 2)
+  ctx.fillStyle = color(0.035, 0.05, 0.09, 0.72)
+  ctx.fill(EvenOdd)
 
 proc paintBars(im: Image, vp: Mat4, marks: seq[Marker], extent: float32) =
   let width = clamp(int(124 / extent), 9, 24)
@@ -237,6 +259,7 @@ proc capture(source, output: string, chosen: seq[string], openings: bool) =
       scene.finishCharacters()
       glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, frame.data[0].addr)
       frame.flipVertical()
+      if not openings: frame.paintBoundary(vp)
       frame.paintShots(vp, world)
       frame.paintBars(vp, marks, h)
       if not preview and world.tick >= (if openings: ticks else: ticks * 2 div 5):
@@ -269,7 +292,9 @@ proc capture(source, output: string, chosen: seq[string], openings: bool) =
     moveFile(path & ".part.mp4", path & ".mp4")
     let video = %*{"fps": Fps, "stride": stride, "frames": history}
     if openings: video["state"] = goal["run"]["finalStateHash"]
-    else: video["row"] = %row
+    else:
+      video["row"] = %row
+      video["arenaSide"] = %ArenaSide
     writeFile(path & ".json", $video)
     echo label, " ", frames, " frames at ", stride, "x"
     flushFile(stdout)

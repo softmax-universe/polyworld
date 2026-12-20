@@ -59,17 +59,7 @@ class BalanceUncertaintyTests(unittest.TestCase):
         self.assertEqual(result["timeouts"], 1)
         self.assertEqual(result["criterion"], "wins")
 
-    def test_soldier_survival_requires_the_full_limit_or_an_early_win(self):
-        for outcome, seconds, a, b, expected in [
-                ("timeout", 180, 2, 1, True),
-                ("B", 45, 0, 3, True),
-                ("timeout", 179.99, 2, 1, False),
-                ("A", 70, 1, 0, False),
-                ("draw", 180, 0, 0, False)]:
-            self.assertEqual(REPORT.soldiers_outlast_archers(dict(outcome=outcome,
-                             seconds=str(seconds), left_a=str(a), left_b=str(b))), expected)
-
-    def test_mixed_survival_is_scored_separately_against_both_pure_types(self):
+    def test_mixed_armies_require_wins_against_both_pure_types(self):
         groups = {}
         for opponent, outcome in [("Soldiers", "timeout"), ("Archers", "B")]:
             rows = cell([(outcome, outcome)])
@@ -79,11 +69,11 @@ class BalanceUncertaintyTests(unittest.TestCase):
             groups[("mixed-army", opponent)] = rows
         results = [r for r in REPORT.summarize(groups) if r["rule"].startswith("Mixed")]
         self.assertEqual(len(results), 2)
-        self.assertEqual([r["rate"] for r in results], [1, 0])
-        self.assertEqual([r["status"] for r in results], ["Pass", "Fail"])
-        self.assertTrue(all(r["criterion"] == "survival successes" for r in results))
+        self.assertEqual([r["rate"] for r in results], [0, 0])
+        self.assertEqual([r["status"] for r in results], ["Fail", "Fail"])
+        self.assertTrue(all(r["criterion"] == "wins" for r in results))
 
-    def test_only_two_and_three_times_soldiers_get_survival_credit(self):
+    def test_soldiers_must_win_at_two_and_three_times_cost(self):
         groups = {}
         for multiple in [1, 2, 3]:
             rows = cell([("timeout", "timeout"), ("B", "A")])
@@ -98,9 +88,9 @@ class BalanceUncertaintyTests(unittest.TestCase):
         self.assertEqual(summary[0]["rate"], .25)
         self.assertEqual(summary[0]["criterion"], "wins")
         for result in summary[1:3]:
-            self.assertEqual(result["rate"], .75)
-            self.assertEqual(result["criterion"], "survival successes")
-            self.assertEqual(result["status"], "Pass")
+            self.assertEqual(result["rate"], .25)
+            self.assertEqual(result["criterion"], "wins")
+            self.assertEqual(result["status"], "Fail")
             self.assertEqual(result["timeouts"], 2)
 
     def test_tech_stages_are_separate_from_passive_upgrade_levels(self):

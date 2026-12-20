@@ -2,7 +2,7 @@
 ## The page and generated media belong under tmp/. See battle_clips.md.
 import std/[json, os, sets, strutils, tables]
 import ../../games/light_vs_dark/[content, versions]
-import upgrade_poster_rows
+import arena_bounds, upgrade_poster_rows
 
 const
   Docs = "docs/lvd-balance"
@@ -35,12 +35,10 @@ proc supplements(): JsonNode =
       test["speedAfter"] = spec["speedAfter"]
     result["cases"].add test
 
-func meets*(goal, outcome: string, leftA, leftB: int, duration: float): bool =
+func meets*(goal, outcome: string): bool =
   case goal
   of "winA": outcome == "A"
   of "holdA", "nonLossA": outcome != "B"
-  of "surviveA": leftA > 0 and ((outcome == "A" and leftB == 0) or
-    (outcome == "timeout" and duration >= 180))
   else: raise newException(ValueError, "Unknown battle goal " & goal)
 
 proc describeArmy(army: JsonNode, row: Table[string, string], side: string): JsonNode =
@@ -117,7 +115,7 @@ proc catalog*(root: string): JsonNode =
       let key = spec["id"].getStr
       doAssert key notin specs
       specs[key] = spec
-  result = %*{"version": ReplayGameVersion, "tickRate": TickRate, "seeds": seeds,
+  result = %*{"version": ReplayGameVersion, "tickRate": TickRate, "seeds": seeds, "arenaSide": ArenaSide,
     "target": manifest["pass_rate"], "cases": []}
   for key, spec in specs:
     let goal = spec["goal"].getStr
@@ -129,6 +127,7 @@ proc catalog*(root: string): JsonNode =
         path = root / "site" / "media" / label
         movie = parseFile(path & ".json")
       doAssert getFileSize(path & ".mp4") > 0 and getFileSize(path & ".png") > 0
+      doAssert movie["arenaSide"].getInt == ArenaSide, "Wrong arena for " & label
       var
         trials = newJArray()
         pairs: HashSet[(int, int)]
@@ -152,7 +151,7 @@ proc catalog*(root: string): JsonNode =
         doAssert seed in 1..seeds and mirror in 0..1 and (seed, mirror) notin pairs
         pairs.incl (seed, mirror)
         doAssert outcome in ["A", "B", "draw", "timeout"]
-        trials.add %*[seed, mirror, outcome, duration, a, b, meets(goal, outcome, a, b, duration)]
+        trials.add %*[seed, mirror, outcome, duration, a, b, meets(goal, outcome)]
         if seed == 1 and mirror == 0:
           doAssert line == movie["row"].getStr, "Stale movie for " & label
           item["a"] = describeArmy(spec["a"], data, "a")

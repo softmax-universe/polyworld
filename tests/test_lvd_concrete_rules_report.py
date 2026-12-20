@@ -57,14 +57,12 @@ class ConcreteRulesTest(unittest.TestCase):
     def test_timeout_only_passes_the_correct_goals(self):
         row = dict(outcome="timeout", seconds="180", left_a="1", left_b="1")
         self.assertFalse(report.success(row, "winA"))
-        for goal in ["holdA", "nonLossA", "surviveA"]:
+        for goal in ["holdA", "nonLossA"]:
             self.assertTrue(report.success(row, goal))
-        row["seconds"] = "60"
-        self.assertFalse(report.success(row, "surviveA"))
+        with self.assertRaises(ValueError):
+            report.success(row, "surviveA")
         row.update(outcome="A", seconds="40", left_b="0")
-        self.assertTrue(report.success(row, "surviveA"))
-        row["left_a"] = "0"
-        self.assertFalse(report.success(row, "surviveA"))
+        self.assertTrue(report.success(row, "winA"))
 
     def fixture(self):
         manifest = dict(seeds=8, pass_rate=.75)
@@ -88,7 +86,7 @@ class ConcreteRulesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 report.summarize(case, broken, 0, manifest)
 
-    def test_mixed_rules_accept_survival_without_requiring_a_win(self):
+    def test_mixed_rules_require_elimination(self):
         manifest = json.loads((TOOLS / "balance_rules.json").read_text())
         cases = [c for c in manifest["cases"] if c["id"].startswith("mixed-vs-")]
         self.assertEqual(len(cases), 2)
@@ -97,7 +95,7 @@ class ConcreteRulesTest(unittest.TestCase):
             for row in rows:
                 row.update(outcome="timeout", seconds="180", left_a="1", left_b="3")
             result = report.summarize(case, rows, 0, manifest)
-            self.assertTrue(result["passed"])
+            self.assertFalse(result["passed"])
             self.assertEqual(result["outcome_counts"], {"timeout": 16})
             for row in rows:
                 row["seconds"] = "179.99"
@@ -144,6 +142,8 @@ class ConcreteRulesTest(unittest.TestCase):
         self.assertEqual(healer_rule["case_ids"], ["healer5-soldiers", "healer5-archers"])
 
     def test_summon_deployments_use_current_costs_and_fixed_opponents(self):
+        manifest = json.loads((TOOLS / "balance_rules.json").read_text())
+        goals = {c["id"]: c["goal"] for c in manifest["cases"]}
         evidence = json.loads((EXPORT / "report.json").read_text())
         cases = {case["id"]: case for case in evidence["cases"]}
         rules = report.render_rule_table(evidence)
@@ -157,7 +157,7 @@ class ConcreteRulesTest(unittest.TestCase):
                     self.assertNotIn("budget_gold_equivalent", case)
                     self.assertEqual(case["a"]["equivalent"], cost)
                     self.assertEqual(case["a"]["unlock_gold"], unlock)
-                    self.assertEqual(case["goal"], "surviveA" if opponent == "archers" else "winA")
+                    self.assertEqual(goals[case["id"]], "winA")
                     self.assertEqual(case["b"]["count"], count)
                     self.assertIn(case["id"], active)
                     self.assertIn(case["id"], rules)

@@ -28,7 +28,7 @@
       "upgrade_levels": [
         0
       ],
-      "note": "In an unobstructed arena, the archers fall back together in one-tile lanes and sidestep when they reach the edge. They fire on the move. 7 archers cost 3,325 gold-equivalent; 8 soldiers cost 3,200. Nine-soldier sensitivity below.",
+      "note": "Archers fall back in one-tile lanes until they reach the arena edge. They fire on the move. 7 archers cost 3,325 gold-equivalent; 8 soldiers cost 3,200. Nine-soldier sensitivity below.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -61,7 +61,7 @@
     {
       "id": "soldiers17-archers7",
       "section": "Field combat",
-      "title": "Soldiers outlast archers",
+      "title": "Soldiers beat archers",
       "formation": "lines",
       "a": {
         "kind": "Soldiers",
@@ -71,11 +71,11 @@
         "kind": "Archers",
         "count": 7
       },
-      "goal": "surviveA",
+      "goal": "winA",
       "upgrade_levels": [
         0
       ],
-      "note": "The armies close from just outside bow range. Soldiers keep attacking when wounded. Archers kite as a line. Soldiers must survive 180 seconds or win earlier.",
+      "note": "The armies close from just outside bow range. Soldiers keep attacking when wounded. Archers kite as a line. Soldiers must eliminate every Archer.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -707,7 +707,7 @@
     {
       "id": "mixed-vs-soldiers",
       "section": "Healing and mixed armies",
-      "title": "Mixed army outlasts pure soldiers for 3 minutes",
+      "title": "Mixed army beats pure soldiers",
       "formation": "lines",
       "a": {
         "kind": "Archers",
@@ -718,11 +718,11 @@
         "kind": "Soldiers",
         "count": 10
       },
-      "goal": "surviveA",
+      "goal": "winA",
       "upgrade_levels": [
         0
       ],
-      "note": "Mixed Archers open with a volley, then kite behind the Soldier line as it intercepts. Soldiers keep attacking when wounded. The mixed army must survive 180 seconds or win earlier.",
+      "note": "Mixed Archers open with a volley, then kite behind the Soldier line as it intercepts. Soldiers keep attacking when wounded. The mixed army must eliminate the opposing force.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -731,7 +731,7 @@
     {
       "id": "mixed-vs-archers",
       "section": "Healing and mixed armies",
-      "title": "Mixed army outlasts pure archers for 3 minutes",
+      "title": "Mixed army beats pure archers",
       "formation": "lines",
       "a": {
         "kind": "Archers",
@@ -742,11 +742,11 @@
         "kind": "Archers",
         "count": 8
       },
-      "goal": "surviveA",
+      "goal": "winA",
       "upgrade_levels": [
         0
       ],
-      "note": "Mixed Archers lead with the first volley, then the Soldier line advances to pressure enemy Archers. The mixed army must survive 180 seconds or win earlier.",
+      "note": "Mixed Archers lead with the first volley, then the Soldier line advances to pressure enemy Archers. The mixed army must eliminate the opposing force.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -1379,11 +1379,11 @@
         "kind": "Archers",
         "count": 9
       },
-      "goal": "surviveA",
+      "goal": "winA",
       "upgrade_levels": [
         0
       ],
-      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Success means at least one summon survives 180 seconds or wins earlier.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. The summons must eliminate every Archer.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
@@ -1404,11 +1404,11 @@
         "kind": "Archers",
         "count": 9
       },
-      "goal": "surviveA",
+      "goal": "winA",
       "upgrade_levels": [
         0
       ],
-      "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw. Success means at least one summon survives 180 seconds or wins earlier.",
+      "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw. The summons must eliminate every Archer.",
       "poster": true,
       "tier_only": true,
       "rule": "skeleton-summoners",
@@ -2393,7 +2393,7 @@
     },
     {
       "id": "soldiers-double",
-      "title": "Double-spending soldiers survive 3 minutes",
+      "title": "Double-spending soldiers beat archers",
       "aggregation": "all"
     },
     {
@@ -2443,12 +2443,12 @@
     },
     {
       "id": "mixed-soldiers",
-      "title": "Mixed armies outlast pure soldiers for 3 minutes",
+      "title": "Mixed armies beat pure soldiers",
       "aggregation": "all"
     },
     {
       "id": "mixed-archers",
-      "title": "Mixed armies outlast pure archers for 3 minutes",
+      "title": "Mixed armies beat pure archers",
       "aggregation": "all"
     },
     {

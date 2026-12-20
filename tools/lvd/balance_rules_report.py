@@ -15,22 +15,6 @@ from pathlib import Path
 MIN_WIN_RATE = 0.75
 EXCLUDED_COMBAT_FORCES = {"Mages", "Necrolytes"}
 EXCLUDED_COMBAT_STATS = {"MageUnit", "ClericUnit"}
-SURVIVAL_SECONDS = 180
-
-
-def army_outlasts(row, side="a"):
-    """A survivor at 180 seconds or an earlier elimination victory passes."""
-    other = "b" if side == "a" else "a"
-    if int(row["left_" + side]) <= 0:
-        return False
-    if row["outcome"] == side.upper() and int(row["left_" + other]) == 0:
-        return True
-    return row["outcome"] == "timeout" and float(row["seconds"]) >= SURVIVAL_SECONDS
-
-
-def soldiers_outlast_archers(row):
-    """A = archers, B = soldiers. Early elimination or 180s survival passes."""
-    return army_outlasts(row, "b")
 
 
 def normalize_upgrade_terms(row):
@@ -176,8 +160,8 @@ def load(path, balanced_within_rule=True):
 def summarize(groups):
     definitions = [
         ("Archers beat soldiers at equal cost", "archers-soldiers", lambda r: r["label"].startswith("1x-"), "A"),
-        ("Soldiers at 2x cost outlast archers for 3 minutes", "archers-soldiers", lambda r: r["label"].startswith("2x-"), "outlast"),
-        ("Soldiers at 3x cost outlast archers for 3 minutes", "archers-soldiers", lambda r: r["label"].startswith("3x-"), "outlast"),
+        ("Soldiers at 2x cost beat archers", "archers-soldiers", lambda r: r["label"].startswith("2x-"), "B"),
+        ("Soldiers at 3x cost beat archers", "archers-soldiers", lambda r: r["label"].startswith("3x-"), "B"),
         ("Soldiers, archers and riders beat catapults at cost", "units-catapult", lambda r: True, "A"),
         ("Catapults beat towers worth 2x their cost", "siege-towers", lambda r: "-x0-" in r["label"], "A"),
         ("Towers hold against non-siege at equal cost", "units-towers", lambda r: "-x1-" in r["label"], "hold"),
@@ -189,8 +173,8 @@ def summarize(groups):
         ("Upgrades beat extra units at army size 30", "upgrade-value", lambda r: "-n30-" in r["label"], "A"),
         ("Riders beat archers at equal cost", "riders-archers", lambda r: True, "A"),
         ("Base riders cannot beat fully upgraded archers at total cost", "upgraded-archers-base-riders", lambda r: True, "not-B"),
-        ("Mixed soldiers/archers outlast pure soldiers for 3 minutes", "mixed-army", lambda r: r["b"] == "Soldiers", "outlast-A"),
-        ("Mixed soldiers/archers outlast pure archers for 3 minutes", "mixed-army", lambda r: r["b"] == "Archers", "outlast-A"),
+        ("Mixed soldiers/archers beat pure soldiers", "mixed-army", lambda r: r["b"] == "Soldiers", "A"),
+        ("Mixed soldiers/archers beat pure archers", "mixed-army", lambda r: r["b"] == "Archers", "A"),
         ("Spiders beat most conventional types at equal numbers", "spider-numbers", lambda r: True, "A"),
         ("Four full-mana mages + Spider research beat conventional armies at cost", "spider-summoners", lambda r: r.get("mage_start_mana") == "255" and float(r["cost_b"]) <= float(r["cost_a"]), "A"),
         ("One daemon summoner beats equal-cost spider summoners", "daemon-spiders", lambda r: float(r["cost_b"]) <= float(r["cost_a"]), "A"),
@@ -202,8 +186,6 @@ def summarize(groups):
         def success(r):
             if goal == "hold": return r["outcome"] != "A"
             if goal == "not-B": return r["outcome"] != "B"
-            if goal == "outlast": return soldiers_outlast_archers(r)
-            if goal == "outlast-A": return army_outlasts(r)
             return r["outcome"] == goal
         count = sum(len(rs) for rs in cells)
         met = sum(sum(map(success, rs)) / len(rs) >= MIN_WIN_RATE for rs in cells)
@@ -220,7 +202,7 @@ def summarize(groups):
             passing_types = sum(all(values) for values in by_type.values())
             status = "Pass" if passing_types > len(by_type) / 2 else "Partial" if passing_types else "Fail"
         result.append(dict(rule=title, status=status, met=met, cells=len(cells), rate=rate,
-                           criterion="holds" if goal == "hold" else "non-losses" if goal == "not-B" else "survival successes" if goal in {"outlast", "outlast-A"} else "wins",
+                           criterion="holds" if goal == "hold" else "non-losses" if goal == "not-B" else "wins",
                            battles=count, timeouts=timeouts, uncertain_cells=uncertain,
                            case_rate_min=min(cell_rates) if cell_rates else None,
                            case_rate_max=max(cell_rates) if cell_rates else None,
@@ -257,14 +239,13 @@ def main():
              "<p><strong>Progression guideline:</strong> reaching higher tech should require meaningful building and research investment and reward that investment. Combat after a path is unlocked and the full cost of reaching it are separate comparisons. The current skirmishes measure the former, charging named spell research where specified; they do not establish economic payback for a complete tech-up. The unlock-cost table records actual prerequisites without inventing new in-game gates.</p>",
              "<p>Open field; 24-tile approach; actual attack, movement, mana, cooldown, fog, misses, projectiles, splash and catapult dodging. Archers kite visible melee and close inside catapult minimum range. Riders accelerate through the approach normally. Mixed formations start with soldiers two tiles ahead of archers, then use ordinary soldier attack-move and the same archer controller. No coordinated formation-holding micro is added.</p>",
              "<p>Both side assignments are run for each independent seed. Battles end after elimination or <strong>180 simulation seconds (3 minutes)</strong>. A timeout is never an elimination win. Tower holds and the base-rider non-loss condition explicitly count failure to breach/defeat, with timeouts still shown separately. Adjacent whole-unit counts bracket nonintegral purchase budgets. Army sizes vary by rule; passive upgrade levels 0/1/2 are tested.</p>",
-             "<p><strong>Archer/soldier rules:</strong> at equal purchase cost, archers must eliminate the soldiers within 180 seconds; merely kiting until timeout does not pass. At 2x or 3x soldier spending, the soldiers instead pass by surviving to 180 seconds with at least one soldier alive, or by eliminating the archers earlier while retaining a survivor. A 180-second timeout counts as a survival success for those two rules, while remaining a timeout in all raw win/loss tables. Mutual elimination and premature timeouts do not pass.</p>",
-             "<p><strong>Mixed-army rules:</strong> mixed soldiers/archers must survive for 180 seconds against each pure army, with at least one mixed-army unit still alive, or eliminate the enemy earlier while retaining a survivor. Either troop type can be the survivor. The goal does not require an elimination win; premature timeouts, destruction of the mixed force and mutual elimination fail.</p>",
+             "<p>At equal purchase cost, archers must eliminate the soldiers. At 2x or 3x soldier spending, soldiers must eliminate the archers. Mixed armies must defeat each pure army. Timeouts and draws fail these goals.</p>",
              "<p><strong>Rider/tower rule:</strong> riders spending about twice the completed tower force's purchase cost should destroy both Guard Tower and Cannon Tower armies within 180 seconds. Mere survival does not pass. Both army sizes, all passive upgrade levels and the adjacent whole-unit budget counts are tested. This target is scored separately so other non-siege wins cannot hide a rider failure. Mages are excluded; their role is summoning infrastructure.</p>",
              "<p>Pass means every tested cell reaches 75% for its stated criterion; partial means some cells do; fail means none do. The equal-number spider rule instead requires a majority of enemy unit types (at least 3 of 4) to meet 75% at every tested upgrade level. These are diagnostic soft targets, not universal game-win guarantees. Small mismatches around an indivisible unit price are visible in the detailed costs.</p>",
              "<p>Win rates show ± one <strong>standard error (SE), in percentage points</strong>. SD measures variation across independent seeds; SE = SD / sqrt(number of seeds) measures uncertainty in the mean. Mirrored games share a seed and are averaged before computing SD/SE. The summary keeps the same seed together across every matchup, so hundreds of related trials do not falsely imply hundreds of independent samples. Summary uncertainty describes repeat seeds for this fixed catalog; the separate matchup range shows differences across tech, units and sizes.</p>",
              '<p>Each detailed matchup also has a conservative <strong>95% confidence interval</strong>. We average exact 97.5% binomial bounds for the two side assignments; the Bonferroni construction allows correlation between mirrors. These are individual-matchup intervals, not simultaneous confidence across all matchups. <a href="https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/propconf.htm">Exact binomial method</a>. At 0% or 100%, observed SD/SE can be zero; the confidence interval still shows limited evidence. “Uncertain at 75%” means that interval crosses the target; status remains an observed-score label.</p>',
              "<p>Pure combat comparisons cover soldiers, archers, riders, catapults and armed towers. Mages and Necrolytes are excluded as pure armies and from pure upgrade/damage-progression tests. Necrolytes appear only as added healers. Mages enter only explicit spider/daemon summoning studies. Primary healer comparisons have Auto Heal enabled and healing unlocked. Heal-off support rows are separate diagnostic controls. Fresh mana is 85. Healing research is a sunk cost except in the first-unlock rule for large armies: 35 archers + 7 healers and 50 archers + 10 healers, charging the recorded healing unlock price once plus every healer's purchase cost against an archer-only army. The former small-army first-unlock diagnostic is excluded. Repeat budgets may differ between rule suites; exact counts are shown in the matchup tables. Ordinary army costs exclude production buildings, queue time and existing passive research. Upgrade-value tests charge the newly purchased research and give both sides the previous level of that category. Other categories remain at zero in those tests. Workers, repairs and tower support armies are outside this audit.</p>",
-             "<p><strong>Spider rule:</strong> four mages plus one-time Spider research are budgeted from current engine prices (recorded per row in the detail table). The rule uses the largest conventional army within that budget; the next whole-unit count above budget is a separate sensitivity check. Full-mana mages start at 255 and initially summon 16 spiders; fresh 85-mana controls initially summon four. Mages cast exactly once before combat, hold fire, then withdraw toward their own arena edge. They do not stay, reinforce, or participate in combat. Spiders attack-move; enemy archers use the standard kiting policy. Actual mana regeneration, summon decay, collision, dodging and spell-order resets apply. Only the summoned forces count toward elimination: losing every summon is an immediate loss even when the mage survives. Withdrawn mages never turn a defeated summon army into a timeout. Historical results with mages following and resummoning are excluded. Equal-number 4-spider vs 4-unit tests are separate and do not assign a purchase price to a free summon. Poison, accumulated pre-battle armies of summons and new production buildings are not bundled into this rule.</p>",
+             "<p><strong>Spider rule:</strong> four mages plus one-time Spider research are budgeted from current engine prices (recorded per row in the detail table). The rule uses the largest conventional army within that budget; the next whole-unit count above budget is a separate sensitivity check. Full-mana mages start at 255 and initially summon 16 spiders; fresh 85-mana controls initially summon four. Mages cast exactly once before combat, hold fire, then leave the field. They do not stay, reinforce, or participate in combat. Spiders attack-move; enemy archers use the standard kiting policy. Actual mana regeneration, summon decay, collision, dodging and spell-order resets apply. Only the summoned forces count toward elimination: losing every summon is an immediate loss even when the mage survives. Withdrawn mages never turn a defeated summon army into a timeout. Historical results with mages following and resummoning are excluded. Equal-number 4-spider vs 4-unit tests are separate and do not assign a purchase price to a free summon. Poison, accumulated pre-battle armies of summons and new production buildings are not bundled into this rule.</p>",
              "<p><strong>Daemon rules:</strong> one or four full-mana mages plus one-time Daemon research are budgeted from current engine prices (recorded per row in the detail table), compared against spider-mage packages and Guard/Cannon Tower armies up to twice that cost. All mages on both sides cast once and withdraw. Research/building prerequisites and waiting to fill mana are not simulated; the stated mage/research purchase costs are charged.</p>",
              "<h2>Rule results</h2>",
              table(["Rule", "Observed status", "Cells meeting 75%", "Criterion rate ± seed SE", "Range across matchups", "Uncertain at 75%", "Timeouts / trials"],
@@ -314,14 +295,14 @@ def main():
                                  upgrade_preset_a=r["upgrade_a"], upgrade_preset_b=r["upgrade_b"],
                                  a=dict(rate=a_rate, ci95=a_ci, **a), b=dict(rate=b_rate, ci95=b_ci, **b)))
             if kind in {"archers-soldiers", "mixed-army"}:
-                survival_goal = kind == "mixed-army" or label.startswith(("2x-", "3x-"))
-                objective = army_outlasts if kind == "mixed-army" else soldiers_outlast_archers if survival_goal else lambda x: x["outcome"] == "A"
+                soldier_goal = kind == "archers-soldiers" and label.startswith(("2x-", "3x-"))
+                objective = lambda x: x["outcome"] == ("B" if soldier_goal else "A")
                 met = sum(map(objective, rs))
                 goal_rate = met / len(rs)
                 goal_error = seed_uncertainty([rs], objective)
                 goal_ci = mirrored_interval(rs, objective)
                 details[-1] += (f'{met}/{len(rs)} · {rate_label(goal_rate, goal_error["seed_se"])}', interval_label(goal_ci))
-                matchups[-1].update(goal="mixed_survival_180s_or_early_win" if kind == "mixed-army" else "soldier_survival_180s_or_early_win" if survival_goal else "archer_elimination_win",
+                matchups[-1].update(goal="mixed_elimination_win" if kind == "mixed-army" else "soldier_elimination_win" if soldier_goal else "archer_elimination_win",
                                     goal_met=met, goal_rate=goal_rate, goal_ci95=goal_ci, goal_seed_se=goal_error["seed_se"])
             if kind == "spider-summoners":
                 summoned = statistics.mean(int(x["spiders_summoned"]) for x in rs)

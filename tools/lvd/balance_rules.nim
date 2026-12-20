@@ -6,8 +6,7 @@
 ## tmp/lvd_rules healer-price tmp/healing-prices.csv 4 --healer-sizes=15,25 --healer-prices=1500,3000
 ## python3 tools/lvd/balance_rules_report.py tmp/lvd-rules.csv tmp/lvd-rules.html --stats tmp/lvd-rule-stats.csv --tech-costs tmp/lvd-tech-costs.csv
 ## 16 seeds, mirrored owners, 180-second limit, no timeout counted as a win.
-## Soldiers spending 2x/3x pass by surviving 180s or winning earlier;
-## equal-cost archers still need an elimination win within that limit.
+## Field armies must eliminate the opponent. Only defenses have hold goals.
 ## Tech 1 = soldiers/archers; Tech 2 = riders/catapults/healing;
 ## Tech 3 = spiders/daemons/skeletons. Passive upgrade levels remain 0/1/2.
 ## Research is unlocked before combat except explicitly charged unlock studies.
@@ -24,6 +23,7 @@ import std/[os, osproc, strutils, strformat, sets, json, tempfiles]
 import polyworld/rngs
 import ../../games/light_vs_dark/tests/[trafficfixture, constructionfixture]
 import cost_analysis
+import arena_bounds
 import matchup_lines
 import ../../games/light_vs_dark/passiveresearch
 
@@ -383,7 +383,7 @@ proc archerMirrorOrders(w: World) =
   if w.tick mod 12 != 0: return
   for u in w.units:
     if u.kind == ArcherUnit and u.hp > 0 and u.state != UnitDying and not u.attackMove:
-      discard w.applyAttackMove(u.owner, u.id, if u.owner == 0: 58 else: 22, 40)
+      discard w.applyAttackMove(u.owner, u.id, attackX(u.owner), ArenaCenter)
 
 proc roster(a: Army): MatchupRoster =
   result[Kinds[a.kind.ord]] = a.count
@@ -396,13 +396,30 @@ proc deployLines(w: World, owner: int32, army, opponent: Army): seq[int32] =
   if army.healers > 0:
     w.players[owner].researchLevels[FleshBindResearch] = 1
 
+proc battleWorld(s: Scenario, seed: int32): World =
+  ## Block the terrain itself so pathfinding, dodges and separation all see
+  ## the same hard edge. No mine, hall or other economy object is in play.
+  result = trafficFixture(0, "open", withMine = false).world
+  result.protectArenaHalls()
+  result.rng = initRng(seed)
+  var radius = ArenaRadius
+  # Oversized price sweeps may need extra ranks. All Atlas armies fit 19x19.
+  for army in [s.a, s.b]:
+    let back = if army.kind in {GuardTowers, CannonTowers}:
+        ((army.count - 1) div 6 * 3).int32
+      else: ((army.count - 1) div ArenaSide.int).int32 + ord(army.healers > 0).int32
+    radius = max(radius, FrontDepth + back)
+  doAssert radius <= 27, "Army exceeds the fixture capacity: " & s.label
+  for y in 0'i32 ..< result.map.side:
+    for x in 0'i32 ..< result.map.side:
+      if abs(x - ArenaCenter) > radius or abs(y - ArenaCenter) > radius:
+        result.map.passable[result.map.tileIndex(x, y)] = 0
+
 proc prepareLineMatch*(label: string, seed: int32): World =
   ## Use the same deployment and research as the recorded benchmark.
   for scenario in scenarios("concrete"):
     if scenario.label != label or not scenario.matchupLines: continue
-    result = trafficFixture(0, "open", withMine = false).world
-    result.protectArenaHalls()
-    result.rng = initRng(seed)
+    result = battleWorld(scenario, seed)
     discard result.deployLines(0, scenario.a, scenario.b)
     discard result.deployLines(1, scenario.b, scenario.a)
     result.rebuildVision()
@@ -411,14 +428,40 @@ proc prepareLineMatch*(label: string, seed: int32): World =
 
 type BattleObserver* = proc(world: World) {.closure.}
 
+proc withdrawSummoners(w: World, summoners: array[2, seq[Unit]]) =
+  ## Casters used to walk well beyond weapon range. There is no safe reserve
+  ## inside the small field. Take them off the board after spell release so
+  ## they cannot soak damage, block a lane or grant vision to their summons.
+  if summoners[0].len + summoners[1].len == 0: return
+  for group in summoners:
+    for caster in group:
+      let slot = caster.id - FirstUnitId
+      doAssert caster.holdFire and caster.hp > 0
+      let cell = w.map.tileIndex(caster.tile)
+      if w.occupancy[cell] == caster.id: w.occupancy[cell] = 0
+      w.unitSlot[slot] = -1
+  var kept = 0
+  for unit in w.units:
+    let slot = unit.id - FirstUnitId
+    if w.unitSlot[slot] < 0: continue
+    w.units[kept] = unit
+    w.unitSlot[slot] = kept.int32
+    inc kept
+  w.units.setLen(kept)
+  w.rebuildVision()
+
+proc regroupIdle(w: World) =
+  ## After armies cross and lose sight, sweep back through the center.
+  ## Give no information about enemy positions and leave active orders alone.
+  for unit in w.units:
+    if unit.hp > 0 and unit.state == UnitIdle and not unit.holdFire:
+      let x = if unit.tile.x < ArenaCenter: ArenaHigh - 1 else: ArenaLow + 1
+      discard w.applyAttackMove(unit.owner, unit.id, x, ArenaCenter)
+
 proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false,
     observe: BattleObserver = nil): string =
-  let useMine = s.rule != "upgrade-break-even" and not
-    (s.archerLine or s.compactFormations or s.matchupLines)
-  let w = trafficFixture(0, "open", withMine = useMine).world
+  let w = battleWorld(s, seed.int32)
   let holdScreen = s.rule == "healer-screen"
-  w.protectArenaHalls()
-  w.rng = initRng(seed.int32)
   var ids: array[2, seq[int32]]
   var medics: seq[Unit]
   var summoners: array[2, seq[Unit]]
@@ -447,12 +490,14 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false,
       continue
     if a.kind == Necrolytes and not a.isSummoner:
       w.players[owner].researchLevels[FleshBindResearch] = 1
+    let ranks = (ArenaRadius - FrontDepth + 1).int - ord(a.healers > 0)
+    let width = clamp((a.count + ranks - 1) div ranks, 7, ArenaSide.int)
     for rank in 0 ..< a.count:
       if a.kind <= Necrolytes:
         var lane = if a.corpses > 0: (rank - (a.count - 1) div 2).int32
           elif a.isSummoner: (rank * 3 - (a.count - 1) * 3 div 2).int32
-          else: (rank mod 7 - min(6, a.count - 1) div 2).int32
-        var depth = if a.isSummoner: 0'i32 else: (rank div 7).int32
+          else: (rank mod width - min(width - 1, a.count - 1) div 2).int32
+        var depth = if a.isSummoner: 0'i32 else: (rank div width).int32
         if s.splitRiders and side == 0:
           # Two four-wide groups leave two lanes empty to reduce overlapping splash.
           const WingWidth = 4
@@ -460,7 +505,8 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false,
           let position = rank div 2
           lane = (wing + position mod WingWidth - WingWidth div 2).int32
           depth = (position div WingWidth).int32
-        let x = if owner == 0: 28 - depth else: 52 + depth
+        let x = homeX(owner, FrontDepth + depth)
+        doAssert w.terrainOpen(x, ArenaCenter + lane), s.label
         let id = w.spawnUnit(owner, Kinds[a.kind.ord], tile2(x, 40 + lane))
         let u = w.units[w.unitIndex(id)]
         u.body.facing = if owner == 0: FixedZero else: FixedPi
@@ -474,25 +520,24 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false,
         else:
           ids[side].add id
       else:
-        # Keep tower lines below protectArenaHalls (y = 0..11) by wrapping >18 towers into columns.
-        const MaxTowersPerColumn = 18
+        const MaxTowersPerColumn = 6
         let col = (rank div MaxTowersPerColumn).int32
         let colCount = min(MaxTowersPerColumn, a.count - col.int * MaxTowersPerColumn)
         let row = (rank mod MaxTowersPerColumn).int32
-        let x = if owner == 0: 28'i32 - col * 3 else: 51'i32 + col * 3
+        let x = homeX(owner, FrontDepth + col * 3) - owner
         let y = 40 - ((colCount - 1) * 3 div 2).int32 + row * 3
         ids[side].add w.addFixtureBuilding(owner, TowerBuilding, x, y,
           if a.kind == GuardTowers: GuardTowerUpgrade else: CannonTowerUpgrade)
     for rank in 0 ..< a.soldiers:
       let lane = (rank mod 7 - min(6, a.soldiers - 1) div 2).int32
       let depth = (rank div 7).int32
-      let x = if owner == 0: 30 + depth else: 50 - depth
+      let x = homeX(owner, FrontDepth - 2 - depth)
       let id = w.spawnUnit(owner, SoldierUnit, tile2(x, 40 + lane))
       let u = w.units[w.unitIndex(id)]
       u.body.facing = if owner == 0: FixedZero else: FixedPi
       ids[side].add id
     for rank in 0 ..< a.healers:
-      let x = if owner == 0: 25'i32 else: 55'i32
+      let x = homeX(owner, FrontDepth + max(3, (a.count + width - 1) div width).int32)
       let id = w.spawnUnit(owner, ClericUnit, tile2(x, 40 + rank.int32 - a.healers.int32 div 2))
       let u = w.units[w.unitIndex(id)]
       u.body.facing = if owner == 0: FixedZero else: FixedPi
@@ -507,7 +552,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false,
     if armies[side].corpses == 0: continue
     let owner = (side xor mirror).int32
     let frontDir = if owner == 0: 1'i32 else: -1'i32
-    let baseX = if owner == 0: 28'i32 else: 52'i32
+    let baseX = homeX(owner)
     # Stage every corpse within Raise Dead range (6 tiles) of all casters in the group
     # so seeded spell-release order cannot starve an outer Necrolyte.
     for rank, caster in summoners[side]:
@@ -534,7 +579,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false,
           doAssert w.applyHoldPosition(owner, id, true)
         else:
           let y = if s.splitRiders and side == 0: w.units[w.unitIndex(id)].tile.y.int32 else: 40'i32
-          doAssert w.applyAttackMove(owner, id, if owner == 0: 58 else: 22, y)
+          doAssert w.applyAttackMove(owner, id, attackX(owner), y)
   # Both armies cast concurrently. Wait for release before ordering withdrawal.
   for side in 0 .. 1:
     for caster in summoners[side]:
@@ -562,17 +607,14 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false,
       of SpiderUnit: inc spidersSummoned[side]
       of SkeletonUnit: inc skeletonsSummoned[side]
       else: inc daemonsSummoned[side]
-      doAssert w.applyAttackMove(summon.owner, summon.id, if summon.owner == 0: 58 else: 22, 40)
+      doAssert w.applyAttackMove(summon.owner, summon.id, attackX(summon.owner), ArenaCenter)
     doAssert added == perCaster * summoners[side].len
-    for rank, caster in summoners[side]:
+    for caster in summoners[side]:
       doAssert armies[side].startingMana - caster.mana == perCaster.int32 * spellMana(spell)
       inc summonCasts[side]
-      doAssert caster.holdFire
-      let exitX = if caster.owner == 0: 12'i32 else: 67'i32
-      doAssert w.applyMove(caster.owner, caster.id, exitX,
-        40 + (rank * 3 - (summoners[side].len - 1) * 3 div 2).int32)
     for corpse in stagedCorpses[side]:
       doAssert w.unitIndex(corpse.id) < 0, "Each staged corpse must be raised exactly once"
+  w.withdrawSummoners(summoners)
   proc remaining(side: int): tuple[n, hp: int] =
     for id in ids[side]:
       if id.isUnitId:
@@ -592,13 +634,20 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false,
     elif holdScreen: nil
     elif s.compactFormations: mixedFormationMicro(mirror.int32, s.b.kind == Soldiers)
     elif s.archerLine: archerLineMicro((archerSide xor mirror).int32, s.closeArcherLine)
-    elif s.rule != "upgrade-break-even": costMicro
+    elif s.rule != "upgrade-break-even": arenaMicro
     elif s.a.kind == Archers: archerMirrorOrders
     else: nil
+  var lastContact = w.tick
   while not w.over and w.tick < 180 * TickRate and a.n > 0 and b.n > 0:
+    let before = a.hp + b.hp
     w.tickWorld(orders)
     a = remaining(0)
     b = remaining(1)
+    if a.hp + b.hp != before:
+      lastContact = w.tick
+    elif w.tick - lastContact >= 6 * TickRate and not holdScreen:
+      w.regroupIdle()
+      lastContact = w.tick
     if observe != nil: observe(w)
   doAssert not w.over or a.n == 0 or b.n == 0, "Premature economic victory: " & s.label
   var healed = 0
@@ -617,6 +666,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false,
       doAssert remaining(side).n == spidersAlive[side] + daemonsAlive[side] + skeletonsAlive[side],
         "Withdrawn casters must not count as combat survivors"
       for caster in summoners[side]:
+        if caster.kind == MageUnit: inc magesAlive[side]
         doAssert caster.holdFire and not caster.autoRaise and not caster.autoHeal and
           caster.castSerial == 1, "Casters cast once and withdraw without firing or healing"
   let outcome = if a.n == 0 and b.n == 0: "draw" elif b.n == 0: "A" elif a.n == 0: "B" else: "timeout"

@@ -116,13 +116,15 @@ func freshUnit(x: Coord, z: Coord): Unit =
   return u
 
 proc start(w: var World) =
-  layoutChanged = true
-  w.credits = 65
-  w.homeHp = 100
-  w.enemyHp = 100
+  var fresh: World
+  fresh.credits = 65
+  fresh.homeHp = 100
+  fresh.enemyHp = 100
   for i in 0 ..< 3:
-    w.units[i] = freshUnit(-4550, 2400 - i * 1550)
-    w.units[Allies + i] = freshUnit(4300 + i * 400, 1650 - i * 1650)
+    fresh.units[i] = freshUnit(-4550, 2400 - i * 1550)
+    fresh.units[Allies + i] = freshUnit(4300 + i * 400, 1650 - i * 1650)
+  w = fresh
+  layoutChanged = true
 
 func income(w: World): 0 .. FarmLimit =
   var rate: 0 .. FarmLimit = 0

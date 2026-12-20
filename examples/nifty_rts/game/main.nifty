@@ -47,9 +47,11 @@ const Full = staticText("Queue full")
 const NoMoney = staticText("Insufficient credits")
 const ArmyFull = staticText("Unit limit reached")
 const NoPlots = staticText("Farm limit reached")
-const Victory = staticText("Enemy HQ destroyed")
-const Defeat = staticText("Headquarters lost")
-const Restart = staticText("F5 to play again")
+const WhiteWins = staticText("White wins!")
+const GraphiteWins = staticText("Graphite wins!")
+const Victory = staticText("Graphite HQ destroyed.")
+const Defeat = staticText("White HQ destroyed.")
+const Restart = staticText("Restart")
 
 object UI =
   selection: int
@@ -134,11 +136,17 @@ proc showSwing(i: Slot, u: Unit) =
     let delay = (ArcPieces - 1 - k) * 12
     setVisible(swings[i].trail[k], age >= delay and age < SwingMs - delay)
 
-proc setup() =
+proc startMatch() =
   start(world)
+  var fresh: UI
+  fresh.selection = HQ
+  ui = fresh
+  view = FieldCamera(0, 0, InitialLift, false, 0, 0)
+  applyView(view)
+
+proc setup() =
   unitPortrait = portrait(false)
   farmPortrait = portrait(true)
-  ui.selection = HQ
   root = newNode()
   add(root, ground(32000, 2000, 213, 213, 213, 190, 190, 190))
   home = blockAt(root, HomeX, HqHalf, HomeZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 238)
@@ -156,8 +164,7 @@ proc setup() =
   farmRing = outline(1630, 251)
   preview = outline(1500, 82)
   orderRing = outline(620, 247)
-  view.lift = InitialLift
-  applyView(view)
+  startMatch()
 
 # Clip the pointer ray against each cube's X and Z slabs, using height along
 # the ray as the parameter. The highest hit is the visible face nearest the eye.
@@ -330,6 +337,25 @@ proc control(label: int, x: Component, y: Component, w: Component, enabled: bool
   hudText(Small, label, x + 10, y + 5)
   return enabled and hover and not ui.dragging and not buttonDown(MouseMiddle) and buttonPressed(MouseLeft)
 
+proc resultMenu(): bool =
+  let screen = viewportSize()
+  let x = screen.x / 2 - 124
+  let y = screen.y / 2 - 62
+  var winner = WhiteWins
+  var reason = Victory
+  var teamShade = 239
+  if world.homeHp <= 0:
+    winner = GraphiteWins
+    reason = Defeat
+    teamShade = 67
+  hudRect(x, y, 248, 124, 115)
+  hudRect(x + 1, y + 1, 246, 122, 38)
+  hudRect(x + 20, y + 22, 28, 28, 150)
+  hudRect(x + 21, y + 23, 26, 26, teamShade)
+  hudText(Heading, winner, x + 60, y + 15)
+  hudText(Small, reason, x + 60, y + 41)
+  return control(Restart, x + 86, y + 74, 76, true)
+
 proc buildTile(icon: Image, key: int, y: Component, enabled: bool): bool =
   let hovered = under(hudPointerX(), hudPointerY(), 30, y, 62, 62)
   var border = 132
@@ -363,11 +389,6 @@ proc interface(): bool =
   let px = hudPointerX()
   let py = hudPointerY()
   let over = under(px, py, 16, y, 364, 118) or under(px, py, 16, 16, 265, 62) or under(px, py, bankX, 16, 170, 62)
-  if world.homeHp <= 0 or world.enemyHp <= 0:
-    if world.enemyHp <= 0: hudText(Heading, Victory, 30, y + 12)
-    else: hudText(Heading, Defeat, 30, y + 12)
-    hudText(Small, Restart, 30, y + 52)
-    return true
   let sel = ui.selection
   if sel == HQ:
     hudText(Heading, HQTitle, 30, y + 6)
@@ -501,7 +522,6 @@ proc pruneSelection() =
   if ui.selection == Squad: refreshSelection()
 
 proc update() =
-  if world.homeHp <= 0 or world.enemyHp <= 0: return
   if buttonPressed(KeyH): choose(HQ)
   if buttonPressed(KeyA): choose(Squad)
   if buttonPressed(Key1) and world.units[0].hp > 0: choose(0)
@@ -544,11 +564,11 @@ thread main() =
   if setupFrame:
     setup()
   else:
-    navigate(view)
-    update()
-    let over = interface()
-    if world.homeHp > 0 and world.enemyHp > 0:
-      handleWorld(over)
+    let playing = world.homeHp > 0 and world.enemyHp > 0
+    if playing:
+      navigate(view)
+      update()
+      handleWorld(interface())
     let pending = ui.remainder + bound(dtMilli, 0, 2 * TickMs)
     for step in 0 ..< 2:
       if pending >= (step + 1) * TickMs:
@@ -556,4 +576,9 @@ thread main() =
         tick(world)
         pruneSelection()
     if pending >= 0: ui.remainder = pending % TickMs
+    if not playing:
+      if resultMenu(): startMatch()
+    elif world.homeHp <= 0 or world.enemyHp <= 0:
+      choose(Empty)
+      ui.orderTicks = 0
     visuals()

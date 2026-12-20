@@ -16,6 +16,8 @@ or yard. Escape closes the window. Each session starts with the original layout.
 
 Command white cubes on the grid. Destroy the large graphite HQ to win.
 You start with 65 credits. Only completed farms generate income.
+When either HQ falls, the result menu names the winner. Click **Restart** to
+play a fresh match.
 
 - Hold the middle mouse button and drag to pan. Scroll up to zoom in at the
   cursor, or scroll down to zoom out.

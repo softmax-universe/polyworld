@@ -529,6 +529,11 @@ suite "Nifty single-player examples":
   test "squad can destroy the graphite HQ in melee, finish the last swing and reset":
     let f = openField()
     defer: f.close()
+    let initialUnits = f.vm.boxes(0.8, 0.8, 0.8)
+    let initialCamera = f.vm.scene.camera
+    f.fundFromFarm(0)
+    f.clickHud(QueueButton)
+    f.step(wheel = 500)
     f.step(keys = {KeyA})
     f.clickWorld(6800, -1800, MouseRight)
     for t in 0 ..< 450:
@@ -543,11 +548,50 @@ suite "Nifty single-player examples":
     check f.vm.boxes(0.214, 0.047, 0.052).len > 0 # Tip of the killing swing.
     f.ticks(4)
     check f.vm.boxes(0.214, 0.047, 0.052).len == 0
-    discard f.line("Enemy HQ destroyed")
+    discard f.line("White wins!")
+    discard f.line("Graphite HQ destroyed.")
     check f.vm.boxes(2.2, 2.2, 2.2).len == 1
-    require f.vm.reload().ok
+    let endCamera = f.vm.scene.camera
+    let picks = f.picks
+    f.clickWorld(-4550, 2400, MouseRight)
+    f.step(keys = {KeyQ, KeyA}, held = {MouseMiddle}, wheel = 1000)
+    check f.vm.scene.camera == endCamera
+    check f.picks == picks
+    f.clickHud("Restart")
+    discard f.line("Headquarters")
+    let units = f.vm.boxes(0.8, 0.8, 0.8)
+    require units.len == initialUnits.len
+    for i, u in units:
+      let start = initialUnits[i]
+      check (u.boxX, u.boxZ, u.worldYaw, u.boxR) == (start.boxX, start.boxZ, start.worldYaw, start.boxR)
+    check f.vm.boxes(2.2, 2.2, 2.2).len == 2
+    check f.vm.boxes(1.4, 0.18, 1.4).len == 0
+    check f.vm.scene.camera == initialCamera
+    check f.credits == 65 and f.rate == 0 and f.queued == 0
+    f.clickHud(QueueButton)
+    check f.queued == 1
+
+  test "losing the white HQ names Graphite as winner and the restart button works after resize":
+    let f = openField()
+    defer: f.close()
+    f.step(keys = {KeyA})
+    # Keep the squad on move orders while the defenders attack.
+    for i in 0 ..< 250:
+      f.clickWorld(1000, 1000, MouseRight)
+      f.step(50)
+      if f.vm.cubes(true).len == 0: break
+    require f.vm.cubes(true).len == 0
+    f.ticks(200)
+    discard f.line("Graphite wins!")
+    discard f.line("White HQ destroyed.")
+    let button = f.line("Restart")
+    f.vm.graphics.viewport = ivec2(800, 600)
     f.step()
-    check f.vm.cubes(true).len == 3
+    let resized = f.line("Restart")
+    check resized.x == button.x - 114 and resized.y == button.y - 60
+    f.clickHud("Restart")
+    discard f.line("Headquarters")
+    check f.vm.cubes(true).len == 3 and f.vm.cubes(false).len == 3
     check f.vm.boxes(2.2, 2.2, 2.2).len == 2
 
   test "Ash Yard places one gray cube per click, against the floor, a side and a top":

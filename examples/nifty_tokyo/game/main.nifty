@@ -1,0 +1,32 @@
+import polyworld_scene
+import polyworld_station
+import windy
+
+const Pack = staticText("tokyo_art:station.json")
+var world: Scene
+var camera: PerspectiveCamera
+var platform: Station
+# 2026 sunset, 2126 summer, 2026 night
+var mode: 0 .. 2
+
+thread main() =
+  if setupFrame:
+    world = newScene()
+    camera = newPerspectiveCamera(61, 45, 420000)
+    add(world.root, camera.node)
+    platform = loadStation(Pack)
+    add(world.root, platform.root)
+    # The original FPS lens adds 134 mrad to the controller pitch of -170.
+    firstPerson(2360, 10260, 46, -36)
+    mode = 0
+  else:
+    if buttonPressed(MouseLeft):
+      discard captureMouse()
+    if buttonPressed(KeyT):
+      if mode == 2:
+        mode = 0
+      else:
+        mode = mode + 1
+    walkStation(camera, mode)
+    setPosition(platform.train, -5990, 0, trainPosition())
+    render(world, camera)

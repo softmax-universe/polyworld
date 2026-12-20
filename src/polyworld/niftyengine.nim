@@ -12,6 +12,9 @@ import
   rtscameras, screenocclusions, screenshots, shadows, toon, viewers
 import niftyterrain, pathing, quadterrain
 import niftyeffects, particles, clickmarks
+const StationGL = not (defined(useDirectX) or defined(useVulkan) or defined(useMetal4) or defined(emscripten))
+when StationGL:
+  import backends/opengl/stationrenderer
 from assets import NoTrees, NoRocks, TerrainAssets
 
 from silky/widgets as silkyWidgets import nil
@@ -448,15 +451,6 @@ proc consumeSignalFile(path: string): tuple[triggered: bool, statusOnly: bool, p
     return (true, true, true)
   (true, false, content != "reset")
 
-proc cameraMatrices(cam: CameraState, size: IVec2): tuple[eye: Vec3, view, projection: Mat4] =
-  let aspect = max(0.1'f32, size.x.float32 / max(1, size.y).float32)
-  result.eye = if cam.configured: vec3(cam.eyeX, cam.eyeY, cam.eyeZ) else: vec3(0, 5, -9)
-  let target = if cam.configured: vec3(cam.targetX, cam.targetY, cam.targetZ) else: vec3(0, 1.2, 0)
-  let up = if cam.fov > 0: cam.up else: vec3(0, 1, 0)
-  result.view = lookAt(result.eye, target, up)
-  result.projection = if cam.fov > 0: perspective(cam.fov, aspect, cam.near, cam.far)
-                      else: perspective(55.0'f32, aspect, 0.1'f32, 250.0'f32)
-
 proc runEngine*(options: EngineOptions) =
   ## Runs the single-process Polyworld Nifty engine with a live 3D window.
   if options.benchmarkTicks > 0:
@@ -782,9 +776,156 @@ proc runEngine*(options: EngineOptions) =
     else:
       stderr.writeLine(&"[hot-reload] FAILED ({reason}): {res.error} (keeping previous version)")
 
+  when StationGL:
+    var stationRenderer: StationRenderer
+    defer: stationRenderer.close()
+
+  proc drawWorld(dtMilli: int64) =
+    if vm.scene.commands.worldPass == StationPass:
+      when StationGL:
+        let output = captureTarget.beginScreenshotFrame(window)
+        stationRenderer.drawStation(vm.station, vm.bundle, vm.scene.camera, vm.scene.commands, window.size, output)
+        return
+      else:
+        raise newException(NiftyVmError, "Station scenes require desktop OpenGL")
+    when StationGL:
+      stationRenderer.close()
+    let (eye, view, projection) = cameraMatrices(vm.scene.camera, window.size)
+    var drawLayers = false
+    for cmd in vm.scene.commands:
+      if cmd.kind == DrawTerrainCmd:
+        prepareTerrain()
+        drawLayers = true
+        break
+
+    discard captureTarget.beginScreenshotFrame(window)
+    if sunShadowsActive():
+      sunDepthPasses(window.size):
+        if drawLayers: drawTerrainSunDepth()
+        for cmd in vm.scene.commands:
+          case cmd.kind
+          of DrawBoxCmd:
+            scene.toon.transform =
+              cmd.matrixWorld *
+              scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
+            scene.toon.drawSunDepth(unitCube)
+          of DrawModelCmd:
+            if cmd.modelAssetId >= 0 and cmd.modelAssetId < gpuAssets.len and
+                gpuAssets[cmd.modelAssetId].kind == ModelAsset:
+              let item = gpuAssets[cmd.modelAssetId]
+              let totalScale = item.scale * cmd.modelScale
+              scene.toon.transform =
+                cmd.matrixWorld *
+                scale(vec3(totalScale, totalScale, totalScale))
+              scene.toon.drawSunDepth(item.model)
+          else:
+            discard
+        scene.sunDepthPass = true
+        for cmd in vm.scene.commands:
+          if cmd.kind == DrawCharacterCmd:
+            if cmd.charAssetId >= 0 and cmd.charAssetId < gpuAssets.len and
+                gpuAssets[cmd.charAssetId].kind == CharacterAsset:
+              let model = gpuAssets[cmd.charAssetId].character
+              let clipIdx =
+                if model.clips.len > 0: cmd.charClip mod model.clips.len
+                else: 0
+              scene.drawCharacter(
+                model,
+                cmd.matrixWorld,
+                clipIdx,
+                cmd.charAnimTime
+              )
+        scene.sunDepthPass = false
+
+    setRenderViewport(window.size)
+    scene.beginCharacters(window, view, projection, eye)
+    clearFrame(color(
+      vm.scene.skyR.float32 / 255.0'f32,
+      vm.scene.skyG.float32 / 255.0'f32,
+      vm.scene.skyB.float32 / 255.0'f32,
+      1.0'f32
+    ))
+
+    # Pass 0: Unlit bluish sky gradient dome centered on the camera.
+    let savedLighting = scene.toon.lighting
+    scene.toon.lighting = UnlitLighting
+    scene.toon.tint = color(1, 1, 1, 1)
+    scene.toon.transform = translate(eye)
+    if not drawLayers: scene.toon.draw(skyDome)
+    scene.toon.lighting = savedLighting
+
+    # Pass 1: Static level scenery (ground, boxes, static models).
+    for cmd in vm.scene.commands:
+      case cmd.kind
+      of DrawTerrainCmd:
+        drawTerrain(projection * view, drawProps=false)
+      of DrawGroundCmd:
+        let size = cmd.halfSize * 2.0'f32
+        scene.toon.tint = color(
+          cmd.r1.float32 / 255.0'f32,
+          cmd.g1.float32 / 255.0'f32,
+          cmd.b1.float32 / 255.0'f32,
+          1.0'f32
+        )
+        scene.toon.transform = cmd.matrixWorld * scale(vec3(size, 1.0'f32, size))
+        scene.toon.draw(gridGround)
+      of DrawBoxCmd:
+        scene.toon.tint = color(
+          cmd.boxR.float32 / 255.0'f32,
+          cmd.boxG.float32 / 255.0'f32,
+          cmd.boxB.float32 / 255.0'f32,
+          1.0'f32
+        )
+        scene.toon.transform =
+          cmd.matrixWorld *
+          scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
+        scene.toon.draw(unitCube)
+      of DrawModelCmd:
+        if cmd.modelAssetId >= 0 and cmd.modelAssetId < gpuAssets.len and
+            gpuAssets[cmd.modelAssetId].kind == ModelAsset:
+          let item = gpuAssets[cmd.modelAssetId]
+          let totalScale = item.scale * cmd.modelScale
+          scene.toon.tint = color(1, 1, 1, 1)
+          scene.toon.transform =
+            cmd.matrixWorld *
+            scale(vec3(totalScale, totalScale, totalScale))
+          scene.toon.draw(item.model)
+      of DrawCharacterCmd, DrawBatchCmd:
+        discard
+
+    # Capture scenery depth so characters cast contact AO while keeping their colors.
+    occlusion.captureGround(window.size, captureTarget.framebuffer)
+
+    # Pass 2: Animated characters.
+    for cmd in vm.scene.commands:
+      if cmd.kind == DrawCharacterCmd:
+        if cmd.charAssetId >= 0 and cmd.charAssetId < gpuAssets.len and
+            gpuAssets[cmd.charAssetId].kind == CharacterAsset:
+          let model = gpuAssets[cmd.charAssetId].character
+          let clipIdx =
+            if model.clips.len > 0: cmd.charClip mod model.clips.len
+            else: 0
+          scene.drawCharacter(
+            model,
+            cmd.matrixWorld,
+            clipIdx,
+            cmd.charAnimTime
+          )
+
+    scene.finishCharacters()
+    if drawLayers:
+      for span in waterLayerRanges:
+        if span.len > 0:
+          drawSolidWater(projection * view, tint(vm.terrain.palette[3]), 1, 0, span.a, span.len, false)
+    occlusion.applyScreenOcclusion(window.size, projection, captureTarget.framebuffer)
+    renderEffects(dtMilli.float32 / 1000'f, view, projection)
+
   while not window.closeRequested:
     pollEvents()
-    if window.buttonPressed[KeyEscape]:
+    if vm.station != nil and window.mouseCaptured and
+        (window.buttonPressed[KeyEscape] or not window.focused):
+      setMouseCapture(false)
+    elif window.buttonPressed[KeyEscape]:
       window.closeRequested = true
       break
 
@@ -890,135 +1031,7 @@ proc runEngine*(options: EngineOptions) =
         else: ""
       window.title = &"{vm.bundle.manifest.title} | Nifty {backendLabel(vm.mainBackend)} | script {smoothMicros:.1f} us{reloadBadge}"
 
-    let (eye, view, projection) = cameraMatrices(vm.scene.camera, window.size)
-    var drawLayers = false
-    for cmd in vm.scene.commands:
-      if cmd.kind == DrawTerrainCmd:
-        prepareTerrain()
-        drawLayers = true
-        break
-
-    discard captureTarget.beginScreenshotFrame(window)
-    if sunShadowsActive():
-      sunDepthPasses(window.size):
-        if drawLayers: drawTerrainSunDepth()
-        for cmd in vm.scene.commands:
-          case cmd.kind
-          of DrawBoxCmd:
-            scene.toon.transform =
-              cmd.matrixWorld *
-              scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
-            scene.toon.drawSunDepth(unitCube)
-          of DrawModelCmd:
-            if cmd.modelAssetId >= 0 and cmd.modelAssetId < gpuAssets.len and
-                gpuAssets[cmd.modelAssetId].kind == ModelAsset:
-              let item = gpuAssets[cmd.modelAssetId]
-              let totalScale = item.scale * cmd.modelScale
-              scene.toon.transform =
-                cmd.matrixWorld *
-                scale(vec3(totalScale, totalScale, totalScale))
-              scene.toon.drawSunDepth(item.model)
-          else:
-            discard
-        scene.sunDepthPass = true
-        for cmd in vm.scene.commands:
-          if cmd.kind == DrawCharacterCmd:
-            if cmd.charAssetId >= 0 and cmd.charAssetId < gpuAssets.len and
-                gpuAssets[cmd.charAssetId].kind == CharacterAsset:
-              let model = gpuAssets[cmd.charAssetId].character
-              let clipIdx =
-                if model.clips.len > 0: cmd.charClip mod model.clips.len
-                else: 0
-              scene.drawCharacter(
-                model,
-                cmd.matrixWorld,
-                clipIdx,
-                cmd.charAnimTime
-              )
-        scene.sunDepthPass = false
-
-    setRenderViewport(window.size)
-    scene.beginCharacters(window, view, projection, eye)
-    clearFrame(color(
-      vm.scene.skyR.float32 / 255.0'f32,
-      vm.scene.skyG.float32 / 255.0'f32,
-      vm.scene.skyB.float32 / 255.0'f32,
-      1.0'f32
-    ))
-
-    # Pass 0: Unlit bluish sky gradient dome centered on the camera.
-    let savedLighting = scene.toon.lighting
-    scene.toon.lighting = UnlitLighting
-    scene.toon.tint = color(1, 1, 1, 1)
-    scene.toon.transform = translate(eye)
-    if not drawLayers: scene.toon.draw(skyDome)
-    scene.toon.lighting = savedLighting
-
-    # Pass 1: Static level scenery (ground, boxes, static models).
-    for cmd in vm.scene.commands:
-      case cmd.kind
-      of DrawTerrainCmd:
-        drawTerrain(projection * view, drawProps=false)
-      of DrawGroundCmd:
-        let size = cmd.halfSize * 2.0'f32
-        scene.toon.tint = color(
-          cmd.r1.float32 / 255.0'f32,
-          cmd.g1.float32 / 255.0'f32,
-          cmd.b1.float32 / 255.0'f32,
-          1.0'f32
-        )
-        scene.toon.transform = cmd.matrixWorld * scale(vec3(size, 1.0'f32, size))
-        scene.toon.draw(gridGround)
-      of DrawBoxCmd:
-        scene.toon.tint = color(
-          cmd.boxR.float32 / 255.0'f32,
-          cmd.boxG.float32 / 255.0'f32,
-          cmd.boxB.float32 / 255.0'f32,
-          1.0'f32
-        )
-        scene.toon.transform =
-          cmd.matrixWorld *
-          scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
-        scene.toon.draw(unitCube)
-      of DrawModelCmd:
-        if cmd.modelAssetId >= 0 and cmd.modelAssetId < gpuAssets.len and
-            gpuAssets[cmd.modelAssetId].kind == ModelAsset:
-          let item = gpuAssets[cmd.modelAssetId]
-          let totalScale = item.scale * cmd.modelScale
-          scene.toon.tint = color(1, 1, 1, 1)
-          scene.toon.transform =
-            cmd.matrixWorld *
-            scale(vec3(totalScale, totalScale, totalScale))
-          scene.toon.draw(item.model)
-      of DrawCharacterCmd:
-        discard
-
-    # Capture scenery depth so characters cast contact AO while keeping their colors.
-    occlusion.captureGround(window.size, captureTarget.framebuffer)
-
-    # Pass 2: Animated characters.
-    for cmd in vm.scene.commands:
-      if cmd.kind == DrawCharacterCmd:
-        if cmd.charAssetId >= 0 and cmd.charAssetId < gpuAssets.len and
-            gpuAssets[cmd.charAssetId].kind == CharacterAsset:
-          let model = gpuAssets[cmd.charAssetId].character
-          let clipIdx =
-            if model.clips.len > 0: cmd.charClip mod model.clips.len
-            else: 0
-          scene.drawCharacter(
-            model,
-            cmd.matrixWorld,
-            clipIdx,
-            cmd.charAnimTime
-          )
-
-    scene.finishCharacters()
-    if drawLayers:
-      for span in waterLayerRanges:
-        if span.len > 0:
-          drawSolidWater(projection * view, tint(vm.terrain.palette[3]), 1, 0, span.a, span.len, false)
-    occlusion.applyScreenOcclusion(window.size, projection, captureTarget.framebuffer)
-    renderEffects(dtMilli.float32 / 1000'f, view, projection)
+    drawWorld(dtMilli)
 
     # Pass 3: Script-registered Silky UI windows (sliders, checkboxes, labels).
     if vm.graph == nil and vm.uiWindows.len > 0:

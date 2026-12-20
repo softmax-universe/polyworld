@@ -1,0 +1,26 @@
+import host
+import polyworld_scene
+
+# Each model is a group of meshes referencing the pack's instance buffers.
+object Station =
+  root: Node
+  present: Node
+  flooded: Node
+  train: Node
+
+proc loadStation(path: int): Station =
+  discard sceneLoadStation(path)
+  let station = Station(newGroup(), Node(sceneStationLayer(0)), Node(sceneStationLayer(1)), Node(sceneStationLayer(2)))
+  add(station.root, station.present)
+  add(station.root, station.flooded)
+  add(station.root, station.train)
+  return station
+
+proc firstPerson(x: int, z: int, yaw: int, pitch: int) =
+  discard sceneFirstPerson(x, z, yaw, pitch)
+
+proc walkStation(camera: PerspectiveCamera, mode: 0 .. 2) =
+  discard sceneWalkStation(camera.node.token, mode)
+
+func trainPosition(): int =
+  return sceneTrainPosition()

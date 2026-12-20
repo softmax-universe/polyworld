@@ -18,17 +18,22 @@ type
 
   NodeKind = enum SceneNodeKind, GroupNode, CameraNode, MeshNode
 
+  WorldPass* = enum StandardPass, StationPass
+
   DrawCommandKind* = enum
     DrawGroundCmd
     DrawTerrainCmd
     DrawBoxCmd
     DrawCharacterCmd
     DrawModelCmd
+    DrawBatchCmd
 
   DrawCommand* = object
     matrixWorld*: Mat4
     worldYaw*: float32
     case kind*: DrawCommandKind
+    of DrawBatchCmd:
+      layer*, batch*: int
     of DrawTerrainCmd: discard
     of DrawGroundCmd:
       groundX*, groundY*, groundZ*: float32
@@ -59,7 +64,7 @@ type
     visible: bool
     position, rotation, scaling: Vec3
     # A camera looks down local -Z. Preserve the target distance for picking.
-    focus: Vec3
+    focus, cameraUp: Vec3
     fov, near, far: float32
     local: Mat4
     dirty: bool
@@ -93,6 +98,23 @@ type
     endPanel*: proc()
     panelActive*: bool
     uiCalls*: int
+
+proc cameraMatrices*(cam: CameraState, size: IVec2): tuple[eye: Vec3, view, projection: Mat4] =
+  let aspect = max(0.1'f32, size.x.float32 / max(1, size.y).float32)
+  result.eye = if cam.configured: vec3(cam.eyeX, cam.eyeY, cam.eyeZ) else: vec3(0, 5, -9)
+  let target = if cam.configured: vec3(cam.targetX, cam.targetY, cam.targetZ) else: vec3(0, 1.2, 0)
+  let up = if cam.fov > 0: cam.up else: vec3(0, 1, 0)
+  result.view = lookAt(result.eye, target, up)
+  result.projection = if cam.fov > 0: perspective(cam.fov, aspect, cam.near, cam.far)
+                      else: perspective(55.0'f32, aspect, 0.1'f32, 250.0'f32)
+
+proc worldPass*(commands: openArray[DrawCommand]): WorldPass =
+  ## Custom passes own the entire depth/color target. Never silently drop a mesh.
+  for i, cmd in commands:
+    let required = if cmd.kind == DrawBatchCmd: StationPass else: StandardPass
+    if i > 0 and required != result:
+      raise newException(ValueError, "Incompatible world passes in one scene")
+    result = required
 
 proc compileTextConstants*(g: SceneGraph, source: string): string =
   ## Only explicit top-level staticText declarations become scalar constants.
@@ -153,12 +175,21 @@ proc attach(g: SceneGraph, parent, child: int, charge: proc(work: int64)) =
   n.parent = parent
   p.children.add(child)
 
+proc batchGroup*(g: SceneGraph, layer, count: int): int64 =
+  ## Each child references a GPU batch, including all its hardware instances.
+  result = g.makeNode(GroupNode)
+  let group = g.node(result)
+  group.children = newSeqOfCap[int](count)
+  for index in 0..<count:
+    let id = g.primitive(DrawCommand(kind: DrawBatchCmd, layer: layer, batch: index))
+    g.node(id).parent = result.int
+    group.children.add(id.int)
+
 proc localMatrix(n: SceneNode): Mat4 =
   if n.dirty:
     let r = n.rotation
     if n.kind == CameraNode and n.focus != vec3(0):
-      let up = if n.focus.x == 0 and n.focus.z == 0: vec3(0, 0, -1) else: vec3(0, 1, 0)
-      n.local = translate(n.position) * transpose(lookAt(vec3(0), n.focus, up))
+      n.local = translate(n.position) * transpose(lookAt(vec3(0), n.focus, n.cameraUp))
     else:
       n.local = translate(n.position) * rotateX(r.x) * rotateY(r.y) * rotateZ(r.z) * scale(n.scaling)
     n.dirty = false
@@ -176,6 +207,15 @@ proc cameraNode(g: SceneGraph, id: int64): SceneNode =
   result = g.node(id)
   if result.kind != CameraNode: raise newException(ValueError, "Expected a PerspectiveCamera")
 
+proc poseCamera*(g: SceneGraph, id: int64, eye, target, up: Vec3, fov: float32) =
+  ## Controllers write a local pose. Parent motion is applied at submission.
+  let n = g.cameraNode(id)
+  n.position = eye
+  n.focus = target - eye
+  n.cameraUp = up
+  n.fov = fov
+  n.dirty = true
+
 proc cameraState*(g: SceneGraph, id: int64): CameraState =
   let
     n = g.cameraNode(id)
@@ -183,7 +223,8 @@ proc cameraState*(g: SceneGraph, id: int64): CameraState =
     world = parent * n.localMatrix
     eye = world * vec3(0)
     target = if n.focus == vec3(0): world * vec3(0, 0, -1) else: parent * (n.position + n.focus)
-    up = vec3(world[1, 0], world[1, 1], world[1, 2])
+    up = if n.focus == vec3(0): vec3(world[1, 0], world[1, 1], world[1, 2])
+         else: (parent * vec4(n.cameraUp, 0)).xyz
   CameraState(configured: true, eyeX: eye.x, eyeY: eye.y, eyeZ: eye.z,
     targetX: target.x, targetY: target.y, targetZ: target.z, up: up,
     fov: n.fov, near: n.near, far: n.far)
@@ -210,6 +251,7 @@ proc submit*(g: SceneGraph, root: int64, commands: var seq[DrawCommand]) =
       cmd.matrixWorld = world
       cmd.worldYaw = yaw
       case cmd.kind
+      of DrawBatchCmd: discard
       of DrawTerrainCmd:
         if world != mat4():
           raise newException(ValueError, "Layered terrain uses world coordinates")
@@ -300,6 +342,7 @@ func buttonPressed(button: int): bool =
     let id = g.makeNode(CameraNode)
     let n = g.node(id)
     n.focus = vec3(0, 0, -1)
+    n.cameraUp = vec3(0, 1, 0)
     n.fov = a[0].float32
     n.near = milli(a[1])
     n.far = milli(a[2])
@@ -310,6 +353,7 @@ func buttonPressed(button: int): bool =
     let v = inverse(g.parentMatrix(n)) * target - n.position
     if length(v) < 0.000001: raise newException(ValueError, "Camera target coincides with eye")
     n.focus = v
+    n.cameraUp = if v.x == 0 and v.z == 0: vec3(0, 0, -1) else: vec3(0, 1, 0)
     n.dirty = true
     0, workUnits = MaxSceneNodes)
   host.addFunction("sceneAdd", 2, proc(a: openArray[int64]): int64 =

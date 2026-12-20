@@ -13,8 +13,9 @@ import
   std/[hashes, json, math, monotimes, strutils, tables, times],
   nifty/scripting,
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects
-from windy/common import Button
-from vmath import mat4, vec3, translate, rotateY, `*`
+from windy/common import Button, KeyC
+from vmath import mat4, vec2, vec3, translate, rotateY, `*`, x, y
+import stations
 export nifty2d, niftygraph
 
 const
@@ -114,6 +115,10 @@ type
     instance: NiftyVm
 
   NiftyVm* = ref object
+    station*: Station
+    frameInput: FrameInput
+    stationLayers: set[0..2]
+    walked: bool
     graphics*: Graphics2D
     graph*: SceneGraph
     effects*: EffectQueue
@@ -399,6 +404,47 @@ proc buildMainHost(target: BindingTarget): Host =
       if not vm.terrain.ready: raise newException(NiftyVmError, "Bake terrain before creating its scene node")
       graph.primitive(DrawCommand(kind: DrawTerrainCmd)))
     result.addData("setupFrame", false)
+    const StationModule = staticRead("nifty_station.nifty")
+    result.addModule("polyworld_station", StationModule)
+    result.addFunction("sceneLoadStation", 1, proc(a: openArray[int64]): int64 =
+      if not vm.inSetup or vm.station != nil:
+        raise newException(NiftyVmError, "Load one station during setup")
+      vm.station = loadStation(vm.bundle, graph.literal(a[0]))
+      0, workUnits = 1000)
+    result.addFunction("sceneStationLayer", 1, proc(a: openArray[int64]): int64 =
+      if not vm.inSetup or vm.station == nil or a[0] notin 0'i64..2 or
+          a[0].int in vm.stationLayers:
+        raise newException(NiftyVmError, "Invalid or duplicate station layer")
+      vm.stationLayers.incl(a[0].int)
+      graph.batchGroup(a[0].int, vm.station.model.scenes[a[0]].len), workUnits = 512)
+    result.addQuery("sceneTrainPosition", 0, proc(a: openArray[int64]): int64 =
+      if vm.station == nil: raise newException(NiftyVmError, "Load a station first")
+      let z = ((vm.station.transit.railSeconds + 7) mod 58'f32) * 14.85'f32 - 180
+      round(z * 1000).int64)
+    result.addFunction("sceneFirstPerson", 4, proc(a: openArray[int64]): int64 =
+      if not vm.inSetup or vm.station == nil:
+        raise newException(NiftyVmError, "Place the player after loading the station")
+      vm.station.spawn(milliToFloat(a[0]), milliToFloat(a[1]),
+        milliToFloat(a[2]), milliToFloat(a[3]))
+      0, workUnits = 500)
+    result.addFunction("sceneWalkStation", 2, proc(a: openArray[int64]): int64 =
+      if vm.inSetup or vm.station == nil or vm.walked or a[1] notin 0'i64..2:
+        raise newException(NiftyVmError, "Walk once per frame with a valid station mode")
+      vm.walked = true
+      let
+        s = vm.station
+        i = vm.frameInput
+        movement = vec2((i.keyRight - i.keyLeft).float32, (i.keyUp - i.keyDown).float32)
+        mouse = vec2(milliToFloat(i.mouseDeltaXMilli), milliToFloat(i.mouseDeltaYMilli))
+      s.seconds = milliToFloat(i.timeMilli)
+      s.mode = StationMode(a[1])
+      s.advance(milliToFloat(clamp(i.dtMilli, 0, 100)), movement, mouse,
+        i.keySprint != 0, KeyC in i.down)
+      let (eye, at, up) = s.lens()
+      let size = vm.graphics.viewport
+      let aspect = if size.y > 0: size.x.float32 / size.y.float32 else: 16'f32/9
+      graph.poseCamera(a[0], eye, at, up, stationFov(aspect))
+      0, workUnits = 2000)
     result.addFunction("sceneLoadModel", 2, proc(a: openArray[int64]): int64 =
       if not vm.inSetup: raise newException(NiftyVmError, "Load models during setup")
       let path = graph.literal(a[0])
@@ -777,6 +823,11 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
     vm.graph = candidate.graph
     vm.effects = candidate.effects
     vm.terrain = candidate.terrain
+    if preserveState and vm.station != nil and candidate.station != nil and
+        candidate.station.prefix == vm.station.prefix:
+      candidate.station.resumeWalk(vm.station)
+    vm.station = candidate.station
+    vm.stationLayers = candidate.stationLayers
     vm.graphics = candidate.graphics
     vm.bundle = candidate.bundle
     vm.assets = candidate.assets
@@ -815,6 +866,8 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
 
 proc step*(vm: NiftyVm, input: FrameInput) =
   ## Runs one frame of the game's Nifty script with fresh input and budgets.
+  vm.walked = false
+  if vm.station != nil: vm.frameInput = input
   vm.scene.commands.setLen(0)
   vm.graphics.placements.setLen(0)
   if vm.graph != nil:

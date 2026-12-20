@@ -1,4 +1,4 @@
-## Relay Field -- a single-player cube RTS.
+## RTS is a single-player strategy game with cube units.
 import field
 import camera
 import portraits
@@ -14,7 +14,7 @@ const FarmId = Allies
 const FarmHeight = 180
 const Heading = staticText("Bold")
 const Small = staticText("Hud")
-const Mission = staticText("Relay Field")
+const Mission = staticText("RTS")
 const Goal = staticText("Destroy the graphite headquarters.")
 const Credits = staticText("Credits")
 const PerSecond = staticText("/ sec")

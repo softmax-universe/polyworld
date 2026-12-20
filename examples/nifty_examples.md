@@ -12,7 +12,7 @@ nim c -o:tmp/polyworld_examples tools/polyworld_nifty.nim
 On Windows, the runner is `tmp\polyworld_examples.exe`. F5 starts a fresh round
 or yard. Escape closes the window. Each session starts with the original layout.
 
-## Relay Field
+## RTS
 
 Command white cubes on the grid. Destroy the large graphite HQ to win.
 The map has low Perlin hills and a river with three crossings. Units take the

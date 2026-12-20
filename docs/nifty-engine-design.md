@@ -195,7 +195,7 @@ and 64 blocker slots. The movement controller starts up to three new path
 searches per tick and continues pending moves on subsequent ticks. Terrain
 geometry is immutable after baking. Reloading the game script rebuilds it.
 
-See the [Relay Field map](../examples/nifty_rts/game/landscape.nifty) and
+See the [RTS map](../examples/nifty_rts/game/landscape.nifty) and
 [fixed-step simulation](../examples/nifty_rts/game/field.nifty) for a playable example.
 
 ### 4.5 Particles and order markers

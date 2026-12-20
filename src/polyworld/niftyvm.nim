@@ -13,7 +13,9 @@ import
   std/[hashes, json, math, monotimes, strutils, tables, times],
   nifty/scripting,
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects
-from windy/common import Button
+from windy/common import Button, KeyC
+from vmath import vec2, x, y, z
+import stations
 export nifty2d, niftygraph
 
 const
@@ -118,6 +120,9 @@ type
     instance: NiftyVm
 
   NiftyVm* = ref object
+    station*: Station
+    stationInput: FrameInput
+    walked: bool
     graphics*: Graphics2D
     graph*: SceneGraph
     effects*: EffectQueue
@@ -403,6 +408,34 @@ proc buildMainHost(target: BindingTarget): Host =
       if not vm.terrain.ready: raise newException(NiftyVmError, "Bake terrain before creating its scene node")
       graph.primitive(DrawCommand(kind: DrawTerrainCmd)))
     result.addData("setupFrame", false)
+    result.addFunction("sceneLoadStation", 1, proc(a: openArray[int64]): int64 =
+      if not vm.inSetup or vm.station != nil:
+        raise newException(NiftyVmError, "Load one station during setup")
+      vm.station = loadStation(vm.bundle, graph.literal(a[0]))
+      0, workUnits = 1000)
+    result.addFunction("sceneFirstPerson", 4, proc(a: openArray[int64]): int64 =
+      if not vm.inSetup or vm.station == nil:
+        raise newException(NiftyVmError, "Place the player after loading the station")
+      vm.station.spawn(milliToFloat(a[0]), milliToFloat(a[1]),
+        milliToFloat(a[2]), milliToFloat(a[3]))
+      0, workUnits = 500)
+    result.addFunction("sceneWalkStation", 1, proc(a: openArray[int64]): int64 =
+      if vm.inSetup or vm.station == nil or vm.walked or a[0] notin 0'i64..2:
+        raise newException(NiftyVmError, "Walk once per frame with a valid station mode")
+      vm.walked = true
+      let
+        s = vm.station
+        i = vm.stationInput
+        movement = vec2((i.keyRight - i.keyLeft).float32, (i.keyUp - i.keyDown).float32)
+        mouse = vec2(milliToFloat(i.mouseDeltaXMilli), milliToFloat(i.mouseDeltaYMilli))
+      s.seconds = milliToFloat(i.timeMilli)
+      s.mode = StationMode(a[0])
+      s.advance(milliToFloat(clamp(i.dtMilli, 0, 100)), movement, mouse,
+        i.keySprint != 0, KeyC in i.down)
+      let (eye, at) = s.lens()
+      vm.scene.camera = CameraState(configured: true, eyeX: eye.x, eyeY: eye.y,
+        eyeZ: eye.z, targetX: at.x, targetY: at.y, targetZ: at.z)
+      0, workUnits = 2000)
     result.addFunction("sceneLoadModel", 2, proc(a: openArray[int64]): int64 =
       if not vm.inSetup: raise newException(NiftyVmError, "Load models during setup")
       let path = graph.literal(a[0])
@@ -768,6 +801,10 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
     vm.graph = candidate.graph
     vm.effects = candidate.effects
     vm.terrain = candidate.terrain
+    if preserveState and vm.station != nil and candidate.station != nil and
+        candidate.station.prefix == vm.station.prefix:
+      candidate.station.fps = vm.station.fps
+    vm.station = candidate.station
     vm.graphics = candidate.graphics
     vm.bundle = candidate.bundle
     vm.assets = candidate.assets
@@ -806,6 +843,8 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
 
 proc step*(vm: NiftyVm, input: FrameInput) =
   ## Runs one frame of the game's Nifty script with fresh input and budgets.
+  vm.walked = false
+  if vm.station != nil: vm.stationInput = input
   vm.scene.commands.setLen(0)
   vm.graphics.placements.setLen(0)
   if vm.graph != nil:

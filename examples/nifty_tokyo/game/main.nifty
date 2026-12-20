@@ -1,0 +1,21 @@
+import polyworld_scene
+import windy
+
+const Station = staticText("tokyo_art:station.json")
+# 2026 sunset, 2126 summer, 2026 night
+var mode: 0 .. 2
+
+thread main() =
+  if setupFrame:
+    loadStation(Station)
+    firstPerson(2360, 10260, 46, -170)
+    mode = 0
+  else:
+    if buttonPressed(MouseLeft):
+      discard captureMouse()
+    if buttonPressed(KeyT):
+      if mode == 2:
+        mode = 0
+      else:
+        mode = mode + 1
+    walkStation(mode)

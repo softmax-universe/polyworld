@@ -1,5 +1,15 @@
 import host
 
+# One world-space station per game. Coordinates in mm, angles in milliradians.
+proc loadStation(path: int) =
+  discard sceneLoadStation(path)
+
+proc firstPerson(x: int, z: int, yaw: int, pitch: int) =
+  discard sceneFirstPerson(x, z, yaw, pitch)
+
+proc walkStation(mode: int) =
+  discard sceneWalkStation(mode)
+
 object ScreenPoint =
   visible: bool
   x: int

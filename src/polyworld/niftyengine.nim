@@ -12,6 +12,9 @@ import
   rtscameras, screenocclusions, screenshots, shadows, toon, viewers
 import niftyterrain, pathing, quadterrain
 import niftyeffects, particles, clickmarks
+const StationGL = not (defined(useDirectX) or defined(useVulkan) or defined(useMetal4) or defined(emscripten))
+when StationGL:
+  import backends/opengl/stationrenderer
 from assets import NoTrees, NoRocks, TerrainAssets
 
 from silky/widgets as silkyWidgets import nil
@@ -780,114 +783,20 @@ proc runEngine*(options: EngineOptions) =
     else:
       stderr.writeLine(&"[hot-reload] FAILED ({reason}): {res.error} (keeping previous version)")
 
-  while not window.closeRequested:
-    pollEvents()
-    if window.buttonPressed[KeyEscape]:
-      window.closeRequested = true
-      break
+  when StationGL:
+    var stationRenderer: StationRenderer
+    defer: stationRenderer.close()
 
-    let now = getMonoTime()
-    # Check explicit reload signals (POSIX SIGUSR1/SIGUSR2, signal file, R/F5, or optional --auto-reload).
-    if not wantScreenshot:
-      if gSigReloadReset.exchange(false):
-        performReload(preserveState = false, reason = "SIGUSR2")
-      elif gSigReloadPreserve.exchange(false):
-        performReload(preserveState = true, reason = "SIGUSR1")
-      elif window.buttonPressed[KeyF5]:
-        performReload(preserveState = false, reason = "F5")
-      elif window.buttonPressed[KeyR]:
-        performReload(preserveState = true, reason = "R")
+  proc drawWorld(dtMilli: int64) =
+    if vm.station != nil:
+      when StationGL:
+        let output = captureTarget.beginScreenshotFrame(window)
+        stationRenderer.drawStation(vm.station, vm.bundle, window.size, output)
+        return
       else:
-        let sig = consumeSignalFile(options.reloadSignalPath)
-        if sig.triggered:
-          if sig.statusOnly:
-            statusPending = true
-          else:
-            performReload(preserveState = sig.preserveState, reason = "signal-file")
-        elif options.autoReload and inMilliseconds(now - lastAutoCheck) >= 200:
-          lastAutoCheck = now
-          let fp = sourceFingerprint(options.gameZipPath, options.artPackPaths)
-          if fp != lastFingerprint:
-            performReload(preserveState = true, reason = "auto")
-
-    let rawDtMilli = int64(inNanoseconds(now - lastTime) div 1_000_000)
-    lastTime = now
-    let dtMilli =
-      if wantScreenshot: 16'i64
-      else: max(1'i64, min(rawDtMilli, 100'i64))
-    elapsedMilli += dtMilli
-
-    let dragLook = window.buttonDown[MouseLeft] or window.buttonDown[MouseRight]
-    let overUi = pointerOverUi(vm, sk, window)
-    if vm.graph == nil and not wantScreenshot:
-      if dragLook and not overUi: setMouseCapture(true)
-      elif not dragLook: setMouseCapture(false)
-
-    var mouseDelta = vec2(0, 0)
-    if window.mouseCaptured:
-      let scale = max(1.0'f32, window.contentScale)
-      let rawDelta = window.mouseDelta.vec2 / scale
-      if captureWarmupFrames > 0:
-        dec captureWarmupFrames
-        if rawDelta.x != 0.0'f32 or rawDelta.y != 0.0'f32:
-          discardFirstCapturedDelta = false
-      elif discardFirstCapturedDelta:
-        if rawDelta.x != 0.0'f32 or rawDelta.y != 0.0'f32:
-          discardFirstCapturedDelta = false
-      else:
-        # Clamp extreme OS spikes while preserving smooth fast turns.
-        mouseDelta = vec2(
-          clamp(rawDelta.x, -120.0'f32, 120.0'f32),
-          clamp(rawDelta.y, -120.0'f32, 120.0'f32)
-        )
-    let scrollDelta = window.scrollDelta.vec2
-
-    let input = niftyvm.FrameInput(
-      down: set[Button](window.buttonDown), pressed: set[Button](window.buttonPressed),
-      overUi: overUi, captured: window.mouseCaptured,
-      frameIndex: frameIndex,
-      dtMilli: dtMilli,
-      timeMilli: elapsedMilli,
-      keyUp: int64(window.buttonDown[KeyUp] or window.buttonDown[KeyW]),
-      keyDown: int64(window.buttonDown[KeyDown] or window.buttonDown[KeyS]),
-      keyLeft: int64(window.buttonDown[KeyLeft] or window.buttonDown[KeyA]),
-      keyRight: int64(window.buttonDown[KeyRight] or window.buttonDown[KeyD]),
-      keyJump: int64(window.buttonDown[KeySpace]),
-      keySprint: int64(window.buttonDown[KeyLeftShift] or window.buttonDown[KeyRightShift]),
-      mouseDeltaXMilli: int64(round(mouseDelta.x * 1000.0'f32)),
-      mouseDeltaYMilli: int64(round(mouseDelta.y * 1000.0'f32)),
-      mouseScrollMilli: int64(round(scrollDelta.y * 1000.0'f32)),
-      mouseLeft: int64(window.buttonDown[MouseLeft]),
-      mouseRight: int64(window.buttonDown[MouseRight])
-    )
-    inc frameIndex
-
-    if vm.graph != nil:
-      vm.uiWindows.setLen(0)
-      vm.uiWidgets.setLen(0)
-    sk.beginGameUi(window, window.size)
-    vm.graphics.viewport = sk.size.ivec2
-    if vm.graph != nil:
-      vm.graph.pointerX = floor(sk.mousePos.x).int
-      vm.graph.pointerY = floor(sk.mousePos.y).int
-    vm.step(input)
-    if vm.graph != nil and not wantScreenshot:
-      case vm.graph.captureRequest
-      of StartCapture: setMouseCapture(true)
-      of EndCapture: setMouseCapture(false)
-      of KeepCapture: discard
-    smoothMicros =
-      if smoothMicros == 0.0: vm.lastTickMicros
-      else: smoothMicros * 0.92 + vm.lastTickMicros * 0.08
-
-    if not wantScreenshot and inMilliseconds(now - lastTitleUpdate) >= 350:
-      lastTitleUpdate = now
-      let reloadBadge =
-        if vm.lastReloadError.len > 0: " | RELOAD ERR"
-        elif vm.reloadCount > 0: &" | rev {vm.reloadCount}"
-        else: ""
-      window.title = &"{vm.bundle.manifest.title} | Nifty {backendLabel(vm.mainBackend)} | script {smoothMicros:.1f} us{reloadBadge}"
-
+        raise newException(NiftyVmError, "Station scenes require desktop OpenGL")
+    when StationGL:
+      stationRenderer.close()
     let (eye, view, projection) = cameraMatrices(vm.scene.camera, window.size)
     var drawLayers = false
     for cmd in vm.scene.commands:
@@ -1022,6 +931,119 @@ proc runEngine*(options: EngineOptions) =
           drawSolidWater(projection * view, tint(vm.terrain.palette[3]), 1, 0, span.a, span.len, false)
     occlusion.applyScreenOcclusion(window.size, projection, captureTarget.framebuffer)
     renderEffects(dtMilli.float32 / 1000'f, view, projection)
+
+  while not window.closeRequested:
+    pollEvents()
+    if vm.station != nil and window.mouseCaptured and
+        (window.buttonPressed[KeyEscape] or not window.focused):
+      setMouseCapture(false)
+    elif window.buttonPressed[KeyEscape]:
+      window.closeRequested = true
+      break
+
+    let now = getMonoTime()
+    # Check explicit reload signals (POSIX SIGUSR1/SIGUSR2, signal file, R/F5, or optional --auto-reload).
+    if not wantScreenshot:
+      if gSigReloadReset.exchange(false):
+        performReload(preserveState = false, reason = "SIGUSR2")
+      elif gSigReloadPreserve.exchange(false):
+        performReload(preserveState = true, reason = "SIGUSR1")
+      elif window.buttonPressed[KeyF5]:
+        performReload(preserveState = false, reason = "F5")
+      elif window.buttonPressed[KeyR]:
+        performReload(preserveState = true, reason = "R")
+      else:
+        let sig = consumeSignalFile(options.reloadSignalPath)
+        if sig.triggered:
+          if sig.statusOnly:
+            statusPending = true
+          else:
+            performReload(preserveState = sig.preserveState, reason = "signal-file")
+        elif options.autoReload and inMilliseconds(now - lastAutoCheck) >= 200:
+          lastAutoCheck = now
+          let fp = sourceFingerprint(options.gameZipPath, options.artPackPaths)
+          if fp != lastFingerprint:
+            performReload(preserveState = true, reason = "auto")
+
+    let rawDtMilli = int64(inNanoseconds(now - lastTime) div 1_000_000)
+    lastTime = now
+    let dtMilli =
+      if wantScreenshot: 16'i64
+      else: max(1'i64, min(rawDtMilli, 100'i64))
+    elapsedMilli += dtMilli
+
+    let dragLook = window.buttonDown[MouseLeft] or window.buttonDown[MouseRight]
+    let overUi = pointerOverUi(vm, sk, window)
+    if vm.graph == nil and not wantScreenshot:
+      if dragLook and not overUi: setMouseCapture(true)
+      elif not dragLook: setMouseCapture(false)
+
+    var mouseDelta = vec2(0, 0)
+    if window.mouseCaptured:
+      let scale = max(1.0'f32, window.contentScale)
+      let rawDelta = window.mouseDelta.vec2 / scale
+      if captureWarmupFrames > 0:
+        dec captureWarmupFrames
+        if rawDelta.x != 0.0'f32 or rawDelta.y != 0.0'f32:
+          discardFirstCapturedDelta = false
+      elif discardFirstCapturedDelta:
+        if rawDelta.x != 0.0'f32 or rawDelta.y != 0.0'f32:
+          discardFirstCapturedDelta = false
+      else:
+        # Clamp extreme OS spikes while preserving smooth fast turns.
+        mouseDelta = vec2(
+          clamp(rawDelta.x, -120.0'f32, 120.0'f32),
+          clamp(rawDelta.y, -120.0'f32, 120.0'f32)
+        )
+    let scrollDelta = window.scrollDelta.vec2
+
+    let input = niftyvm.FrameInput(
+      down: set[Button](window.buttonDown), pressed: set[Button](window.buttonPressed),
+      overUi: overUi, captured: window.mouseCaptured,
+      frameIndex: frameIndex,
+      dtMilli: dtMilli,
+      timeMilli: elapsedMilli,
+      keyUp: int64(window.buttonDown[KeyUp] or window.buttonDown[KeyW]),
+      keyDown: int64(window.buttonDown[KeyDown] or window.buttonDown[KeyS]),
+      keyLeft: int64(window.buttonDown[KeyLeft] or window.buttonDown[KeyA]),
+      keyRight: int64(window.buttonDown[KeyRight] or window.buttonDown[KeyD]),
+      keyJump: int64(window.buttonDown[KeySpace]),
+      keySprint: int64(window.buttonDown[KeyLeftShift] or window.buttonDown[KeyRightShift]),
+      mouseDeltaXMilli: int64(round(mouseDelta.x * 1000.0'f32)),
+      mouseDeltaYMilli: int64(round(mouseDelta.y * 1000.0'f32)),
+      mouseScrollMilli: int64(round(scrollDelta.y * 1000.0'f32)),
+      mouseLeft: int64(window.buttonDown[MouseLeft]),
+      mouseRight: int64(window.buttonDown[MouseRight])
+    )
+    inc frameIndex
+
+    if vm.graph != nil:
+      vm.uiWindows.setLen(0)
+      vm.uiWidgets.setLen(0)
+    sk.beginGameUi(window, window.size)
+    vm.graphics.viewport = sk.size.ivec2
+    if vm.graph != nil:
+      vm.graph.pointerX = floor(sk.mousePos.x).int
+      vm.graph.pointerY = floor(sk.mousePos.y).int
+    vm.step(input)
+    if vm.graph != nil and not wantScreenshot:
+      case vm.graph.captureRequest
+      of StartCapture: setMouseCapture(true)
+      of EndCapture: setMouseCapture(false)
+      of KeepCapture: discard
+    smoothMicros =
+      if smoothMicros == 0.0: vm.lastTickMicros
+      else: smoothMicros * 0.92 + vm.lastTickMicros * 0.08
+
+    if not wantScreenshot and inMilliseconds(now - lastTitleUpdate) >= 350:
+      lastTitleUpdate = now
+      let reloadBadge =
+        if vm.lastReloadError.len > 0: " | RELOAD ERR"
+        elif vm.reloadCount > 0: &" | rev {vm.reloadCount}"
+        else: ""
+      window.title = &"{vm.bundle.manifest.title} | Nifty {backendLabel(vm.mainBackend)} | script {smoothMicros:.1f} us{reloadBadge}"
+
+    drawWorld(dtMilli)
 
     # Pass 3: Script-registered Silky UI windows (sliders, checkboxes, labels).
     if vm.graph == nil and vm.uiWindows.len > 0:

@@ -1,6 +1,9 @@
 import host
 
 const Allies = 24
+# Diameter of the circle enclosing a rotating 800 mm cube.
+const UnitGap = 1132
+const FormationGap = 1250
 const Total = 27
 const FarmLimit = 12
 const HomeX = -6800
@@ -18,6 +21,7 @@ type FarmSlot = 0 .. FarmLimit - 1
 object Unit =
   x: Coord
   z: Coord
+  yaw: int
   goalX: Coord
   goalZ: Coord
   hp: -10 .. 40
@@ -59,7 +63,7 @@ func overlaps(x: Coord, z: Coord, bx: Coord, bz: Coord, gap: 0 .. 3000): bool =
   return x > bx - gap and x < bx + gap and z > bz - gap and z < bz + gap
 
 func freshUnit(x: Coord, z: Coord): Unit =
-  return Unit(x, z, x, z, 40, 0, false, -1, -1)
+  return Unit(x, z, 0, x, z, 40, 0, false, -1, -1)
 
 proc start(w: var World) =
   w.credits = 65
@@ -137,16 +141,47 @@ proc buildFarm(w: var World, i: Slot, x: Coord, z: Coord): bool =
   w.units[i].target = -1
   return true
 
-proc advance(u: var Unit, x: Coord, z: Coord) =
-  let dx = x - u.x
-  let dz = z - u.z
+func openStep(w: World, i: Slot, x: Coord, z: Coord): bool =
+  for j in 0 ..< Total:
+    if j != i and w.units[j].hp > 0:
+      if distance2(x, z, w.units[j].x, w.units[j].z) < UnitGap * UnitGap: return false
+  return true
+
+proc stepBy(w: var World, i: Slot, dx: Coord, dz: Coord): bool =
+  let x = bound(w.units[i].x + dx, -30000, 30000)
+  let z = bound(w.units[i].z + dz, -30000, 30000)
+  if x == w.units[i].x and z == w.units[i].z: return false
+  if not openStep(w, i, x, z): return false
+  w.units[i].yaw = atan2Milli(x - w.units[i].x, z - w.units[i].z)
+  w.units[i].x = x
+  w.units[i].z = z
+  return true
+
+proc advance(w: var World, i: Slot, x: Coord, z: Coord) =
+  let dx = x - w.units[i].x
+  let dz = z - w.units[i].z
   let length = vectorLength(dx, dz)
-  if length <= 200:
-    u.x = x
-    u.z = z
-  elif length < 100000:
-    u.x = bound(u.x + dx * 200 / length, -30000, 30000)
-    u.z = bound(u.z + dz * 200 / length, -30000, 30000)
+  if length <= 0 or length >= 100000: return
+  var sx = bound(dx, -200, 200)
+  var sz = bound(dz, -200, 200)
+  if length > 200:
+    sx = bound(dx * 200 / length, -200, 200)
+    sz = bound(dz * 200 / length, -200, 200)
+  if stepBy(w, i, sx, sz): return
+  if length <= UnitGap + 200:
+    # A passing unit can occupy a formation slot for a few ticks.
+    # Stop at occupied destinations only when the occupant has settled there.
+    for j in 0 ..< Total:
+      if j != i and w.units[j].hp > 0 and not w.units[j].moving and w.units[j].site < 0:
+        if distance2(x, z, w.units[j].x, w.units[j].z) < UnitGap * UnitGap:
+          w.units[i].moving = false
+          return
+  # Prefer passing on the right, then try the opposite side in tight groups.
+  for turn in 0 ..< 2:
+    let side = 1 - turn * 2
+    if stepBy(w, i, bound((sx + side * sz) * 707 / 1000, -200, 200),
+        bound((sz - side * sx) * 707 / 1000, -200, 200)): return
+    if stepBy(w, i, bound(side * sz, -200, 200), bound(-side * sx, -200, 200)): return
 
 proc production(w: var World) =
   if w.queue == 0: return
@@ -156,9 +191,9 @@ proc production(w: var World) =
       if w.units[i].hp <= 0:
         # Reuse the nearest empty exit, including when units have moved away.
         for k in 0 ..< 36:
-          let x = HomeX + 1900 + (k / 6) * 950
-          let z = HomeZ + ((k % 6) - 2) * 950
-          if clearSite(w, x, z, 400):
+          let x = HomeX + 1900 + (k / 6) * FormationGap
+          let z = HomeZ + ((k % 6) - 2) * FormationGap
+          if clearSite(w, x, z, 400) and openStep(w, i, x, z):
             w.units[i] = freshUnit(x, z)
             if w.rally: orderMove(w, i, w.rallyX, w.rallyZ)
             w.progress = 0
@@ -182,9 +217,9 @@ proc tick(w: var World) =
         if distance2(w.units[i].x, w.units[i].z, farm.x, farm.z) <= 1300 * 1300:
           w.farms[f].built = true
           w.units[i].site = -1
-        else: advance(w.units[i], farm.x, farm.z)
+        else: advance(w, i, farm.x, farm.z)
       elif w.units[i].moving:
-        advance(w.units[i], w.units[i].goalX, w.units[i].goalZ)
+        advance(w, i, w.units[i].goalX, w.units[i].goalZ)
         if w.units[i].x == w.units[i].goalX and w.units[i].z == w.units[i].goalZ:
           w.units[i].moving = false
       else:
@@ -214,12 +249,12 @@ proc tick(w: var World) =
             w.enemyHp = w.enemyHp - 8
             w.units[i].cooldown = 12
         elif (target >= 0 and w.units[i].target >= 0) or (i >= Allies and nearest < 5500 * 5500):
-          advance(w.units[i], w.units[foe].x, w.units[foe].z)
+          advance(w, i, w.units[foe].x, w.units[foe].z)
         elif i < Allies and target == -2:
-          advance(w.units[i], EnemyX, EnemyZ)
+          advance(w, i, EnemyX, EnemyZ)
         elif i >= Allies and distance2(w.units[i].x, w.units[i].z, HomeX, HomeZ) <= 3700 * 3700:
           if w.units[i].cooldown == 0 and w.homeHp > 0:
             w.homeHp = w.homeHp - 6
             w.units[i].cooldown = 12
         elif i >= Allies and armySize(w) == 0:
-          advance(w.units[i], HomeX, HomeZ)
+          advance(w, i, HomeX, HomeZ)

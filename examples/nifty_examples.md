@@ -20,8 +20,10 @@ Command white cubes on the grid. Destroy the large graphite HQ to win.
   spend 15 credits. Each unit takes four seconds. The bar tracks the current
   unit and the six slots count paid orders. Right-click ground with the HQ
   selected to set the rally point for new units.
-- Left-click a unit to select it, or use **1–3** for the first three slots.
-  **A** selects the army. Right-click ground to move or an enemy cube to attack.
+- Left-click one unit, or drag a box around several white cubes. **1–3** select
+  the first three units and **A** selects all units. Right-click ground to move
+  the selection in formation, or right-click an enemy cube to attack. The stripe
+  on top of each unit points in its direction of travel.
 - With one unit selected, click **Build farm** or press **F**, then left-click
   open ground. Right-click cancels placement. The builder walks to the site
   and completes the farm. Giving it a new move order before completion refunds

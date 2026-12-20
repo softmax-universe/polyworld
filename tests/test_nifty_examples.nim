@@ -1,5 +1,5 @@
 ## Play both asset-free examples through the native VM and their normal controls.
-import std/[strutils, unittest]
+import std/[math, strutils, unittest]
 from windy/common import Button
 from vmath import ivec2
 import polyworld/niftyvm
@@ -27,14 +27,16 @@ type
     point: GroundHit
     picks: int
 
-proc step(f: Field, dt = 0, keys: set[Button] = {}) =
+proc step(f: Field, dt = 0, keys: set[Button] = {}, held: set[Button] = {}) =
   f.labels.setLen(0)
-  f.vm.frame(dt, pressed = keys)
+  f.vm.frame(dt, pressed = keys, down = held)
 
 proc openField(): Field =
   let f = Field(vm: initNiftyVm("examples/nifty_rts/game", requireNative = true))
   f.vm.graphics.viewport = ivec2(1028, 720)
   f.vm.graph.overlayText = proc(font, label: string, x, y: int) = f.labels.add((label, x, y))
+  f.vm.graph.projectPoint = proc(x, y, z: int64): ProjectedPoint =
+    (true, 500 + x div 50, 300 + z div 25)
   f.vm.graph.pickGround = proc(): GroundHit =
     inc f.picks
     f.point
@@ -76,13 +78,23 @@ proc clickWorld(f: Field, x, z: int64, button: Button) =
   f.step(keys = {button})
   f.step()
 
+proc drag(f: Field, x0, y0, x1, y1: int) =
+  f.vm.graph.pointerX = x0
+  f.vm.graph.pointerY = y0
+  f.step(keys = {MouseLeft}, held = {MouseLeft})
+  f.vm.graph.pointerX = x1
+  f.vm.graph.pointerY = y1
+  f.step(held = {MouseLeft})
+  f.step()
+  f.step()
+
 proc ticks(f: Field, count: int) =
   for i in 0 ..< count: f.step(50)
   f.step()
 
 const
-  QueueButton = "Queue unit   [Q]     15 credits"
-  BuildButton = "Build farm   [F]     20 credits"
+  QueueButton = "Q"
+  BuildButton = "F"
 
 suite "Nifty single-player examples":
   test "HQ charges once per click, trains serially and rallies completed cubes":
@@ -130,28 +142,117 @@ suite "Nifty single-player examples":
     f.clickHud(BuildButton)
     f.clickWorld(-6800, 1800, MouseLeft) # HQ footprint
     check f.credits == 66
-    check f.vm.boxes(1.4, 1.4, 1.4).len == 0
+    check f.vm.boxes(1.4, 0.18, 1.4).len == 0
     f.clickWorld(-3000, -3000, MouseLeft)
     check f.credits == 46
     check f.rate == 1
-    require f.vm.boxes(1.4, 1.4, 1.4).len == 1
-    check f.vm.boxes(1.4, 1.4, 1.4)[0].boxY < 0
+    require f.vm.boxes(1.4, 0.18, 1.4).len == 1
+    check f.vm.boxes(1.4, 0.18, 1.4)[0].boxY < 0
     f.clickWorld(-2600, 3500, MouseRight) # Cancel construction and refund.
     check f.credits == 66
     f.clickHud(BuildButton)
     f.clickWorld(-3000, -3000, MouseLeft)
     f.ticks(35)
-    check f.vm.boxes(1.4, 1.4, 1.4)[0].boxY > 0
+    check f.vm.boxes(1.4, 0.18, 1.4)[0].boxY > 0
+    check f.vm.boxes(0.135, 0.044, 1.18).len == 4
     check f.rate == 4
     let bank = f.credits
     f.ticks(20)
     check f.credits == bank + 4
-    f.clickWorld(-3850, -4720, MouseLeft) # Ray through the visible top of the farm.
+    f.clickWorld(-3580, -3630, MouseLeft) # Ray through the visible top of the farm.
     discard f.line("Farm")
     f.clickHud("HQ   [H]")
     f.clickHud(QueueButton)
     check f.queued == 1
     check f.credits == bank + 4 - 15
+
+  test "box selects friendly unit centers in either direction and orders just those cubes":
+    let f = openField()
+    defer: f.close()
+    let initial = f.vm.cubes(true)
+    f.drag(450, 415, 391, 321) # Units zero and one, dragged up and left.
+    discard f.line("Units selected")
+    check f.numberAt(171, 594) == 2
+    f.clickWorld(-1500, 2300, MouseRight)
+    f.ticks(8)
+    let moved = f.vm.cubes(true)
+    check moved[0].boxX > initial[0].boxX
+    check moved[1].boxX > initial[1].boxX
+    check moved[2].boxX == initial[2].boxX and moved[2].boxZ == initial[2].boxZ
+    f.ticks(45)
+    let settled = f.vm.cubes(true)
+    check abs(settled[0].boxX + 1.5) < 0.001
+    check abs(settled[1].boxX + 1.5) < 0.001
+    check abs(abs(settled[0].boxZ - settled[1].boxZ) - 1.25) < 0.001
+    f.drag(395, 260, 425, 288)
+    discard f.line("Unit")
+    f.clickHud(BuildButton)
+    discard f.line("Place farm")
+    f.step(keys = {MouseRight})
+    f.drag(560, 200, 650, 395) # Enemy troops only.
+    discard f.line("Drag to select units")
+    f.drag(425, 260, 300, 680) # A world drag can finish over the HUD.
+    discard f.line("Unit")
+
+  test "cubes pass a stationary unit without intersecting and face each actual step":
+    let f = openField()
+    defer: f.close()
+    f.step(keys = {Key1})
+    f.clickWorld(-4550, -4000, MouseRight)
+    var previous = f.vm.cubes(true)[0]
+    var sidestepped = false
+    for k in 0 ..< 85:
+      f.step(50)
+      let units = f.vm.cubes(true)
+      require units.len == 3
+      for i in 0 ..< units.len:
+        for j in 0 ..< i:
+          check hypot(units[i].boxX - units[j].boxX, units[i].boxZ - units[j].boxZ) >= 1.1319
+      let u = units[0]
+      let dx = u.boxX - previous.boxX
+      let dz = u.boxZ - previous.boxZ
+      if abs(dx) + abs(dz) > 0.0001:
+        check abs(sin(u.worldYaw) - dx / hypot(dx, dz)) < 0.002
+        check abs(cos(u.worldYaw) - dz / hypot(dx, dz)) < 0.002
+        if abs(dx) > 0.05: sidestepped = true
+      else:
+        check u.worldYaw == previous.worldYaw
+      previous = u
+    check sidestepped
+    check abs(previous.boxX + 4.55) < 0.001
+    check abs(previous.boxZ + 4) < 0.001
+
+  test "a full army can spawn and move together without overlapping":
+    let f = openField()
+    defer: f.close()
+    # Enough base income for all 21 additional unit orders.
+    f.ticks(5100)
+    for i in 0 ..< 21:
+      f.clickWorld(-8000 - (i div 6) * 1360, -3500 - (i mod 6) * 1360, MouseRight)
+      f.step(keys = {KeyQ})
+      f.ticks(80)
+    require f.vm.cubes(true).len == 24
+    f.step(keys = {KeyA})
+    f.clickWorld(-12000, -15000, MouseRight)
+    var closest = 100.0
+    for step in 0 ..< 300:
+      f.step(50)
+      let units = f.vm.cubes(true)
+      for i, a in units:
+        for j in 0 ..< i:
+          closest = min(closest, hypot(a.boxX - units[j].boxX, a.boxZ - units[j].boxZ).float64)
+    check closest >= 1.1319
+    let formation = f.vm.cubes(true)
+    for row in 0 ..< 5:
+      let columns = if row == 4: 4 else: 5
+      for col in 0 ..< columns:
+        let x = -12.0 + (2 - row).float * 2.4
+        let z = -15.0 + (2 * col + 1 - columns).float * 1.2
+        var dist = Inf
+        for unit in formation:
+          dist = min(dist, hypot(unit.boxX.float - x, unit.boxZ.float - z))
+        checkpoint "Formation slot " & $row & ", " & $col
+        check dist < 0.01
 
   test "squad can destroy the graphite HQ and reset":
     let f = openField()

@@ -584,6 +584,13 @@ proc runEngine*(options: EngineOptions) =
 
   proc bindSceneUi() =
     if vm.graph == nil: return
+    vm.graph.projectPoint = proc(x, y, z: int64): ProjectedPoint =
+      let camera = cameraMatrices(vm.scene.camera, window.size)
+      let clip = camera.projection * (camera.view * vec4(x.float32 / 1000,
+        y.float32 / 1000, z.float32 / 1000, 1))
+      if clip.w > 0 and abs(clip.x) <= clip.w and abs(clip.y) <= clip.w and abs(clip.z) <= clip.w:
+        result = (true, round((1 + clip.x / clip.w) * sk.size.x / 2).int64,
+          round((1 - clip.y / clip.w) * sk.size.y / 2).int64)
     vm.graph.pickGround = proc(): GroundHit =
       let camera = cameraMatrices(vm.scene.camera, window.size)
       let (origin, ray) = mouseRay(window.mousePos.vec2, window.size.vec2, camera.projection * camera.view)

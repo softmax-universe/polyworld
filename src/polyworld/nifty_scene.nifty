@@ -1,5 +1,14 @@
 import host
 
+object ScreenPoint =
+  visible: bool
+  x: int
+  y: int
+
+proc worldToScreen(x: int, y: int, z: int): ScreenPoint =
+  let visible = sceneProject(x, y, z) != 0
+  return ScreenPoint(visible, projectedX(), projectedY())
+
 object GroundPoint =
   valid: bool
   x: int

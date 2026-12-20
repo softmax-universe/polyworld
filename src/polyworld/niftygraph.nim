@@ -52,10 +52,13 @@ type
 
   Visit = tuple[id: int, x, y, z, yaw: float32]
   GroundHit* = tuple[valid: bool, x, z: int64]
+  ProjectedPoint* = tuple[visible: bool, x, y: int64]
 
   SceneGraph* = ref object
     pointerX*, pointerY*: int
     pickGround*: proc(): GroundHit
+    projectPoint*: proc(x, y, z: int64): ProjectedPoint
+    projected: ProjectedPoint
     hit: GroundHit
     overlayText*: proc(font, label: string, x, y: int)
     overlayRect*: proc(x, y, w, h, shade: int)
@@ -170,6 +173,11 @@ proc chargeUi(g: SceneGraph) =
 proc installGraph*(g: SceneGraph, host: var Host) =
   host.addModule("polyworld_scene", SceneModule)
   host.addModule("silky", SilkyModule)
+  host.addFunction("sceneProject", 3, proc(a: openArray[int64]): int64 =
+    if g.projectPoint != nil: g.projected = g.projectPoint(a[0], a[1], a[2])
+    g.projected.visible.int64)
+  host.addQuery("projectedX", 0, proc(a: openArray[int64]): int64 = g.projected.x)
+  host.addQuery("projectedY", 0, proc(a: openArray[int64]): int64 = g.projected.y)
   host.addQuery("hudPointerX", 0, proc(a: openArray[int64]): int64 = g.pointerX)
   host.addQuery("hudPointerY", 0, proc(a: openArray[int64]): int64 = g.pointerY)
   host.addFunction("silkyDrawNumber", 4, proc(a: openArray[int64]): int64 =

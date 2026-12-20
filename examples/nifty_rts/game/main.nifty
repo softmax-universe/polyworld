@@ -1,5 +1,6 @@
 ## Relay Field -- a single-player cube RTS.
 import field
+import portraits
 import polyworld_scene
 import windy
 import silky
@@ -22,12 +23,15 @@ const Plus = staticText("+")
 const HQTitle = staticText("Headquarters")
 const UnitTitle = staticText("Unit")
 const FarmTitle = staticText("Farm")
-const SquadTitle = staticText("All units")
-const SelectHint = staticText("Select a white cube.")
-const Train = staticText("Queue unit   [Q]     15 credits")
-const FarmButton = staticText("Build farm   [F]     20 credits")
+const SquadTitle = staticText("Units selected")
+const SelectHint = staticText("Drag to select units")
+const Train = staticText("Queue unit")
+const QKey = staticText("Q")
+const FKey = staticText("F")
+const UnitCost = staticText("15 credits")
+const FarmCost = staticText("20 credits")
+const FarmButton = staticText("Build farm")
 const ReturnHome = staticText("HQ   [H]")
-const SelectArmy = staticText("Army   [A]")
 const Queued = staticText("Queued")
 const Idle = staticText("Idle")
 const Building = staticText("Training")
@@ -37,9 +41,7 @@ const Place = staticText("Place farm")
 const PickSite = staticText("Left-click a site. Right-click to cancel.")
 const Blocked = staticText("Site occupied. Choose open ground.")
 const OnSite = staticText("Walking to farm site")
-const CancelBuild = staticText("A new move order cancels and refunds the farm.")
 const Yield = staticText("Income   +3 credits per second")
-const AllHint = staticText("A selects your army. H selects headquarters.")
 const Full = staticText("Queue full")
 const NoMoney = staticText("Insufficient credits")
 const ArmyFull = staticText("Unit limit reached")
@@ -47,10 +49,14 @@ const NoPlots = staticText("Farm limit reached")
 const Victory = staticText("Enemy HQ destroyed")
 const Defeat = staticText("Headquarters lost")
 const Restart = staticText("F5 to play again")
-const OpenUnit = staticText("Select a unit to build a farm.")
 
 object UI =
   selection: int
+  picked: array[Allies, bool]
+  count: 0 .. Allies
+  dragging: bool
+  startX: Coord
+  startY: Coord
   placing: bool
   validSite: bool
   hasSite: bool
@@ -64,6 +70,8 @@ object UI =
 var world: World
 var ui: UI
 var root: Node
+var unitPortrait: Image
+var farmPortrait: Image
 var home: Node
 var enemy: Node
 var homeRing: Node
@@ -91,6 +99,8 @@ proc outline(size: 100 .. 3000, color: int): Node =
 
 proc setup() =
   start(world)
+  unitPortrait = portrait(false)
+  farmPortrait = portrait(true)
   ui.selection = HQ
   root = newNode()
   add(root, ground(32000, 2000, 213, 213, 213, 190, 190, 190))
@@ -100,9 +110,14 @@ proc setup() =
     var shade = 239
     if i >= Allies: shade = 67
     unitCubes[i] = blockAt(root, 0, 400, 0, 800, 800, 800, shade)
-  for i in 0 ..< Allies: rings[i] = outline(1030, 250)
+    var mark = 108
+    if i >= Allies: mark = 164
+    discard blockAt(unitCubes[i], 0, 409, 255, 300, 18, 75, mark)
+  for i in 0 ..< Allies: rings[i] = outline(1210, 250)
   for f in 0 ..< FarmLimit:
-    farmCubes[f] = blockAt(root, 0, 700, 0, 1400, 1400, 1400, 168)
+    farmCubes[f] = blockAt(root, 0, 90, 0, 1400, 180, 1400, 148)
+    for row in 0 ..< 4:
+      discard blockAt(farmCubes[f], -495 + row * 330, 112, 0, 135, 44, 1180, 198)
   homeRing = outline(2540, 251)
   setPosition(homeRing, HomeX, 0, HomeZ)
   farmRing = outline(1630, 251)
@@ -116,7 +131,7 @@ object Slab =
   low: int
   high: int
 
-func slab(g: Coord, eye: Coord, center: Coord, half: 0 .. 1500): Slab =
+func slab(g: Component, eye: Component, center: Coord, half: 0 .. 1500): Slab =
   let delta = eye - g
   if delta == 0:
     if g >= center - half and g <= center + half: return Slab(-30000, 30000)
@@ -126,31 +141,44 @@ func slab(g: Coord, eye: Coord, center: Coord, half: 0 .. 1500): Slab =
   if a <= b: return Slab(a, b)
   return Slab(b, a)
 
-func hitHeight(gx: Coord, gz: Coord, x: Coord, z: Coord, half: 0 .. 1500): int =
-  let ax = slab(gx, CamX, x, half)
-  let az = slab(gz, CamZ, z, half)
+func topHit(ax: Slab, az: Slab, height: 0 .. 3000): int =
   var low = 0
   if ax.low > low: low = ax.low
   if az.low > low: low = az.low
-  var high = half * 2
+  var high: int = height
   if ax.high < high: high = ax.high
   if az.high < high: high = az.high
   if high >= low: return high
   return -1
 
+func hitHeight(gx: Coord, gz: Coord, x: Coord, z: Coord, half: 0 .. 1500, height: 0 .. 3000): int =
+  return topHit(slab(gx, CamX, x, half), slab(gz, CamZ, z, half), height)
+
+func hitUnit(gx: Coord, gz: Coord, u: Unit): int =
+  # Test the pointer ray in the cube's local axes, including after a turn.
+  let c = bound(cosMilli(u.yaw), -1000, 1000)
+  let s = bound(sinMilli(u.yaw), -1000, 1000)
+  let dx = gx - u.x
+  let dz = gz - u.z
+  let ex = CamX - u.x
+  let ez = CamZ - u.z
+  let ax = slab((c * dx - s * dz) / 1000, (c * ex - s * ez) / 1000, 0, 400)
+  let az = slab((s * dx + c * dz) / 1000, (s * ex + c * ez) / 1000, 0, 400)
+  return topHit(ax, az, 800)
+
 proc pickFriendly(x: Coord, z: Coord): int =
-  var best = hitHeight(x, z, HomeX, HomeZ, 1100)
+  var best = hitHeight(x, z, HomeX, HomeZ, 1100, 2200)
   var choice = Empty
   if best >= 0: choice = HQ
   for i in 0 ..< Allies:
     if world.units[i].hp > 0:
-      let hit = hitHeight(x, z, world.units[i].x, world.units[i].z, 430)
+      let hit = hitUnit(x, z, world.units[i])
       if hit > best:
         best = hit
         choice = i
   for f in 0 ..< FarmLimit:
     if world.farms[f].built:
-      let hit = hitHeight(x, z, world.farms[f].x, world.farms[f].z, 700)
+      let hit = hitHeight(x, z, world.farms[f].x, world.farms[f].z, 700, 224)
       if hit > best:
         best = hit
         choice = FarmId + f
@@ -159,9 +187,63 @@ proc pickFriendly(x: Coord, z: Coord): int =
 proc choose(value: int) =
   ui.selection = value
   ui.placing = false
+  ui.dragging = false
+  ui.count = 0
+  for i in 0 ..< Allies:
+    ui.picked[i] = world.units[i].hp > 0 and (value == i or value == Squad)
+    if ui.picked[i] and ui.count < Allies: ui.count = ui.count + 1
+
+proc refreshSelection() =
+  var count: 0 .. Allies = 0
+  var last = Empty
+  for i in 0 ..< Allies:
+    if world.units[i].hp <= 0: ui.picked[i] = false
+    if ui.picked[i] and count < Allies:
+      count = count + 1
+      last = i
+  ui.count = count
+  if count <= 1: ui.selection = last
+  else: ui.selection = Squad
 
 proc isSelected(i: Slot): bool =
-  return i < Allies and (ui.selection == i or ui.selection == Squad)
+  return i < Allies and ui.picked[i]
+
+proc formUp(x: Coord, z: Coord) =
+  # Preserve each unit's place relative to its neighbors on both grid axes.
+  var width: 1 .. 5 = 1
+  for n in 1 ..< 5:
+    if n * n < ui.count: width = n + 1
+  let rows = (ui.count + width - 1) / width
+  if rows < 1 or rows > 5: return
+  var spacing: 1250 .. 2500 = FormationGap
+  # Leave a lane between settled units for the inner rows to pass through.
+  if rows >= 3: spacing = 2400
+  let spanX = (rows - 1) * spacing / 2
+  let spanZ = (width - 1) * spacing / 2
+  let centerX = bound(x, -29500 + spanX, 29500 - spanX)
+  let centerZ = bound(z, -29500 + spanZ, 29500 - spanZ)
+  var rowOf: array[Allies, 0 .. Allies]
+  for i in 0 ..< Allies:
+    if ui.picked[i]:
+      var rank: 0 .. Allies = 0
+      for j in 0 ..< Allies:
+        let dx = world.units[j].x - world.units[i].x
+        if ui.picked[j] and (dx > 0 or (dx == 0 and j < i)) and rank < Allies:
+          rank = rank + 1
+      rowOf[i] = rank / width
+  for i in 0 ..< Allies:
+    if ui.picked[i]:
+      let row = rowOf[i]
+      var columns = ui.count - row * width
+      if columns > width: columns = width
+      var col: 0 .. Allies = 0
+      for j in 0 ..< Allies:
+        let dz = world.units[j].z - world.units[i].z
+        if ui.picked[j] and rowOf[j] == row and (dz < 0 or (dz == 0 and j < i)) and col < Allies:
+          col = col + 1
+      let gx = bound(centerX + (rows - 1 - row * 2) * spacing / 2, -29500, 29500)
+      let gz = bound(centerZ + (2 * col + 1 - columns) * spacing / 2, -29500, 29500)
+      orderMove(world, i, gx, gz)
 
 proc command(x: Coord, z: Coord) =
   if ui.selection == HQ:
@@ -170,27 +252,22 @@ proc command(x: Coord, z: Coord) =
     world.rallyZ = z
   elif ui.selection == Squad or (ui.selection >= 0 and ui.selection < Allies):
     var target: -2 .. Total - 1 = -1
-    var best = hitHeight(x, z, EnemyX, EnemyZ, 1100)
+    var best = hitHeight(x, z, EnemyX, EnemyZ, 1100, 2200)
     if best >= 0: target = -2
     for j in Allies ..< Total:
       if world.units[j].hp > 0:
-        let hit = hitHeight(x, z, world.units[j].x, world.units[j].z, 430)
+        let hit = hitUnit(x, z, world.units[j])
         if hit > best:
           best = hit
           target = j
-    var rank: 0 .. Allies = 0
-    for i in 0 ..< Allies:
-      if world.units[i].hp > 0 and isSelected(i):
-        var gx = x
-        var gz = z
-        if ui.selection == Squad:
-          gx = bound(x - (rank / 3) * 900, -29500, 29500)
-          gz = bound(z + ((rank % 3) - 1) * 910, -29500, 29500)
-        orderMove(world, i, gx, gz)
-        if target != -1:
-          world.units[i].moving = false
-          world.units[i].target = target
-        if rank < Allies: rank = rank + 1
+    if ui.selection == Squad and target == -1: formUp(x, z)
+    else:
+      for i in 0 ..< Allies:
+        if world.units[i].hp > 0 and isSelected(i):
+          orderMove(world, i, x, z)
+          if target != -1:
+            world.units[i].moving = false
+            world.units[i].target = target
   else: return
   ui.orderX = x
   ui.orderZ = z
@@ -206,7 +283,23 @@ proc control(label: int, x: Component, y: Component, w: Component, enabled: bool
   if not enabled: shade = 49
   hudRect(x, y, w, 32, shade)
   hudText(Small, label, x + 10, y + 5)
-  return enabled and hover and buttonPressed(MouseLeft)
+  return enabled and hover and not ui.dragging and buttonPressed(MouseLeft)
+
+proc buildTile(icon: Image, key: int, y: Component, enabled: bool): bool =
+  let hovered = under(hudPointerX(), hudPointerY(), 30, y, 62, 62)
+  var border = 132
+  var shade = 66
+  if hovered and enabled:
+    border = 232
+    shade = 90
+  if not enabled:
+    border = 78
+    shade = 47
+  hudRect(30, y, 62, 62, border)
+  hudRect(32, y + 2, 58, 58, shade)
+  drawImage(icon, ivec2(42, y + 5))
+  hudText(Small, key, 35, y + 37)
+  return enabled and hovered and not ui.dragging and buttonPressed(MouseLeft)
 
 proc interface(): bool =
   let screen = viewportSize()
@@ -243,17 +336,18 @@ proc interface(): bool =
     if world.queue >= QueueLimit: label = Full
     elif armySize(world) + world.queue >= Allies: label = ArmyFull
     elif world.credits < UnitPrice: label = NoMoney
-    if control(label, 30, component(y + 43), 201, label == Train) or buttonPressed(KeyQ):
+    hudText(Small, Train, 106, y + 43)
+    if label == Train: hudText(Small, UnitCost, 106, y + 69)
+    else: hudText(Small, label, 106, y + 69)
+    if buildTile(unitPortrait, QKey, component(y + 42), label == Train) or buttonPressed(KeyQ):
       discard enqueue(world)
     if world.queue > 0:
-      hudText(Small, Building, 244, y + 36)
-      hudNumber(Small, (BuildTicks - world.progress + 19) / 20, 322, y + 36)
-      hudText(Small, Seconds, 340, y + 36)
-    else: hudText(Small, Idle, 244, y + 36)
-    hudRect(244, y + 67, 119, 5, 75)
-    hudRect(244, y + 67, world.progress * 119 / BuildTicks, 5, 225)
-    hudText(Small, OpenUnit, 30, y + 87)
-    if control(SelectArmy, 271, component(y + 82), 94, true): choose(Squad)
+      hudText(Small, Building, 244, y + 43)
+      hudNumber(Small, (BuildTicks - world.progress + 19) / 20, 322, y + 43)
+      hudText(Small, Seconds, 340, y + 43)
+    else: hudText(Small, Idle, 244, y + 43)
+    hudRect(244, y + 75, 119, 5, 75)
+    hudRect(244, y + 75, world.progress * 119 / BuildTicks, 5, 225)
   else:
     if control(ReturnHome, 271, component(y + 7), 94, true):
       choose(HQ)
@@ -270,28 +364,73 @@ proc interface(): bool =
         else: hudText(Small, PickSite, 30, y + 48)
         hudText(Small, Yield, 30, y + 86)
       else:
-        if control(label, 30, component(y + 43), 216, label == FarmButton) or buttonPressed(KeyF):
+        hudText(Small, FarmButton, 106, y + 43)
+        if label == FarmButton: hudText(Small, FarmCost, 106, y + 69)
+        else: hudText(Small, label, 106, y + 69)
+        if buildTile(farmPortrait, FKey, component(y + 42), label == FarmButton) or buttonPressed(KeyF):
           if label == FarmButton: ui.placing = true
-        if world.units[sel].site >= 0: hudText(Small, CancelBuild, 30, y + 86)
-        else: hudText(Small, Ready, 30, y + 86)
     elif sel == Squad:
       hudText(Heading, SquadTitle, 30, y + 8)
+      hudNumber(Heading, ui.count, 171, y + 8)
       hudText(Small, Ready, 30, y + 50)
     elif sel >= FarmId and sel < FarmId + FarmLimit:
       hudText(Heading, FarmTitle, 30, y + 8)
       hudText(Small, Yield, 30, y + 50)
     else:
       hudText(Heading, SelectHint, 30, y + 8)
-      hudText(Small, AllHint, 30, y + 50)
   return over
+
+proc dragBounds(): Rect =
+  let px = bound(hudPointerX(), -30000, 30000)
+  let py = bound(hudPointerY(), -30000, 30000)
+  var x = ui.startX
+  var y = ui.startY
+  if px < x: x = px
+  if py < y: y = py
+  return rect(x, y, px + ui.startX - 2 * x, py + ui.startY - 2 * y)
+
+proc marquee(bounds: Rect) =
+  hudRect(bounds.x, bounds.y, bounds.w + 1, 2, 60)
+  hudRect(bounds.x, bounds.y + bounds.h, bounds.w + 1, 2, 60)
+  hudRect(bounds.x, bounds.y, 2, bounds.h + 1, 60)
+  hudRect(bounds.x + bounds.w, bounds.y, 2, bounds.h + 1, 60)
+  hudRect(bounds.x, bounds.y, bounds.w + 1, 1, 250)
+  hudRect(bounds.x, bounds.y + bounds.h, bounds.w + 1, 1, 250)
+  hudRect(bounds.x, bounds.y, 1, bounds.h + 1, 250)
+  hudRect(bounds.x + bounds.w, bounds.y, 1, bounds.h + 1, 250)
+
+proc selectWithin(bounds: Rect) =
+  for i in 0 ..< Allies:
+    ui.picked[i] = false
+    if world.units[i].hp > 0:
+      let p = worldToScreen(world.units[i].x, 400, world.units[i].z)
+      ui.picked[i] = p.visible and p.x >= bounds.x and p.x <= bounds.x + bounds.w and
+        p.y >= bounds.y and p.y <= bounds.y + bounds.h
+  refreshSelection()
 
 proc handleWorld(over: bool) =
   ui.hasSite = false
   if ui.placing and buttonPressed(MouseRight):
     ui.placing = false
     return
+  var click = buttonPressed(MouseLeft)
+  if not over and not ui.placing and click and buttonDown(MouseLeft):
+    ui.startX = bound(hudPointerX(), -30000, 30000)
+    ui.startY = bound(hudPointerY(), -30000, 30000)
+    ui.dragging = true
+  if ui.dragging:
+    let bounds = dragBounds()
+    let box = bounds.w >= 5 or bounds.h >= 5
+    if buttonDown(MouseLeft):
+      if box: marquee(bounds)
+      return
+    ui.dragging = false
+    if box:
+      selectWithin(bounds)
+      return
+    click = true
   if over: return
-  if not ui.placing and not buttonPressed(MouseLeft) and not buttonPressed(MouseRight): return
+  if not ui.placing and not click and not buttonPressed(MouseRight): return
   let p = pointerOnGround()
   if not p.valid or p.x < -29500 or p.x > 29500 or p.z < -29500 or p.z > 29500: return
   let i = ui.selection
@@ -302,15 +441,18 @@ proc handleWorld(over: bool) =
     ui.validSite = clearSite(world, ui.previewX, ui.previewZ, 700)
     if ui.validSite and buttonPressed(MouseLeft):
       if buildFarm(world, i, ui.previewX, ui.previewZ): ui.placing = false
-  elif buttonPressed(MouseLeft):
+  elif click:
     choose(pickFriendly(p.x, p.z))
   elif buttonPressed(MouseRight):
     command(p.x, p.z)
 
-proc update() =
-  if world.homeHp <= 0 or world.enemyHp <= 0: return
+proc pruneSelection() =
   let selected = ui.selection
   if selected >= 0 and selected < Allies and world.units[selected].hp <= 0: choose(HQ)
+  if ui.selection == Squad: refreshSelection()
+
+proc update() =
+  if world.homeHp <= 0 or world.enemyHp <= 0: return
   if buttonPressed(KeyH): choose(HQ)
   if buttonPressed(KeyA): choose(Squad)
   if buttonPressed(Key1) and world.units[0].hp > 0: choose(0)
@@ -321,7 +463,9 @@ proc visuals() =
   for i in 0 ..< Total:
     let u = world.units[i]
     setVisible(unitCubes[i], u.hp > 0)
-    if u.hp > 0: setPosition(unitCubes[i], u.x, 400, u.z)
+    if u.hp > 0:
+      setPosition(unitCubes[i], u.x, 400, u.z)
+      setYaw(unitCubes[i], u.yaw)
     if i < Allies:
       setVisible(rings[i], u.hp > 0 and isSelected(i))
       if isSelected(i): setPosition(rings[i], u.x, 0, u.z)
@@ -329,8 +473,8 @@ proc visuals() =
     let farm = world.farms[f]
     setVisible(farmCubes[f], farm.reserved)
     if farm.reserved:
-      var height = 700
-      if not farm.built: height = -590
+      var height = 90
+      if not farm.built: height = -85
       setPosition(farmCubes[f], farm.x, height, farm.z)
   setVisible(home, world.homeHp > 0)
   setVisible(enemy, world.enemyHp > 0)
@@ -362,4 +506,5 @@ thread main() =
           ui.remainder = ui.remainder - 50
           if ui.orderTicks > 0: ui.orderTicks = ui.orderTicks - 1
           tick(world)
+          pruneSelection()
     visuals()

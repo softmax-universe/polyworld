@@ -1,5 +1,5 @@
 {
-  "title": "Polyworld Nifty Walker",
+  "title": "Walker",
   "entry": "main.nifty",
   "api": "scene",
   "artPacks": ["walker_art"]

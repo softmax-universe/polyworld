@@ -1,7 +1,7 @@
-# Polyworld Nifty Engine & 3rd-Person Walker Demo
+# Walker
 
-Single-process Polyworld engine that runs sandboxed Nifty scripts from `.zip`
-game packages and mounted read-only art-pack `.zip` archives at native CPU speed.
+Walker is a third-person walking demo written in Nifty. It runs on the
+Polyworld engine and loads its animated character from a separate art pack.
 
 ## Game interface
 

@@ -292,7 +292,7 @@ mid-edit reloads, hot reloading is **signal-driven**:
    {
      "ok": true,
      "pid": 12345,
-     "game": "Polyworld Nifty Walker",
+     "game": "Walker",
      "backend": "ARM64 (native)",
      "compileMillis": 13.4,
      "reloadCount": 2,

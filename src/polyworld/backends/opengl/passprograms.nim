@@ -141,20 +141,11 @@ proc uniformField(name: string, kind: GLenum, count: int): ShaderField =
   if result.columns > 1:
     result.matrixStride = result.components * result.scalarBytes
 
-proc newProgram*(vertexSource, fragmentSource: string,
-    layout = VertexLayout()): ShaderProgram =
-  ## Links shared shader stages and caches active parameter descriptions.
-  let fragmentCode =
-    if fragmentSource.len == 0: DepthFragmentSource
-    else: fragmentSource
-  let vertex = compileStage(GL_VERTEX_SHADER, vertexSource)
-  defer: glDeleteShader(vertex)
-  let fragment = compileStage(GL_FRAGMENT_SHADER, fragmentCode)
-  defer: glDeleteShader(fragment)
+proc linkProgram(vertexSource, fragmentCode: string, layout: VertexLayout,
+                 stages: openArray[GLuint]): ShaderProgram =
   result = ShaderProgram(handle: glCreateProgram(), layout: layout,
     vertexSource: vertexSource, fragmentSource: fragmentCode)
-  glAttachShader(result.handle, vertex)
-  glAttachShader(result.handle, fragment)
+  for stage in stages: glAttachShader(result.handle, stage)
   glLinkProgram(result.handle)
   var valid: GLint
   glGetProgramiv(result.handle, GL_LINK_STATUS, valid.addr)
@@ -216,6 +207,24 @@ proc newProgram*(vertexSource, fragmentSource: string,
     result.attributes[name] = location
     result.reflection.inputs.add ShaderInputBinding(name: name,
       index: location.int)
+
+proc newProgram*(vertexSource, fragmentSource: string,
+    layout = VertexLayout()): ShaderProgram =
+  ## Links shared shader stages and caches active parameter descriptions.
+  let fragmentCode =
+    if fragmentSource.len == 0: DepthFragmentSource
+    else: fragmentSource
+  let vertex = compileStage(GL_VERTEX_SHADER, vertexSource)
+  defer: glDeleteShader(vertex)
+  let fragment = compileStage(GL_FRAGMENT_SHADER, fragmentCode)
+  defer: glDeleteShader(fragment)
+  linkProgram(vertexSource, fragmentCode, layout, [vertex, fragment])
+
+when not defined(emscripten):
+  proc newComputeProgram*(source: string): ShaderProgram =
+    let stage = compileStage(GL_COMPUTE_SHADER, source)
+    defer: glDeleteShader(stage)
+    linkProgram("", source, VertexLayout(), [stage])
 
 proc destroy*(program: ShaderProgram) =
   ## Releases the program and its private vertex-array binding state.

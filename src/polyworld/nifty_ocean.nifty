@@ -1,0 +1,30 @@
+import host
+import polyworld_scene
+
+object Ocean =
+  node: Node
+
+proc newOcean(day: int, sunset: int): Ocean =
+  return Ocean(Node(sceneOcean(day, sunset)))
+
+proc oceanView(water: Ocean, x: int, y: int, z: int, tx: int, ty: int, tz: int, fov: int) =
+  discard sceneOceanView(x, y, z, tx, ty, tz, fov, water.node.token)
+
+proc faceOceanSun(water: Ocean) =
+  discard sceneOceanSun(water.node.token)
+
+# Wind speed in tenths of m/s, heading in degrees, other settings in percent.
+proc setWind(water: Ocean, speed: int, heading: int, amplitude: int, spread: int) =
+  discard sceneOceanWind(speed, heading, amplitude, spread, water.node.token)
+
+proc setFoam(water: Ocean, threshold: int, coverage: int, decayTenths: int, spread: int) =
+  discard sceneOceanFoam(threshold, coverage, decayTenths, spread, water.node.token)
+
+proc setSurface(water: Ocean, bright: int, relief: int, milk: int, detail: int, scatter: int) =
+  discard sceneOceanSurface(bright, relief, milk, detail, scatter, water.node.token)
+
+proc setLighting(water: Ocean, sky: int, palette: int, azimuthTenths: int, elevationTenths: int, power: int) =
+  discard sceneOceanLighting(sky, palette, azimuthTenths, elevationTenths, power, water.node.token)
+
+proc flyOcean(water: Ocean, camera: PerspectiveCamera, chop: int, rate: int) =
+  discard sceneOceanFly(chop, rate, water.node.token, camera.node.token)

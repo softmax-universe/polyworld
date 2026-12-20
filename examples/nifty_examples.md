@@ -1,6 +1,7 @@
 # Single-player Nifty games
 
-Build the runner from the Polyworld repository root. All three games run offline.
+Build the runner from the Polyworld repository root. All five examples run offline
+once the art packs are ready. Start with Walker, RTS and Voxel.
 Walker uses the astronaut pack from the adjacent Polyworld art checkout.
 
 ```sh
@@ -52,7 +53,7 @@ layers. Polyworld bakes and draws their surfaces, and Pathy searches the same
 layer topology used by the movement controller.
 The [game script](nifty_rts/game/main.nifty) handles picking, commands, and the HUD.
 
-## voxel
+## Voxel
 
 Build with a single gray cube on a 20 × 20 yard, up to six blocks high.
 
@@ -66,3 +67,20 @@ Build with a single gray cube on a 20 × 20 yard, up to six blocks high.
 The [building script](nifty_blocks/game/main.nifty) handles movement, voxel
 occupancy, face picking, and placement. The same controls are exercised in
 [the native VM tests](../tests/test_nifty_examples.nim).
+
+## Tokyo Subway and Poseidon
+
+These examples use the same player and scene API with specialized desktop
+OpenGL renderers. Prepare the [Tokyo art pack](nifty_tokyo/README.md#run)
+once before launching the station. [Poseidon](nifty_poseidon/README.md)
+includes both skies and requires OpenGL 4.3 compute shaders.
+
+```sh
+./tmp/polyworld_nifty examples/nifty_tokyo/game --art-pack tmp/tokyo_art --require-native
+./tmp/polyworld_nifty examples/nifty_poseidon/game --require-native
+```
+
+In Tokyo, click to look around, walk with **WASD** and press **T** to change
+eras. Press **Escape** to release the pointer, then again to exit. In Poseidon,
+hold the right mouse button to look, fly with **WASD**, and use **1** through
+**5** to switch views. Press **H** to hide the water controls.

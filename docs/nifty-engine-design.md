@@ -35,6 +35,25 @@ model, collectible meshes and a grouped arch. [RTS](../examples/nifty_rts/game/m
 updates its camera before terrain picking. [Voxel](../examples/nifty_blocks/game/main.nifty)
 reserves meshes once and attaches only occupied cells.
 
+### Specialized renderers
+
+The renderer chooses the world pass from the visible commands submitted by
+`render`. Loading a resource alone does not select a pass. A frame can use
+the standard renderer, the station renderer or the ocean renderer. Combining
+these in one submission raises an error because each owns the color and depth
+targets. The UI is drawn after the world pass. Both specialized renderers
+currently require desktop OpenGL.
+
+- [Tokyo Subway](../examples/nifty_tokyo/game/main.nifty) imports
+  `polyworld_station`. Attach the `root` of `loadStation` to the scene.
+  Its `present`, `flooded` and `train` groups contain batches that share
+  native instance buffers. Moving the train changes a single group transform.
+  `walkStation` updates the perspective camera.
+- [Poseidon](../examples/nifty_poseidon/game/main.nifty) imports
+  `polyworld_ocean`. Attach the `node` of `newOcean` to the scene and use
+  `flyOcean` to update the camera. The ocean renderer runs the wave simulation
+  and sky and water shaders. It needs OpenGL 4.3 compute support.
+
 ## 2. Current prototype
 
 The prototype runs a capability-sandboxed Nifty VM in the native Polyworld

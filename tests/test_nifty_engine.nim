@@ -106,6 +106,43 @@ thread main() =
       expect ValueError, ScriptError:
         discard initNiftyVm(game, requireNative = true)
 
+  test "only visible submitted nodes select a world pass":
+    let game = tmpDir / "passes.zip"
+    buildZipFromFiles(game, [("game.json", """{"api":"scene"}"""), ("main.nifty", """
+import polyworld_scene
+import polyworld_ocean
+const Sky = staticText("sky.png")
+var world: Scene
+var camera: PerspectiveCamera
+var group: Node
+thread main() =
+  if setupFrame:
+    world = newScene()
+    camera = newPerspectiveCamera(60, 100, 500000)
+    group = newGroup()
+    let water = newOcean(Sky, Sky)
+    add(group, water.node)
+    setPosition(group, 0, 2500, 0)
+  else:
+    if frameIndex == 1: add(world.root, group)
+    if frameIndex == 2: setVisible(group, false)
+    render(world, camera)
+""")])
+    let vm = initNiftyVm(game, requireNative = true)
+    defer: vm.close()
+    vm.step(FrameInput())
+    check vm.scene.commands.len == 0
+    check vm.scene.commands.worldPass == StandardPass
+    vm.step(FrameInput(frameIndex: 1))
+    require vm.scene.commands.len == 1
+    check vm.scene.commands.worldPass == OceanPass
+    check vm.scene.commands[0].matrixWorld * vec3(0) == vec3(0, 2.5, 0)
+    vm.step(FrameInput(frameIndex: 2))
+    check vm.scene.commands.len == 0
+    check vm.scene.commands.worldPass == StandardPass
+    expect ValueError:
+      discard worldPass([DrawCommand(kind: DrawBoxCmd), DrawCommand(kind: DrawOceanCmd)])
+
   test "virtual path normalization rejects traversal and host paths":
     check normalizeVirtualPath("art/hero.glb") == "art/hero.glb"
     check normalizeVirtualPath("./art/./hero.glb") == "art/hero.glb"

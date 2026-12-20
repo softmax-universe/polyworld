@@ -12,9 +12,9 @@ import
   rtscameras, screenocclusions, screenshots, shadows, toon, viewers
 import niftyterrain, pathing, quadterrain
 import niftyeffects, particles, clickmarks
-const StationGL = not (defined(useDirectX) or defined(useVulkan) or defined(useMetal4) or defined(emscripten))
-when StationGL:
-  import backends/opengl/stationrenderer
+const DesktopGL = not (defined(useDirectX) or defined(useVulkan) or defined(useMetal4) or defined(emscripten))
+when DesktopGL:
+  import backends/opengl/[stationrenderer, oceanrenderer]
 from assets import NoTrees, NoRocks, TerrainAssets
 
 from silky/widgets as silkyWidgets import nil
@@ -503,7 +503,10 @@ proc runEngine*(options: EngineOptions) =
   let window = newGameWindow(
     title,
     ivec2(options.width, options.height),
-    options.vsync
+    options.vsync,
+    openglVersion = when defined(emscripten): OpenGL3Dot3
+                    elif DesktopGL: (if vm.ocean != nil: OpenGL4Dot3 else: OpenGL4Dot1)
+                    else: OpenGL4Dot1
   )
   defer:
     window.releaseMouse()
@@ -776,20 +779,36 @@ proc runEngine*(options: EngineOptions) =
     else:
       stderr.writeLine(&"[hot-reload] FAILED ({reason}): {res.error} (keeping previous version)")
 
-  when StationGL:
+  when DesktopGL:
     var stationRenderer: StationRenderer
-    defer: stationRenderer.close()
+    var oceanRenderer: OceanRenderer
+    defer:
+      stationRenderer.close()
+      oceanRenderer.close()
 
   proc drawWorld(dtMilli: int64) =
-    if vm.scene.commands.worldPass == StationPass:
-      when StationGL:
+    let pass = vm.scene.commands.worldPass
+    when DesktopGL:
+      if vm.station == nil: stationRenderer.close()
+      if vm.ocean == nil: oceanRenderer.close()
+    case pass
+    of StationPass:
+      when DesktopGL:
         let output = captureTarget.beginScreenshotFrame(window)
-        stationRenderer.drawStation(vm.station, vm.bundle, vm.scene.camera, vm.scene.commands, window.size, output)
+        stationRenderer.drawStation(vm.station, vm.bundle, vm.scene.camera,
+          vm.scene.commands, window.size, output)
         return
       else:
         raise newException(NiftyVmError, "Station scenes require desktop OpenGL")
-    when StationGL:
-      stationRenderer.close()
+    of OceanPass:
+      when DesktopGL:
+        let output = captureTarget.beginScreenshotFrame(window)
+        oceanRenderer.drawOcean(vm.ocean, vm.bundle, vm.scene.camera,
+          vm.scene.commands[0], window.size, output)
+        return
+      else:
+        raise newException(NiftyVmError, "Ocean rendering requires desktop OpenGL 4.3")
+    of StandardPass: discard
     let (eye, view, projection) = cameraMatrices(vm.scene.camera, window.size)
     var drawLayers = false
     for cmd in vm.scene.commands:
@@ -890,7 +909,7 @@ proc runEngine*(options: EngineOptions) =
             cmd.matrixWorld *
             scale(vec3(totalScale, totalScale, totalScale))
           scene.toon.draw(item.model)
-      of DrawCharacterCmd, DrawBatchCmd:
+      of DrawCharacterCmd, DrawBatchCmd, DrawOceanCmd:
         discard
 
     # Capture scenery depth so characters cast contact AO while keeping their colors.
@@ -922,8 +941,8 @@ proc runEngine*(options: EngineOptions) =
 
   while not window.closeRequested:
     pollEvents()
-    if vm.station != nil and window.mouseCaptured and
-        (window.buttonPressed[KeyEscape] or not window.focused):
+    if window.mouseCaptured and (not window.focused or
+        (vm.station != nil and window.buttonPressed[KeyEscape])):
       setMouseCapture(false)
     elif window.buttonPressed[KeyEscape]:
       window.closeRequested = true

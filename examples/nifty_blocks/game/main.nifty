@@ -34,8 +34,10 @@ object AimResult =
   hit: Target
 
 var player: Builder
-var root: Node
+var scene: Scene
+var camera3d: PerspectiveCamera
 var preview: Node
+var blocks: Node
 var solid: array[Side * Side * Levels, bool]
 var blockNodes: array[Side * Side * Levels, Node]
 
@@ -56,12 +58,8 @@ proc occupied(x: Cell, y: Cell, z: Cell): bool =
 proc setBlock(x: 0 .. Side - 1, y: 0 .. Levels - 1, z: 0 .. Side - 1, present: bool) =
   let index = (y * Side + z) * Side + x
   if solid[index] == present: return
-  if blockNodes[index].token == 0:
-    let blockNode = box(998, 998, 998, 168, 168, 168)
-    setPosition(blockNode, x * 1000 + 500, y * 1000 + 500, z * 1000 + 500)
-    add(root, blockNode)
-    blockNodes[index] = blockNode
-  setVisible(blockNodes[index], present)
+  if present: add(blocks, blockNodes[index])
+  else: remove(blocks, blockNodes[index])
   solid[index] = present
 
 proc rail(x: int, y: int, z: int, w: int, h: int, d: int) =
@@ -70,20 +68,34 @@ proc rail(x: int, y: int, z: int, w: int, h: int, d: int) =
   add(preview, rod)
 
 proc setup() =
-  root = newNode()
+  scene = newScene()
+  camera3d = newPerspectiveCamera(55, 100, 250000)
+  add(scene.root, camera3d.node)
   let floor = ground(50000, 1000, 201, 201, 201, 188, 188, 188)
-  add(root, floor)
+  add(scene.root, floor)
   let pad = box(20200, 320, 20200, 203, 203, 203)
   setPosition(pad, 10000, -160, 10000)
-  add(root, pad)
+  add(scene.root, pad)
   setPosition(floor, 10000, -330, 10000)
   for k in 0 ..< 21:
     let across = box(20000, 8, 26, 182, 182, 182)
     let along = box(26, 8, 20000, 182, 182, 182)
-    add(root, across)
-    add(root, along)
+    add(scene.root, across)
+    add(scene.root, along)
     setPosition(across, 10000, 1, k * 1000)
     setPosition(along, k * 1000, 1, 10000)
+  # Reserve one mesh per cell, but only attach occupied cells to the tree.
+  let shape = BoxGeometry(998, 998, 998)
+  let concrete = MeshToonMaterial(168, 168, 168)
+  blocks = newGroup()
+  add(scene.root, blocks)
+  for index in 0 ..< Side * Side * Levels:
+    let blockNode = newMesh(shape, concrete)
+    let x = index % Side
+    let y = index / (Side * Side)
+    let z = index / Side % Side
+    setPosition(blockNode, x * 1000 + 500, y * 1000 + 500, z * 1000 + 500)
+    blockNodes[index] = blockNode
   # A stepped wall and a freestanding lintel show side and top attachments.
   for x in 5 ..< 10:
     for y in 0 ..< 4:
@@ -96,8 +108,8 @@ proc setup() =
   for z in 3 ..< 6: setBlock(15, 0, z, true)
   setBlock(8, 0, 12, true)
   setBlock(9, 0, 12, true)
-  preview = newNode()
-  add(root, preview)
+  preview = newGroup()
+  add(scene.root, preview)
   for i in 0 ..< 2:
     for j in 0 ..< 2:
       let a = i * 980 - 490
@@ -232,8 +244,9 @@ proc frame() =
   setVisible(preview, place.valid)
   setPosition(preview, place.x * 1000 + 500, place.y * 1000 + 500, place.z * 1000 + 500)
   let eye = player.y + 1540
-  discard setCamera(player.x, eye, player.z, player.x + dx, eye + dy, player.z + dz)
-  draw(root)
+  setPosition(camera3d.node, player.x, eye, player.z)
+  lookAt(camera3d, player.x + dx, eye + dy, player.z + dz)
+  render(scene, camera3d)
   let view = viewportSize()
   hudRect(18, 18, 166, 64, 42)
   hudText(Header, Title, 32, 25)

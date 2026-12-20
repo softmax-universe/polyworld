@@ -22,18 +22,57 @@ proc pointerOnGround(): GroundPoint =
 object Node =
   token: int
 
+object Scene =
+  root: Node
+
+object PerspectiveCamera =
+  node: Node
+
+object BoxGeometry =
+  width: int
+  height: int
+  depth: int
+
+object MeshToonMaterial =
+  r: int
+  g: int
+  b: int
+
 object Clip =
   nodeToken: int
   index: int
 
-proc newNode(): Node =
+proc newScene(): Scene =
+  return Scene(Node(sceneNew()))
+
+proc newGroup(): Node =
   return Node(sceneGroup())
+
+proc newNode(): Node =
+  return newGroup()
+
+# Vertical field of view in degrees. Clipping distances and positions in mm.
+proc newPerspectiveCamera(fov: int, near: int, far: int): PerspectiveCamera =
+  return PerspectiveCamera(Node(scenePerspective(fov, near, far)))
+
+proc lookAt(camera: PerspectiveCamera, x: int, y: int, z: int) =
+  discard sceneLookAt(camera.node.token, x, y, z)
+
+# Update the active view before doing same-frame picking or projection.
+proc useCamera(camera: PerspectiveCamera) =
+  discard sceneUseCamera(camera.node.token)
+
+proc render(scene: Scene, camera: PerspectiveCamera) =
+  discard sceneRender(scene.root.token, camera.node.token)
 
 proc loadModel(path: int, heightMilli: int): Node =
   return Node(sceneLoadModel(path, heightMilli))
 
+proc newMesh(geometry: BoxGeometry, material: MeshToonMaterial): Node =
+  return Node(sceneBox(geometry.width, geometry.height, geometry.depth, material.r, material.g, material.b))
+
 proc box(sx: int, sy: int, sz: int, r: int, g: int, b: int): Node =
-  return Node(sceneBox(sx, sy, sz, r, g, b))
+  return newMesh(BoxGeometry(sx, sy, sz), MeshToonMaterial(r, g, b))
 
 proc ground(size: int, tile: int, r: int, g: int, b: int, r2: int, g2: int, b2: int): Node =
   return Node(sceneGround(size, tile, r, g, b, r2, g2, b2))
@@ -41,8 +80,30 @@ proc ground(size: int, tile: int, r: int, g: int, b: int, r2: int, g2: int, b2: 
 proc add(parent: Node, child: Node) =
   discard sceneAdd(parent.token, child.token)
 
+proc remove(parent: Node, child: Node) =
+  discard sceneRemove(parent.token, child.token)
+
+func isValid(node: Node): bool =
+  return sceneValid(node.token) != 0
+
+func getParent(node: Node): Node =
+  return Node(sceneParent(node.token))
+
+func childCount(node: Node): int =
+  return sceneChildCount(node.token)
+
+func childAt(node: Node, index: int): Node =
+  return Node(sceneChild(node.token, index))
+
 proc setPosition(node: Node, x: int, y: int, z: int) =
   discard scenePosition(node.token, x, y, z)
+
+# XYZ Euler angles in milliradians. A scale of 1000 is identity.
+proc setRotation(node: Node, x: int, y: int, z: int) =
+  discard sceneRotation(node.token, x, y, z)
+
+proc setScale(node: Node, x: int, y: int, z: int) =
+  discard sceneScale(node.token, x, y, z)
 
 proc setYaw(node: Node, yaw: int) =
   discard sceneYaw(node.token, yaw)

@@ -12,6 +12,7 @@ type EyeHeight = MinLift + TargetY .. MaxLift + TargetY
 type EyeCoord = -70000 .. 70000
 
 object FieldCamera =
+  lens: PerspectiveCamera
   focusX: Coord
   focusZ: Coord
   lift: Lift
@@ -29,7 +30,9 @@ func eyeZ(cam: FieldCamera): EyeCoord =
   return cam.focusZ + cam.lift * 12000 / InitialLift
 
 proc applyView(cam: FieldCamera) =
-  discard setCamera(eyeX(cam), eyeY(cam), eyeZ(cam), cam.focusX, TargetY, cam.focusZ)
+  setPosition(cam.lens.node, eyeX(cam), eyeY(cam), eyeZ(cam))
+  lookAt(cam.lens, cam.focusX, TargetY, cam.focusZ)
+  useCamera(cam.lens)
 
 func zoomLift(current: Lift, wheel: Component): Lift =
   let next = current - wheel / 2

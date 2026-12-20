@@ -1,15 +1,20 @@
 # Single-player Nifty games
 
-Build the runner from the Polyworld repository root and launch either game directory.
-Both examples generate their geometry in Nifty during setup and run offline.
+Build the runner from the Polyworld repository root. All three games run offline.
+Walker uses the astronaut pack from the adjacent Polyworld art checkout.
 
 ```sh
-nim c -o:tmp/polyworld_examples tools/polyworld_nifty.nim
-./tmp/polyworld_examples examples/nifty_rts/game --require-native
-./tmp/polyworld_examples examples/nifty_blocks/game --require-native
+nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworld_nifty.nim
+nim c --nimcache:tmp/cache_pack_walker -o:tmp/pack_walker examples/nifty_walker/pack_walker.nim
+./tmp/pack_walker --art-root ../polyworld_art --out-dir tmp/nifty_walker
+./tmp/polyworld_nifty examples/nifty_walker/game --art-pack tmp/nifty_walker/walker_art.zip --require-native
+./tmp/polyworld_nifty examples/nifty_rts/game --require-native
+./tmp/polyworld_nifty examples/nifty_blocks/game --require-native
 ```
 
-On Windows, the runner is `tmp\polyworld_examples.exe`. F5 starts a fresh round
+See the [scene API](../docs/nifty-engine-design.md) and [Walker controls](nifty_walker/README.md).
+On Windows, use `tmp\polyworld_nifty.exe`. If needed, copy
+`..\openal\deps\win64\soft_oal.dll` into `tmp`. F5 starts a fresh round
 or yard. Escape closes the window. Each session starts with the original layout.
 
 ## RTS

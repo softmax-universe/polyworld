@@ -68,7 +68,8 @@ object UI =
 var world: World
 var view: FieldCamera
 var ui: UI
-var root: Node
+var scene: Scene
+var camera3d: PerspectiveCamera
 var unitPortrait: Image
 var farmPortrait: Image
 var home: Node
@@ -82,14 +83,14 @@ var preview: Node
 var rallyRing: Node
 
 proc blockAt(parent: Node, x: int, y: int, z: int, w: int, h: int, d: int, shade: int): Node =
-  let n = box(w, h, d, shade, shade, shade)
+  let n = newMesh(BoxGeometry(w, h, d), MeshToonMaterial(shade, shade, shade))
   add(parent, n)
   setPosition(n, x, y, z)
   return n
 
 proc outline(size: 100 .. 3000, color: int): Node =
-  let n = newNode()
-  add(root, n)
+  let n = newGroup()
+  add(scene.root, n)
   for k in 0 ..< 2:
     let offset = (k * 2 - 1) * size / 2
     discard blockAt(n, offset, 20, 0, 65, 30, size, color)
@@ -102,25 +103,27 @@ proc startMatch() =
   var fresh: UI
   fresh.selection = HQ
   ui = fresh
-  view = FieldCamera(0, 0, InitialLift, false, 0, 0)
+  view = FieldCamera(camera3d, 0, 0, InitialLift, false, 0, 0)
   applyView(view)
 
 proc setup() =
   discard clearScene(152, 152, 152)
   unitPortrait = portrait(false)
   farmPortrait = portrait(true)
-  root = newNode()
+  scene = newScene()
+  camera3d = newPerspectiveCamera(55, 100, 250000)
+  add(scene.root, camera3d.node)
   makeFieldTerrain()
-  add(root, terrainNode())
-  home = blockAt(root, HomeX, terrainHeight(HomeX, HomeZ, AutoLayer) + HqHalf, HomeZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 238)
-  enemy = blockAt(root, EnemyX, terrainHeight(EnemyX, EnemyZ, AutoLayer) + HqHalf, EnemyZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 59)
+  add(scene.root, terrainNode())
+  home = blockAt(scene.root, HomeX, terrainHeight(HomeX, HomeZ, AutoLayer) + HqHalf, HomeZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 238)
+  enemy = blockAt(scene.root, EnemyX, terrainHeight(EnemyX, EnemyZ, AutoLayer) + HqHalf, EnemyZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 59)
   for i in 0 ..< Total:
     var shade = 239
     if i >= Allies: shade = 67
-    unitCubes[i] = blockAt(root, 0, 400, 0, 800, 800, 800, shade)
+    unitCubes[i] = blockAt(scene.root, 0, 400, 0, 800, 800, 800, shade)
   for i in 0 ..< Allies: rings[i] = outline(1210, 250)
   for f in 0 ..< FarmLimit:
-    farmCubes[f] = blockAt(root, 0, FarmHeight / 2, 0, 2 * FarmHalf, FarmHeight, 2 * FarmHalf, 148)
+    farmCubes[f] = blockAt(scene.root, 0, FarmHeight / 2, 0, 2 * FarmHalf, FarmHeight, 2 * FarmHalf, 148)
   homeRing = outline(2540, 251)
   setPosition(homeRing, HomeX, terrainHeight(HomeX, HomeZ, AutoLayer), HomeZ)
   farmRing = outline(1630, 251)
@@ -527,7 +530,7 @@ proc visuals() =
     setVisible(unitCubes[i], u.hp > 0)
     if u.hp > 0:
       setPosition(unitCubes[i], u.x, terrainHeight(u.x, u.z, AutoLayer) + 400, u.z)
-      setYaw(unitCubes[i], facingAt(u, ui.remainder))
+      setRotation(unitCubes[i], 0, facingAt(u, ui.remainder), 0)
     if i < Allies:
       setVisible(rings[i], u.hp > 0 and isSelected(i))
       if isSelected(i): setPosition(rings[i], u.x, terrainHeight(u.x, u.z, AutoLayer), u.z)
@@ -550,7 +553,7 @@ proc visuals() =
   setPosition(preview, ui.previewX, terrainHeight(ui.previewX, ui.previewZ, AutoLayer), ui.previewZ)
   setVisible(rallyRing, world.rally and ui.selection == HQ)
   setPosition(rallyRing, world.rallyX, terrainHeight(world.rallyX, world.rallyZ, VisibleSurface), world.rallyZ)
-  draw(root)
+  render(scene, camera3d)
 
 thread main() =
   if setupFrame:

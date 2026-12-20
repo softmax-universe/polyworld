@@ -28,6 +28,83 @@ proc buildZipFromFiles(zipPath: string, files: openArray[(string, string)]) =
 suite "Polyworld Nifty Engine":
   let tmpDir = "tmp/test_nifty_engine"
   createDir(tmpDir)
+  let walkerDir = if fileExists("tmp/nifty_walker/walker_art.zip"): "tmp/nifty_walker"
+                  else: "build/nifty_walker"
+
+  test "native scenes compose XYZ, scale, camera rigs, visibility and local reparenting":
+    let game = tmpDir / "graph.zip"
+    buildZipFromFiles(game, [("game.json", """{"api":"scene"}"""), ("main.nifty", """
+import polyworld_scene
+var world: Scene
+var lens: PerspectiveCamera
+var arm: Node
+var cube: Node
+var inspected: bool
+thread main() =
+  if setupFrame:
+    world = newScene()
+    lens = newPerspectiveCamera(68, 50, 900000)
+    let rig = newGroup()
+    add(world.root, rig)
+    setPosition(rig, 4000, 0, 0)
+    add(rig, lens.node)
+    setPosition(lens.node, 1000, 2000, 3000)
+    lookAt(lens, 0, 0, 0)
+    arm = newGroup()
+    add(world.root, arm)
+    setPosition(arm, 1000, 2000, 3000)
+    setScale(arm, 2000, 3000, 4000)
+    setRotation(arm, 1571, 0, 0)
+    cube = newMesh(BoxGeometry(100, 200, 300), MeshToonMaterial(10, 20, 30))
+    setPosition(cube, 0, 1000, 0)
+    setRotation(cube, 0, 0, 1571)
+    add(arm, cube)
+    add(arm, cube)
+    inspected = childCount(arm) == 1 and childAt(arm, 0).token == cube.token and getParent(cube).token == arm.token and not isValid(childAt(arm, 1))
+  else:
+    if frameIndex == 1: setVisible(arm, false)
+    if frameIndex == 2: add(world.root, cube)
+    if frameIndex == 3:
+      remove(world.root, cube)
+      inspected = childCount(arm) == 0 and not isValid(getParent(cube))
+    render(world, lens)
+""")])
+    let vm = initNiftyVm(game, requireNative = true)
+    defer: vm.close()
+    vm.step(FrameInput())
+    require vm.scene.commands.len == 1
+    check vm.mainRuntime.getGlobal("inspected").asBool()
+    let c = vm.scene.camera
+    check c.eyeX == 5 and c.eyeY == 2 and c.eyeZ == 3
+    check c.targetX == 0 and c.targetY == 0 and c.targetZ == 0
+    check c.fov == 68 and c.near == 0.05'f32 and c.far == 900
+    let m = vm.scene.commands[0].matrixWorld
+    check length(m * vec3(0) - vec3(1, 2, 6)) < 0.002
+    check length(m * vec3(1, 0, 0) - vec3(1, 2, 9)) < 0.003
+    vm.step(FrameInput(frameIndex: 1))
+    check vm.scene.commands.len == 0
+    vm.step(FrameInput(frameIndex: 2))
+    require vm.scene.commands.len == 1
+    check vm.scene.commands[0].matrixWorld * vec3(0) == vec3(0, 1, 0)
+    vm.step(FrameInput(frameIndex: 3))
+    check vm.scene.commands.len == 0
+    check vm.mainRuntime.getGlobal("inspected").asBool()
+
+  test "native graph rejects cycles, invalid frusta and forged camera handles":
+    for invalid in ["add(child, group)", "discard newPerspectiveCamera(60, 500, 100)",
+                    "render(world, PerspectiveCamera(group))"]:
+      let game = tmpDir / "invalid_scene.zip"
+      buildZipFromFiles(game, [("game.json", """{"api":"scene"}"""), ("main.nifty", """
+import polyworld_scene
+thread main() =
+  let world = newScene()
+  let group = newGroup()
+  let child = newGroup()
+  add(world.root, group)
+  add(group, child)
+  """ & invalid & "\n")])
+      expect ValueError, ScriptError:
+        discard initNiftyVm(game, requireNative = true)
 
   test "virtual path normalization rejects traversal and host paths":
     check normalizeVirtualPath("art/hero.glb") == "art/hero.glb"
@@ -250,8 +327,10 @@ thread main() =
 
   test "walker demo compiles to native machine code and runs 3rd-person controls":
     let
-      artZip = "build/nifty_walker/walker_art.zip"
-      gameZip = "build/nifty_walker/walker_game.zip"
+      artZip = walkerDir / "walker_art.zip"
+      gameZip = tmpDir / "walker_game.zip"
+    if fileExists(gameZip): removeFile(gameZip)
+    createZipArchive("examples/nifty_walker/game/", gameZip)
     require fileExists(artZip)
     require fileExists(gameZip)
 
@@ -330,7 +409,7 @@ thread main() =
     if dirExists(gameDir):
       removeDir(gameDir)
     copyDir("examples/nifty_walker/game", gameDir)
-    let art = "build/nifty_walker/walker_art.zip"
+    let art = walkerDir / "walker_art.zip"
     let vm = initNiftyVm(gameDir, [art], requireNative = true)
     defer: vm.close()
 

@@ -389,6 +389,13 @@ proc drawPosedCharacter(
     if attachment.socket.visibleIn(root):
       scene.drawModel(attachment.root, attachment.socket.mat, tint)
 
+proc drawCharacter*(scene: CharacterScene, model: CharacterModel,
+    matrixWorld: Mat4, clip: int, animTime: float32) =
+  ## Both character passes consume the same hierarchy transform.
+  model.setCharacterPose(clip, animTime)
+  scene.drawModel(model.file.root, matrixWorld * model.baseTransform,
+    color(1, 1, 1, 1), model.unlitParts)
+
 proc drawCharacter*(
     scene: CharacterScene, model: CharacterModel,
     position: Vec3, facing: float32, clip: int, animTime: float32,

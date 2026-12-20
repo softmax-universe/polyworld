@@ -452,8 +452,10 @@ proc cameraMatrices(cam: CameraState, size: IVec2): tuple[eye: Vec3, view, proje
   let aspect = max(0.1'f32, size.x.float32 / max(1, size.y).float32)
   result.eye = if cam.configured: vec3(cam.eyeX, cam.eyeY, cam.eyeZ) else: vec3(0, 5, -9)
   let target = if cam.configured: vec3(cam.targetX, cam.targetY, cam.targetZ) else: vec3(0, 1.2, 0)
-  result.view = lookAt(result.eye, target, vec3(0, 1, 0))
-  result.projection = perspective(55.0'f32, aspect, 0.1'f32, 250.0'f32)
+  let up = if cam.fov > 0: cam.up else: vec3(0, 1, 0)
+  result.view = lookAt(result.eye, target, up)
+  result.projection = if cam.fov > 0: perspective(cam.fov, aspect, cam.near, cam.far)
+                      else: perspective(55.0'f32, aspect, 0.1'f32, 250.0'f32)
 
 proc runEngine*(options: EngineOptions) =
   ## Runs the single-process Polyworld Nifty engine with a live 3D window.
@@ -904,7 +906,7 @@ proc runEngine*(options: EngineOptions) =
           case cmd.kind
           of DrawBoxCmd:
             scene.toon.transform =
-              translate(vec3(cmd.boxX, cmd.boxY, cmd.boxZ)) * rotateY(cmd.worldYaw) *
+              cmd.matrixWorld *
               scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
             scene.toon.drawSunDepth(unitCube)
           of DrawModelCmd:
@@ -913,8 +915,7 @@ proc runEngine*(options: EngineOptions) =
               let item = gpuAssets[cmd.modelAssetId]
               let totalScale = item.scale * cmd.modelScale
               scene.toon.transform =
-                translate(vec3(cmd.modelX, cmd.modelY, cmd.modelZ)) *
-                rotateY(cmd.modelYaw) *
+                cmd.matrixWorld *
                 scale(vec3(totalScale, totalScale, totalScale))
               scene.toon.drawSunDepth(item.model)
           else:
@@ -930,8 +931,7 @@ proc runEngine*(options: EngineOptions) =
                 else: 0
               scene.drawCharacter(
                 model,
-                vec3(cmd.charX, cmd.charY, cmd.charZ),
-                cmd.charYaw,
+                cmd.matrixWorld,
                 clipIdx,
                 cmd.charAnimTime
               )
@@ -967,8 +967,7 @@ proc runEngine*(options: EngineOptions) =
           cmd.b1.float32 / 255.0'f32,
           1.0'f32
         )
-        scene.toon.transform = translate(vec3(cmd.groundX, cmd.groundY, cmd.groundZ)) *
-          rotateY(cmd.worldYaw) * scale(vec3(size, 1.0'f32, size))
+        scene.toon.transform = cmd.matrixWorld * scale(vec3(size, 1.0'f32, size))
         scene.toon.draw(gridGround)
       of DrawBoxCmd:
         scene.toon.tint = color(
@@ -978,7 +977,7 @@ proc runEngine*(options: EngineOptions) =
           1.0'f32
         )
         scene.toon.transform =
-          translate(vec3(cmd.boxX, cmd.boxY, cmd.boxZ)) * rotateY(cmd.worldYaw) *
+          cmd.matrixWorld *
           scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
         scene.toon.draw(unitCube)
       of DrawModelCmd:
@@ -988,8 +987,7 @@ proc runEngine*(options: EngineOptions) =
           let totalScale = item.scale * cmd.modelScale
           scene.toon.tint = color(1, 1, 1, 1)
           scene.toon.transform =
-            translate(vec3(cmd.modelX, cmd.modelY, cmd.modelZ)) *
-            rotateY(cmd.modelYaw) *
+            cmd.matrixWorld *
             scale(vec3(totalScale, totalScale, totalScale))
           scene.toon.draw(item.model)
       of DrawCharacterCmd:
@@ -1009,8 +1007,7 @@ proc runEngine*(options: EngineOptions) =
             else: 0
           scene.drawCharacter(
             model,
-            vec3(cmd.charX, cmd.charY, cmd.charZ),
-            cmd.charYaw,
+            cmd.matrixWorld,
             clipIdx,
             cmd.charAnimTime
           )

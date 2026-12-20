@@ -14,6 +14,7 @@ import
   nifty/scripting,
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects
 from windy/common import Button
+from vmath import mat4, vec3, translate, rotateY, `*`
 export nifty2d, niftygraph
 
 const
@@ -72,11 +73,6 @@ type
     mouseScrollMilli*: int64
     mouseLeft*: int64
     mouseRight*: int64
-
-  CameraState* = object
-    eyeX*, eyeY*, eyeZ*: float32
-    targetX*, targetY*, targetZ*: float32
-    configured*: bool
 
   FrameScene* = object
     skyR*, skyG*, skyB*: uint8
@@ -395,7 +391,7 @@ proc buildMainHost(target: BindingTarget): Host =
   vm.graphics.install2d(result, proc(work: int64) = vm.mainRuntime.chargeWork(work))
   if vm.graph != nil:
     let graph = vm.graph
-    graph.installGraph(result)
+    graph.installGraph(result, proc(work: int64) = vm.mainRuntime.chargeWork(work))
     vm.effects.installEffects(result)
     vm.terrain.installTerrain(result, proc(): bool = vm.inSetup,
       proc(work: int64) = vm.mainRuntime.chargeWork(work))
@@ -431,6 +427,14 @@ proc buildMainHost(target: BindingTarget): Host =
     result.addFunction("sceneDraw", 1, proc(a: openArray[int64]): int64 =
       graph.submit(a[0], vm.scene.commands)
       0, workUnits = MaxSceneNodes)
+    result.addFunction("sceneUseCamera", 1, proc(a: openArray[int64]): int64 =
+      vm.scene.camera = graph.cameraState(a[0])
+      0, workUnits = MaxSceneNodes)
+    result.addFunction("sceneRender", 2, proc(a: openArray[int64]): int64 =
+      graph.checkScene(a[0])
+      vm.scene.camera = graph.cameraState(a[1])
+      graph.submit(a[0], vm.scene.commands)
+      0, workUnits = 2 * MaxSceneNodes)
 
   # Per-frame scalar inputs (updated via cached inputId for zero overhead).
   result.addData("frameIndex", 0'i64)
@@ -493,7 +497,7 @@ proc buildMainHost(target: BindingTarget): Host =
     if vm.scene.commands.len >= MaxDrawCommandsPerFrame:
       return 0'i64
     vm.scene.commands.add(DrawCommand(
-      kind: DrawGroundCmd,
+      kind: DrawGroundCmd, matrixWorld: mat4(),
       halfSize: max(1.0'f32, min(milliToFloat(args[0]), 200.0'f32)),
       tileSize: max(0.5'f32, min(milliToFloat(args[1]), 50.0'f32)),
       r1: clampByte(args[2]),
@@ -510,6 +514,7 @@ proc buildMainHost(target: BindingTarget): Host =
       return 0'i64
     vm.scene.commands.add(DrawCommand(
       kind: DrawBoxCmd,
+      matrixWorld: translate(vec3(milliToFloat(args[0]), milliToFloat(args[1]), milliToFloat(args[2]))),
       boxX: milliToFloat(args[0]),
       boxY: milliToFloat(args[1]),
       boxZ: milliToFloat(args[2]),
@@ -530,6 +535,8 @@ proc buildMainHost(target: BindingTarget): Host =
       return 0'i64
     vm.scene.commands.add(DrawCommand(
       kind: DrawCharacterCmd,
+      matrixWorld: translate(vec3(milliToFloat(args[1]), milliToFloat(args[2]), milliToFloat(args[3]))) *
+        rotateY(milliToFloat(args[4])),
       charAssetId: id,
       charX: milliToFloat(args[1]),
       charY: milliToFloat(args[2]),
@@ -548,6 +555,8 @@ proc buildMainHost(target: BindingTarget): Host =
       return 0'i64
     vm.scene.commands.add(DrawCommand(
       kind: DrawModelCmd,
+      matrixWorld: translate(vec3(milliToFloat(args[1]), milliToFloat(args[2]), milliToFloat(args[3]))) *
+        rotateY(milliToFloat(args[4])),
       modelAssetId: id,
       modelX: milliToFloat(args[1]),
       modelY: milliToFloat(args[2]),

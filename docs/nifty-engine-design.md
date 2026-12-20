@@ -1,96 +1,39 @@
 # Polyworld Nifty Engine Design
 
-The proposed game API gives a Nifty author the same way to work with a window,
-a Silky layout, and a scene node that a Nim author gets. The walker owns its
-variables and scene. Nim implements the library operations those values use.
-For example, `walkSpeed` can be a local or field in any Nifty game. The only
-thing a native scrubber needs to know about it is its current numeric value
-and range.
+## 1. Scene API
 
-## 1. Proposed boundary
+Use `"api": "scene"` in game.json and import `polyworld_scene`. The game owns
+its simulation, collections, controllers and UI. The closed native scene tree
+contains only renderable data and transforms. The engine owns the GPU resources
+and all passes. A game can map any number of simulation entities to a node.
 
-| Topic | Compiled Nim side | Nifty game side |
-| --- | --- | --- |
-| Window and input | Implement Windy's window, event polling, button state, pointer capture, and presentation on the selected platform. | Use the game window's Windy interface. Read `window.buttonDown[KeyW]` or `window.buttonPressed[KeySpace]`. Decide what each input does and when to capture the mouse. |
-| Loading a model | Resolve the path inside the mounted game or art pack. Decode the glTF hierarchy, meshes, skins, and clips. Return the root as a typed `Node`. Cache shared mesh and texture data. | Keep the return value in an ordinary script variable. Attach it wherever it belongs, inspect its children, set its transform, or remove it from the world. |
-| Scene graph | Provide the same node operations to Nim and Nifty. Implement parent/child links, local-to-world transforms, visibility, and resource lifetime. | Create a root and empty grouping nodes. Mix imported subtrees with game-created nodes, reparent them, and keep references to the ones the game changes. |
-| Movement and camera | Supply vector, quaternion, transform, and camera operations. | Own movement speed, input bindings, collision rules, and camera behavior. Move the character node and camera using those rules. |
-| Animation and skinning | Sample a clip, propagate joint transforms, and skin the mesh when drawing. Share the mesh and clip data across instances. | Select the clip on a character instance and control its playback time or rate. Two walkers using the same mesh can have different poses. |
-| UI and layout | Expose Silky's immediate-mode primitives and layout scopes. Silky measures, hit-tests, tracks focus and active drags, and renders the UI. | Call widgets each frame where they belong in the layout. Pass a script variable to a scrubber or checkbox and use the edited value in that same frame. Choose which panels exist with ordinary control flow. |
-| Drawing | Traverse the submitted root, use its world transforms and active camera, perform the render passes, and composite the UI above the scene. | Finish updating the tree and call `draw(root)` once. The root describes what is on screen, including objects loaded on earlier frames. |
-| Hot reload | Stage the candidate game and its resources. Swap at a frame boundary after successful initialization. Release the outgoing game's resources once rendering has finished with them. | Restore compatible gameplay values such as speed and position. Recreate the scene references by running setup against the new game instance. |
+During `setupFrame`, create a `Scene` with `newScene()`, a camera with
+`newPerspectiveCamera(55, 100, 250000)`, and attach the camera's `node` and
+the game's objects to `scene.root`. Each frame update the existing handles
+and call `render(scene, camera)`. The camera may live under a rig or outside
+the submitted tree. The previous `newNode`, `setCamera`, `draw` and `box`
+interfaces remain available for older packages.
 
-### Model ownership and the glTF starting point
+| Intent | Nifty API and behavior |
+| --- | --- |
+| Group objects | `newGroup()` creates an empty transform. `add(parent, child)` maintains a single parent, preserves the local pose and rejects cycles. A scene root cannot be parented. |
+| Inspect or detach | `childCount`, `childAt` (zero-based), `getParent` and `isValid` support bounded inspection. Missing parents and out-of-range indices return an invalid handle. `remove(parent, child)` detaches without freeing. Reattach to reuse the same node. |
+| Place and orient | `setPosition` uses local millimeters. `setRotation` takes XYZ Euler angles in milliradians. `setScale` takes nonzero factors with 1000 representing 1. `setVisible` hides or reveals a subtree. Baked terrain stays at world identity. |
+| Create box meshes | `newMesh(BoxGeometry(w, h, d), MeshToonMaterial(r, g, b))` copies the dimensions and RGB values into a mesh node. All boxes use the same native unit cube. |
+| Aim and project | Vertical field of view is in degrees, clipping distances in millimeters and aspect follows the viewport. Cameras look along local −Z with +Y up. `lookAt` takes a world position. Call `useCamera` before same-frame picking if moving the camera before `render`. |
+| Animate | `loadModel` loads an embedded GLB during setup. Resolve `clip` names once and `sample` with instance time in milliseconds. Native skinning and the shadow pass receive the same world matrix. |
 
-An ordinary assignment keeps a reference to the same live node. Mutating
-`hero.pos` changes the node the renderer will visit through `root`. Detaching
-the node removes it from that hierarchy. A script holding a reference can
-attach it again later. Creating a second instance gives it independent nodes,
-transforms, and animation state while reusing immutable asset data. Native
-storage is an implementation detail of the typed reference.
+Node handles are scoped to one VM. Assignment copies a handle. Setup runs
+again on reload to rebuild handles. The graph permits 4,096 nodes per game,
+including detached nodes. It caches local matrices and reuses its iterative
+traversal stack and draw command buffer. Adding a fresh leaf bypasses the
+ancestor walk. Reparenting a subtree charges work for its ancestor checks
+and removal from the old child list.
 
-The Nim glTF library already has child nodes, local transforms, a mesh, a
-skin, and animation data on `Node`. Polyworld can build its runtime scene API
-on those types. Loading preserves the imported subtree and joint references.
-A game can also construct a tree entirely in code. Adding a child gives it
-one parent, and reparenting checks that the result is acyclic. Both languages
-should expose those same semantics.
-
-### One frame of the walker
-
-This is proposed API usage in Nifty-like pseudocode. The top-level declarations
-run once. The host calls `frame` once per display frame with the game window
-and elapsed time. In this example the script polls Windy once, Silky gathers
-the overlay during the frame, and the host presents after the final draw.
-
-```nim
-let root = newNode()
-let hero = loadModel("walker_art:characters/adventurer.glb")
-root.add(hero)
-
-var walkSpeed = 2500  # millimeters per second
-var controlsOpen = true
-
-proc frame(window: Window, dtSeconds: float) =
-  pollEvents()
-  subWindow("Walker controls", controlsOpen):
-    scrubber(walkSpeed, 500, 6000, "Walk speed (mm/s)")
-
-  if window.buttonDown[KeyW]:
-    hero.pos.z += walkSpeed.float * 0.001 * dtSeconds
-
-  draw(root)
-```
-
-A Nim `var` widget parameter corresponds to reading the Nifty value and
-writing the result back before the call returns. The bridge can do that by
-copying a scalar in and out. Silky keeps transient interaction state, such as
-which control is being dragged. The game keeps `walkSpeed`, including when
-the panel is closed. Pointer handling in the game can consult Silky's
-consumed-input state before starting a camera drag.
-
-The shorthand scrubber above omits the explicit widget key in the current
-Nim API. For a static control, the binding can supply a key from the call site
-and reuse the label literal. Repeated controls at one call site can scope the
-key with the corresponding game object's identity so reordering a list keeps
-a drag attached to its item. Labels remain display text. Model paths and any
-clip-name lookup belong at load time. Moving a node, sampling a resolved clip,
-and drawing the root require neither a name lookup nor a new string for
-`hero` or `walkSpeed`.
-
-### Walker implementation
-
-The [walker script](../examples/nifty_walker/game/main.nifty) uses the scene
-API. Setup and frame updates share a runtime. Setup loads the astronaut,
-resolves named clips, and parents the courtyard and coins. Each frame reads
-Windy buttons, calls Silky scrubbers with mutable Nifty variables, updates
-node transforms and visibility, and calls `draw(root)`. Positions use
-millimeters and yaw uses milliradians. Imported mesh and joint hierarchies
-render together inside a model node. Script-level parenting currently applies
-to the runtime nodes the game creates.
-
-New scene packages select `"api": "scene"` in the manifest. Existing packages
-can continue using the two-script and draw-command interface described below.
+The [Walker](../examples/nifty_walker/game/main.nifty) uses an animated
+model, collectible meshes and a grouped arch. [RTS](../examples/nifty_rts/game/main.nifty)
+updates its camera before terrain picking. [Voxel](../examples/nifty_blocks/game/main.nifty)
+reserves meshes once and attaches only occupied cells.
 
 ## 2. Current prototype
 

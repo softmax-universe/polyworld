@@ -34,7 +34,8 @@ const SprintLabel = staticText("Sprint Speed (mm/s)")
 const SyncLabel = staticText("Anim Sync (ms/m)")
 const JumpLabel = staticText("Jump Velocity")
 
-var root: Node
+var scene: Scene
+var camera3d: PerspectiveCamera
 var courtyardMap: Minimap
 var hero: Node
 var coins: array[CoinCount, Node]
@@ -70,9 +71,11 @@ var coinsCollected: 0 .. CoinCount
 
 proc initWorld() =
   courtyardMap = newMinimap()
-  root = newNode()
+  scene = newScene()
+  camera3d = newPerspectiveCamera(55, 100, 250000)
+  add(scene.root, camera3d.node)
   hero = loadModel(Adventurer, 1800)
-  add(root, hero)
+  add(scene.root, hero)
   idleClip = clip(hero, Idle)
   walkClip = clip(hero, Walk)
   jumpStartClip = clip(hero, JumpStart)
@@ -114,7 +117,7 @@ proc initWorld() =
       coins[i] = box(520, 520, 520, 248, 194, 46)
     else:
       coins[i] = box(760, 760, 760, 248, 194, 46)
-    add(root, coins[i])
+    add(scene.root, coins[i])
 
 func groundHeightAt(x: -18000 .. 18000, z: -18000 .. 18000): 0 .. 4000 =
   ## Stepped stone platforms and walkable stairways in the courtyard.
@@ -149,55 +152,55 @@ func groundHeightAt(x: -18000 .. 18000, z: -18000 .. 18000): 0 .. 4000 =
   return 0
 
 proc placeBox(parent: Node, x: int, y: int, z: int, sx: int, sy: int, sz: int, r: int, g: int, b: int) =
-  let item = box(sx, sy, sz, r, g, b)
+  let item = newMesh(BoxGeometry(sx, sy, sz), MeshToonMaterial(r, g, b))
   setPosition(item, x, y, z)
   add(parent, item)
 
 proc buildPillar(x: -18000 .. 18000, z: -18000 .. 18000, h: 1000 .. 10000, r: 0 .. 255, g: 0 .. 255, b: 0 .. 255) =
-  placeBox(root, x, h / 2, z, 1500, h, 1500, r, g, b)
-  placeBox(root, x, h + 200, z, 1950, 400, 1950, 240, 240, 238)
+  placeBox(scene.root, x, h / 2, z, 1500, h, 1500, r, g, b)
+  placeBox(scene.root, x, h + 200, z, 1950, 400, 1950, 240, 240, 238)
 
 proc buildLevel() =
   ## Clean white/grey studio testbed with grid floor, white platforms, red/blue pillars, and gold cubes.
   discard clearScene(210, 213, 218)
-  add(root, ground(20000, 1250, 204, 204, 206, 156, 156, 160))
+  add(scene.root, ground(20000, 1250, 204, 204, 206, 156, 156, 160))
 
   # Raised studio-white platforms matching groundHeightAt().
-  placeBox(root, 0, 350, 5500, 6400, 700, 4600, 244, 244, 242)
-  placeBox(root, 0, 700, 11500, 4400, 1400, 4200, 240, 240, 238)
-  placeBox(root, 6500, 250, 4500, 3400, 500, 3400, 244, 244, 242)
-  placeBox(root, -6500, 250, 4500, 3400, 500, 3400, 244, 244, 242)
+  placeBox(scene.root, 0, 350, 5500, 6400, 700, 4600, 244, 244, 242)
+  placeBox(scene.root, 0, 700, 11500, 4400, 1400, 4200, 240, 240, 238)
+  placeBox(scene.root, 6500, 250, 4500, 3400, 500, 3400, 244, 244, 242)
+  placeBox(scene.root, -6500, 250, 4500, 3400, 500, 3400, 244, 244, 242)
 
   # Front grand stairway (7 steps up to platform 1) with side curbs.
   for s in 0 ..< 7:
     let h = (s + 1) * 100
     let zMid = 600 + s * 400
-    placeBox(root, 0, h / 2, zMid, 3600, h, 400, 234, 236, 240)
-    placeBox(root, -1900, h / 2 + 120, zMid, 200, h + 240, 400, 42, 110, 220)
-    placeBox(root, 1900, h / 2 + 120, zMid, 200, h + 240, 400, 224, 48, 44)
+    placeBox(scene.root, 0, h / 2, zMid, 3600, h, 400, 234, 236, 240)
+    placeBox(scene.root, -1900, h / 2 + 120, zMid, 200, h + 240, 400, 42, 110, 220)
+    placeBox(scene.root, 1900, h / 2 + 120, zMid, 200, h + 240, 400, 224, 48, 44)
 
   # Upper stairway (4 steps connecting platform 1 to platform 2).
   for s in 0 ..< 4:
     let h = 700 + (s + 1) * 175
     let zMid = 8000 + s * 400
-    placeBox(root, 0, h / 2, zMid, 3200, h, 400, 234, 236, 240)
-    placeBox(root, -1700, h / 2 + 140, zMid, 200, h + 280, 400, 42, 110, 220)
-    placeBox(root, 1700, h / 2 + 140, zMid, 200, h + 280, 400, 224, 48, 44)
+    placeBox(scene.root, 0, h / 2, zMid, 3200, h, 400, 234, 236, 240)
+    placeBox(scene.root, -1700, h / 2 + 140, zMid, 200, h + 280, 400, 42, 110, 220)
+    placeBox(scene.root, 1700, h / 2 + 140, zMid, 200, h + 280, 400, 224, 48, 44)
 
   # Tall side stairway (12 steps rising to a 3.5m sky terrace on the right).
   for s in 0 ..< 12:
     let h = 500 + (s + 1) * 250
     let zMid = 6450 + s * 500
-    placeBox(root, 6500, h / 2, zMid, 3400, h, 500, 236, 238, 242)
-    placeBox(root, 4700, h / 2 + 160, zMid, 200, h + 320, 500, 224, 48, 44)
-    placeBox(root, 8300, h / 2 + 160, zMid, 200, h + 320, 500, 224, 48, 44)
-  placeBox(root, 6500, 1750, 13700, 3400, 3500, 3000, 244, 244, 242)
+    placeBox(scene.root, 6500, h / 2, zMid, 3400, h, 500, 236, 238, 242)
+    placeBox(scene.root, 4700, h / 2 + 160, zMid, 200, h + 320, 500, 224, 48, 44)
+    placeBox(scene.root, 8300, h / 2 + 160, zMid, 200, h + 320, 500, 224, 48, 44)
+  placeBox(scene.root, 6500, 1750, 13700, 3400, 3500, 3000, 244, 244, 242)
 
   # Clean studio-white perimeter walls.
-  placeBox(root, 0, 550, 19500, 40000, 1100, 1000, 236, 237, 239)
-  placeBox(root, 0, 550, -19500, 40000, 1100, 1000, 236, 237, 239)
-  placeBox(root, 19500, 550, 0, 1000, 1100, 38000, 236, 237, 239)
-  placeBox(root, -19500, 550, 0, 1000, 1100, 38000, 236, 237, 239)
+  placeBox(scene.root, 0, 550, 19500, 40000, 1100, 1000, 236, 237, 239)
+  placeBox(scene.root, 0, 550, -19500, 40000, 1100, 1000, 236, 237, 239)
+  placeBox(scene.root, 19500, 550, 0, 1000, 1100, 38000, 236, 237, 239)
+  placeBox(scene.root, -19500, 550, 0, 1000, 1100, 38000, 236, 237, 239)
 
   # Vibrant matte red & blue landmark pillars in front, warm grey in back.
   buildPillar(11000, 11000, 4600, 224, 48, 44)
@@ -206,9 +209,9 @@ proc buildLevel() =
   buildPillar(-11000, -11000, 4000, 232, 232, 230)
 
   # Clean all-white arch behind the upper platform.
-  let arch = newNode()
+  let arch = newGroup()
   setPosition(arch, 0, 0, 14500)
-  add(root, arch)
+  add(scene.root, arch)
   placeBox(arch, -2800, 2200, 0, 1000, 4400, 1000, 240, 240, 238)
   placeBox(arch, 2800, 2200, 0, 1000, 4400, 1000, 240, 240, 238)
   placeBox(arch, 0, 4600, 0, 7200, 900, 1200, 242, 242, 240)
@@ -379,7 +382,8 @@ proc updateCamera() =
   let targetX = playerX
   let targetY = playerY + 1350
   let targetZ = playerZ
-  discard setCamera(eyeX, eyeY, eyeZ, targetX, targetY, targetZ)
+  setPosition(camera3d.node, eyeX, eyeY, eyeZ)
+  lookAt(camera3d, targetX, targetY, targetZ)
 
 proc updateHero() =
   var activeClip: Clip = idleClip
@@ -401,7 +405,7 @@ proc updateHero() =
     activeClip = idleClip
     clipTime = animTimeMilli
   setPosition(hero, playerX, playerY, playerZ)
-  setYaw(hero, playerYaw)
+  setRotation(hero, 0, playerYaw, 0)
   sample(hero, activeClip, clipTime)
 
 proc drawMinimap() =
@@ -425,4 +429,4 @@ thread main() =
     updateCoins()
     updateHero()
     drawMinimap()
-    draw(root)
+    render(scene, camera3d)

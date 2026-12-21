@@ -62,10 +62,10 @@ thread main() =
   if setupFrame:
     world = newScene()
     camera = newPerspectiveCamera(61, 45, 420000)
-    add(world.root, camera.node)
+    world.root.add(camera.node)
     platform = loadStation(Pack)
     platform.train.position.x = -5990
-    add(world.root, platform.root)
+    world.root.add(platform.root)
     # The original FPS lens adds 134 mrad to the controller pitch of -170.
     firstPerson(2360, 10260, 46, -36)
     mode = 0
@@ -88,6 +88,6 @@ thread main() =
         mode = 0
       else:
         mode = mode + 1
-    walkStation(camera, mode)
+    camera.walkStation(mode)
     platform.train.position.z = trainPosition()
-    render(world, camera)
+    world.render(camera)

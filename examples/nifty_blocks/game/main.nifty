@@ -58,38 +58,38 @@ proc occupied(x: Cell, y: Cell, z: Cell): bool =
 proc setBlock(x: 0 .. Side - 1, y: 0 .. Levels - 1, z: 0 .. Side - 1, present: bool) =
   let index = (y * Side + z) * Side + x
   if solid[index] == present: return
-  if present: add(blocks, blockNodes[index])
-  else: remove(blocks, blockNodes[index])
+  if present: blocks.add(blockNodes[index])
+  else: blocks.remove(blockNodes[index])
   solid[index] = present
 
 proc rail(x: int, y: int, z: int, w: int, h: int, d: int) =
   let rod = newMesh(BoxGeometry(w, h, d), MeshToonMaterial(218, 230, 229))
   rod.position = Vec3(x, y, z)
-  add(preview, rod)
+  preview.add(rod)
 
 proc setup() =
   scene = newScene()
   camera3d = newPerspectiveCamera(55, 100, 250000)
-  add(scene.root, camera3d.node)
+  scene.root.add(camera3d.node)
   let floor = ground(50000, 1000, 201, 201, 201, 188, 188, 188)
-  add(scene.root, floor)
+  scene.root.add(floor)
   let pad = newMesh(BoxGeometry(20200, 320, 20200), MeshToonMaterial(203, 203, 203))
   pad.position = Vec3(10000, -160, 10000)
-  add(scene.root, pad)
+  scene.root.add(pad)
   floor.position = Vec3(10000, -330, 10000)
   let gridMaterial = MeshToonMaterial(182, 182, 182)
   for k in 0 ..< 21:
     let across = newMesh(BoxGeometry(20000, 8, 26), gridMaterial)
     let along = newMesh(BoxGeometry(26, 8, 20000), gridMaterial)
-    add(scene.root, across)
-    add(scene.root, along)
+    scene.root.add(across)
+    scene.root.add(along)
     across.position = Vec3(10000, 1, k * 1000)
     along.position = Vec3(k * 1000, 1, 10000)
   # Reserve one mesh per cell, but only attach occupied cells to the tree.
   let shape = BoxGeometry(998, 998, 998)
   let concrete = MeshToonMaterial(168, 168, 168)
   blocks = newGroup()
-  add(scene.root, blocks)
+  scene.root.add(blocks)
   for index in 0 ..< Side * Side * Levels:
     let blockNode = newMesh(shape, concrete)
     let x = index % Side
@@ -110,7 +110,7 @@ proc setup() =
   setBlock(8, 0, 12, true)
   setBlock(9, 0, 12, true)
   preview = newGroup()
-  add(scene.root, preview)
+  scene.root.add(preview)
   for i in 0 ..< 2:
     for j in 0 ..< 2:
       let a = i * 980 - 490
@@ -246,8 +246,8 @@ proc frame() =
   preview.position = Vec3(place.x * 1000 + 500, place.y * 1000 + 500, place.z * 1000 + 500)
   let eye = player.y + 1540
   camera3d.position = Vec3(player.x, eye, player.z)
-  lookAt(camera3d, player.x + dx, eye + dy, player.z + dz)
-  render(scene, camera3d)
+  camera3d.lookAt(player.x + dx, eye + dy, player.z + dz)
+  scene.render(camera3d)
   let view = viewportSize()
   hudRect(18, 18, 166, 64, 42)
   hudText(Header, Title, 32, 25)

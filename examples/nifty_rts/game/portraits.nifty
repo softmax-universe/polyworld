@@ -15,8 +15,8 @@ proc portrait(farm: bool): Image =
     if edge < 0: edge = -edge
     let high = y + edge / 2
     let low = y + 18 - edge / 2
-    fillRect(img, rect(x, component(high), 1, component(low - high + 1)), top)
+    img.fillRect(rect(x, component(high), 1, component(low - high + 1)), top)
     var side = rgba(175, 175, 175, 255)
     if x >= 18: side = rgba(124, 124, 124, 255)
-    fillRect(img, rect(x, component(low + 1), 1, component(depth)), side)
+    img.fillRect(rect(x, component(low + 1), 1, component(depth)), side)
   return img

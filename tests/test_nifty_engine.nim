@@ -85,13 +85,13 @@ thread main() =
     world = newScene()
     lens = newPerspectiveCamera(68, 50, 900000)
     let rig = newGroup()
-    add(world.root, rig)
+    world.root.add(rig)
     rig.position.x = 4000
-    add(rig, lens.node)
+    rig.add(lens.node)
     lens.position = Vec3(1000, 2000, 3000)
-    lookAt(lens, 0, 0, 0)
+    lens.lookAt(0, 0, 0)
     arm = newGroup()
-    add(world.root, arm)
+    world.root.add(arm)
     arm.position = Vec3(1000, 2000, 3000)
     arm.scale = Vec3(2000, 1000, 4000)
     arm.scale.y = 3000
@@ -99,19 +99,19 @@ thread main() =
     cube = newMesh(BoxGeometry(100, 200, 300), MeshToonMaterial(10, 20, 30))
     cube.position.y = 1000
     cube.rotation = Vec3(0, 0, 1571)
-    add(arm, cube)
-    add(arm, cube)
-    inspected = arm.childCount == 1 and childAt(arm, 0).token == cube.token and cube.parent.token == arm.token and not isValid(childAt(arm, 1))
+    arm.add(cube)
+    arm.add(cube)
+    inspected = arm.childCount == 1 and arm.childAt(0).token == cube.token and cube.parent.token == arm.token and not arm.childAt(1).isValid()
     inspected = inspected and lens.position.x == 1000 and cube.position.y == 1000 and arm.visible
   else:
     if frameIndex == 1:
       arm.visible = false
       inspected = not arm.visible and cube.visible
-    if frameIndex == 2: add(world.root, cube)
+    if frameIndex == 2: world.root.add(cube)
     if frameIndex == 3:
-      remove(world.root, cube)
-      inspected = arm.childCount == 0 and not isValid(cube.parent)
-    render(world, lens)
+      world.root.remove(cube)
+      inspected = arm.childCount == 0 and not cube.parent.isValid()
+    world.render(lens)
 """)])
     let vm = initNiftyVm(game)
     defer: vm.close()
@@ -146,15 +146,15 @@ thread main() =
   if setupFrame:
     world = newScene()
     camera = newPerspectiveCamera(55, 100, 250000)
-    add(world.root, camera.node)
+    world.root.add(camera.node)
   else:
     if frameIndex == 0:
-      lookAt(camera, -1000, 0, 0)
+      camera.lookAt(-1000, 0, 0)
     else:
-      lookAt(camera, -1000, 0, -1000)
+      camera.lookAt(-1000, 0, -1000)
     camera.rotation.z = 250
     yaw = camera.node.rotation.y
-    render(world, camera)
+    world.render(camera)
 """)])
     let vm = initNiftyVm(game)
     defer: vm.close()
@@ -217,8 +217,8 @@ thread main() =
       check vm.mainRuntime.getGlobal("observedZ").asInt() == 305
 
   test "native graph rejects cycles, invalid frusta and forged camera handles":
-    for invalid in ["add(child, group)", "discard newPerspectiveCamera(60, 500, 100)",
-                    "render(world, PerspectiveCamera(group))", "group.scale.z = 0",
+    for invalid in ["child.add(group)", "discard newPerspectiveCamera(60, 500, 100)",
+                    "world.render(PerspectiveCamera(group))", "group.scale.z = 0",
                     "discard Node(0).position", "discard scenePositionAt(group.token, 3)"]:
       let game = tmpDir / "invalid_scene.zip"
       buildZipFromFiles(game, [("game.json", """{"api":"scene"}"""), ("main.nifty", """
@@ -227,8 +227,8 @@ thread main() =
   let world = newScene()
   let group = newGroup()
   let child = newGroup()
-  add(world.root, group)
-  add(group, child)
+  world.root.add(group)
+  group.add(child)
   """ & invalid & "\n")])
       expect ValueError, ScriptError:
         discard initNiftyVm(game)
@@ -248,12 +248,12 @@ thread main() =
     camera = newPerspectiveCamera(60, 100, 500000)
     group = newGroup()
     let water = newOcean(Sky, Sky)
-    add(group, water.node)
+    group.add(water.node)
     group.position.y = 2500
   else:
-    if frameIndex == 1: add(world.root, group)
+    if frameIndex == 1: world.root.add(group)
     if frameIndex == 2: group.visible = false
-    render(world, camera)
+    world.render(camera)
 """)])
     let vm = initNiftyVm(game)
     defer: vm.close()
@@ -369,25 +369,25 @@ thread main() =
     canvas = newImage(16, 16)
     stamp = newImage(5, 5)
     let a = ivec2(3, 4)
-    let b = add(a, scale(a, 2))
+    let b = a.add(a.scale(2))
     let r = rect(1, 2, 4, 5)
     let c = circle(ivec2(0, 0), 5)
-    let vectors = length(a) == 5 and dist(a, b) == 10 and dot(a, b) == 75
-    let points = contains(c, a) and contains(r, ivec2(5, 7)) and not contains(r, ivec2(6, 7))
-    let shapes = overlaps(r, rect(5, 7, 1, 1)) and overlaps(c, circle(ivec2(6, 0), 1))
-    geometry = vectors and points and shapes and overlapsRect(c, r)
-    fill(canvas, rgba(0, 0, 0, 0))
-    fillRect(canvas, r, rgba(255, 0, 0, 128))
-    fillCircle(stamp, circle(ivec2(2, 2), 2), rgba(0, 255, 0, 255))
-    blit(canvas, stamp, ivec2(8, 8))
-    strokeLine(canvas, ivec2(1, 14), ivec2(15, 14), 2, rgba(255, 255, 255, 255))
+    let vectors = a.length() == 5 and a.dist(b) == 10 and a.dot(b) == 75
+    let points = c.contains(a) and r.contains(ivec2(5, 7)) and not r.contains(ivec2(6, 7))
+    let shapes = r.overlaps(rect(5, 7, 1, 1)) and c.overlaps(circle(ivec2(6, 0), 1))
+    geometry = vectors and points and shapes and c.overlapsRect(r)
+    canvas.fill(rgba(0, 0, 0, 0))
+    canvas.fillRect(r, rgba(255, 0, 0, 128))
+    stamp.fillCircle(circle(ivec2(2, 2), 2), rgba(0, 255, 0, 255))
+    canvas.blit(stamp, ivec2(8, 8))
+    canvas.strokeLine(ivec2(1, 14), ivec2(15, 14), 2, rgba(255, 255, 255, 255))
   else:
-    drawImage(canvas, sub(viewportSize(), ivec2(20, 20)))
-    drawImage(stamp, viewportSize())
-    pixel = getPixel(canvas, ivec2(10, 10)).packed
-    alpha = getPixel(canvas, ivec2(0, 0)).packed
-    rectPixel = getPixel(canvas, ivec2(2, 3)).packed
-    line = getPixel(canvas, ivec2(6, 14)).packed
+    canvas.drawImage(viewportSize().sub(ivec2(20, 20)))
+    stamp.drawImage(viewportSize())
+    pixel = canvas.getPixel(ivec2(10, 10)).packed
+    alpha = canvas.getPixel(ivec2(0, 0)).packed
+    rectPixel = canvas.getPixel(ivec2(2, 3)).packed
+    line = canvas.getPixel(ivec2(6, 14)).packed
 """)])
     let vm = initNiftyVm(game)
     defer: vm.close()

@@ -24,10 +24,10 @@ thread main() =
     scene = newScene()
     camera = newPerspectiveCamera(60, 10, 10000)
     ink = newPaintMaterial()
-    add(scene.root, newMesh(BoxGeometry(1000, 1000, 1000), ink))
+    scene.root.add(newMesh(BoxGeometry(1000, 1000, 1000), ink))
   else:
     ink.uniforms.tint = vec3(float64(timeMilli) / 1000.0, 0.0, 0.0)
-    render(scene, camera)
+    scene.render(camera)
 """
 
   textured = """
@@ -51,11 +51,11 @@ var blue: Texture
 
 proc shape(indices: int): BufferGeometry =
   let geo = newBufferGeometry(3, indices)
-  setVertexPosition(geo, 0, vec3(-1.0, -1.0, 0.0))
-  setVertexPosition(geo, 1, vec3(1.0, -1.0, 0.0))
-  setVertexPosition(geo, 2, vec3(0.0, 1.0, 0.0))
+  geo.setVertexPosition(0, vec3(-1.0, -1.0, 0.0))
+  geo.setVertexPosition(1, vec3(1.0, -1.0, 0.0))
+  geo.setVertexPosition(2, vec3(0.0, 1.0, 0.0))
   for i in 0 ..< 3:
-    setUV(geo, i, vec2(0.75, 0.25))
+    geo.setUV(i, vec2(0.75, 0.25))
   return geo
 
 thread main() =
@@ -63,10 +63,10 @@ thread main() =
     scene = newScene()
     camera = newPerspectiveCamera(60, 10, 10000)
     let image = newImage(2, 2)
-    fill(image, rgba(0, 0, 0, 255))
-    fillRect(image, rect(1, 0, 1, 1), rgba(255, 0, 0, 255))
+    image.fill(rgba(0, 0, 0, 255))
+    image.fillRect(rect(1, 0, 1, 1), rgba(255, 0, 0, 255))
     red = newTexture(image)
-    fill(image, rgba(0, 0, 255, 255))
+    image.fill(rgba(0, 0, 255, 255))
     blue = newTexture(image)
     ink = newPaintMaterial()
     ink.uniforms.pattern = red
@@ -75,18 +75,18 @@ thread main() =
     other.uniforms.pattern = blue
     other.uniforms.mask = red
     let indexed = shape(3)
-    setIndex(indexed, 0, 2)
-    setIndex(indexed, 1, 0)
-    setIndex(indexed, 2, 1)
-    add(scene.root, newMesh(indexed, ink))
-    add(scene.root, newMesh(shape(0), other))
-    add(scene.root, newMesh(BoxGeometry(1000, 1000, 1000), ink))
+    indexed.setIndex(0, 2)
+    indexed.setIndex(1, 0)
+    indexed.setIndex(2, 1)
+    scene.root.add(newMesh(indexed, ink))
+    scene.root.add(newMesh(shape(0), other))
+    scene.root.add(newMesh(BoxGeometry(1000, 1000, 1000), ink))
   else:
     if timeMilli > 0:
       ink.uniforms.pattern = blue
     else:
       ink.uniforms.pattern = red
-    render(scene, camera)
+    scene.render(camera)
 """
 
 proc main() =
@@ -132,7 +132,7 @@ proc main() =
   let rejected = edit(blue.replace("position", "unsupportedInput"))
   doAssert not rejected.ok and "unsupportedInput" in rejected.error, rejected.error
   doAssert vm.mainRuntime == before and pixel(1000) == [0'u8, 0, 255, 255]
-  writeFile(dir / "main.nifty", script.replace("render(scene", "ink.uniforms.gain = 0.25\n    render(scene"))
+  writeFile(dir / "main.nifty", script.replace("scene.render(", "ink.uniforms.gain = 0.25\n    scene.render("))
   let changed = edit(shader.replace("color: var", "gain: Uniform[float32], color: var")
     .replace("vec4(tint,", "vec4(tint * gain,"))
   doAssert changed.ok and not changed.reusedRuntime, changed.error

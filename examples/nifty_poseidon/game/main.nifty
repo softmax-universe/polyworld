@@ -108,17 +108,17 @@ proc controls() =
   sea.foam = OceanFoam(threshold, coverage, wake, blur)
   sea.surface = OceanSurface(brightness, relief, milk, detail, scatter)
   sea.lighting = OceanLighting(sky, blue, azimuth, elevation, power)
-  if buttonPressed(Key5): faceOceanSun(sea)
-  if frozen: flyOcean(sea, lens, chop, 0)
-  else: flyOcean(sea, lens, chop, rate)
+  if buttonPressed(Key5): sea.faceOceanSun()
+  if frozen: sea.flyOcean(lens, chop, 0)
+  else: sea.flyOcean(lens, chop, rate)
 
 thread main() =
   if setupFrame:
     world = newScene()
     lens = newPerspectiveCamera(55, 500, 60000000)
-    add(world.root, lens.node)
+    world.root.add(lens.node)
     sea = newOcean(Midday, Sunset)
-    add(world.root, sea.node)
+    world.root.add(sea.node)
     sky = 1
     blue = 1
     wind = 105
@@ -140,4 +140,4 @@ thread main() =
     sea.lighting = OceanLighting(sky, blue, azimuth, elevation, power)
   else:
     controls()
-    render(world, lens)
+    world.render(lens)

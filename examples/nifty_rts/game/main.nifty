@@ -84,13 +84,13 @@ var rallyRing: Node
 
 proc blockAt(parent: Node, x: int, y: int, z: int, w: int, h: int, d: int, shade: int): Node =
   let n = newMesh(BoxGeometry(w, h, d), MeshToonMaterial(shade, shade, shade))
-  add(parent, n)
+  parent.add(n)
   n.position = Vec3(x, y, z)
   return n
 
 proc outline(size: 100 .. 3000, color: int): Node =
   let n = newGroup()
-  add(scene.root, n)
+  scene.root.add(n)
   for k in 0 ..< 2:
     let offset = (k * 2 - 1) * size / 2
     discard blockAt(n, offset, 20, 0, 65, 30, size, color)
@@ -112,9 +112,9 @@ proc setup() =
   farmPortrait = portrait(true)
   scene = newScene()
   camera3d = newPerspectiveCamera(55, 100, 250000)
-  add(scene.root, camera3d.node)
+  scene.root.add(camera3d.node)
   makeFieldTerrain()
-  add(scene.root, terrainNode())
+  scene.root.add(terrainNode())
   home = blockAt(scene.root, HomeX, terrainHeight(HomeX, HomeZ, AutoLayer) + HqHalf, HomeZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 238)
   enemy = blockAt(scene.root, EnemyX, terrainHeight(EnemyX, EnemyZ, AutoLayer) + HqHalf, EnemyZ, 2 * HqHalf, 2 * HqHalf, 2 * HqHalf, 59)
   for i in 0 ..< Total:
@@ -360,7 +360,7 @@ proc buildTile(icon: Image, key: int, y: Component, enabled: bool): bool =
     shade = 47
   hudRect(30, y, 62, 62, border)
   hudRect(32, y + 2, 58, 58, shade)
-  drawImage(icon, ivec2(42, y + 5))
+  icon.drawImage(ivec2(42, y + 5))
   hudText(Small, key, 35, y + 37)
   return enabled and hovered and not ui.dragging and not buttonDown(MouseMiddle) and buttonPressed(MouseLeft)
 
@@ -553,7 +553,7 @@ proc visuals() =
   preview.position = Vec3(ui.previewX, terrainHeight(ui.previewX, ui.previewZ, AutoLayer), ui.previewZ)
   rallyRing.visible = world.rally and ui.selection == HQ
   rallyRing.position = Vec3(world.rallyX, terrainHeight(world.rallyX, world.rallyZ, VisibleSurface), world.rallyZ)
-  render(scene, camera3d)
+  scene.render(camera3d)
 
 thread main() =
   if setupFrame:

@@ -30,32 +30,32 @@ thread main() =
     scene = newScene()
     camera = newPerspectiveCamera(60, 10, 10000)
     let image = newImage(2, 2)
-    fill(image, rgba(255, 0, 0, 128))
+    image.fill(rgba(255, 0, 0, 128))
     stamp = newTexture(image)
-    fill(image, rgba(0, 0, 255, 255))
+    image.fill(rgba(0, 0, 255, 255))
     tile = loadTexture(Asset)
     mat = newPrintMaterial()
     mat.uniforms.pattern = stamp
     let tri = newBufferGeometry(3, 3)
-    setVertexPosition(tri, 0, vec3(-1.0, -1.0, 0.0))
-    setVertexPosition(tri, 1, vec3(1.0, -1.0, 0.0))
-    setVertexPosition(tri, 2, vec3(0.0, 1.0, 0.0))
-    setNormal(tri, 1, vec3(0.0, 1.0, 0.0))
-    setUV(tri, 2, vec2(0.5, 1.0))
-    setIndex(tri, 0, 0)
-    setIndex(tri, 1, 1)
-    setIndex(tri, 2, 2)
+    tri.setVertexPosition(0, vec3(-1.0, -1.0, 0.0))
+    tri.setVertexPosition(1, vec3(1.0, -1.0, 0.0))
+    tri.setVertexPosition(2, vec3(0.0, 1.0, 0.0))
+    tri.setNormal(1, vec3(0.0, 1.0, 0.0))
+    tri.setUV(2, vec2(0.5, 1.0))
+    tri.setIndex(0, 0)
+    tri.setIndex(1, 1)
+    tri.setIndex(2, 2)
     let group = newGroup()
     group.position.x = 1250
-    add(scene.root, group)
-    add(group, newMesh(tri, mat))
-    add(group, newMesh(tri, mat))
+    scene.root.add(group)
+    group.add(newMesh(tri, mat))
+    group.add(newMesh(tri, mat))
   else:
     if timeMilli > 10:
       mat.uniforms.pattern = tile
     else:
       mat.uniforms.pattern = stamp
-    render(scene, camera)
+    scene.render(camera)
 """
 
 proc exerciseDemo() =
@@ -131,15 +131,15 @@ proc main() =
   reject("Geometry(3, 3)", "Geometry(4, 0)", "triangle")
   reject("Geometry(3, 3)", "Geometry(3, 4)", "triangle")
   reject("Geometry(3, 3)", "Geometry(9999999, 3)", "limit")
-  reject("tri, 0, vec3", "tri, 3, vec3", "vertex")
-  reject("tri, 2, 2)", "tri, 2, 3)", "index")
-  reject("setIndex(tri, 2, 2)", "", "index")
-  reject("tri, 1, vec3(1.0", "tri, 0, vec3(1.0", "position")
+  reject("tri.setVertexPosition(0, vec3", "tri.setVertexPosition(3, vec3", "vertex")
+  reject("tri.setIndex(2, 2)", "tri.setIndex(2, 3)", "index")
+  reject("tri.setIndex(2, 2)", "", "index")
+  reject("tri.setVertexPosition(1, vec3(1.0", "tri.setVertexPosition(0, vec3(1.0", "position")
   reject("newMesh(tri,", "newMesh(BufferGeometry(-1),", "handle")
   reject("mat.uniforms.pattern = stamp", "mat.uniforms.pattern = Texture(99)", "handle")
   reject("mat.uniforms.pattern = stamp", "mat.uniforms.pattern = 1", "")
   reject("mat.uniforms.pattern = stamp", "discard 0", "pattern")
-  reject("    add(group, newMesh(tri, mat))", "    add(group, newMesh(tri, mat))\n    setIndex(tri, 0, 1)", "sealed")
+  reject("    group.add(newMesh(tri, mat))", "    group.add(newMesh(tri, mat))\n    tri.setIndex(0, 1)", "sealed")
   writeFile(script, game)
   writeFile(shaderPath, shaders.replace("texture(pattern, st)", "texture(pattern, st).bgra"))
   let edit = vm.reload()
@@ -155,7 +155,7 @@ proc main() =
   let reload = vm.reload()
   doAssert reload.ok and not reload.reusedRuntime, reload.error
   doAssert vm.bundle.shaders.materials.textures[1].data[0].b == 255
-  writeFile(script, game.replace("render(scene", "discard newBufferGeometry(3, 0)\n    render(scene"))
+  writeFile(script, game.replace("scene.render(", "discard newBufferGeometry(3, 0)\n    scene.render("))
   let late = vm.reload()
   doAssert late.ok, late.error
   try:

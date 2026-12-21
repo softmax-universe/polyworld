@@ -35,10 +35,10 @@ var ink: ShaderMaterial[PaintUniforms]
 # During setupFrame, after creating the scene
 ink = newPaintMaterial()
 ink.uniforms.tint = vec3(0.1, 0.8, 1.0)
-add(scene.root, newMesh(BoxGeometry(1000, 1000, 1000), ink))
+scene.root.add(newMesh(BoxGeometry(1000, 1000, 1000), ink))
 ```
 
-Assign whole uniform values again on any frame before `render(scene, camera)`.
+Assign whole uniform values again on any frame before `scene.render(camera)`.
 Passing the same material to multiple meshes shares its values. Call the
 constructor again during setup for independent values. Keep any values you
 need to read in your simulation. The generated properties are write-only.

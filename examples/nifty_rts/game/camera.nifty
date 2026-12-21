@@ -31,8 +31,8 @@ func eyeZ(cam: FieldCamera): EyeCoord =
 
 proc applyView(cam: FieldCamera) =
   cam.lens.position = Vec3(eyeX(cam), eyeY(cam), eyeZ(cam))
-  lookAt(cam.lens, cam.focusX, TargetY, cam.focusZ)
-  useCamera(cam.lens)
+  cam.lens.lookAt(cam.focusX, TargetY, cam.focusZ)
+  cam.lens.useCamera()
 
 func zoomLift(current: Lift, wheel: Component): Lift =
   let next = current - wheel / 2

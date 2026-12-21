@@ -11,7 +11,7 @@ and resolves animation clips by name. Static text constants resolve when
 the package loads. The frame loop works with the returned values.
 
 Each frame reads Windy buttons, calls Silky widgets, updates the hero and
-coin nodes, then calls `render(scene, camera3d)`. For example,
+coin nodes, then calls `scene.render(camera3d)`. For example,
 `scrubber(WalkLabel, walkSpeed)` edits the script variable in place and
 takes its limits from the variable's declared range. F1 hides or reopens
 the controls. R reloads compatible game state and F5 resets the game.
@@ -27,8 +27,8 @@ places the player and remaining coins using the same positions as the 3D scene.
 | Nifty import | Available operations |
 | --- | --- |
 | `vmath` | Construct an `IVec2` with `ivec2`, then use `add`, `sub`, `scale`, `dot`, `length`, and `dist`. Components saturate at ±2,147,483,647. Length and distance round to the nearest integer. |
-| `bumpy` | Construct a `Rect` or `Circle`. Use `contains(shape, point)`, `overlaps(a, b)` for two shapes of the same type, and `overlapsRect(circle, rect)` for a mixed pair. Edge contact counts. |
-| `pixie` | Create a transparent `Image` with `newImage`. Use `rgba`, `fill`, `fillRect`, `fillCircle`, `strokeLine`, `blit`, and `getPixel`. Place it on screen with `drawImage(image, position)`. |
+| `bumpy` | Construct a `Rect` or `Circle`. Use `shape.contains(point)`, `a.overlaps(b)` for two shapes of the same type, and `circle.overlapsRect(rect)` for a mixed pair. Edge contact counts. |
+| `pixie` | Create a transparent `Image` with `newImage`. Use `rgba`, `fill`, `fillRect`, `fillCircle`, `strokeLine`, `blit`, and `getPixel`. Place it on screen with `image.drawImage(position)`. |
 
 All three modules share integer coordinates on the native Nifty backend.
 `viewportSize()` reports the current frame's logical UI size. The top-left is

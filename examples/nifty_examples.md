@@ -5,8 +5,9 @@ once the art packs are ready. Start with Walker, RTS and Voxel.
 Walker uses the astronaut pack from the adjacent Polyworld art checkout.
 
 All five games create a retained scene during `setupFrame`, update properties
-on its existing handles and submit it with `render(scene, camera)`. Build the
-runner with the Nifty revision in `nimby.lock` to enable property syntax.
+on its existing handles and submit it with `scene.render(camera)`. Build the
+runner with the Nifty revision in `nimby.lock` for properties and calls
+such as `scene.root.add(camera.node)`.
 Walker shows vector assignment and scaling, RTS updates groups of meshes,
 Voxel attaches and detaches blocks, Tokyo moves one axis of the train group,
 and Poseidon updates typed ocean settings.

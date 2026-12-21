@@ -10,7 +10,7 @@ and all passes. A game can map any number of simulation entities to a node.
 During `setupFrame`, create a `Scene` with `newScene()`, a camera with
 `newPerspectiveCamera(55, 100, 250000)`, and attach the camera's `node` and
 the game's objects to `scene.root`. Each frame update the existing handles
-and call `render(scene, camera)`. The camera may live under a rig or outside
+and call `scene.render(camera)`. The camera may live under a rig or outside
 the submitted tree. The previous `newNode`, `setCamera`, `draw` and `box`
 interfaces remain available for older packages.
 
@@ -18,18 +18,23 @@ The scene module exposes properties on typed handles. A `let` handle can
 update the node it refers to. The script keeps its own simulation data.
 
 ```nim
+scene.root.add(camera.node)
 let hero = newMesh(BoxGeometry(1000, 1000, 1000), MeshToonMaterial(248, 194, 46))
-add(scene.root, hero)
+scene.root.add(hero)
 hero.position = Vec3(0, 500, 1000)
 hero.rotation.y = 1571
 hero.scale = Vec3(760, 760, 760)
 hero.visible = true
 camera.position = Vec3(0, 2000, 5000)
-lookAt(camera, 0, 500, 1000)
-render(scene, camera)
+camera.lookAt(0, 500, 1000)
+scene.render(camera)
 ```
 
-Nifty resolves the accessor at compile time. Assigning a whole vector
+Nifty resolves dot calls at compile time. `scene.root.add(hero)` and
+`add(scene.root, hero)` call the same routine. On a sequence, `items.add(hero)`
+still appends an element.
+
+Nifty also resolves property accessors at compile time. Assigning a whole vector
 uses one host write. Updating a component reads the local vector, changes
 one coordinate and writes the vector back. For a large batch such as the
 RTS units, use a whole vector when all three coordinates are known.
@@ -38,13 +43,13 @@ must migrate to `node.position = Vec3(x, y, z)` and its equivalents.
 
 | Intent | Nifty API and behavior |
 | --- | --- |
-| Group objects | `newGroup()` creates an empty transform. `add(parent, child)` maintains a single parent, preserves the local pose and rejects cycles. A scene root cannot be parented. |
-| Inspect or detach | Read `node.parent`, `node.childCount` and `childAt(node, index)` with a zero-based index. Check missing parents and out-of-range children with `isValid`. Use `remove(parent, child)` to detach a node for reuse. |
+| Group objects | `newGroup()` creates an empty transform. `parent.add(child)` maintains a single parent, preserves the local pose and rejects cycles. A scene root cannot be parented. |
+| Inspect or detach | Read `node.parent`, `node.childCount` and `node.childAt(index)` with a zero-based index. Check missing parents and out-of-range children with `node.isValid()`. Use `parent.remove(child)` to detach a node for reuse. |
 | Place and orient | `.position` uses local millimeters. `.rotation` uses XYZ Euler angles in milliradians. `.scale` uses nonzero factors with 1000 representing 1. Baked terrain stays at world identity. Cameras expose position and rotation directly and cannot be scaled. |
 | Show and hide | `.visible` reads and writes the local flag. Hiding a node hides the entire subtree while preserving each child's own flag. |
 | Create box meshes | `newMesh(BoxGeometry(w, h, d), MeshToonMaterial(r, g, b))` copies the dimensions and RGB values into a mesh node. All boxes use the same native unit cube. |
-| Aim and project | Vertical field of view is in degrees, clipping distances in millimeters and aspect follows the viewport. Cameras look along local −Z with +Y up. `lookAt` takes a world position. Call `useCamera` before same-frame picking if moving the camera before `render`. |
-| Animate | `loadModel` loads an embedded GLB during setup. Resolve `clip` names once and `sample` with instance time in milliseconds. Native skinning and the shadow pass receive the same world matrix. |
+| Aim and project | Vertical field of view is in degrees, clipping distances in millimeters and aspect follows the viewport. Cameras look along local −Z with +Y up. `camera.lookAt(x, y, z)` takes a world position. Call `camera.useCamera()` before same-frame picking if moving the camera before `render`. |
+| Animate | `loadModel` loads an embedded GLB during setup. Resolve `hero.clip(name)` once and call `hero.sample(clip, time)` with instance time in milliseconds. Native skinning and the shadow pass receive the same world matrix. |
 
 Node handles are scoped to one VM. Assignment copies a handle. Live code
 edits retain handles. A reset or scene rebuild recreates them during setup.

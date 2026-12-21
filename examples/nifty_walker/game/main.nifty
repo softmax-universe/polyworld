@@ -73,14 +73,14 @@ proc initWorld() =
   courtyardMap = newMinimap()
   scene = newScene()
   camera3d = newPerspectiveCamera(55, 100, 250000)
-  add(scene.root, camera3d.node)
+  scene.root.add(camera3d.node)
   hero = loadModel(Adventurer, 1800)
-  add(scene.root, hero)
-  idleClip = clip(hero, Idle)
-  walkClip = clip(hero, Walk)
-  jumpStartClip = clip(hero, JumpStart)
-  jumpLoopClip = clip(hero, JumpLoop)
-  landClip = clip(hero, Land)
+  scene.root.add(hero)
+  idleClip = hero.clip(Idle)
+  walkClip = hero.clip(Walk)
+  jumpStartClip = hero.clip(JumpStart)
+  jumpLoopClip = hero.clip(JumpLoop)
+  landClip = hero.clip(Land)
   controlsOpen = true
   walkSpeed = 2519
   sprintSpeed = 5000
@@ -120,7 +120,7 @@ proc initWorld() =
       coins[i].scale = Vec3(520, 520, 520)
     else:
       coins[i].scale = Vec3(760, 760, 760)
-    add(scene.root, coins[i])
+    scene.root.add(coins[i])
 
 func groundHeightAt(x: -18000 .. 18000, z: -18000 .. 18000): 0 .. 4000 =
   ## Stepped stone platforms and walkable stairways in the courtyard.
@@ -157,7 +157,7 @@ func groundHeightAt(x: -18000 .. 18000, z: -18000 .. 18000): 0 .. 4000 =
 proc placeBox(parent: Node, x: int, y: int, z: int, sx: int, sy: int, sz: int, r: int, g: int, b: int) =
   let item = newMesh(BoxGeometry(sx, sy, sz), MeshToonMaterial(r, g, b))
   item.position = Vec3(x, y, z)
-  add(parent, item)
+  parent.add(item)
 
 proc buildPillar(x: -18000 .. 18000, z: -18000 .. 18000, h: 1000 .. 10000, r: 0 .. 255, g: 0 .. 255, b: 0 .. 255) =
   placeBox(scene.root, x, h / 2, z, 1500, h, 1500, r, g, b)
@@ -166,7 +166,7 @@ proc buildPillar(x: -18000 .. 18000, z: -18000 .. 18000, h: 1000 .. 10000, r: 0 
 proc buildLevel() =
   ## Clean white/grey studio testbed with grid floor, white platforms, red/blue pillars, and gold cubes.
   discard clearScene(210, 213, 218)
-  add(scene.root, ground(20000, 1250, 204, 204, 206, 156, 156, 160))
+  scene.root.add(ground(20000, 1250, 204, 204, 206, 156, 156, 160))
 
   # Raised studio-white platforms matching groundHeightAt().
   placeBox(scene.root, 0, 350, 5500, 6400, 700, 4600, 244, 244, 242)
@@ -214,7 +214,7 @@ proc buildLevel() =
   # Clean all-white arch behind the upper platform.
   let arch = newGroup()
   arch.position.z = 14500
-  add(scene.root, arch)
+  scene.root.add(arch)
   placeBox(arch, -2800, 2200, 0, 1000, 4400, 1000, 240, 240, 238)
   placeBox(arch, 2800, 2200, 0, 1000, 4400, 1000, 240, 240, 238)
   placeBox(arch, 0, 4600, 0, 7200, 900, 1200, 242, 242, 240)
@@ -365,7 +365,7 @@ proc updateControls() =
     if (takenMask bitand (1 shl i)) == 0:
       # Bumpy includes the boundary. The original pickup extends 1099 mm each way.
       let pickup = rect(coinX[i] - 1099, coinZ[i] - 1099, 2198, 2198)
-      if contains(pickup, ivec2(playerX, playerZ)):
+      if pickup.contains(ivec2(playerX, playerZ)):
         let mask = takenMask bitor (1 shl i)
         if mask >= 0 and mask <= 63:
           takenMask = mask
@@ -386,7 +386,7 @@ proc updateCamera() =
   let targetY = playerY + 1350
   let targetZ = playerZ
   camera3d.position = Vec3(eyeX, eyeY, eyeZ)
-  lookAt(camera3d, targetX, targetY, targetZ)
+  camera3d.lookAt(targetX, targetY, targetZ)
 
 proc updateHero() =
   var activeClip: Clip = idleClip
@@ -409,17 +409,17 @@ proc updateHero() =
     clipTime = animTimeMilli
   hero.position = Vec3(playerX, playerY, playerZ)
   hero.rotation = Vec3(0, playerYaw, 0)
-  sample(hero, activeClip, clipTime)
+  hero.sample(activeClip, clipTime)
 
 proc drawMinimap() =
   let origin = mapOrigin()
-  drawImage(courtyardMap.background, origin)
+  courtyardMap.background.drawImage(origin)
   for i in 0 ..< CoinCount:
     if (takenMask bitand (1 shl i)) == 0:
-      let center = add(origin, worldToMap(coinX[i], coinZ[i]))
-      drawImage(courtyardMap.coin, sub(center, ivec2(3, 3)))
-  let player = add(origin, worldToMap(playerX, playerZ))
-  drawImage(courtyardMap.player, sub(player, ivec2(5, 5)))
+      let center = origin.add(worldToMap(coinX[i], coinZ[i]))
+      courtyardMap.coin.drawImage(center.sub(ivec2(3, 3)))
+  let player = origin.add(worldToMap(playerX, playerZ))
+  courtyardMap.player.drawImage(player.sub(ivec2(5, 5)))
 
 thread main() =
   if setupFrame:
@@ -432,4 +432,4 @@ thread main() =
     updateCoins()
     updateHero()
     drawMinimap()
-    render(scene, camera3d)
+    scene.render(camera3d)

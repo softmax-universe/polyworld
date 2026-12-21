@@ -16,7 +16,7 @@ proc sculpture(paint: ShaderMaterial[ContourUniforms], size: int, x: int, y: int
   let node = newMesh(BoxGeometry(size, size, size), paint)
   node.position = Vec3(x, y, 0)
   node.rotation = Vec3(0, turn, 0)
-  add(scene.root, node)
+  scene.root.add(node)
   return node
 
 thread main() =
@@ -24,12 +24,12 @@ thread main() =
     scene = newScene()
     camera = newPerspectiveCamera(34, 100, 180000)
     camera.position = Vec3(0, 6160, 12800)
-    lookAt(camera, 0, 1350, 0)
+    camera.lookAt(0, 1350, 0)
     stage = newGridMaterial()
     stage.uniforms.spacing = 1.0
     let floor = newMesh(BoxGeometry(180000, 100, 180000), stage)
     floor.position = Vec3(0, -50, 0)
-    add(scene.root, floor)
+    scene.root.add(floor)
 
     amber = newContourMaterial()
     azure = newContourMaterial()
@@ -54,4 +54,4 @@ thread main() =
     azure.uniforms.time = t
     violet.uniforms.time = t + 4.0
     center.rotation.y = elapsed / 5 - 600
-    render(scene, camera)
+    scene.render(camera)

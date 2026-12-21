@@ -25,26 +25,26 @@ proc printTile(canvas: Image, glaze: ColorRGBA, inlay: ColorRGBA): Texture =
   let gold = rgba(235, 166, 69, 255)
   let ivory = rgba(255, 233, 183, 255)
   let dark = rgba(10, 26, 41, 255)
-  fill(canvas, glaze)
-  fillRect(canvas, rect(0, 0, 128, 12), dark)
-  fillRect(canvas, rect(0, 116, 128, 12), dark)
-  fillRect(canvas, rect(0, 2, 128, 5), gold)
-  fillRect(canvas, rect(0, 121, 128, 5), gold)
-  fillRect(canvas, rect(0, 15, 128, 2), ivory)
-  fillRect(canvas, rect(0, 111, 128, 2), ivory)
+  canvas.fill(glaze)
+  canvas.fillRect(rect(0, 0, 128, 12), dark)
+  canvas.fillRect(rect(0, 116, 128, 12), dark)
+  canvas.fillRect(rect(0, 2, 128, 5), gold)
+  canvas.fillRect(rect(0, 121, 128, 5), gold)
+  canvas.fillRect(rect(0, 15, 128, 2), ivory)
+  canvas.fillRect(rect(0, 111, 128, 2), ivory)
   for i in 0 ..< 2:
     let x = i * 128
-    fillCircle(canvas, circle(ivec2(x, 64), 34), gold)
-    fillCircle(canvas, circle(ivec2(x, 64), 30), dark)
-    fillCircle(canvas, circle(ivec2(x, 64), 23), inlay)
-    fillCircle(canvas, circle(ivec2(x, 64), 13), gold)
-    fillCircle(canvas, circle(ivec2(x, 64), 8), ivory)
-    strokeLine(canvas, ivec2(x, 57), ivec2(64, 15), 4, gold)
-    strokeLine(canvas, ivec2(x, 71), ivec2(64, 113), 4, gold)
-  fillCircle(canvas, circle(ivec2(64, 64), 27), dark)
-  fillCircle(canvas, circle(ivec2(64, 64), 24), gold)
-  fillCircle(canvas, circle(ivec2(64, 64), 20), inlay)
-  fillCircle(canvas, circle(ivec2(64, 64), 11), ivory)
+    canvas.fillCircle(circle(ivec2(x, 64), 34), gold)
+    canvas.fillCircle(circle(ivec2(x, 64), 30), dark)
+    canvas.fillCircle(circle(ivec2(x, 64), 23), inlay)
+    canvas.fillCircle(circle(ivec2(x, 64), 13), gold)
+    canvas.fillCircle(circle(ivec2(x, 64), 8), ivory)
+    canvas.strokeLine(ivec2(x, 57), ivec2(64, 15), 4, gold)
+    canvas.strokeLine(ivec2(x, 71), ivec2(64, 113), 4, gold)
+  canvas.fillCircle(circle(ivec2(64, 64), 27), dark)
+  canvas.fillCircle(circle(ivec2(64, 64), 24), gold)
+  canvas.fillCircle(circle(ivec2(64, 64), 20), inlay)
+  canvas.fillCircle(circle(ivec2(64, 64), 11), ivory)
   return newTexture(canvas)
 
 func unit(n: int): -1000 .. 1000 =
@@ -76,24 +76,24 @@ proc trefoil(): BufferGeometry =
       let ny = y * (radial * u - a * z * v) + x * b * v
       let nz = z * u + radial * a * v
       let vertex = i * Stride + j
-      setVertexPosition(geo, vertex, vec3(x * r + nx * 0.46, y * r + ny * 0.46, z * 0.98 + nz * 0.46))
-      setNormal(geo, vertex, vec3(nx, ny, nz))
-      setUV(geo, vertex, vec2(float64(i) / float64(Rings), float64(j) / float64(Sides)))
+      geo.setVertexPosition(vertex, vec3(x * r + nx * 0.46, y * r + ny * 0.46, z * 0.98 + nz * 0.46))
+      geo.setNormal(vertex, vec3(nx, ny, nz))
+      geo.setUV(vertex, vec2(float64(i) / float64(Rings), float64(j) / float64(Sides)))
       if i < Rings and j < Sides:
         let k = (i * Sides + j) * 6
-        setIndex(geo, k, vertex)
-        setIndex(geo, k + 1, vertex + 1)
-        setIndex(geo, k + 2, vertex + Stride)
-        setIndex(geo, k + 3, vertex + 1)
-        setIndex(geo, k + 4, vertex + Stride + 1)
-        setIndex(geo, k + 5, vertex + Stride)
+        geo.setIndex(k, vertex)
+        geo.setIndex(k + 1, vertex + 1)
+        geo.setIndex(k + 2, vertex + Stride)
+        geo.setIndex(k + 3, vertex + 1)
+        geo.setIndex(k + 4, vertex + Stride + 1)
+        geo.setIndex(k + 5, vertex + Stride)
   return geo
 
 proc backdrop(): Node =
   let geo = newBufferGeometry(3, 0)
-  setVertexPosition(geo, 0, vec3(-1.0, -1.0, 0.0))
-  setVertexPosition(geo, 1, vec3(3.0, -1.0, 0.0))
-  setVertexPosition(geo, 2, vec3(-1.0, 3.0, 0.0))
+  geo.setVertexPosition(0, vec3(-1.0, -1.0, 0.0))
+  geo.setVertexPosition(1, vec3(3.0, -1.0, 0.0))
+  geo.setVertexPosition(2, vec3(-1.0, 3.0, 0.0))
   return newMesh(geo, newStudioMaterial())
 
 thread main() =
@@ -101,14 +101,14 @@ thread main() =
     scene = newScene()
     camera = newPerspectiveCamera(36, 100, 100000)
     camera.position = Vec3(0, 190, 11600)
-    add(scene.root, backdrop())
+    scene.root.add(backdrop())
     let canvas = newImage(128, 128)
     jade = printTile(canvas, rgba(12, 148, 153, 255), rgba(9, 63, 91, 255))
     coral = printTile(canvas, rgba(218, 54, 30, 255), rgba(111, 18, 42, 255))
     enamel = newEnamelMaterial()
     enamel.uniforms.pattern = jade
     knot = newMesh(trefoil(), enamel)
-    add(scene.root, knot)
+    scene.root.add(knot)
   else:
     if buttonPressed(KeySpace):
       paused = not paused
@@ -122,4 +122,4 @@ thread main() =
     if not paused and dt >= 0 and dt <= 1000:
       elapsed = (elapsed + dt) % 62832
     knot.rotation = Vec3(unit(sinMilli(elapsed / 2)) / 3, unit(cosMilli(elapsed / 2)) / 4, elapsed / 10)
-    render(scene, camera)
+    scene.render(camera)

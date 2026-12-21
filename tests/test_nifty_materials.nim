@@ -33,12 +33,12 @@ thread main() =
     paint.uniforms.enabled = true
     paint.uniforms.band = 3
     other.uniforms.tint = vec3(1.0, 0.5, 0.25)
-    add(scene.root, newMesh(BoxGeometry(1000, 1000, 1000), paint))
-    add(scene.root, newMesh(BoxGeometry(500, 500, 500), other))
-    add(scene.root, newMesh(BoxGeometry(200, 200, 200), paint))
+    scene.root.add(newMesh(BoxGeometry(1000, 1000, 1000), paint))
+    scene.root.add(newMesh(BoxGeometry(500, 500, 500), other))
+    scene.root.add(newMesh(BoxGeometry(200, 200, 200), paint))
   else:
     paint.uniforms.gain = float64(timeMilli) / 1000.0
-    render(scene, camera)
+    scene.render(camera)
 """
 proc exerciseDemo() =
   let vm = initNiftyVm("examples/nifty_materials/game")

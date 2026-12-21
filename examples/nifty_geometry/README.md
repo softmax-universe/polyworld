@@ -24,10 +24,10 @@ fill the buffers and pass them to `newMesh` with a
 | Operation | Meaning |
 | --- | --- |
 | `newBufferGeometry(vertexCount, indexCount)` | Allocate a triangle list. Use zero indices for sequential triangles. |
-| `setVertexPosition(geo, i, vec3(x, y, z))` | Required for each vertex. One local unit spans 1,000 mm before the node transform. |
-| `setNormal(geo, i, vec3(x, y, z))` | Defaults to (0, 0, 1). |
-| `setUV(geo, i, vec2(u, v))` | Defaults to (0, 0). The top-left of an image is (0, 0). |
-| `setIndex(geo, i, vertex)` | Set each index of an indexed mesh. All indices are zero-based. |
+| `geo.setVertexPosition(i, vec3(x, y, z))` | Required for each vertex. One local unit spans 1,000 mm before the node transform. |
+| `geo.setNormal(i, vec3(x, y, z))` | Defaults to (0, 0, 1). |
+| `geo.setUV(i, vec2(u, v))` | Defaults to (0, 0). The top-left of an image is (0, 0). |
+| `geo.setIndex(i, vertex)` | Set each index of an indexed mesh. All indices are zero-based. |
 | `newMesh(geo, paint)` | Check completeness and seal the geometry on first use. Reuse the same handle for more nodes or materials. |
 
 Supply floating-point components for vertex attributes. Use counterclockwise

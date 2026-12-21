@@ -24,9 +24,9 @@ proc setRendering(station: Station, options: StationRendering) =
 proc loadStation(path: int): Station =
   discard sceneLoadStation(path)
   let station = Station(newGroup(), Node(sceneStationLayer(0)), Node(sceneStationLayer(1)), Node(sceneStationLayer(2)))
-  add(station.root, station.present)
-  add(station.root, station.flooded)
-  add(station.root, station.train)
+  station.root.add(station.present)
+  station.root.add(station.flooded)
+  station.root.add(station.train)
   return station
 
 proc firstPerson(x: int, z: int, yaw: int, pitch: int) =

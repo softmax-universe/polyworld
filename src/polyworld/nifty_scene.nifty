@@ -86,7 +86,7 @@ proc meshFromMaterial(material: ShaderMaterial[$T], geometry: BoxGeometry): Node
   return Node(materialBox(geometry.width, geometry.height, geometry.depth, material.uniforms.materialToken))
 
 proc newMesh(geometry: BoxGeometry, material: $M): Node =
-  return meshFromMaterial(material, geometry)
+  return material.meshFromMaterial(geometry)
 
 proc newMesh(geometry: BufferGeometry, material: ShaderMaterial[$T]): Node =
   return Node(materialMesh(geometry.token, material.uniforms.materialToken))
@@ -113,7 +113,7 @@ func childCount(node: Node): int =
   return sceneChildCount(node.token)
 
 func getChildCount(node: Node): int =
-  return childCount(node)
+  return node.childCount()
 
 func childAt(node: Node, index: int): Node =
   return Node(sceneChild(node.token, index))

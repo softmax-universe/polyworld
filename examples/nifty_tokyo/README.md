@@ -2,9 +2,16 @@
 
 A first-person walk on the platform at Kōenji in Tokyo, adapted from
 [norio/tokyo-platform](https://github.com/norio/tokyo-platform/tree/66be30773d9e396975f0b93f82faf935b3d9e141).
-Click the window to look around. Walk with WASD or the arrow keys, hold Shift
-to run and C to crouch. Escape releases the pointer, then exits on a second
-press. R reloads the script and keeps your position. F5 resets the walk.
+
+Choose **Sunset**, **Summer** or **Eclipse** on the station menu. Click a
+ticket or use ↑ / ↓ and Enter. The number keys 1–3 also take you directly to
+a destination. Selecting a ticket captures the pointer for mouse look.
+
+Walk with WASD or the arrow keys, hold Shift to run and C to crouch. Press
+**Escape** to return to the menu. The station stays live and you keep your
+place on the platform. Pick another ticket to change the scene, or press
+Escape again to resume. Click Quit or press Q in the menu to leave.
+R reloads the script and keeps your position. F5 returns to the opening menu.
 
 T cycles through the 2026 sunset, the flooded summer of 2126 and the eclipse.
 Each crossing lasts 3.35 seconds. Walk or look around as the wave passes.
@@ -16,9 +23,27 @@ For a close look at the floating return ticket, stay near the starting point
 and aim down the platform. The eclipse lasts until the next T press. Its
 collapse restores daylight and restarts the train.
 
+## Gamepad
+
+Connect a controller before launch or press **F6** to rescan. The menu
+shows the controller bindings when Paddy detects a pad. Keyboard and mouse
+still work, and movement keys take priority over the left stick.
+
+| Control | Action |
+| --- | --- |
+| Left stick | Walk at a variable speed, or tilt once per ticket in the menu |
+| Right stick | Look around |
+| RT or left stick click | Hold to run |
+| LT | Hold to crouch |
+| X | Cycle through the three Tokyos |
+| Start | Return to the menu or resume walking |
+| D-pad ↑ / ↓ and A | Choose a ticket and enter |
+| B | Resume without changing the current Tokyo |
+| Y | Hold for one second in the menu to quit |
+
 ## F1 render debug panel
 
-Press **F1** to free the pointer and open the panel. Press **F1** again
+Press **F1** to open the panel from the menu or while walking. Press **F1** again
 to hide it and resume mouse look if it was active. Closing with the X
 leaves the pointer free. The train and the era clock keep moving. Choices
 stay active with the panel hidden. **Reset defaults** restores the full
@@ -79,6 +104,18 @@ submitted batches. Static changes invalidate cached shadows and probes.
 This pipeline owns the world target and cannot share a submission with
 the standard toon pass. Silky and Pixie overlays remain available.
 
+[menu.nifty](game/menu.nifty) draws the tickets and handles destination selection.
+[controller.nifty](game/controller.nifty) selects an active Paddy device,
+filters both sticks and maps the triggers. Polyworld applies the requested
+turn rate over frame time and uses the same walking and collision solver for
+keyboard and controller.
+
+The menu uses transparent Pixie sprites in [game/menu](game/menu). Play
+requires no additional fonts. To revise the artwork, run
+`nim r --nimcache:tmp/cache_menu -o:tmp/menu_art examples/nifty_tokyo/menu_art.nim`
+on Windows with Georgia installed. The tool reads Inter and Noto Sans JP
+from the Pixie checkout at `../pixie` or `PIXIE_PATH`.
+
 The source constructs its models procedurally. [The packer](pack_tokyo.nim)
 uses the Nim JS backend to call those builders and rasterize the signs
 without a browser. It bakes the two station models, train, material maps,
@@ -110,7 +147,8 @@ example.
 ## Verify
 
 Run these after baking. The GL test drives a full T cycle through the native
-script, checks the rendered frames and writes five views under `tmp/livetest`.
+script, checks the debug views, and writes five station views and three
+menu captures under `tmp/livetest`.
 
 ```sh
 nim c -r --nimcache:tmp/cache_station -o:tmp/test_nifty_station tests/test_nifty_station.nim

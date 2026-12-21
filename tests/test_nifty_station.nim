@@ -1,5 +1,6 @@
 import std/[os, unittest]
 import vmath
+import paddy/common
 import polyworld/[niftyvm, stations, niftypack]
 from windy/common import Button
 
@@ -109,9 +110,12 @@ suite "Ground-level walking":
       vm.step(FrameInput())
       check panels == 0
       check vm.station.rendering == DefaultStationRendering
+      vm.step(FrameInput(pressed: {KeyEnter}))
       vm.step(FrameInput(captured: true, pressed: {KeyF1, MouseLeft}))
       check vm.graph.captureRequest == EndCapture
       check panels == 1 and ends == 1 and controls == 11
+      vm.step(FrameInput(pressed: {KeyT}))
+      check vm.station.mode == Summer
       for label in ["Post effects", "Sun shadows", "Ambient occlusion", "Normal maps",
                     "Temporal AA", "Flood water", "Lighting only"]:
         click = label
@@ -151,7 +155,7 @@ suite "Ground-level walking":
       defer: vm.close()
       check vm.station.model.obstacles.len == 31
       check vm.station.model.scenes[1].len > 50
-      vm.step(FrameInput(pressed: {MouseLeft}, dtMilli: 16))
+      vm.step(FrameInput(pressed: {KeyEnter}, dtMilli: 16))
       check vm.graph.captureRequest == StartCapture
       check vm.scene.commands.worldPass == StationPass
       check vm.scene.camera.near == 0.045'f32
@@ -195,3 +199,143 @@ suite "Ground-level walking":
       vm.step(FrameInput(dtMilli: 0))
       check vm.station.fps.position == start
       check vm.station.mode == Sunset
+      check vm.graph.captureRequest == EndCapture
+
+  test "the station menu selects a destination without moving the player":
+    if not fileExists("tmp/tokyo_art/station.json"):
+      skip()
+    else:
+      let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"])
+      defer: vm.close()
+      proc press(key: Button) =
+        vm.step(FrameInput(pressed: {key}, dtMilli: 80))
+      vm.graphics.viewport = ivec2(1600, 900)
+      let start = vm.station.fps.position
+      check vm.bundle.manifest.handlesEscape
+      vm.step(FrameInput(dtMilli: 16))
+      check vm.graphics.placements.len == 8
+      check vm.graph.captureRequest == EndCapture
+      press(MouseLeft) # outside the menu
+      check vm.graph.captureRequest == EndCapture
+      check vm.graphics.placements.len == 8
+      vm.graph.pointerX = 200
+      vm.graph.pointerY = 495 # Summer
+      vm.step(FrameInput(dtMilli: 50, keyUp: 1))
+      # Keyboard focus takes priority over a stationary pointer.
+      press(KeyDown)
+      check vm.station.mode == Sunset
+      check vm.station.fps.position == start
+      press(KeyEnter)
+      check vm.station.mode == Night
+      check vm.station.transit.crossing
+      check vm.graph.captureRequest == StartCapture
+      check vm.graphics.placements[0].opacity < 255
+      vm.step(FrameInput(dtMilli: 90, keyUp: 1))
+      check vm.graphics.placements.len == 0
+      let moved = vm.station.fps.position
+      let yaw = vm.station.fps.yaw
+      let elapsed = vm.station.transit.elapsed
+      check moved != start
+      press(KeyEscape)
+      check vm.graph.captureRequest == EndCapture
+      vm.step(FrameInput(pressed: {KeyUp}, dtMilli: 80, keyUp: 1, mouseDeltaXMilli: 81000))
+      check vm.station.fps.position == moved
+      check vm.station.fps.yaw == yaw
+      check vm.station.transit.elapsed > elapsed
+      press(KeyEscape) # resume without confirming the highlighted ticket
+      check vm.station.mode == Night
+      check vm.graph.captureRequest == StartCapture
+      check vm.station.fps.position == moved
+      press(KeyEscape)
+      # Resize while open, then click each destination.
+      vm.graphics.viewport = ivec2(800, 450)
+      vm.graph.pointerX = 100
+      for destination in [Sunset, Summer, Night]:
+        vm.graph.pointerY = 201 + ord(destination) * 46
+        press(MouseLeft)
+        check vm.station.mode == destination
+        check vm.graph.captureRequest == StartCapture
+        check vm.station.fps.position == moved
+        press(KeyEscape)
+      check not vm.graph.closeRequested
+      press(KeyQ)
+      check vm.graph.closeRequested
+
+  test "Paddy navigates tickets, walks by tilt and hands control back without drift":
+    if not fileExists("tmp/tokyo_art/station.json"):
+      skip()
+    else:
+      let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"])
+      defer: vm.close()
+      vm.graphics.viewport = ivec2(1600, 900)
+      let start = vm.station.fps
+      var pad = Gamepad(id: 2)
+      const up = when defined(windows) or defined(macosx): 1'f32 else: -1'f32
+      proc tick(press: set[GamepadButton] = {}, keys: set[Button] = {},
+                held: set[GamepadButton] = {}, mouseX = 0) =
+        pad.pressed = 0
+        pad.buttons = 0
+        for key in press: pad.pressed = pad.pressed or (1'u64 shl key.ord)
+        for key in press + held: pad.buttons = pad.buttons or (1'u64 shl key.ord)
+        vm.step(FrameInput(dtMilli: 100, gamepads: @[Gamepad(id: 0), pad],
+                           mouseDeltaXMilli: mouseX, pressed: keys))
+      # A held tilt moves one ticket only, even with another idle pad present.
+      pad.axes[GamepadLStickY.ord] = -up
+      for i in 0..3: tick()
+      vm.graph.pointerX = 200
+      vm.graph.pointerY = 595
+      tick({GamepadA}, {MouseLeft})
+      check vm.graph.captureRequest == StartCapture
+      check vm.station.mode == Summer
+      tick()
+      check vm.station.fps.position == start.position
+      pad.axes[GamepadLStickY.ord] = 0.10 * up
+      pad.axes[GamepadRStickX.ord] = -0.14
+      tick()
+      check vm.station.fps.position == start.position
+      check vm.station.fps.yaw == start.yaw
+      pad.axes[GamepadLStickY.ord] = 0.5 * up
+      tick()
+      check length(vm.station.fps.velocity) in 0.3'f32..0.6'f32
+      check vm.station.fps.position.y < start.position.y
+      pad.axes[GamepadLStickY.ord] = up
+      pad.pressures[GamepadR2.ord] = 0.8
+      pad.axes[GamepadRStickX.ord] = 0.8
+      pad.axes[GamepadRStickY.ord] = 0.5 * up
+      tick(mouseX = -120000) # The Steam desktop mouse must not override stick look.
+      check length(vm.station.fps.velocity) > 2
+      check vm.station.fps.yaw < start.yaw
+      check vm.station.fps.pitch > start.pitch
+      pad.pressures[GamepadR2.ord] = 0
+      pad.axes[GamepadLTrigger.ord] = 0.9
+      tick()
+      check vm.scene.camera.eyeY < 1.35
+      let parked = vm.station.fps.position
+      tick({GamepadStart})
+      check vm.graph.captureRequest == EndCapture
+      tick()
+      check vm.station.fps.position == parked
+      tick({GamepadA})
+      check vm.station.mode == Summer # stick already deflected at pause
+      pad = Gamepad(id: 2)
+      tick({GamepadX})
+      tick(held = {GamepadX})
+      check vm.station.mode == Night
+      tick({GamepadStart})
+      tick({GamepadUp})
+      tick({GamepadB}, {KeyEscape})
+      check vm.graph.captureRequest == StartCapture
+      check vm.station.mode == Night
+      tick({GamepadStart})
+      tick({GamepadDown})
+      tick({GamepadA})
+      check vm.station.mode == Sunset
+      tick({GamepadStart})
+      tick({GamepadY})
+      for i in 1..5: tick(held = {GamepadY})
+      vm.step(FrameInput(dtMilli: 100)) # disconnect cancels a partial hold
+      check not vm.graph.closeRequested
+      check vm.graphics.placements[^2].h == 36
+      tick({GamepadY})
+      for i in 1..9: tick(held = {GamepadY})
+      check vm.graph.closeRequested

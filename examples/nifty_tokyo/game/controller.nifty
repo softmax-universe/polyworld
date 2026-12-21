@@ -1,0 +1,49 @@
+import paddy
+import polyworld_scene
+import polyworld_station
+import vmath
+
+# Paddy reports thousandths, with positive Y down. Preserve the angle of
+# the stick when removing drift and cap a diagonal at full walking speed.
+func stick(x: -1000 .. 1000, y: -1000 .. 1000, dead: 0 .. 500, look: bool): IVec2 =
+  let radius = length(ivec2(x, y))
+  if radius <= dead or radius < 1 or radius > 1415: return ivec2(0, 0)
+  var power: 0 .. 1000 = 1000
+  let linear = (radius - dead) * 1000 / (1000 - dead)
+  if linear > 0 and linear < 1000:
+    power = linear
+    # A softer centre for looking at signs, full speed for turning around.
+    if look: power = linear * (400 + linear * 6 / 10) / 1000
+  return ivec2(x * power / radius, y * power / radius)
+
+func trigger(slot: int, axis: int, button: int): bool =
+  let pressure = gamepadAxis(slot, axis)
+  return pressure >= 250 or (pressure == 0 and gamepadDown(slot, button))
+
+# A spare controller in slot zero must not mask the pad being used.
+proc inputPad(): int =
+  let first = firstGamepad()
+  if first < 0: return first
+  var active = -1
+  for slot in 0 ..< MaxGamepads:
+    if gamepadConnected(slot):
+      for key in GamepadA .. GamepadRight:
+        if gamepadPressed(slot, key): return slot
+      let move = ivec2(gamepadAxis(slot, GamepadLStickX), gamepadAxis(slot, GamepadLStickY))
+      let look = ivec2(gamepadAxis(slot, GamepadRStickX), gamepadAxis(slot, GamepadRStickY))
+      if gamepadDown(slot, GamepadY): return slot
+      if active < 0:
+        if length(move) > 160 or length(look) > 180 or gamepadDown(slot, GamepadL3) or
+            trigger(slot, GamepadRTrigger, GamepadR2) or trigger(slot, GamepadLTrigger, GamepadL2):
+          active = slot
+  if active < 0: return first
+  return active
+
+proc walkWithPad(camera: PerspectiveCamera, mode: 0 .. 2, slot: int, blockMove: bool) =
+  var move = ivec2(0, 0)
+  if not blockMove:
+    move = stick(gamepadAxis(slot, GamepadLStickX), gamepadAxis(slot, GamepadLStickY), 160, false)
+  let look = stick(gamepadAxis(slot, GamepadRStickX), gamepadAxis(slot, GamepadRStickY), 180, true)
+  let run = trigger(slot, GamepadRTrigger, GamepadR2) or gamepadDown(slot, GamepadL3)
+  let low = trigger(slot, GamepadLTrigger, GamepadL2)
+  camera.walkStationAnalog(mode, move.x, -move.y, look.x * 5 / 2, look.y * 7 / 4, run, low)

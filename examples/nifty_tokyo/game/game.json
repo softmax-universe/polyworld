@@ -2,5 +2,6 @@
   "title": "Kōenji Station",
   "entry": "main.nifty",
   "api": "scene",
+  "handlesEscape": true,
   "artPacks": ["tokyo_art"]
 }

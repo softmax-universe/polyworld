@@ -1,6 +1,9 @@
 ## Render the actual Nifty game through a T-key cycle in a hidden GL window.
 import std/[os, json, strutils, tables]
 import opengl, pixie, vmath, windy
+import silky except FrameInput
+import paddy/common
+import polyworld/[niftyoverlay, niftyhud]
 import polyworld/[niftypack, niftyvm, stations, renderer, viewers]
 import polyworld/backends/opengl/[niftyprograms, stationrenderer]
 from polyworld/backends/opengl/passapi import destroy
@@ -55,6 +58,7 @@ proc main() =
   doAssert vm.bundle.shaders.stages.len == 24
   let size = ivec2(1600, 900)
   vm.graphics.viewport = size
+  vm.step(FrameInput(pressed: {KeyEnter}))
   let window = newGameWindow("Station test", size, vsync = false, visible = false)
   defer: window.close()
   checkUniformSlots()
@@ -187,4 +191,38 @@ proc main() =
     else:
       idle(if mode == Summer: "summer" else: "")
       if mode == Summer: checkDebugViews()
+
+  # Render the actual menu through the same Silky pass as the player.
+  doAssert vm.reload(preserveState = false).ok
+  let sk = newHudUi(window, vm.graph.hud.hudSources())
+  var overlay: ImageOverlay
+  defer: overlay.release(sk)
+  proc menuFrame(name: string, selected: StationMode, pads: seq[Gamepad] = @[]) =
+    for i in 1..12:
+      sk.beginHud(window, size, vm.graph, 1)
+      vm.graphics.viewport = sk.size.ivec2
+      vm.step(FrameInput(dtMilli: 16, timeMilli: (i*16).int64, gamepads: pads))
+      bindFrameTarget(target.framebuffer)
+      scene.drawStation(vm.station, vm.bundle, vm.scene.camera, vm.scene.commands, size, target.framebuffer)
+      overlay.draw(sk, vm.graphics)
+      sk.finishUi()
+    doAssert glGetError() == GL_NO_ERROR
+    let shot = readFrameImage(size.x, size.y)
+    for mode in StationMode:
+      # Sample the paper between each pictogram and the station name.
+      let pixel = shot[171, 403 + ord(mode)*92]
+      if mode == selected: doAssert pixel.r > 230 and pixel.g > 220
+      else: doAssert pixel.r < 110
+    if "--check-only" in commandLineParams(): return
+    shot.writeFile("tmp/livetest/" & name & ".png")
+    echo "Rendered ", name
+  menuFrame("menu", Sunset)
+  vm.step(FrameInput(gamepads: @[Gamepad(id: 0, pressed: 1'u64 shl GamepadDown.ord)]))
+  menuFrame("menu_gamepad", Summer, @[Gamepad(id: 0)])
+  doAssert vm.graphics.placements[^2].h > 60
+  vm.step(FrameInput(pressed: {Key3}))
+  for i in 1..70: vm.step(FrameInput(dtMilli: 100, timeMilli: i*100))
+  doAssert vm.station.transit.source == Night
+  vm.step(FrameInput(pressed: {KeyEscape}))
+  menuFrame("menu_eclipse", Night)
 main()

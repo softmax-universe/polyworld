@@ -1,0 +1,177 @@
+import windy
+import pixie
+import vmath
+import bumpy
+import paddy
+
+const ShadePath = staticText("menu/shade.png")
+const TitlePath = staticText("menu/station.png")
+const SunsetPath = staticText("menu/Sunset.png")
+const SummerPath = staticText("menu/Summer.png")
+const EclipsePath = staticText("menu/Eclipse.png")
+const SunsetTicket = staticText("menu/SunsetTicket.png")
+const SummerTicket = staticText("menu/SummerTicket.png")
+const EclipseTicket = staticText("menu/EclipseTicket.png")
+const ControlsPath = staticText("menu/controls.png")
+const ResumePath = staticText("menu/resume.png")
+const CreditPath = staticText("menu/credit.png")
+const QuitPath = staticText("menu/quit.png")
+const PadControlsPath = staticText("menu/padControls.png")
+const PadResumePath = staticText("menu/padResume.png")
+const PadQuitPath = staticText("menu/padQuit.png")
+
+type Tokyo = 0 .. 2
+var mode: Tokyo
+var choice: Tokyo
+var menuOpen: bool
+var returning: bool
+var opacity: 0 .. 255
+var pointer: IVec2
+var pointerReady: bool
+var shade: Image
+var title: Image
+var labels: array[3, Image]
+var tickets: array[3, Image]
+var controls: Image
+var resume: Image
+var credit: Image
+var quit: Image
+var padControls: Image
+var padResume: Image
+var padQuit: Image
+var progress: Image
+var padHints: bool
+var padConnected: bool
+var stickLatch: bool
+var quitTime: 0 .. 1000
+
+proc loadMenu() =
+  shade = loadImage(ShadePath)
+  title = loadImage(TitlePath)
+  labels[0] = loadImage(SunsetPath)
+  labels[1] = loadImage(SummerPath)
+  labels[2] = loadImage(EclipsePath)
+  tickets[0] = loadImage(SunsetTicket)
+  tickets[1] = loadImage(SummerTicket)
+  tickets[2] = loadImage(EclipseTicket)
+  controls = loadImage(ControlsPath)
+  resume = loadImage(ResumePath)
+  credit = loadImage(CreditPath)
+  quit = loadImage(QuitPath)
+  padControls = loadImage(PadControlsPath)
+  padResume = loadImage(PadResumePath)
+  padQuit = loadImage(PadQuitPath)
+  progress = newImage(1, 1)
+  fill(progress, rgba(255, 173, 97, 255))
+  menuOpen = true
+  opacity = 255
+
+func nextTokyo(current: Tokyo): Tokyo =
+  if current == 2: return 0
+  return current + 1
+
+proc enter(destination: Tokyo) =
+  mode = destination
+  choice = destination
+  menuOpen = false
+  quitTime = 0
+  discard captureMouse()
+
+proc fade() =
+  # Allow reversing a fade on a quick second press of Escape.
+  var step: 1 .. 255 = 1
+  if dtMilli > 0 and dtMilli <= 100: step = dtMilli * 2
+  if menuOpen:
+    if opacity + step >= 255: opacity = 255
+    else: opacity = opacity + step
+  else:
+    if opacity <= step: opacity = 0
+    else: opacity = opacity - step
+
+# Keep drawing and hit testing in the same logical pixels at every DPI.
+func place(view: IVec2, size: Component, x: Component, y: Component, w: Component, h: Component): Rect =
+  return rect(component(view.x / 16 + x * size / 900),
+              component((view.y - size) / 2 + y * size / 900),
+              component(w * size / 900), component(h * size / 900))
+
+proc holdToQuit(slot: int) =
+  if not gamepadDown(slot, GamepadY): quitTime = 0
+  elif gamepadPressed(slot, GamepadY) or quitTime > 0:
+    if dtMilli > 0 and dtMilli <= 100:
+      if quitTime + dtMilli >= 1000: quitTime = 1000
+      else: quitTime = quitTime + dtMilli
+
+proc stationMenu(opening: bool, slot: int, toggle: bool, axis: -1000 .. 1000) =
+  let view = viewportSize()
+  var size = view.y
+  if size > view.x * 3 / 2: size = component(view.x * 3 / 2)
+  let mouse = ivec2(hudPointerX(), hudPointerY())
+  let accept = gamepadPressed(slot, GamepadA)
+  let back = gamepadPressed(slot, GamepadB)
+  var up = gamepadPressed(slot, GamepadUp)
+  var down = gamepadPressed(slot, GamepadDown)
+  # One ticket per tilt. Don't navigate with the stick used to walk into pause.
+  if menuOpen and not stickLatch and (axis < -550 or axis > 550):
+    up = axis < 0
+    down = axis > 0
+    stickLatch = true
+  let padAction = accept or back or up or down or gamepadPressed(slot, GamepadStart) or gamepadDown(slot, GamepadY)
+  # Steam can emit a mouse click along with the A button or right trigger.
+  let click = buttonPressed(MouseLeft) and not padAction and not gamepadDown(slot, GamepadR2)
+  let moved = pointerReady and (mouse.x != pointer.x or mouse.y != pointer.y)
+  let hover = moved and not stickLatch and not padAction
+  pointerReady = not opening
+  pointer = mouse
+  if padAction: padHints = true
+  elif hover or click or buttonPressed(KeyUp) or buttonPressed(KeyDown) or buttonPressed(KeyW) or buttonPressed(KeyS) or
+      buttonPressed(KeyEnter) or buttonPressed(KeyT) or buttonPressed(KeyEscape):
+    padHints = false
+  let exitBox = place(view, size, 376, 802, 88, 36)
+  let overQuit = contains(exitBox, mouse)
+  var rows: array[3, Rect]
+  for i in 0 .. 2:
+    rows[i] = place(view, size, 0, 362 + i * 92, 464, 82)
+    if menuOpen and not opening and (hover or click) and contains(rows[i], mouse):
+      choice = i
+      if click: enter(choice)
+  if not opening and menuOpen:
+    holdToQuit(slot)
+    let selectClick = click and contains(place(view, size, 0, 658, 130, 36), mouse)
+    let walkClick = click and contains(place(view, size, 144, 658, 126, 36), mouse)
+    let resumeClick = click and contains(place(view, size, 286, 658, 142, 36), mouse)
+    if buttonPressed(KeyQ) or (click and overQuit) or quitTime == 1000:
+      discard requestWindowClose()
+    elif returning and (toggle or back or resumeClick):
+      enter(mode)
+    elif accept or buttonPressed(KeyEnter) or buttonPressed(KeySpace) or walkClick:
+      enter(choice)
+    elif buttonPressed(Key1): enter(0)
+    elif buttonPressed(Key2): enter(1)
+    elif buttonPressed(Key3): enter(2)
+    elif up or buttonPressed(KeyUp) or buttonPressed(KeyW):
+      if choice == 0: choice = 2
+      else: choice = choice - 1
+    elif down or buttonPressed(KeyDown) or buttonPressed(KeyS) or buttonPressed(KeyT) or selectClick:
+      choice = nextTokyo(choice)
+  if menuOpen: discard releaseMouse()
+  fade()
+  if opacity > 0:
+    drawScaled(shade, rect(0, 0, component(view.x / 16 + size), view.y), opacity)
+    drawScaled(title, place(view, size, 0, 112, 488, 232), opacity)
+    for i in 0 .. 2:
+      if i == choice: drawScaled(tickets[i], rows[i], opacity)
+      else: drawScaled(labels[i], rows[i], opacity)
+    drawScaled(credit, place(view, size, 0, 792, 488, 56), opacity)
+    if padHints:
+      let keys = place(view, size, 0, 658, 464, 86)
+      if returning: drawScaled(padResume, keys, opacity)
+      else: drawScaled(padControls, keys, opacity)
+      drawScaled(padQuit, place(view, size, 316, 802, 148, 36), opacity)
+      if quitTime > 0:
+        drawScaled(progress, place(view, size, 318, 842, 136 * quitTime / 1000, 3), opacity)
+    else:
+      let keys = place(view, size, 0, 658, 464, 36)
+      if returning: drawScaled(resume, keys, opacity)
+      else: drawScaled(controls, keys, opacity)
+      if overQuit: drawScaled(quit, exitBox, opacity)
+      else: drawScaled(quit, exitBox, opacity * 4 / 5)

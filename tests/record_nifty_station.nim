@@ -15,6 +15,7 @@ proc main() =
   defer: vm.close()
   let size = ivec2(1280, 720)
   vm.graphics.viewport = size
+  vm.step(FrameInput(pressed: {KeyEnter}))
   let window = newGameWindow("Kōenji station", size, vsync = false, visible = false)
   defer: window.close()
   var target = newFrameTarget(size.x, size.y)

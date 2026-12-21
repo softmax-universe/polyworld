@@ -3,6 +3,9 @@ import shaders
 import polyworld_station
 import windy
 import silky
+import paddy
+import controller
+import menu
 
 const Pack = staticText("tokyo_art:station.json")
 const Panel = staticText("Render debug  [F1]")
@@ -29,8 +32,6 @@ var view: 0 .. 3
 var world: Scene
 var camera: PerspectiveCamera
 var platform: Station
-# 2026 sunset, 2126 summer, 2026 night
-var mode: 0 .. 2
 
 proc resetRendering() =
   effects = true
@@ -70,24 +71,44 @@ thread main() =
     firstPerson(2360, 10260, 46, -36)
     mode = 0
     resetRendering()
+    loadMenu()
   else:
-    if buttonPressed(KeyF1):
+    let slot = inputPad()
+    if padConnected != gamepadConnected(slot):
+      padConnected = gamepadConnected(slot)
+      padHints = padConnected
+    let axis = gamepadAxis(slot, GamepadLStickY)
+    if axis > -280 and axis < 280: stickLatch = false
+    # Steam's desktop profile can send Escape with B.
+    let escape = buttonPressed(KeyEscape) and not gamepadPressed(slot, GamepadB) and not gamepadDown(slot, GamepadB)
+    let toggle = escape or gamepadPressed(slot, GamepadStart)
+    let opening = not menuOpen and toggle
+    if opening:
+      showDebug = false
+      menuOpen = true
+      returning = true
+      choice = mode
+      stickLatch = axis < -280 or axis > 280
+    elif buttonPressed(KeyF1):
       showDebug = not showDebug
       if showDebug:
-        resumeLook = mouseCaptured() != 0
+        resumeLook = mouseCaptured() != 0 and not menuOpen
         if resumeLook: discard releaseMouse()
       elif resumeLook:
         discard captureMouse()
-    elif not showDebug and buttonPressed(MouseLeft) and pointerOverUi() == 0:
-      discard captureMouse()
+
+    if not menuOpen and (buttonPressed(KeyT) or gamepadPressed(slot, GamepadX)):
+      mode = nextTokyo(mode)
     if showDebug:
       debugPanel()
+    else:
+      if not menuOpen and buttonPressed(MouseLeft) and pointerOverUi() == 0:
+        discard captureMouse()
+      if menuOpen or opacity > 0: stationMenu(opening, slot, toggle, axis)
+
     platform.rendering = StationRendering(effects, shadows, ao, normalMaps, taa, water, view)
-    if buttonPressed(KeyT):
-      if mode == 2:
-        mode = 0
-      else:
-        mode = mode + 1
-    camera.walkStation(mode)
+    if menuOpen or showDebug: camera.idleStation(mode)
+    elif padConnected: camera.walkWithPad(mode, slot, stickLatch)
+    else: camera.walkStation(mode)
     platform.train.position.z = trainPosition()
     world.render(camera)

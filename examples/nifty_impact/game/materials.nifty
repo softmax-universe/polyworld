@@ -22,7 +22,7 @@ shader pitch:
     gl_Position = modelViewProjectionMatrix*vec4(position,1.0)
 
   proc fragment(p: Vec2, a: Uniform[Vec4], b: Uniform[Vec4], c: Uniform[Vec4], d: Uniform[Vec4], e: Uniform[Vec4],
-                focus: Uniform[Vec4], color: var Vec4) =
+                focus: Uniform[Vec4], aim: Uniform[Vec2], color: var Vec4) =
     let edge = boundary(p,vec2(15.5,7.0))
     let q = abs(p)
     let stripe = step(0.5,fract((p.x+1.55)/6.2))
@@ -52,7 +52,14 @@ shader pitch:
     let shadow = pair(p,a)+pair(p,b)+pair(p,c)+pair(p,d)+pair(p,e)
     let ball = 1.0-smoothstep(0.18,0.245,length(p-focus.zw))
     rgb = rgb*mix(vec3(1.0),vec3(0.06,0.22,0.38),min(0.91,shadow+0.84*ball))
-    let ring = length(p-focus.xy)
+    let delta = p-focus.xy
+    let ring = length(delta)
+    let along = dot(delta,aim)
+    let across = abs(dot(delta,vec2(-aim.y,aim.x)))
+    # An open chevron keeps the tip legible along the foreshortened axis.
+    let arrow = max(across-0.245,abs(along+across*1.45-1.155)-0.14)
+    rgb = mix(rgb,vec3(0.063,0.128,0.22),1.0-smoothstep(0.033,0.064,arrow))
+    rgb = mix(rgb,vec3(1.1,1.14,0.14),1.0-smoothstep(-0.024,0.012,arrow))
     rgb = mix(rgb,vec3(0.063,0.128,0.22),1.0-smoothstep(0.074,0.093,abs(ring-0.638)))
     rgb = mix(rgb,vec3(1.1,1.14,0.14),1.0-smoothstep(0.032,0.063,abs(ring-0.638)))
     color = vec4(rgb,1.0)
@@ -125,12 +132,12 @@ shader finish:
     gl_Position = vec4(position,1.0)
   func stamp(src: Vec3, atlas: Sampler2D, p: Vec2, rect: Vec4): Vec3 =
     if min(p.x,p.y) < 0.0 or p.x >= rect.z or p.y >= rect.w: return src
-    let tex = texture(atlas,(rect.xy+p)/vec2(1536.0,1024.0))
+    let tex = texture(atlas,(rect.xy+p)/vec2(1536.0,1088.0))
     return mix(src,tex.rgb,tex.a)
 
   func digit(src: Vec3, atlas: Sampler2D, p: Vec2, n: float32, tint: Vec3): Vec3 =
     if max(abs(p.x),abs(p.y)) > 31.0: return src
-    let uv = (p+vec2(32.0+64.0*floor(n),32.0))/vec2(1536.0,1024.0)
+    let uv = (p+vec2(32.0+64.0*floor(n),32.0))/vec2(1536.0,1088.0)
     return mix(src,tint,texture(atlas,uv).a)
 
   func graphic(base: Vec3, atlas: Sampler2D, p: Vec2, canvas: Vec2, score: Vec4, info: Vec4, defensive: float32): Vec3 =
@@ -146,7 +153,7 @@ shader finish:
     rgb = digit(rgb,atlas,(s-vec2(17,139))*1.5,mod(score.z,60.0)/10.0,ink)
     rgb = digit(rgb,atlas,(s-vec2(41,139))*1.5,mod(score.z,10.0),ink)
 
-    let plaque = (p-vec2(24.0,canvas.y-104.0))*1.37
+    let plaque = (p-vec2(24.0,canvas.y-104.0-18.0*step(0.5,info.w)))*1.37
     rgb = stamp(rgb,atlas,plaque,vec4(263,230,358,100))
     rgb = stamp(rgb,atlas,plaque-vec2(24,11),vec4(0,89+info.x*54.0,222,54))
     let fuel = plaque-vec2(46.0,67.0)
@@ -156,13 +163,13 @@ shader finish:
       rgb = stamp(rgb,atlas,plaque-vec2(150,-35),vec4(645.0+defensive*207.0,256.0,206.0,39.0))
     if info.w > 0.0:
       let k = max(1.42,1540.0/(canvas.x-36.0))
-      rgb = stamp(rgb,atlas,(p-vec2(center.x,canvas.y-25.0))*k+vec2(768,31),vec4(0,960,1536,63))
+      rgb = stamp(rgb,atlas,(p-vec2(center.x,canvas.y-25.0))*k+vec2(768,31),vec4(0,896.0+info.w*64.0,1536,63))
     if score.w > 0.0:
       let h = p-canvas*0.5
       rgb = stamp(rgb,atlas,h*1.27+vec2(361,55),vec4(289,341+(score.w-1.0)*128.0,701,113))
       if score.w > 1.0 and score.w < 5.0:
         rgb = stamp(rgb*mix(1.0,0.54,step(abs(h.x),110.0)*step(abs(h.y-77.0),22.0)),atlas,
-                    (h-vec2(0.0,77.0))*1.4+vec2(164,29),vec4(1056,660,323,58))
+                    (h-vec2(0.0,77.0))*1.4+vec2(164,29),vec4(1056,660.0+64.0*step(1.5,info.w),323,58))
     return rgb
 
   func flash(rgb: Vec3, p: Vec2, amount: float32): Vec3 =

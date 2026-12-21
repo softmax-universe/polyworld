@@ -1,4 +1,5 @@
 import league
+import paddy
 import polyworld_scene
 import polyworld_materials
 import pixie
@@ -216,7 +217,9 @@ proc drawGame(scene: Scene, camera: PerspectiveCamera, g: Ground, m: Match, paus
     if paused: mode = 5.0
     var hud = 1.0
     var controls = 0.0
-    if not m.live or paused or m.ticks < 170: controls = 1.0
+    if not m.live or paused or m.ticks < 170 or m.over:
+      controls = 1.0
+      if firstGamepad() >= 0: controls = 2.0
     if hidden or lineup: hud = 0.0
     var power = 0.0
     if head.visible and trail.visible and m.goal == 0 and not m.over: power = float64(b.power)

@@ -1,5 +1,7 @@
 # Physics scenarios for test_impact.nim. No asset loading or renderer required.
 import league
+import controls
+import paddy
 import polyworld_scene
 
 var m: Match
@@ -44,10 +46,16 @@ thread main() =
       m.ball.dx = 430
       m.ball.y = 3100
       ballStep(m)
-    else:
+    elif frameIndex == 9:
       m.live = true
       m.ticks = Length-1
       tick(m,cmd)
+    else:
+      # Face the opponent or turn away using only the right stick.
+      readControls(cmd,firstGamepad(),false)
+      if frameIndex == 15: m.ball.owner = 0
+      begin(m,0,cmd)
+      for i in 0 ..< 16: advance(m,0,0,0,0)
     discard setHudNumber(0,m.players[5].move)
     discard setHudNumber(1,m.players[5].dx)
     discard setHudNumber(2,m.ball.owner)
@@ -56,3 +64,4 @@ thread main() =
     discard setHudNumber(5,m.energy[0])
     discard setHudNumber(6,m.ball.dx)
     if m.over: discard setHudNumber(7,1)
+    if frameIndex >= 10: discard setHudNumber(7,m.ball.dz)

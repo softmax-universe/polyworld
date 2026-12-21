@@ -1,7 +1,10 @@
 import league
 import stadium
 import polyworld_scene
+import polyworld_materials
 import windy
+import paddy
+import controls
 
 var m: Match
 var g: Ground
@@ -10,6 +13,7 @@ var camera: PerspectiveCamera
 var cmd: Input
 var carry: 0 .. 19
 var paused: bool
+var triggerHeld: bool
 var hidden: bool
 var raw: bool
 var zoom: bool
@@ -26,7 +30,20 @@ thread main() =
     if buttonPressed(KeyV): raw = not raw
     if buttonPressed(KeyH): hidden = not hidden
     if buttonPressed(KeyC): zoom = not zoom
-    if buttonPressed(KeyP): paused = not paused
+    let pad = firstGamepad()
+    let trigger = gamepadAxis(pad,GamepadRTrigger) > 200 or gamepadDown(pad,GamepadR2)
+    let fire = trigger and not triggerHeld
+    triggerHeld = trigger
+    let start = gamepadPressed(pad,GamepadStart)
+    if start and m.over:
+      kickoff(m)
+      g.pan = 0
+      g.track = 0
+      carry = 0
+      paused = false
+      lineup = 0
+      cmd = Input()
+    elif buttonPressed(KeyP) or start: paused = not paused
     if buttonPressed(Key1):
       if lineup == 1: lineup = 0
       else: lineup = 1
@@ -37,19 +54,7 @@ thread main() =
       let dt = limit(dtMilli,0,100)
       if dt > 0: preview = (preview+dt)%96000
     elif not paused:
-      cmd.x = 0
-      cmd.z = 0
-      if buttonDown(KeyA) or buttonDown(KeyLeft): cmd.x = -1
-      if buttonDown(KeyD) or buttonDown(KeyRight): cmd.x = 1
-      if buttonDown(KeyW) or buttonDown(KeyUp): cmd.z = -1
-      if buttonDown(KeyS) or buttonDown(KeyDown): cmd.z = 1
-      cmd.fast = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift)
-      cmd.pass = cmd.pass or buttonPressed(KeyJ)
-      cmd.attack = cmd.attack or buttonPressed(KeyK)
-      cmd.push = cmd.push or buttonPressed(KeyL)
-      cmd.pull = cmd.pull or buttonPressed(KeyI)
-      cmd.jump = cmd.jump or buttonPressed(KeySpace)
-      cmd.super = cmd.super or buttonPressed(KeyU)
+      readControls(cmd,pad,fire)
       let elapsed = limit(dtMilli,0,100)+carry
       for i in 0 ..< 5:
         if (i+1)*20 <= elapsed:
@@ -62,6 +67,7 @@ thread main() =
           cmd.jump = false
           cmd.super = false
       if elapsed >= 0: carry = elapsed%20
+    g.pitch.uniforms.aim = vec2(float64(cmd.aimX)/1000.0,float64(cmd.aimZ)/1000.0)
     if lineup > 0:
       let photo = teamPhoto(lineup-1,preview)
       drawGame(scene,camera,g,photo,false,true,false,true,raw)

@@ -1,0 +1,36 @@
+import windy
+import paddy
+import league
+
+# Sample once per displayed frame. Keep button edges and the aim at the
+# instant of the action until the next 20 ms simulation step consumes them.
+proc readControls(cmd: var Input, pad: int, fire: bool) =
+  let x = gamepadAxis(pad,GamepadLStickX)
+  let z = gamepadAxis(pad,GamepadLStickY)
+  let radius = dist(x,z)
+  cmd.x = 0
+  cmd.z = 0
+  if buttonDown(KeyA) or buttonDown(KeyLeft) or gamepadDown(pad,GamepadLeft): cmd.x = -1000
+  if buttonDown(KeyD) or buttonDown(KeyRight) or gamepadDown(pad,GamepadRight): cmd.x = 1000
+  if buttonDown(KeyW) or buttonDown(KeyUp) or gamepadDown(pad,GamepadUp): cmd.z = -1000
+  if buttonDown(KeyS) or buttonDown(KeyDown) or gamepadDown(pad,GamepadDown): cmd.z = 1000
+  if cmd.x == 0 and cmd.z == 0 and radius > 150:
+    let strength = limit((radius-150)*1000/850,0,1000)
+    cmd.x = val(x*strength/radius)
+    cmd.z = val(z*strength/radius)
+  if not (cmd.pass or cmd.attack or cmd.push or cmd.pull or cmd.super):
+    let rx = gamepadAxis(pad,GamepadRStickX)
+    let rz = gamepadAxis(pad,GamepadRStickY)
+    let reach = dist(rx,rz)
+    cmd.aimX = 0
+    cmd.aimZ = 0
+    if reach > 220:
+      cmd.aimX = limit(rx*1000/reach,-1000,1000)
+      cmd.aimZ = limit(rz*1000/reach,-1000,1000)
+  cmd.fast = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift) or gamepadDown(pad,GamepadL2) or gamepadAxis(pad,GamepadLTrigger) > 200
+  cmd.pass = cmd.pass or buttonPressed(KeyJ) or gamepadPressed(pad,GamepadR1)
+  cmd.attack = cmd.attack or buttonPressed(KeyK) or fire or gamepadPressed(pad,GamepadB)
+  cmd.push = cmd.push or buttonPressed(KeyL) or gamepadPressed(pad,GamepadX)
+  cmd.pull = cmd.pull or buttonPressed(KeyI) or gamepadPressed(pad,GamepadL1)
+  cmd.jump = cmd.jump or buttonPressed(KeySpace) or gamepadPressed(pad,GamepadA)
+  cmd.super = cmd.super or buttonPressed(KeyU) or gamepadPressed(pad,GamepadY)

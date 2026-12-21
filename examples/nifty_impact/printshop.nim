@@ -79,7 +79,7 @@ proc fillCircle(img: Image, disk: Circle, ink: Color) =
   img.fillPath(p, ink)
 
 proc prints*(dir: string) =
-  let a = newImage(1536,1024)
+  let a = newImage(1536,1088)
   for i in 0..9:
     a.label($i, i*64+32, 32, 50, White, 4)
     a.label($Numbers[i] & "   " & Names[i], 124, 116+i*54, 33, White, 2)
@@ -101,7 +101,7 @@ proc prints*(dir: string) =
   a.blockInk(271,235,9,89,Volt,29)
   a.blockInk(281,235,6,89,Blue,29)
   a.blockInk(503,247,79,43,Volt,14)
-  a.label("U",550,267,32,Ink)
+  a.label("ULT",550,267,27,Ink)
   a.blockInk(306,297,249,13,"343C62",4)
   a.blockInk(648,257,192,34,Ink,9)
   a.label("COMET READY",750,273,24,Volt,2)
@@ -115,7 +115,10 @@ proc prints*(dir: string) =
     a.label(s,650,y-12,73,White,6)
   a.blockInk(10,963,1490,55,Ink,19)
   a.label("WASD   MOVE      SHIFT   RUN      J   PASS / SWITCH      K   SHOT / JAB      L   PUSH      I   PULL      SPACE   JUMP      U   ULTIMATE",760,988,25,White,1)
+  a.blockInk(10,1027,1490,55,Ink,19)
+  a.label("LS  MOVE    RS  AIM    LT  RUN    RB  PASS / SWITCH    RT  SHOT / JAB    X  PUSH    LB  PULL    A  JUMP    Y  ULT    START  PAUSE",760,1052,25,White,1)
   a.label("F5   REMATCH",1220,688,31,White,2)
+  a.label("START   REMATCH",1220,752,31,White,2)
   a.writeFile(dir / "type.png")
   let signs = newImage(2048,128)
   signs.fill(parseHex("171946"))

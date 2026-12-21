@@ -26,8 +26,11 @@ const Run = 10
 const Burst = 11
 
 object Input =
+  # Milliscale travel and independent, normalized right-stick direction.
   x: Value
   z: Value
+  aimX: Value
+  aimZ: Value
   pass: bool
   attack: bool
   push: bool
@@ -200,13 +203,17 @@ func receiver(m: Match, i: Slot, x: Value, z: Value): Holder =
   var target: Holder = Free
   var best: Value = -100000
   var aimX = x
-  if x == 0 and z == 0: aimX = attackDir(i)
+  var magnitude = dist(x,z)
+  if magnitude == 0:
+    aimX = attackDir(i)
+    magnitude = 1
   for j in 0 ..< 10:
     let q = m.players[j]
     if i != j and side(i) == side(j) and q.move != Tumble:
       let d = gap(q,p.x,p.z)
-      if d > 0:
-        let score = ((q.x-p.x)*aimX + (q.z-p.z)*z)*11500/d - d
+      let denom = d*magnitude
+      if denom > 0:
+        let score = ((q.x-p.x)*aimX + (q.z-p.z)*z)*11500/denom - d
         if score > best:
           best = val(score)
           target = j
@@ -296,10 +303,14 @@ proc begin(m: var Match, i: Slot, cmd: Input) =
   if p.lock > 0: return
   if cmd.jump and p.air == 0: p.air = 36
   p.target = Free
+  let aimed = cmd.aimX != 0 or cmd.aimZ != 0
   if m.ball.owner == i and (cmd.pass or cmd.attack or (cmd.super and m.energy[side(i)] == 100)):
-    if cmd.pass: p.target = receiver(m,i,cmd.x,cmd.z)
-    p.aim = val(cmd.z*2220)
-    if cmd.z == 0:
+    if cmd.pass:
+      if aimed: p.target = receiver(m,i,cmd.aimX,cmd.aimZ)
+      else: p.target = receiver(m,i,cmd.x,cmd.z)
+    p.aim = val(cmd.z*2220/1000)
+    if aimed: p.aim = val(cmd.aimZ*2220/1000)
+    elif cmd.z == 0:
       p.aim = 1620
       if m.players[9-side(i)*5].z > 0: p.aim = -1620
     p.move = Kick
@@ -329,7 +340,8 @@ proc begin(m: var Match, i: Slot, cmd: Input) =
   elif cmd.push or cmd.pull or cmd.attack:
     let j = nearest(m,1-side(i),p.x,p.z,Free)
     let q = m.players[j]
-    if gap(q,p.x,p.z) < 2250: p.yaw = yawOf(val(q.x-p.x),val(q.z-p.z))
+    if aimed: p.yaw = yawOf(cmd.aimX,cmd.aimZ)
+    elif gap(q,p.x,p.z) < 2250: p.yaw = yawOf(val(q.x-p.x),val(q.z-p.z))
     p.age = 0
     p.move = Jab
     p.lock = 16
@@ -408,7 +420,7 @@ proc cpu(m: var Match, i: Slot, hunter: Slot) =
     let pressure = m.players[nearest(m,1-side(i),p.x,p.z,Free)]
     let marked = gap(pressure,p.x,p.z) < 2110
     if i%5 == 4 or (marked and d*p.x < 4700 and b.held > 11):
-      cmd.x = d
+      cmd.x = d*1000
       cmd.pass = true
     elif (d*p.x > 7500 or (d*p.x > 4300 and marked)) and b.held > 9:
       cmd.attack = true
@@ -588,6 +600,8 @@ proc tick(m: var Match, input: Input) =
   begin(m,player,input)
   var pace: Clock = 107
   if input.fast: pace = 148
+  let strength = dist(input.x,input.z)
+  if strength >= 0 and strength < 1000: pace = pace*strength/1000
   advance(m,player,input.x,input.z,pace)
   for i in 0 ..< 10:
     if i != player:

@@ -16,17 +16,30 @@ source with live reload.
 ./tmp/polyworld_nifty examples/nifty_impact/game --art-pack tmp/nifty_impact/art --auto-reload
 ```
 
-| Input | Action |
-| --- | --- |
-| WASD or arrows | Move and aim. Hold Shift to sprint. |
-| J | Pass toward the input direction. With no direction, favour a forward runner. Without the ball, switch defenders. |
-| K | Shoot at the opposite goal. Hold up or down to aim at a corner. Off the ball, throw a jab. |
-| L / I | Shove opponents away or pull one in and steal possession. |
-| Space | Jump a tackle. Press K in the air for a volley. |
-| U | Spend a full bar on a spinning Comet shot or, without possession, a radial Burst. |
-| P / F5 / Esc | Pause, restart, exit. |
-| 1 / 2 | Inspect Azure or Flare. Press the same key again to resume. |
-| C / H / V | Toggle close tracking, hide the HUD, or compare the base render with the finished frame. |
+Connect your controller before starting or press **F6** after connecting it.
+Impact League uses the first controller Paddy finds. Keyboard controls stay
+active. The hints at kickoff and on pause use Xbox button names when connected.
+
+| Keyboard | Gamepad | Action |
+| --- | --- | --- |
+| WASD or arrows | Left stick or D-pad | Move. Tilt the stick partway to walk. |
+| Shift | LT | Hold to sprint. |
+| Movement direction | Right stick | Aim passes and melee strikes independently of movement. Aim up or down to place a shot. |
+| J | RB | Pass. Control switches to the receiver as the ball leaves your foot. On defence, switch players. |
+| K | RT or B | Shoot at the opposite goal or throw a jab off the ball. |
+| L / I | X / LB | Shove opponents away or pull one in and steal possession. |
+| Space | A | Jump a tackle. Shoot in the air for a volley. |
+| U | Y | Spend a full bar on a spinning Comet shot or, without possession, a radial Burst. |
+| P | Start | Pause or resume. After the final whistle, press Start for a rematch. |
+| F5 / Esc | | Restart at any time or exit. |
+| 1 / 2 | | Inspect Azure or Flare. Press the same key again to resume. |
+| C / H / V | | Toggle close tracking, hide the HUD, or compare the base render with the finished frame. |
+
+Try pointing the right stick down and tapping **RB** at kickoff to pass to
+Rei while running in another direction. The yellow arrow at your feet shows
+the stick direction. Centre the right stick to aim passes with movement and
+automatically face nearby opponents in a fight. From a standstill, an
+unaimed pass favours a forward runner.
 
 Try **S + J** at kickoff. Control switches to Rei as the ball leaves Sora's
 foot. Run right with Shift, jump over the challenge and press U. Ordinary
@@ -39,6 +52,9 @@ energy. Shots outside the goal bounce back into play.
 The Nim packer uses the female library from the adjacent
 [Polyworld Anime](https://github.com/treeform/polyworld_anime) checkout.
 Tested with revision `611b2d3`. Keep the Git LFS assets available locally.
+Refresh the dependencies from `nimby.lock` and rebuild the desktop player
+for [Paddy](../../docs/nifty-engine-design.md#controllers-import-paddy)
+support. On Linux the player links to libudev and libevdev.
 
 ```sh
 git -C ../polyworld_anime lfs pull --include="assets/female/**"
@@ -51,6 +67,8 @@ Run `./tmp/pack_impact --reuse` to refresh the lettering, stadium and zip
 after script edits. Rebuild the packer and run without `--reuse` to change
 the roster, kits or animations. The [tests](test_impact.nim) exercise the
 native source game, interpreted zip and isolated [contact scenarios](contacts.nifty).
+Both modes replay synthetic Paddy snapshots through the same
+[controls](game/controls.nifty) used during live play.
 
 ## Rendering and animation
 

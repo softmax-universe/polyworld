@@ -1,7 +1,7 @@
 ## Run after pack_impact, from the Polyworld root.
-import std/[os, sets, strutils], gltf, vmath
+import std/[os, sets, strutils], gltf, vmath, paddy/common
 from windy/common import Button, Key1, Key2, KeyD, KeyS, KeyJ, KeyP, KeySpace,
-  KeyLeftShift, KeyU
+  KeyLeftShift, KeyU, KeyRight
 import polyworld/niftyvm
 
 const
@@ -90,10 +90,80 @@ proc checkGame(interpreted: bool) =
   doAssert stats == final
   echo "Match passed (interpreted=", interpreted, "), final HUD ", final
 
+  # Feed the same snapshots that Paddy supplies in the player. Slot zero
+  # uses XInput on Windows, whose positive Y points up.
+  const down = when defined(windows) or defined(macosx): -1'f else: 1'f
+  var pad = Gamepad(id: 0)
+  proc press(key: GamepadButton) =
+    pad.pressed = 1'u64 shl ord(key)
+    pad.buttons = pad.pressed
+  proc frame(ms = 20) =
+    vm.step(FrameInput(dtMilli: ms, gamepads: @[pad]))
+    pad.pressed = 0
+    pad.buttons = 0
+  proc sora(): Vec3 =
+    for c in vm.scene.commands:
+      if c.kind == DrawCharacterCmd and c.charAssetId == 0:
+        return vec3(c.charX, c.charY, c.charZ)
+    raise newException(ValueError, "Missing player")
+
+  press(GamepadStart)
+  frame()
+  doAssert stats[3] == 0 and stats[4] == 0 and stats[6] == 0
+  let start = sora()
+  pad.axes[GamepadLStickX.int] = 0.09
+  pad.axes[GamepadRStickY.int] = down
+  frame()
+  doAssert stats[6] == 0 and sora() == start
+  pad.axes[GamepadLStickX.int] = 0.575
+  frame()
+  let walk = sora()
+  doAssert walk.x - start.x in 0.051'f..0.055'f and walk.z == start.z
+  pad.axes[GamepadLStickX.int] = 1
+  pad.pressures[GamepadL2.int] = 0.8
+  frame()
+  doAssert sora().x - walk.x in 0.147'f..0.149'f
+  pad = Gamepad(id: 0)
+  press(GamepadStart)
+  frame()
+  let frozen = sora()
+  press(GamepadDown)
+  frame()
+  doAssert sora() == frozen
+  press(GamepadStart)
+  frame()
+  press(GamepadDown)
+  frame()
+  doAssert sora().z > frozen.z
+  play(down = {KeyRight}) # Unplugged. Keyboard still drives the match.
+  doAssert sora().x > frozen.x
+  # Aim toward Rei while moving upfield in the opposite direction.
+  # Release both sticks before the simulation consumes the pass.
+  pad.axes[GamepadLStickY.int] = -down
+  pad.axes[GamepadRStickY.int] = down
+  press(GamepadR1)
+  frame(8)
+  pad = Gamepad(id: 0)
+  frame(12)
+  for tick in 2..8: frame()
+  doAssert stats[0] == 2 and stats[1] == 10, $stats
+  for tick in 9..21: frame()
+  doAssert stats[1] == 2
+  press(GamepadA)
+  frame()
+  doAssert stats[7] == 5
+  pad.pressures[GamepadR2.int] = 0.8
+  frame()
+  doAssert stats[7] == 6 # Aerial volley
+  for tick in 2..8: frame()
+  doAssert stats[2] == 1
+  echo "Twin sticks passed (interpreted=", interpreted, ")"
+
 proc checkContacts(interpreted: bool) =
   let fixture = Packed / "contacts"
   createDir(fixture)
   copyFile(Source / "league.nifty",fixture / "league.nifty")
+  copyFile(Source / "controls.nifty",fixture / "controls.nifty")
   copyFile("examples/nifty_impact/contacts.nifty",fixture / "main.nifty")
   copyFile(Source / "game.json",fixture / "game.json")
   let vm = initNiftyVm(fixture, interpreted = interpreted)
@@ -113,6 +183,23 @@ proc checkContacts(interpreted: bool) =
   doAssert cases[7][0] == down and cases[7][4] == down and cases[7][5] < 100
   doAssert cases[8][6] < 0 # The ball crossed above the bar.
   doAssert cases[9][7] == 1
+  var attacks: array[6, array[8,int64]]
+  for i, button in [GamepadB,GamepadB,GamepadX,GamepadL1,GamepadY,GamepadY]:
+    let bit = 1'u64 shl button.int
+    var pad = Gamepad(id: 0, buttons: bit, pressed: bit)
+    pad.axes[GamepadRStickX.int] = if i == 0: -1 else: 1
+    if i == 5:
+      const up = when defined(windows) or defined(macosx): 1'f else: -1'f
+      pad.axes[GamepadLStickY.int] = -up
+      pad.axes[GamepadRStickY.int] = up
+    vm.step(FrameInput(frameIndex: 10+i, dtMilli: 20, gamepads: @[pad]))
+    attacks[i] = vm.scene.hudNumbers
+  doAssert attacks[0][0] != down # A jab aimed away misses.
+  doAssert attacks[1][0] == down
+  doAssert attacks[2][1] > attacks[1][1]
+  doAssert attacks[3][2] == 0 # LB steals the ball.
+  doAssert attacks[4][0] == down and attacks[4][5] == 15 # Burst earns one hit back.
+  doAssert attacks[5][3] == 2 and attacks[5][7] < 0 # Comet aimed up, moving down.
 
 for interpreted in [false,true]:
   checkContacts(interpreted)

@@ -1,8 +1,8 @@
 ## Run after pack_impact, from the Polyworld root.
 import std/[math, os, sets, strutils], gltf, vmath, paddy/common, tailoring
 from windy/common import Button, Key1, Key2, KeyD, KeyS, KeyJ, KeyP, KeySpace,
-  KeyLeftShift, KeyU, KeyRight
-import polyworld/niftyvm
+  KeyLeftShift, KeyU, KeyRight, KeyO, KeyV
+import polyworld/[niftyvm, niftymaterials]
 
 const
   Source = "examples/nifty_impact/game"
@@ -89,14 +89,28 @@ proc checkGame(interpreted: bool) =
     for cmd in vm.scene.commands:
       if cmd.kind == DrawCharacterCmd: inc result
 
+  proc finishValue(name: string, component = 0): float32 =
+    let lib = vm.bundle.shaders.materials
+    let material = lib.instance(vm.scene.postMaterial)
+    for i, field in lib.definitions[material.definition].fields:
+      if field.name == name: return material.values[i].numbers[component]
+    raise newException(ValueError, "Missing finish uniform " & name)
+
   template stats: untyped = vm.scene.hudNumbers
   play()
-  doAssert actors() == 10
-  play({Key1})
-  doAssert actors() == 5
+  doAssert actors() == 10 and finishValue("ink") == 1
+  play({Key1,KeyO})
+  doAssert actors() == 5 and finishValue("ink") == 2
+  play({Key2,KeyO})
+  doAssert actors() == 5 and finishValue("ink") == 0
   play({Key2})
-  doAssert actors() == 5
-  play({Key2})
+  doAssert finishValue("ink") == 0 and finishValue("marker",2) == 1
+  play({KeyO})
+  doAssert finishValue("ink") == 1
+  play({KeyV})
+  doAssert finishValue("marker",2) == 0
+  play({KeyV})
+  doAssert finishValue("ink") == 1 and finishValue("marker",2) == 1
   doAssert actors() == 10 and stats[6] == 0
   # Buffer a pass pressed between simulation ticks. Transfer input on
   # release at tick 8, while the ball still has to travel to the wing.

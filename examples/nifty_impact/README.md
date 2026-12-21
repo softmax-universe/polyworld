@@ -33,6 +33,7 @@ active. The hints at kickoff and on pause use Xbox button names when connected.
 | P | Start | Pause or resume. After the final whistle, press Start for a rematch. |
 | F5 / Esc | | Restart at any time or exit. |
 | 1 / 2 | | Inspect Azure or Flare. Press the same key again to resume. |
+| O | | Cycle ink outlines from regular (default) to bold to off. |
 | C / H / V | | Toggle close tracking, hide the HUD, or compare the base render with the finished frame. |
 
 Try pointing the right stick down and tapping **RB** at kickoff to pass to
@@ -54,7 +55,8 @@ The Nim packer uses the female library from the adjacent
 Tested with revision `611b2d3`. Keep the Git LFS assets available locally.
 Refresh the dependencies from `nimby.lock` and rebuild the desktop player
 for [Paddy](../../docs/nifty-engine-design.md#controllers-import-paddy)
-support. On Linux the player links to libudev and libevdev.
+and the `sceneDepth` post-process sampler. On Linux the player links to
+libudev and libevdev.
 
 ```sh
 git -C ../polyworld_anime lfs pull --include="assets/female/**"
@@ -90,7 +92,13 @@ Both modes replay synthetic Paddy snapshots through the same
   the camera follows the play. [materials.nifty](game/materials.nifty)
   draws grass, field markings, contact shadows, spectators, goal nets and
   a panelled ball. The finish pass samples the toon renderer's full-resolution
-  HDR frame for outlines, colour bands, impact flashes and shot trails.
+  HDR frame for colour bands, impact flashes and shot trails.
+- The pitch, terraces and net write zero alpha in the opaque world pass.
+  The ink shader uses this mask to trace the outside of each silhouette.
+  Inside, it compares camera-space distances from `sceneDepth` to separate
+  overlapping limbs and uses colour contrast to pick up smaller details.
+  Press **O** to compare line weights without changing the grading or effects.
+  **V** bypasses the entire treatment and remembers the selected weight.
 - Generated GLBs, textures, the zip and the library's credits and license stay
   under `tmp/nifty_impact`. The packer uses the repository's IBM Plex Sans
   font for raster lettering. This example is silent.

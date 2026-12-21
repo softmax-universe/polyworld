@@ -62,7 +62,9 @@ shader pitch:
     rgb = mix(rgb,vec3(1.1,1.14,0.14),1.0-smoothstep(-0.024,0.012,arrow))
     rgb = mix(rgb,vec3(0.063,0.128,0.22),1.0-smoothstep(0.074,0.093,abs(ring-0.638)))
     rgb = mix(rgb,vec3(1.1,1.14,0.14),1.0-smoothstep(0.032,0.063,abs(ring-0.638)))
-    color = vec4(rgb,1.0)
+    # Opaque world draws use alpha as an ink mask. Keep the pitch,
+    # terraces and net out of the players' silhouette pass.
+    color = vec4(rgb,0.0)
 
 shader terrace:
   include matchDay
@@ -86,7 +88,7 @@ shader terrace:
       rgb = base*vec3(0.70,0.77,0.86)+vec3(0.087,0.128,0.26)
       rgb = rgb*mix(1.0,0.65,step(4.37,p.y))
       if abs(p.y-4.85)<0.22: rgb = vec3(0.18,0.23,0.392)
-    color = vec4(rgb,1.0)
+    color = vec4(rgb,0.0)
 
 shader net:
   proc vertex(position: Vec3, modelViewProjectionMatrix: Uniform[Mat4], modelMatrix: Uniform[Mat4], world: var Vec3) =
@@ -100,7 +102,7 @@ shader net:
     let grid = abs(fract(uv*4.0+0.5)-0.5)
     let width = max(vec2(0.030),0.5*fwidth(uv*4.0))
     if min(grid.x/width.x,grid.y/width.y) > 1.0: discardFragment()
-    color = vec4(0.78,0.825,0.92,1.0)
+    color = vec4(0.78,0.825,0.92,0.0)
 
 shader leather:
   proc vertex(position: Vec3, modelMatrix: Uniform[Mat4], modelViewProjectionMatrix: Uniform[Mat4],
@@ -205,36 +207,68 @@ shader finish:
       result = result+smoothstep(250.0,890.0,radius)*streak*vec3(0.61,0.88,1.0)
     return result
 
-  proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], atlas: Uniform[Sampler2D], score: Uniform[Vec4],
+  func contour(frame: Sampler2D, depth: Sampler2D, projection: Mat4, st: Vec2, pixel: Vec2,
+               mask: float32, detail: float32, bold: float32): float32 =
+    if mask < 0.5:
+      # Expand the silhouette outwards so narrow features keep their colour.
+      # Rotate eight linear samples by half a sector to soften stair steps.
+      let radius = pixel*mix(1.6,2.3,bold)
+      let x = radius*vec2(0.9239,0.3827)
+      let y = radius*vec2(0.3827,0.9239)
+      let u = vec2(x.x,-x.y)
+      let v = vec2(y.x,-y.y)
+      let a = texture(frame,st-x).a+texture(frame,st+x).a
+      let b = texture(frame,st-y).a+texture(frame,st+y).a
+      let c = texture(frame,st-u).a+texture(frame,st+u).a
+      let d = texture(frame,st-v).a+texture(frame,st+v).a
+      return 0.97*smoothstep(0.0,mix(2.64,2.32,bold),a+b+c+d)
+    # Compare distances in camera space. Ink only the far side of an
+    # overlap, with a higher threshold on distant, foreshortened surfaces.
+    let offset = pixel*mix(1.2,2.0,bold)
+    let x = vec2(offset.x,0.0)
+    let y = vec2(0.0,offset.y)
+    let a = min(texture(depth,st-x).r,texture(depth,st+x).r)
+    let b = min(texture(depth,st-y).r,texture(depth,st+y).r)
+    let ndc = vec2(texture(depth,st).r,min(a,b))*2.0-1.0
+    let z = vec2(projection[3][2])/(ndc+projection[2][2])
+    let fold = smoothstep(0.024+0.003*z.x,0.087+0.008*z.x,z.x-z.y)
+    return max(0.86*fold,detail*mix(0.72,0.86,bold))
+
+  proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], sceneDepth: Uniform[Sampler2D],
+                projectionMatrix: Uniform[Mat4], ink: Uniform[float32], atlas: Uniform[Sampler2D], score: Uniform[Vec4],
                 info: Uniform[Vec4], marker: Uniform[Vec4], burst: Uniform[Vec4], shot: Uniform[Vec4], wave: Uniform[float32], color: var Vec4) =
     let size = vec2(textureSize(sceneColor,0))
     let texel = vec2(1.0)/size
     let canvas = size*(900.0/size.y)
     let p = vec2(st.x,1.0-st.y)*canvas
-    let src = texture(sceneColor,st).rgb
-    let a = texture(sceneColor,st+vec2(texel.x,0.0)).rgb
-    let b = texture(sceneColor,st-vec2(texel.x,0.0)).rgb
-    let c = texture(sceneColor,st+vec2(0.0,texel.y)).rgb
-    let d = texture(sceneColor,st-vec2(0.0,texel.y)).rgb
+    let center = texture(sceneColor,st)
+    let src = center.rgb
+    let a = texture(sceneColor,st+vec2(texel.x,0.0))
+    let b = texture(sceneColor,st-vec2(texel.x,0.0))
+    let c = texture(sceneColor,st+vec2(0.0,texel.y))
+    let d = texture(sceneColor,st-vec2(0.0,texel.y))
     let average = (a+b+c+d)*0.25
-    let contrast = max(length(a-b),length(c-d))
+    let contrast = max(length(a.rgb-b.rgb),length(c.rgb-d.rgb))
     let grass = smoothstep(0.06,0.22,src.g-max(src.b,src.r))
     let crowd = smoothstep(0.68,0.9,st.y)
-    # Ink on the dark side of high-contrast edges. Compress light into
-    # broad cels while preserving face, hair and fabric colour differences.
+    # Compress light into broad cels while preserving face, hair and fabric colours.
     let luma = dot(src,vec3(0.29,0.58,0.13))
     let steps = floor(luma*6.0+0.5)/6.0
     let bands = mix(luma,steps,0.35*(1.0-grass))
-    let line = smoothstep(0.39,0.84,contrast)*(1.0-smoothstep(0.37,0.9,luma))*(1.0-grass)
-    var rgb = mix(src,average,0.2+0.57*crowd)
+    var rgb = mix(src,average.rgb,0.2+0.57*crowd)
     rgb = rgb*(0.71+0.29*bands/(luma+0.014))
-    rgb = mix(rgb,vec3(0.032,0.039,0.123),line*0.81*(1.0-crowd))
     rgb = rgb+vec3(0.033,0.015,0.056)*(1.0-luma)+vec3(0.069,0.033,0.0)*luma*luma
     # Soft light spilling from the sunlit end of the stands.
     rgb = rgb+vec3(0.22,0.127,0.063)*exp(-5.0*length(st-vec2(0.82,1.02)))
     let corner = st-vec2(0.5)
     rgb = rgb*(1.04-dot(corner,corner)*0.33)
     if marker.z > 0.5:
+      if ink > 0.5:
+        let pixel = texel*max(1.0,size.y/720.0)
+        let detail = smoothstep(0.28,0.72,contrast)*(1.0-smoothstep(0.32,0.84,luma))
+        let stroke = contour(sceneColor,sceneDepth,projectionMatrix,st,pixel,center.a,detail,step(1.5,ink))
+        let inside = max(0.0,center.a-average.a)
+        rgb = mix(rgb,vec3(0.043,0.031,0.105),max(inside*0.81,stroke))
       rgb = comet(rgb,p,shot.xy*canvas,shot.zw*canvas,burst.w)
       rgb = flash(rgb,p-burst.xy*canvas,burst.z)
       if wave > 0.0:

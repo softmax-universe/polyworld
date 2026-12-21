@@ -15,22 +15,120 @@ shaderlib optics:
     return vec3(0.018,0.26,0.54)*exp(-r*1.34) +
            vec3(0.07,0.66,0.94)*exp(-r*4.2) + vec3(1.1,1.2,1.3)*exp(-r*r*24.0)
 
+  # Perspective distance to a finite tracer along a viewing ray. Both
+  # materials use the same ray so light can cross the ship's silhouette.
+  func filament(q: Vec3, d: Vec3, ray: Vec3): Vec2 =
+    let start = q-ray*dot(q,ray)
+    let delta = d-ray*dot(d,ray)
+    let t = clamp(-dot(start,delta)/max(0.000001,dot(delta,delta)),0.0,1.0)
+    return vec2(length(start+t*delta),t)
+
+  func flare(q: Vec3, ray: Vec3, surface: float32, energy: float32): Vec3 =
+    let r = length(q-ray*dot(q,ray))
+    let visible = smoothstep(-0.57,0.16,surface-dot(q,ray))
+    let amber = vec3(1.0,0.36,0.047)
+    let flash = amber*(0.58*exp(-1.65*r)+1.4*exp(-5.4*r)) +
+                vec3(1.0,0.92,0.61)*1.7*exp(-14.0*r*r)
+    return flash*energy*visible
+
+  # Hot splinters expand in a fan back towards the shooter. The longest
+  # lived ones slow down and turn from pale yellow to orange.
+  func shower(q: Vec3, ray: Vec3, d: Vec3, age: float32, seed: float32): Vec3 =
+    let r = length(q-ray*dot(q,ray))
+    if r > 4.2: return vec3(0.0)
+    let right = vec3(d.z,0.0,-d.x)
+    var energy = 0.0
+    for i in 0 ..< 17:
+      let k = vec2(float32(i),seed)
+      let life = 0.19+0.37*hash(k-4.19)
+      let theta = hash(k)*3.89-1.945
+      let dir = sin(theta)*right-cos(theta)*d+vec3(0.0,hash(k+4.81)-0.35,0.0)
+      let speed = 2.4+7.6*hash(k+0.83)
+      let end = q+dir*speed*age/(1.0+1.84*age)
+      let trail = dir*speed*min(0.062,age)*exp(-age*4.7)
+      let spark = filament(end,-trail,ray)
+      let fade = 1.0-smoothstep(0.04,life,age)
+      energy = energy+fade*(1.0-spark.y*0.79)*(exp(-spark.x*38.0)+0.28*exp(-spark.x*14.0))
+    return vec3(2.1,1.22,0.41)*energy*vec3(1.0,exp(-age*1.64),exp(-age*3.2))
+
+  # Origin.xyz is fixed on ignition. Path.w is distance to impact, or
+  # zero for a miss. Keep the outgoing tracer, splash and afterglow distinct.
+  func roundLight(eye: Vec3, ray: Vec3, surface: float32, origin: Vec4, path: Vec4): Vec3 =
+    if origin.w >= 1.0: return vec3(0.0)
+    let t = origin.w
+    let start = origin.xyz-eye
+    let d = path.xyz
+    let end = start+d*path.w
+    let age = t-path.w/32.0
+    let gold = vec3(1.0,0.62,0.127)
+    var light = vec3(0.0)
+    if t < 0.18:
+      let muzzle = exp(-t*23.0)
+      let jet = filament(start,d*1.34,ray)
+      light = flare(start,ray,surface,muzzle*1.52)
+      light = light+gold*exp(-jet.x*11.0)*muzzle*(1.0-jet.y)*2.2
+      let dist = length(start-ray*surface)
+      light = light+gold*0.78*muzzle/(0.32+dist*dist)
+    if path.w == 0.0 or age < 0.085:
+      let head = (if path.w > 0.0: min(path.w,t*32.0) else: t*32.0)
+      let tail = max(0.0,t*32.0-2.76)
+      let tip = start+d*head
+      let line = filament(tip,d*(tail-head),ray)
+      let front = dot(tip,ray)
+      let visible = smoothstep(-0.22,0.06,surface-front)*step(0.0,front)
+      let decay = (if path.w > 0.0: 1.0-smoothstep(0.0,0.085,age) else: 1.0-smoothstep(0.82,1.0,t))
+      let core = 1.0-smoothstep(0.012,0.046,line.x)
+      let streak = vec3(1.0,0.868,0.53)*core+gold*(0.73*exp(-14.0*line.x)+0.17*exp(-4.5*line.x))
+      light = light+streak*visible*(1.0-0.97*line.y)*decay
+      light = light+flare(tip,ray,surface,decay*0.26)
+    if path.w > 0.0 and age >= 0.0:
+      let flash = exp(-age*12.4)
+      let dist = length(end-ray*surface)
+      light = light+flare(end,ray,surface,flash*1.67)
+      light = light+vec3(1.0,0.315,0.031)*(flash*1.29+0.17*exp(-age*4.4))/(0.29+dist*dist)
+      if age < 0.57 and surface-dot(end,ray) > -1.5:
+        light = light+shower(end,ray,d,age,origin.x*31.7)
+    return light
+
+  func marker(eye: Vec3, ray: Vec3, cursor: Vec3, feed: Vec2): Vec3 =
+    if cursor.y < 0.1: return vec3(0.0)
+    let radius = length(normalize(cursor-eye)-ray)*1000.0
+    let glow = 1.0-smoothstep(0.19,0.93,abs(radius-8.1))
+    let tint = (if feed.y > 0.0: vec3(1.0,0.51,0.14) else: vec3(0.25,0.82,1.0))
+    return tint*(0.84*glow+0.23*exp(-0.58*abs(radius-8.1)))
+
+  func salvo(eye: Vec3, dir: Vec3, surface: float32,
+             a0: Vec4, a1: Vec4, a2: Vec4, a3: Vec4, a4: Vec4, a5: Vec4,
+             b0: Vec4, b1: Vec4, b2: Vec4, b3: Vec4, b4: Vec4, b5: Vec4): Vec3 =
+    return roundLight(eye,dir,surface,a0,b0)+roundLight(eye,dir,surface,a1,b1)+
+           roundLight(eye,dir,surface,a2,b2)+roundLight(eye,dir,surface,a3,b3)+
+           roundLight(eye,dir,surface,a4,b4)+roundLight(eye,dir,surface,a5,b5)
+
 shader alloy:
   include optics
 
   proc vertex(position: Vec3, normal: Vec3, uv: Vec2, modelViewMatrix: Uniform[Mat4],
               modelMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
-              st: var Vec2, p: var Vec3, coat: var float32, eye: var Vec3, key: var Vec3) =
+              st: var Vec2, p: var Vec3, coat: var float32, eye: var Vec3, key: var Vec3,
+              world: var Vec3) =
     let view = modelViewMatrix * vec4(position,1.0)
     gl_Position = projectionMatrix * view
     st = uv
     p = position
+    world = (modelMatrix*vec4(position,1.0)).xyz
     coat = normal.x
     eye = transpose(mat3(modelViewMatrix)) * (-view.xyz)
     key = normalize(transpose(mat3(modelMatrix)) * vec3(1.0,0.48,-0.24))
 
-  proc fragment(st: Vec2, p: Vec3, coat: float32, eye: Vec3, key: Vec3,
+  proc fragment(st: Vec2, p: Vec3, coat: float32, eye: Vec3, key: Vec3, world: Vec3,
+                viewMatrix: Uniform[Mat4],
                 throttle: Uniform[float32], relief: Uniform[Sampler2D], heavy: Uniform[bool],
+                moving: Uniform[bool], turn: Uniform[float32], turret: Uniform[Vec2],
+                a0: Uniform[Vec4], a1: Uniform[Vec4], a2: Uniform[Vec4],
+                a3: Uniform[Vec4], a4: Uniform[Vec4], a5: Uniform[Vec4],
+                b0: Uniform[Vec4], b1: Uniform[Vec4], b2: Uniform[Vec4],
+                b3: Uniform[Vec4], b4: Uniform[Vec4], b5: Uniform[Vec4],
+                feed: Uniform[Vec2], cursor: Uniform[Vec3],
                 clay: Uniform[bool], color: var Vec4) =
     let n = normalize(cross(dFdx(p),dFdy(p)))
     let v = normalize(eye)
@@ -42,19 +140,31 @@ shader alloy:
     # Near samples catch contact shadows. Distant occluders get a wider penumbra.
     var sun = 1.0
     var contact = 0.0
-    for i in 0 ..< 24:
-      let k = float32(i)
-      let t = 0.027+k*(0.024+k*0.005)
-      let q = p + n*0.018 + l*t
-      let height = dot(texture(relief,q.xz*texel+0.5).rg,channel)*2.125 - 1.0
-      sun = min(sun, smoothstep(-0.036-t*0.035,0.014,q.y-height))
-    for i in 0 ..< 12:
-      let a = float32(i)*2.4
-      let r = 0.054+float32(i)*0.024
-      let offset = vec2(cos(a),sin(a))*r
-      let h = dot(texture(relief,(p.xz+offset)*texel+0.5).rg,channel)*2.125 - 1.0
-      let rise = dot(n,vec3(offset.x,h-p.y,offset.y))
-      contact = contact + smoothstep(0.0,r,rise)
+    if moving:
+      contact = 2.0*(1.0-n.y)
+    else:
+      for i in 0 ..< 24:
+        let k = float32(i)
+        let t = 0.027+k*(0.024+k*0.005)
+        let q = p + n*0.018 + l*t
+        let height = dot(texture(relief,q.xz*texel+0.5).rg,channel)*2.125 - 1.0
+        sun = min(sun, smoothstep(-0.036-t*0.035,0.014,q.y-height))
+      for i in 0 ..< 12:
+        let a = float32(i)*2.4
+        let r = 0.054+float32(i)*0.024
+        let offset = vec2(cos(a),sin(a))*r
+        let h = dot(texture(relief,(p.xz+offset)*texel+0.5).rg,channel)*2.125 - 1.0
+        let rise = dot(n,vec3(offset.x,h-p.y,offset.y))
+        contact = contact + smoothstep(0.0,r,rise)
+    if not moving and not heavy:
+      # Project a separate shadow from the rotating turret and its barrels.
+      let deck = p.xz+l.xz*(0.967-p.y)/max(0.06,l.y)-vec2(0.0,0.18)
+      let across = abs(dot(deck,vec2(turret.y,-turret.x)))
+      let along = dot(deck,turret)
+      let barrel = smoothstep(0.0,0.12,along)*(1.0-smoothstep(1.72,1.88,along))
+      let tubes = (1.0-smoothstep(0.062,0.12,abs(across-0.16)))*barrel
+      let housing = 1.0-smoothstep(0.36,0.57,length(deck))
+      if p.y < 0.94: sun = sun*(1.0-0.89*max(housing,tubes))
     let ao = 1.0-0.059*contact
     let edgeUV = min(st,1.0-st)/max(fwidth(st),vec2(0.0001))
     let edge = min(edgeUV.x,edgeUV.y)
@@ -62,23 +172,23 @@ shader alloy:
     let mirror = reflect(-v,n)
     let gloss = max(dot(mirror,l),0.0)
     let kind = int(coat+0.5)
-    var paint = vec3(0.086,0.132,0.19)
+    var paint = vec3(0.103,0.116,0.13)
     var emission = vec3(0.0)
     var spec = 0.55
     if kind == 1:
-      paint = vec3(0.29,0.39,0.48)
+      paint = vec3(0.33,0.36,0.39)
       spec = 1.2
     if kind == 2 or kind == 10:
-      paint = (if heavy: vec3(0.69,0.735,0.8) else: vec3(0.126,0.49,0.58))
+      paint = (if heavy: vec3(0.61,0.595,0.56) else: vec3(0.324,0.386,0.407))
     if kind == 3:
-      paint = (if heavy: vec3(0.88,0.891,0.873) else: vec3(0.61,0.84,0.87))
-    if kind == 4: paint = vec3(0.94,0.53,0.18)
+      paint = (if heavy: vec3(0.794,0.786,0.75) else: vec3(0.633,0.675,0.69))
+    if kind == 4: paint = vec3(0.61,0.47,0.316)
     if kind == 5:
       paint = vec3(0.025,0.085,0.145)
       spec = 2.35
       emission = vec3(0.022,0.35,0.49)*smoothstep(0.36,0.91,mirror.y)
-    if kind == 6: emission = vec3(0.36,0.94,1.3)
-    if kind == 7: emission = vec3(1.3,0.56,0.12)
+    if kind == 6: emission = vec3(0.29,0.72,0.91)
+    if kind == 7: emission = vec3(0.99,0.485,0.156)
     if kind == 8: emission = vec3(1.27,2.1,3.2)*throttle
     if kind == 9:
       let gill = fract(p.z*10.0)
@@ -86,7 +196,12 @@ shader alloy:
     if kind == 10:
       let stripe = p.z-0.38*abs(p.x)
       if abs(stripe+0.48) < 0.098 or abs(stripe+0.69) < 0.035:
-        paint = vec3(1.0,0.55,0.124)
+        paint = vec3(0.68,0.467,0.252)
+    if kind == 11:
+      let lamps = (p.z-0.141)*18.75
+      let fill = (if feed.y > 0.0: 1.0-feed.y else: feed.x)
+      let tint = (if feed.y > 0.0: vec3(1.4,0.45,0.071) else: vec3(0.31,0.9,1.0))
+      if fract(lamps) < 0.7 and lamps < fill*6.0: emission = tint
     # Fine panel lips, fasteners and a soft reflected strip along bevels.
     if kind == 2 or kind == 3 or kind == 10:
       let local = min(st,1.0-st)
@@ -98,14 +213,26 @@ shader alloy:
     let sky = smoothstep(0.22,0.96,mirror.y)
     let bevel = exp(-edge*1.74)
     let environment = vec3(0.054,0.12,0.19)*(sky*0.23+rim+bevel*0.39)
-    let ambient = vec3(0.073,0.104,0.172) + vec3(0.038,0.055,0.088)*n.y
-    let diffuse = paint*(ambient + vec3(1.19,1.19,1.03)*ndl*sun)
+    let ambient = vec3(0.06,0.098,0.188) + vec3(0.024,0.05,0.094)*n.y
+    let daylight = (if heavy: vec3(1.19,1.16,1.1) else: vec3(0.95,1.22,1.28))
+    let diffuse = paint*(ambient + daylight*ndl*sun)
     let highlight = environment + vec3(1.0,0.94,0.86)*sun*(sparkle*spec+bevel*ndl*0.22)
     let lamp = vec3(0.0,0.0,3.40)-p
     let r = length(lamp-v*dot(lamp,v))
     let burn = jetGlow(r*0.78)*smoothstep(-1.4,0.05,dot(lamp,v))*throttle
     let bounce = vec3(0.0,0.31,0.58)*max(dot(n,normalize(lamp)),0.0)*throttle/(0.52+dot(lamp,lamp))
     var light = (diffuse+highlight+bounce)*ao + burn + emission
+    if not moving:
+      let fore = p.z < 0.0
+      var offset = (if fore: 1.04 else: 1.68)
+      if heavy: offset = (if fore: 1.49 else: 2.35)
+      let nozzle = vec3(sign(p.x)*offset,0.0,sign(p.z)*1.72)-p
+      let force = clamp(-sign(p.x*p.z)*turn,0.0,1.0)
+      light = light+force*vec3(0.09,0.59,0.98)*exp(-3.5*length(nozzle))
+    let camera = transpose(mat3(viewMatrix))*(-viewMatrix[3].xyz)
+    let ray = world-camera
+    light = light+salvo(camera,normalize(ray),length(ray),a0,a1,a2,a3,a4,a5,b0,b1,b2,b3,b4,b5)
+    light = light+marker(camera,normalize(ray),cursor,feed)
     if clay:
       light = vec3(0.82,0.855,0.91) * ao * (0.42+0.21*n.y+0.41*sun*ndl+0.11*rim)
     color = vec4(light,1.0)
@@ -176,18 +303,50 @@ shader space:
     return (vec3(0.14,0.51,0.68)*core + vec3(0.043,0.22,0.39)*mist) *
            (0.24+0.31*gas)*fade*fade
 
-  func thrusters(p: Vec2, turn: float32, time: float32): Vec3 =
-    let q = vec2(abs(p.x)-1.83,p.y-0.68)
-    if q.x < 0.0 or q.x > 1.77 or abs(q.y)>1.28: return vec3(0.0)
-    let strength = max(0.0,turn*sign(p.x))
-    let r = abs(q.y-q.x*0.17)
-    let filaments = noise(vec2(r*38.0,q.x*3.4-time*16.0))
-    let spray = exp(-r/(0.04+0.22*q.x))*exp(-q.x*2.79)
-    return vec3(0.02,0.5,0.78)*strength*spray*(0.63+2.3*filaments)
+  func jet(q: Vec3, dir: Vec3, ray: Vec3, energy: float32, time: float32): Vec3 =
+    let radius = length(q-ray*dot(q,ray))
+    if radius > 3.8: return vec3(0.0)
+    let uv = filament(q,dir*(0.72+1.52*energy),ray)
+    let axial = uv.y
+    let f = uv.x/(0.058+0.39*axial)
+    let threads = noise(vec2(f*4.2,axial*3.6-time*17.0))
+    let tail = exp(-axial*3.0)*(1.0-smoothstep(0.72,1.0,axial))
+    let spray = vec3(0.06,0.61,1.0)*exp(-1.64*f)*tail*(0.7+2.8*threads)
+    let heart = vec3(0.58,1.0,1.37)*exp(-3.0*f*f-axial*8.0)
+    return energy*(spray+heart+0.72*jetGlow(radius*2.83))
+
+  # Use the same yaw and roll as the ship. One exhaust points outboard
+  # at the bow and the opposite one fires at the stern, with no net shove.
+  func jets(eye: Vec3, ray: Vec3, center: Vec2, axis: Vec2, bank: float32,
+            torque: float32, heavy: bool, time: float32): Vec3 =
+    let power = clamp(abs(torque),0.0,1.0)
+    if power < 0.025: return vec3(0.0)
+    let scale = (if heavy: 1.43 else: 1.0)
+    let stern = vec3(axis.x,0.0,axis.y)*scale
+    let outward = sign(torque)*scale*vec3(axis.y*cos(bank),sin(bank),-axis.x*cos(bank))
+    let foreX = (if heavy: 1.49 else: 1.04)
+    let aftX = (if heavy: 2.35 else: 1.68)
+    let pivot = vec3(center.x,0.0,center.y)-eye
+    let bow = pivot+foreX*outward-1.72*stern
+    let aft = pivot-aftX*outward+1.72*stern
+    return jet(bow,outward,ray,power,time)+jet(aft,-outward,ray,power,time+0.24)
+
+  func sights(eye: Vec3, ray: Vec3, mount: Vec4, feed: Vec2): Vec3 =
+    let aim = vec3(mount.z,0.0,mount.w)
+    let origin = vec3(mount.x,0.967,mount.y)-eye
+    let across = vec3(aim.z,0.0,-aim.x)
+    let t = filament(origin+aim*3.4,aim*5.2,ray)
+    let spread = 0.16+0.22*t.y
+    let left = filament(origin+aim*3.4+across*spread,aim*5.2,ray)
+    let right = filament(origin+aim*3.4-across*spread,aim*5.2,ray)
+    let u = min(left.x,right.x)
+    let ramp = smoothstep(0.04,0.34,t.y)*(1.0-smoothstep(0.84,1.0,t.y))
+    let tint = (if feed.y > 0.0: vec3(1.0,0.51,0.18) else: vec3(0.34,0.86,0.98))
+    return tint*ramp*(0.7*exp(-44.0*u)+0.18*exp(-7.0*u))
 
   # Keep the range circles in the flight plane. The mask covers the gaps
   # in each arc while the broad glow remains continuous across the cuts.
-  func reticle(q: Vec2, target: bool, time: float32): Vec3 =
+  func reticle(q: Vec2, target: bool, time: float32, feed: Vec2): Vec3 =
     let radius = (if target: 6.74 else: 4.64)
     let theta = atan2(q.y,q.x)
     let angle = theta*0.15915494
@@ -210,8 +369,12 @@ shader space:
     var c = luminous+tint*ruler*arc*0.45
     if not target and abs(theta)<0.74:
       let d2 = abs(radiusGap-0.48)
-      let filled = smoothstep(0.009,0.033,abs(fract(angle*22.0)-0.5))
-      c = c+vec3(1.0,0.48,0.084)*(filled*(1.0-smoothstep(0.034,0.084,d2))+0.21*exp(-6.0*d2))
+      let level = (theta+0.74)/1.48
+      let lit = (if feed.y > 0.0: 1.0-feed.y else: feed.x)
+      let filled = smoothstep(0.036,0.073,abs(fract(level*6.0)-0.5))
+      let opacity = 0.125+0.875*(1.0-smoothstep(lit-0.01,lit,level))
+      let charge = (if feed.y > 0.0: vec3(1.0,0.274,0.046) else: vec3(1.0,0.57,0.158))
+      c = c+charge*opacity*(filled*(1.0-smoothstep(0.034,0.11,d2))+0.36*exp(-6.0*d2))
     if target:
       let pin = min(abs(q.x),abs(q.y))
       let mark = (1.0-smoothstep(0.012,0.04,pin))*smoothstep(0.32,0.42,radiusGap)
@@ -222,6 +385,12 @@ shader space:
   proc fragment(ray: Vec3, eye: Vec3, screen: Vec2, time: Uniform[float32], projectionMatrix: Uniform[Mat4],
                 mode: Uniform[int], clay: Uniform[bool], turn: Uniform[float32], heading: Uniform[Vec2],
                 centers: Uniform[Vec4], drift: Uniform[Vec2],
+                mount: Uniform[Vec4], bank: Uniform[float32], heavyYaw: Uniform[float32],
+                a0: Uniform[Vec4], a1: Uniform[Vec4], a2: Uniform[Vec4],
+                a3: Uniform[Vec4], a4: Uniform[Vec4], a5: Uniform[Vec4],
+                b0: Uniform[Vec4], b1: Uniform[Vec4], b2: Uniform[Vec4],
+                b3: Uniform[Vec4], b4: Uniform[Vec4], b5: Uniform[Vec4],
+                feed: Uniform[Vec2], cursor: Uniform[Vec3],
                 p0: Uniform[Vec3], p1: Uniform[Vec3], p2: Uniform[Vec3], p3: Uniform[Vec3],
                 p4: Uniform[Vec3], p5: Uniform[Vec3], p6: Uniform[Vec3], p7: Uniform[Vec3],
                 p8: Uniform[Vec3], color: var Vec4) =
@@ -253,10 +422,16 @@ shader space:
       let width = 0.225*exp(-axial*1.05)+0.018
       let cone = exp(-plane.x*plane.x/(width*width))*exp(-axial*2.57)*smoothstep(3.10,3.34,plane.y)
       let fire = vec3(1.34,2.26,2.79)*cone*p0.z*flicker
-      field = field+smoke(q,track,time)+halo+fire+thrusters(plane,turn,time)
+      field = field+smoke(q,track,time)+halo+fire+jets(eye,v,vec2(0.0),heading,bank,turn,false,time)
     if mode == 2 and not clay:
-      field = field+reticle(hit-centers.xy,false,time)
-      field = field+reticle(hit-centers.zw,true,time)
+      field = field+reticle(hit-centers.xy,false,time,feed)
+      field = field+reticle(hit-centers.zw,true,time,feed)
+      let v = normalize(ray)
+      field = field+jets(eye,v,centers.xy,heading,bank,turn,false,time)
+      field = field+jets(eye,v,centers.zw,vec2(sin(heavyYaw),cos(heavyYaw)),-0.075,turn,true,time)
+    if mode == 2 or cursor.y > 0.1:
+      field = field+sights(eye,normalize(ray),mount,feed)+marker(eye,normalize(ray),cursor,feed)
+    field = field+salvo(eye,normalize(ray),135.0,a0,a1,a2,a3,a4,a5,b0,b1,b2,b3,b4,b5)
     if clay: field = vec3(0.075,0.094,0.144)+0.043*exp(-dot(uv,uv))
     let grain = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(0.06711,0.005837))))-0.5
     color = vec4(field+0.009*grain,1.0)

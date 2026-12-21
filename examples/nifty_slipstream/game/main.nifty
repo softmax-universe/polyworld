@@ -1,4 +1,5 @@
 import shipyard
+import battery
 import polyworld_scene
 import polyworld_materials
 import vmath
@@ -19,6 +20,8 @@ var camera: PerspectiveCamera
 var sky: ShaderMaterial[SpaceUniforms]
 var blue: ShaderMaterial[AlloyUniforms]
 var white: ShaderMaterial[AlloyUniforms]
+var gunmetal: ShaderMaterial[AlloyUniforms]
+var gun: Cannon
 var scout: Node
 var capital: Node
 var mode: 0 .. CruiserView
@@ -30,11 +33,6 @@ var clay: bool
 var orbit: -6283 .. 6283
 var pitch: -450 .. 300
 var zoom: -5000 .. 12000
-
-func wave(a: int): -1000 .. 1000 =
-  let s = sinMilli(a)
-  if s >= -1000 and s <= 1000: return s
-  return 0
 
 func lerp(a: Angle, b: Angle, t: int): Angle =
   if t <= 0: return a
@@ -111,6 +109,10 @@ proc setup() =
   capital.scale = Vec3(1430,1430,1430)
   scene.root.add(scout)
   scene.root.add(capital)
+  gunmetal = newAlloyMaterial()
+  gunmetal.uniforms.relief = heights
+  gunmetal.uniforms.moving = true
+  gun.install(scout,gunmetal)
   mode = Flight
 
 proc controls() =
@@ -121,6 +123,7 @@ proc controls() =
     if buttonPressed(Key2): mode = Contact
     if buttonPressed(Key3): mode = ScoutView
     if buttonPressed(Key4): mode = CruiserView
+    gun.reset(mode == Contact)
     viewTime = 0
     orbit = 0
     pitch = 0
@@ -152,6 +155,9 @@ proc animate() =
   var yaw: Angle = heading(t)
   var power: Thrust = engine(t)
   var turn = heading((t+120)%Period)-heading((t+Period-120)%Period)
+  # Opposing jets supply yaw torque. The other diagonal brakes the turn
+  # when angular acceleration changes sign, even before the hull stops.
+  var torque = heading((t+300)%Period)+heading((t+Period-300)%Period)-2*yaw
   var elevation = 978+pitch
   var azimuth = orbit
   var distance = 22400+zoom
@@ -167,6 +173,7 @@ proc animate() =
     capital.rotation = Vec3(0,-1320+wave(t*6283/Period)/7,-75)
     yaw = 355+wave(t*6283/Period)/6
     turn = 0
+    torque = -wave(t*6283/Period)/18
     power = 0
     distance = 40900+zoom
     elevation = 938+pitch
@@ -174,6 +181,7 @@ proc animate() =
   if mode == ScoutView or mode == CruiserView:
     yaw = 0
     turn = 0
+    torque = 0
     power = 0
     azimuth = (orbit+6940+viewTime/3)%6283
     distance = 14300+zoom
@@ -193,14 +201,35 @@ proc animate() =
   camera.position = Vec3(arm*wave(azimuth)/1000, distance*wave(elevation)/1000,
                          arm*wave(azimuth+1571)/1000+target)
   camera.lookAt(0,0,target)
-  scout.rotation = Vec3(0,yaw,-turn*3/5)
+  let bank = -turn*3/5
+  scout.rotation = Vec3(0,yaw,bank)
+  gun.stabilize(scout)
+  if not paused and dtMilli >= 0 and dtMilli <= 1000 and scout.visible:
+    gun.cycle(dtMilli)
+    gun.aim(scout,capital,camera,dtMilli,elapsed)
+  gun.pose()
+  gun.bindShots(sky)
+  gun.bindShots(blue)
+  gun.bindShots(white)
+  gun.bindShots(gunmetal)
+  gunmetal.uniforms.clay = clay
+  let barrel = yaw+gun.bearing
+  let mount = vec4(metres(gun.px),metres(gun.pz),
+                   -metres(wave(barrel)),-metres(wave(barrel+1571)))
+  sky.uniforms.mount = mount
+  blue.uniforms.turret = vec2(-metres(wave(gun.bearing)),-metres(wave(gun.bearing+1571)))
   let force = float64(power)*0.001
   sky.uniforms.time = time
   sky.uniforms.drift = drift
   sky.uniforms.mode = mode
   sky.uniforms.clay = clay
-  sky.uniforms.turn = float64(turn)*0.003
-  sky.uniforms.heading = vec2(float64(wave(yaw))*0.001,float64(wave(yaw+1571))*0.001)
+  let jet = float64(torque)*0.005
+  sky.uniforms.turn = jet
+  sky.uniforms.heading = vec2(metres(wave(yaw)),metres(wave(yaw+1571)))
+  sky.uniforms.bank = metres(bank)
+  sky.uniforms.heavyYaw = metres(capital.rotation.y)
+  blue.uniforms.turn = jet
+  white.uniforms.turn = jet
   blue.uniforms.throttle = force
   blue.uniforms.clay = clay
   white.uniforms.clay = clay

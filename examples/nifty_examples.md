@@ -153,10 +153,12 @@ keys to orbit. **Space** freezes time.
 
 ## Slipstream
 
-Follow a [low-poly scout](nifty_slipstream/README.md) as it banks and
-leaves a glowing wake. Press **2** to see the scout and cruiser with
-range rings, or **3** and **4** to inspect each hull. **C** switches to
-clay shading. **Space** pauses time. No art pack is required.
+Follow a [low-poly scout](nifty_slipstream/README.md) as it fires diagonal
+pairs of thrusters to turn. Press **2** to watch its twin cannon track a
+cruiser, fire and reload. Right-click to aim manually, hold the left button
+to fire, press **E** to reload early or **A** to resume automatic fire.
+Use **3** and **4** to inspect the ships, **C** for clay shading and
+**Space** to pause. No art pack is required.
 
 ```sh
 ./tmp/polyworld_nifty examples/nifty_slipstream/game --auto-reload

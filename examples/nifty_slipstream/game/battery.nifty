@@ -1,0 +1,239 @@
+import polyworld_scene
+import polyworld_materials
+import shipyard
+import vmath
+import windy
+
+# Lengths in millimetres, angles in milliradians, time in milliseconds.
+const Capacity = 6
+const Spacing = 155
+const ReloadTime = 1640
+const Muzzle = 1840
+const PivotHeight = 830
+const BoreHeight = 137
+const MountZ = 180
+const BoreX = 161
+
+type Scalar = -180000 .. 180000
+type Bearing = -3141 .. 3141
+type Interval = 0 .. 1000
+
+object Round =
+  origin: UniformVec3
+  path: UniformVec4
+  age: Interval
+
+object Cannon =
+  gimbal: Node
+  mount: Node
+  barrels: array[2, Node]
+  cassette: Node
+  bearing: Bearing
+  loaded: 0 .. Capacity
+  wait: 0 .. Spacing
+  reload: 0 .. ReloadTime
+  shots: array[Capacity, Round]
+  auto: bool
+  queued: bool
+  tracking: bool
+  sampled: bool
+  pointerX: int
+  pointerY: int
+  cursor: UniformVec3
+  px: Scalar
+  py: Scalar
+  pz: Scalar
+
+func limit(n: int): Scalar =
+  if n < -180000: return -180000
+  if n > 180000: return 180000
+  return n
+
+func wave(a: int): -1000 .. 1000 =
+  let s = sinMilli(a)
+  if s >= -1000 and s <= 1000: return s
+  return 0
+
+func wrap(a: -360000 .. 360000): Bearing =
+  return (a+60*6283+3141)%6283-3141
+
+func metres(a: int): float64 =
+  return float64(a)*0.001
+
+proc reset(g: var Cannon, automatic: bool) =
+  g.auto = automatic
+  g.sampled = false
+  g.cursor = vec3(0.0,0.0,0.0)
+  g.tracking = false
+  g.queued = false
+  g.bearing = 0
+  g.wait = 0
+  g.loaded = Capacity
+  g.reload = 0
+  for i in 0 ..< Capacity:
+    g.shots[i].age = 1000
+    g.shots[i].path = vec4(0.0,0.0,0.0,0.0)
+
+proc install(g: var Cannon, ship: Node, mat: ShaderMaterial[AlloyUniforms]) =
+  g.gimbal = newGroup()
+  g.gimbal.position = Vec3(0,PivotHeight,MountZ)
+  ship.add(g.gimbal)
+  g.mount = newMesh(gunMesh(Housing),mat)
+  g.gimbal.add(g.mount)
+  let barrel = gunMesh(Barrel)
+  for i in 0 ..< 2:
+    g.barrels[i] = newMesh(barrel,mat)
+    g.mount.add(g.barrels[i])
+  g.cassette = newMesh(gunMesh(Loader),mat)
+  g.mount.add(g.cassette)
+  g.reset(false)
+
+# Approximate the cruiser's silhouette with tapered cross sections. Only the
+# first crossing ignites a spark shower. A missed tracer keeps going.
+func intercept(x: Scalar, z: Scalar, dx: Scalar, dz: Scalar,
+               target: Node): 0 .. 25000 =
+  let pos = target.position
+  let angle = limit(target.rotation.y)
+  let s = wave(angle)
+  let c = wave(angle+1571)
+  let x0 = x-limit(pos.x)
+  let z0 = z-limit(pos.z)
+  for i in 0 ..< 125:
+    let distance = i*200
+    let u = x0+dx*distance/1000
+    let v = z0+dz*distance/1000
+    let localX = (u*c-v*s)/1430
+    let localZ = (v*c+u*s)/1430
+    if localZ > -4090 and localZ < 3490:
+      var half = 2110
+      if localZ < 880: half = 2110+(localZ-880)*349/1000
+      if localZ >= 880: half = 2110-(localZ-880)*316/1000
+      if localX > -half and localX < half: return distance
+  return 0
+
+# Keep the shot in world space after it leaves the barrel. A new aim,
+# barrel recoil or a banking hull must not steer a round in flight.
+proc fire(g: var Cannon, yaw: Scalar, target: Node) =
+  let slot = Capacity-g.loaded
+  if slot < 0 or slot >= Capacity: return
+  let x = (slot%2*2-1)*BoreX
+  let dx = -wave(yaw+g.bearing)
+  let dz = -wave(yaw+g.bearing+1571)
+  let ox = limit(g.px+(dx*Muzzle-x*dz)/1000)
+  let oz = limit(g.pz+(dz*Muzzle+x*dx)/1000)
+  var hit: 0 .. 25000 = 0
+  if target.visible: hit = intercept(ox,oz,dx,dz,target)
+  g.shots[slot].origin = vec3(metres(ox),metres(g.py),metres(oz))
+  g.shots[slot].path = vec4(metres(dx),0.0,metres(dz),metres(hit))
+  g.shots[slot].age = 0
+  if g.loaded > 0: g.loaded = g.loaded-1
+  g.wait = Spacing
+  g.queued = false
+  if g.loaded == 0: g.reload = ReloadTime
+
+proc cycle(g: var Cannon, dt: Interval) =
+  for i in 0 ..< Capacity:
+    let t = g.shots[i].age+dt
+    if t < 1000: g.shots[i].age = t
+    else: g.shots[i].age = 1000
+  let delay = g.wait-dt
+  if delay > 0: g.wait = delay
+  else: g.wait = 0
+  if g.reload > 0:
+    let left = g.reload-dt
+    if left > 0: g.reload = left
+    else:
+      g.reload = 0
+      g.loaded = Capacity
+
+proc pose(g: Cannon) =
+  g.mount.rotation = Vec3(0,g.bearing,0)
+  # Pull both barrels in while the rear cassette unlocks and reseats.
+  let stroke = wave(g.reload*3142/ReloadTime)
+  g.cassette.position = Vec3(0,stroke/9,stroke*33/100)
+  for i in 0 ..< 2:
+    var recoil: 0 .. 260
+    for j in 0 ..< 3:
+      let age = g.shots[j*2+i].age
+      if age < 42: recoil = age*6
+      elif age < 252: recoil = (252-age)*(252-age)/175
+    g.barrels[i].position = Vec3((i*2-1)*BoreX,BoreHeight,recoil+stroke*39/100)
+
+proc stabilize(g: var Cannon, ship: Node) =
+  # Counter-roll above the bearing so both bores stay in the aiming plane.
+  let yaw = limit(ship.rotation.y)
+  let roll = limit(ship.rotation.z)
+  g.gimbal.rotation = Vec3(0,0,-roll)
+  let lateral = -PivotHeight*wave(roll)/1000
+  g.px = limit(limit(ship.position.x)+(MountZ*wave(yaw)+lateral*wave(yaw+1571))/1000)
+  g.pz = limit(limit(ship.position.z)+(MountZ*wave(yaw+1571)-lateral*wave(yaw))/1000)
+  g.py = PivotHeight*wave(roll+1571)/1000+BoreHeight
+
+proc aim(g: var Cannon, ship: Node, target: Node, camera: PerspectiveCamera,
+         dt: Interval, time: 0 .. 3599999) =
+  let yaw = limit(ship.rotation.y)
+  if buttonPressed(KeyA) and target.visible:
+    g.auto = not g.auto
+    g.tracking = not g.auto
+    g.queued = false
+  if buttonPressed(MouseLeft) or buttonDown(MouseLeft) or buttonPressed(MouseRight) or buttonDown(MouseRight):
+    g.auto = false
+    g.tracking = true
+  if not target.visible and g.sampled and (hudPointerX() != g.pointerX or hudPointerY() != g.pointerY):
+    g.tracking = true
+  g.sampled = true
+  g.pointerX = hudPointerX()
+  g.pointerY = hudPointerY()
+  g.cursor = vec3(0.0,0.0,0.0)
+  if buttonPressed(KeyE) and g.loaded < Capacity and g.reload == 0:
+    g.reload = ReloadTime
+    g.queued = false
+  if buttonPressed(MouseLeft) and g.reload == 0: g.queued = true
+  var goal: Bearing = 0
+  if g.auto:
+    # Sweep across the target's armour between salvos.
+    let x = limit(target.position.x)+wave(time*2)*2
+    let z = limit(target.position.z)
+    goal = wrap(limit(atan2Milli(g.px-x,g.pz-z))-yaw)
+  elif g.tracking:
+    camera.useCamera()
+    let ground = pointerOnGround()
+    goal = g.bearing
+    if ground.valid:
+      # Intersect the pointer ray with the bore plane, above the flight plane.
+      let eye = camera.position
+      let h = limit(eye.y)
+      if h > 1000:
+        let x = limit(ground.x)
+        let z = limit(ground.z)
+        let dx = x-g.px+(limit(eye.x)-x)*g.py/h
+        let dz = z-g.pz+(limit(eye.z)-z)*g.py/h
+        g.cursor = vec3(metres(dx+g.px),metres(g.py),metres(dz+g.pz))
+        if dx*dx+dz*dz > 360000: goal = wrap(limit(atan2Milli(-dx,-dz))-yaw)
+  let error = wrap(goal-g.bearing)
+  let speed = dt*3
+  if error > speed: g.bearing = wrap(g.bearing+speed)
+  elif error < -speed: g.bearing = wrap(g.bearing-speed)
+  else: g.bearing = goal
+  let ready = g.reload == 0 and g.wait == 0 and g.loaded > 0
+  if ready and g.bearing == goal and (g.queued or buttonDown(MouseLeft) or g.auto):
+    g.fire(yaw,target)
+
+func pulse(round: Round): UniformVec4 =
+  return vec4(round.origin.x,round.origin.y,round.origin.z,metres(round.age))
+
+proc bindShots(g: Cannon, mat: ShaderMaterial[$T]) =
+  mat.uniforms.a0 = pulse(g.shots[0])
+  mat.uniforms.a1 = pulse(g.shots[1])
+  mat.uniforms.a2 = pulse(g.shots[2])
+  mat.uniforms.a3 = pulse(g.shots[3])
+  mat.uniforms.a4 = pulse(g.shots[4])
+  mat.uniforms.a5 = pulse(g.shots[5])
+  mat.uniforms.b0 = g.shots[0].path
+  mat.uniforms.b1 = g.shots[1].path
+  mat.uniforms.b2 = g.shots[2].path
+  mat.uniforms.b3 = g.shots[3].path
+  mat.uniforms.b4 = g.shots[4].path
+  mat.uniforms.b5 = g.shots[5].path
+  mat.uniforms.cursor = g.cursor
+  mat.uniforms.feed = vec2(float64(g.loaded)/float64(Capacity),float64(g.reload)/float64(ReloadTime))

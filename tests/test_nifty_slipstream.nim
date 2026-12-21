@@ -1,6 +1,7 @@
-## Verify the wake, lighting controls and retained meshes in both Nifty VMs.
+## Verify flight, gunnery, lighting and retained meshes in both Nifty VMs.
 import vmath
-from windy/common import Key1, Key2, Key3, Key4, KeyC, KeySpace, KeyLeft, KeyUp
+from windy/common import Key1, Key2, Key3, Key4, KeyC, KeyE, KeyA,
+  KeySpace, KeyLeft, KeyUp, MouseLeft, MouseRight
 import polyworld/[niftyvm, niftypack, niftymaterials]
 
 proc uniform(vm: NiftyVm, draw: int, name: string): MaterialValue =
@@ -10,6 +11,103 @@ proc uniform(vm: NiftyVm, draw: int, name: string): MaterialValue =
   for i, field in lib.definitions[m.definition].fields:
     if field.name == name: return m.values[i]
   raiseAssert "Missing uniform " & name
+
+const
+  Sky = 0
+  Scout = 1
+  Mount = 2
+  Port = 3
+  Starboard = 4
+  Magazine = 5
+  Capital = 6
+
+proc world(vm: NiftyVm, draw: int): Mat4 =
+  vm.scene.commands[draw].matrixWorld
+
+proc checkGunnery(vm: NiftyVm) =
+  # The first volley traverses towards the cruiser and alternates barrels.
+  vm.step(FrameInput(pressed: {Key2}))
+  let resting = vm.world(Magazine)[3].xyz
+  doAssert vm.uniform(Sky,"feed").numbers[0] == 1
+  var last = -1
+  var flash: MaterialValue
+  for tick in 1..80:
+    vm.step(FrameInput(dtMilli: 20))
+    let loaded = int(vm.uniform(Sky,"feed").numbers[0]*6+0.5)
+    if loaded < 6 and 5-loaded != last:
+      last = 5-loaded
+      let
+        origin = vm.uniform(Sky,"a" & $last)
+        path = vm.uniform(Sky,"b" & $last)
+        barrel = vm.world(Port + last mod 2)
+        muzzle = barrel * vec4(0,0,-1.84,1)
+        a = origin.numbers
+        b = path.numbers
+      doAssert dist(muzzle.xyz,vec3(a[0],a[1],a[2])) < 0.01
+      doAssert dist(-barrel[2].xyz,vec3(b[0],b[1],b[2])) < 0.003
+      doAssert b[3] in 5'f32..17'f32
+      doAssert origin == vm.uniform(Capital,"a" & $last)
+      if last == 0: flash = origin
+      if last == 5: break
+    if last == 0 and vm.uniform(Sky,"a0").numbers[3] > 0.03:
+      doAssert dist(vm.world(Port)[3].xyz,vm.world(Mount)[3].xyz) >
+        dist(vm.world(Starboard)[3].xyz,vm.world(Mount)[3].xyz)
+      doAssert vm.uniform(Sky,"a0").numbers[0..2] == flash.numbers[0..2]
+  doAssert last == 5 and vm.uniform(Sky,"feed").numbers[1] == 1
+  let fired = vm.uniform(Sky,"a5")
+  vm.step(FrameInput(dtMilli: 300, pressed: {KeySpace}))
+  doAssert vm.uniform(Sky,"a5") == fired
+  doAssert vm.uniform(Sky,"feed").numbers[1] == 1
+  vm.step(FrameInput(dtMilli: 820, pressed: {KeySpace,KeyA}))
+  doAssert vm.uniform(Sky,"feed").numbers[1] == 0.5
+  doAssert vm.world(Magazine)[3,1] > resting.y+0.09
+  vm.step(FrameInput(dtMilli: 819, down: {MouseLeft}))
+  doAssert vm.uniform(Sky,"feed").numbers[0] == 0
+  vm.step(FrameInput(dtMilli: 1))
+  doAssert vm.uniform(Sky,"feed").numbers[0] == 1
+  doAssert vm.world(Magazine)[3,1] == resting.y
+
+  # A tap queues one shot until the mount reaches the cursor. Moving the
+  # pointer again traverses the mount but leaves the fired round alone.
+  vm.graph.pickGround = proc(): GroundHit = (true, 8800'i64, 0'i64)
+  defer: vm.graph.pickGround = nil
+  vm.step(FrameInput(dtMilli: 20, pressed: {Key3,MouseLeft}))
+  doAssert vm.uniform(Sky,"feed").numbers[0] == 1
+  for tick in 0..<34: vm.step(FrameInput(dtMilli: 20))
+  let
+    aim = vm.uniform(Sky,"cursor").numbers
+    flight = vm.uniform(Sky,"b0")
+    axis = normalize(vec3(aim[0],0,aim[2]-0.18))
+  doAssert vm.uniform(Sky,"feed").numbers[0] in 0.83'f32..0.84'f32
+  doAssert dist(-vm.world(Mount)[2].xyz,axis) < 0.005
+  doAssert flight.numbers[3] == 0
+  vm.graph.pickGround = proc(): GroundHit = (true, -8800'i64, 2000'i64)
+  vm.step(FrameInput(dtMilli: 80, pressed: {KeyE}))
+  doAssert vm.uniform(Sky,"b0") == flight
+  doAssert dist(-vm.world(Mount)[2].xyz,axis) > 0.18
+  doAssert vm.uniform(Sky,"feed").numbers[1] == 1
+  vm.step(FrameInput(dtMilli: 1000))
+  vm.step(FrameInput(dtMilli: 640))
+  doAssert vm.uniform(Sky,"feed").numbers[0] == 1
+
+  # Taking over with the right button only aims. A held trigger fires
+  # again when the loader finishes, and A hands the sights back to auto.
+  vm.step(FrameInput(pressed: {Key2, MouseRight}))
+  for tick in 0..<12: vm.step(FrameInput(dtMilli: 100))
+  doAssert vm.uniform(Sky,"cursor").numbers[1] > 0
+  doAssert vm.uniform(Sky,"feed").numbers[0] == 1
+  for shot in 1..6:
+    vm.step(FrameInput(dtMilli: 155, down: {MouseLeft}))
+    doAssert int(vm.uniform(Sky,"feed").numbers[0]*6+0.5) == 6-shot
+  for tick in 1..16:
+    vm.step(FrameInput(dtMilli: 100, down: {MouseLeft}))
+    doAssert vm.uniform(Sky,"feed").numbers[0] == 0
+  vm.step(FrameInput(dtMilli: 40, down: {MouseLeft}))
+  doAssert vm.uniform(Sky,"feed").numbers[0] in 0.83'f32..0.84'f32
+  vm.step(FrameInput(dtMilli: 20, pressed: {KeyA}))
+  doAssert vm.uniform(Sky,"cursor").numbers[1] == 0
+  for tick in 0..<10: vm.step(FrameInput(dtMilli: 100))
+  doAssert vm.uniform(Sky,"feed").numbers[0] < 0.83
 
 proc exercise(interpreted: bool) =
   let vm = initNiftyVm("examples/nifty_slipstream/game", interpreted = interpreted)
@@ -21,8 +119,9 @@ proc exercise(interpreted: bool) =
     flight = vm.scene.camera
     scout = vm.scene.commands[1].geometryId
     pose = vm.scene.commands[1].matrixWorld
-  doAssert lib.textures.len == 1 and lib.geometries.len == 3
-  doAssert vm.scene.commands.len == 2 and flight.configured
+  doAssert lib.textures.len == 1 and lib.geometries.len == 6
+  doAssert vm.scene.commands.len == 6 and flight.configured
+  doAssert vm.scene.commands[Port].geometryId == vm.scene.commands[Starboard].geometryId
   doAssert vm.uniform(1, "throttle").numbers[0] == 1
   let previousBurn = vm.uniform(0, "p8")
   doAssert previousBurn.numbers[2] in 0.5'f32 .. 0.7'f32
@@ -31,6 +130,12 @@ proc exercise(interpreted: bool) =
   # stores the throttle when it left the nozzle, independent of frame rate.
   for i in 1..120:
     vm.step(FrameInput(dtMilli: 100))
+    # Initiate the turn with one diagonal, brake with the other. The
+    # bearing counter-rolls, keeping the barrels level through the bank.
+    if i == 24: doAssert vm.uniform(Sky,"turn").numbers[0] > 0.1
+    if i == 34: doAssert vm.uniform(Sky,"turn").numbers[0] < -0.1
+    doAssert abs(vm.world(Mount)[0,1]) < 0.001
+    doAssert vm.uniform(Sky,"turn") == vm.uniform(Scout,"turn")
     if i == 30:
       doAssert vm.scene.commands[1].matrixWorld != pose
       let
@@ -53,13 +158,13 @@ proc exercise(interpreted: bool) =
   doAssert vm.uniform(0, "clay").integer == 1 and vm.uniform(1, "clay").integer == 1
   doAssert vm.uniform(1, "throttle").numbers[0] == 0
   vm.step(FrameInput(pressed: {Key2,KeyC}))
-  doAssert vm.scene.camera != flight and vm.scene.commands.len == 3
-  doAssert vm.uniform(2, "heavy").integer == 1 and vm.uniform(2, "clay").integer == 0
-  let cruiser = vm.scene.commands[2].geometryId
+  doAssert vm.scene.camera != flight and vm.scene.commands.len == 7
+  doAssert vm.uniform(Capital, "heavy").integer == 1 and vm.uniform(Capital, "clay").integer == 0
+  let cruiser = vm.scene.commands[Capital].geometryId
   doAssert cruiser != scout
   for key in [Key3,Key4]:
     vm.step(FrameInput(pressed: {key}))
-    doAssert vm.scene.commands.len == 2
+    doAssert vm.scene.commands.len == (if key == Key3: 6 else: 2)
     doAssert vm.scene.commands[1].geometryId == (if key == Key3: scout else: cruiser)
     let initial = vm.scene.camera
     vm.step(FrameInput(dtMilli: 100))
@@ -70,8 +175,9 @@ proc exercise(interpreted: bool) =
   doAssert vm.scene.camera == flight
   vm.step(FrameInput(dtMilli: 100))
   doAssert vm.uniform(0, "drift") != before
-  doAssert vm.bundle.shaders.materials == lib and lib.geometries.len == 3
+  vm.checkGunnery()
+  doAssert vm.bundle.shaders.materials == lib and lib.geometries.len == 6
 
 exercise(false)
 exercise(true)
-echo "Slipstream flight, wake, tactical view and hull inspection passed"
+echo "Slipstream jets, flight, aiming, fire, recoil, reload and hull inspection passed"

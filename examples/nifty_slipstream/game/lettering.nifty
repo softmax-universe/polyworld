@@ -1,0 +1,124 @@
+import silky
+import pixie
+import menu
+import patrol
+
+const BoldFace = staticText("Bold")
+const BodyFace = staticText("Hud")
+const Wordmark = staticText("slipstream.svg")
+const Bar = staticText("selection.svg")
+const DeckTitle = staticText("F L I G H T    D E C K")
+const PausedTitle = staticText("F L I G H T    P A U S E D")
+const LossTitle = staticText("S H I P    L O S T")
+const ScoutLabel = staticText("S C O U T     /     0 1")
+const ResumeLabel = staticText("RESUME")
+const StartLabel = staticText("NEW GAME")
+const RetryLabel = staticText("TRY AGAIN")
+const LevelLabel = staticText("DIFFICULTY")
+const RangeLabel = staticText("PRACTICE RANGE")
+const TutorialLabel = staticText("FLIGHT TUTORIAL")
+const QuitLabel = staticText("QUIT")
+const EasyLabel = staticText("Easy")
+const StandardLabel = staticText("Standard")
+const HardLabel = staticText("Hard")
+const Prev = staticText("<")
+const Next = staticText(">")
+const KeyHelp = staticText("Arrow keys    Navigate         Enter    Select")
+const PadHelp = staticText("D-pad    Navigate         A    Select")
+const ResumeHelp = staticText("Resume your flight.")
+const StartHelp = staticText("Survive the patrol. Each kill repairs one hull segment.")
+const LevelHelp = staticText("Change enemy fire rate, speed and accuracy.")
+const NextHelp = staticText("New games use the selected difficulty.")
+const RangeHelp = staticText("Track moving cruisers without taking fire.")
+const TutorialHelp = staticText("Learn to thrust, drift and shoot at stationary targets.")
+const QuitHelp = staticText("Exit Slipstream.")
+const HullLabel = staticText("H U L L")
+const PracticeLabel = staticText("P R A C T I C E    R A N G E")
+const ThrustHelp = staticText("01    Accelerate with the left stick or Up arrow.")
+const CoastHelp = staticText("02    Release thrust and let the scout drift.")
+const AimHelp = staticText("03    Aim with the right stick or mouse. Fire with RT or left click.")
+const DoneHelp = staticText("Flight complete. Press Start or Esc for the menu.")
+const KeyMenu = staticText("Esc    Menu")
+const PadMenu = staticText("Start    Menu")
+
+var logo: HudSvg
+var selection: HudSvg
+
+proc setupHud() =
+  fitHud(1040,720,520,1100,1100)
+  logo = loadHudSvg(Wordmark,466,48)
+  selection = loadHudSvg(Bar,370,46)
+
+proc rowTitle(row: Choice): int =
+  if row == Resume: return ResumeLabel
+  if row == NewGame:
+    if page == Defeat: return RetryLabel
+    return StartLabel
+  if row == Level: return LevelLabel
+  if row == Range: return RangeLabel
+  if row == Tutorial: return TutorialLabel
+  return QuitLabel
+
+proc hint(): int =
+  if choice == Resume: return ResumeHelp
+  if choice == NewGame: return StartHelp
+  if choice == Level:
+    if page == Suspended: return NextHelp
+    return LevelHelp
+  if choice == Range: return RangeHelp
+  if choice == Tutorial: return TutorialHelp
+  return QuitHelp
+
+proc levelText(label: int, x: int, y: int) =
+  if choice == Level: hudLabel(BodyFace,label,x,y,4,17,26)
+  else: hudLabel(BodyFace,label,x,y,255,166,68)
+
+proc drawDeck(pad: bool) =
+  let view = viewportSize()
+  if view.x <= 0 or view.x > 32000 or view.y <= 0 or view.y > 32000: return
+  let x = originX
+  let y = originY
+  hudImage(logo,x,y+125)
+  if page == Defeat: hudLabel(BodyFace,LossTitle,x+45,y+70,255,95,52)
+  elif page == Suspended: hudLabel(BodyFace,PausedTitle,x+45,y+70,75,230,255)
+  else: hudLabel(BodyFace,DeckTitle,x+45,y+70,75,230,255)
+  if not stacked:
+    let caption = view.y/2+view.y*303/720
+    hudLabel(BodyFace,ScoutLabel,view.x*712/1000-60,caption-9,100,186,208)
+  hudImage(selection,x,y+rowCenter(choice)-23)
+  for row in 0 ..< 6:
+    if row == Resume and page != Suspended: continue
+    let mid = y+rowCenter(row)
+    if row == choice:
+      hudLabel(BoldFace,rowTitle(row),x+23,mid-11,4,17,26)
+      if row != Level: hudLabel(BodyFace,Next,x+338,mid-9,4,17,26)
+    else:
+      hudLabel(BoldFace,rowTitle(row),x+23,mid-11,181,213,223)
+    if row == Level:
+      levelText(Prev,x+199,mid-9)
+      if setting == 0: levelText(EasyLabel,x+254,mid-9)
+      elif setting == 1: levelText(StandardLabel,x+239,mid-9)
+      else: levelText(HardLabel,x+254,mid-9)
+      levelText(Next,x+338,mid-9)
+  hudLabel(BodyFace,hint(),x,y+595,201,219,230)
+  if pad: hudLabel(BodyFace,PadHelp,x,y+653,74,193,217)
+  else: hudLabel(BodyFace,KeyHelp,x,y+653,74,193,217)
+
+proc drawCockpit(pad: bool, frozen: bool) =
+  let view = viewportSize()
+  if view.x <= 0 or view.x > 32000 or view.y <= 0 or view.y > 32000: return
+  if pad: hudLabel(BodyFace,PadMenu,view.x-112,18,97,193,207)
+  else: hudLabel(BodyFace,KeyMenu,view.x-112,18,97,193,207)
+  if frozen: hudLabel(BodyFace,PausedTitle,view.x/2-76,21,120,225,255)
+  if mission == Combat:
+    if health <= 3: hudLabel(BodyFace,HullLabel,20,47,255,67,33)
+    else: hudLabel(BodyFace,HullLabel,20,47,98,238,255)
+  elif mission == Practice:
+    hudLabel(BodyFace,PracticeLabel,20,47,98,238,255)
+  else:
+    let mid = view.x/2
+    let y = view.y-55
+    if lesson == 0: hudLabel(BodyFace,ThrustHelp,mid-166,y,220,238,255)
+    elif lesson == 1: hudLabel(BodyFace,CoastHelp,mid-148,y,220,238,255)
+    elif lesson == 2: hudLabel(BodyFace,AimHelp,mid-227,y,220,238,255)
+    else: hudLabel(BodyFace,DoneHelp,mid-170,y,220,238,255)

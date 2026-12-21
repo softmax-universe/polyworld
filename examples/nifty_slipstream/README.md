@@ -15,6 +15,11 @@ Click a row, or use the arrow keys and **Enter**. On a controller, use
 the left stick or D-pad and **A**. Open the menu during flight with
 **Esc** or **Start**. Choose **Resume** to continue where you left off.
 
+The menu fits the window automatically. **Ctrl + minus** shrinks the UI,
+**Ctrl + plus** grows it back, and **Ctrl + 0** restores the fitted size.
+Use **Command** on macOS. These shortcuts also work during flight. The
+wheel and D-pad zoom the flight camera separately.
+
 - **New Game** starts combat. Three cruisers fly in and lock onto a point
   marked by a dashed red line. Change course to dodge the incoming shot.
   Five hits destroy a cruiser and repair one of your nine hull segments.
@@ -148,16 +153,27 @@ uses the same Nifty model code as the player.
 nim c -r --nimcache:tmp/cache_slipstream_bake -o:tmp/slipstream_bake examples/nifty_slipstream/bake_relief.nim
 ```
 
-To change the wordmark or labels, edit [bake_type.nim](bake_type.nim).
-It uses the repository's IBM Plex Sans font and packs coverage into three
-channels of `game/type.png`. Rebuild the texture from the repository root.
+## Editing the menu
 
-```sh
-nim c -r --nimcache:tmp/cache_slipstream_type -o:tmp/slipstream_type examples/nifty_slipstream/bake_type.nim
-```
+Edit the [wordmark](game/slipstream.svg), [selection bar](game/selection.svg)
+or [labels](game/lettering.nifty) directly. Silky rasterizes the SVG paths
+and Rubik glyphs at the current framebuffer scale. [Menu input](game/menu.nifty)
+uses the same logical coordinates as the overlay. The sky shader draws the
+instrument rings and lighting behind it. Rebuild the Nifty player when
+updating from the earlier bitmap version to pick up the new Silky bindings.
+
+## Tests
 
 Run the native and interpreted scene tests with
 
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_slipstream -o:tmp/test_nifty_slipstream tests/test_nifty_slipstream.nim
+```
+
+The OpenGL test checks pixel alignment and atlas refreshes across zoom
+changes, portrait windows and high-DPI framebuffers. Add
+`-d:slipstreamScreenshots` to save the frames in `tmp/livetest/slipstream`.
+
+```sh
+nim c -r --nimcache:tmp/cache_slipstream_gl_test -o:tmp/test_slipstream_gl tests/test_nifty_slipstream_gl.nim
 ```

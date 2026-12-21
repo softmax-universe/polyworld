@@ -1,6 +1,4 @@
 import patrol
-import polyworld_materials
-import vmath
 import paddy
 import windy
 import pixie
@@ -39,34 +37,23 @@ proc showMenu(kind: Page) =
 proc menuKey(): bool =
   return buttonPressed(KeyEscape) or gamepadPressed(firstGamepad(),GamepadStart)
 
-# Share the actual canvas and menu origin with the shader. In portrait
-# the ship flies above the controls and the menu is centred below it.
+# The player supplies both the pointer and viewport in Silky units.
 var stacked: bool
-var layout: UniformVec4
-var scale: 1 .. 1000000
-var originX: -1000000 .. 1000000
-var originY: -1000000 .. 1000000
+var originX: -32000 .. 32000
+var originY: -32000 .. 32000
+
+func rowCenter(row: Choice): 252 .. 522 =
+  return 252+row*54
 
 proc resizeDeck() =
   let view = viewportSize()
   if view.x < 1 or view.y < 1 or view.x > 32000 or view.y > 32000: return
   stacked = view.x*10 < view.y*11
-  var factor = view.y*10000/720
-  if view.x*720 < view.y*1040: factor = view.x*10000/1040
+  originX = view.x*7/100
+  originY = view.y/2-360
   if stacked:
-    factor = view.y*10000/1100
-    if view.x*1100 < view.y*520: factor = view.x*10000/520
-  if factor < 1 or factor > 1000000: return
-  scale = factor
-  let width = view.x*10000/scale
-  let height = view.y*10000/scale
-  if width > 1000000 or height > 1000000: return
-  originX = width*7/100
-  originY = height/2-360
-  if stacked:
-    originX = width/2-224
-    originY = height/2-145
-  layout = vec4(float64(width),float64(height),float64(originX),float64(originY))
+    originX = view.x/2-224
+    originY = view.y/2-145
 
 proc menuInput(): int =
   if dtMilli >= 0 and dtMilli <= 1000: menuClock = (menuClock+dtMilli)%3600000
@@ -101,10 +88,10 @@ proc menuInput(): int =
     else: choice = first
   elif moved or click:
     if pointerX >= 0 and pointerX <= 32000 and pointerY >= 0 and pointerY <= 32000:
-      let x = pointerX*10000/scale-originX
-      let y = pointerY*10000/scale-originY
+      let x = pointerX-originX
+      let y = pointerY-originY
       for i in 0 ..< 6:
-        let delta = y-252-i*54
+        let delta = y-rowCenter(i)
         if i >= first and x >= 0 and x < 370 and delta >= -24 and delta <= 24:
           choice = i
           selected = click

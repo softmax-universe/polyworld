@@ -151,6 +151,22 @@ func mask(button: GamepadButton): uint64 =
   1'u64 shl button.ord
 
 proc checkDeck(vm: NiftyVm) =
+  var
+    captions: seq[string]
+    art: seq[string]
+  vm.graph.overlayLabel = proc(font, label: string, x, y: int, r, g, b: uint8) =
+    captions.add label
+  vm.graph.overlayImage = proc(name: string, x, y: int) = art.add name
+  defer:
+    vm.graph.overlayLabel = nil
+    vm.graph.overlayImage = nil
+  template viewport(w, h: int) =
+    let size = ivec2(w.int32, h.int32)
+    vm.graphics.viewport = (size.vec2 / vm.graph.hud.fitScale(size)).ivec2
+  template point(x, y, w, h: int) =
+    let scale = vm.graph.hud.fitScale(ivec2(w.int32, h.int32))
+    vm.graph.pointerX = int(x.float32 / scale)
+    vm.graph.pointerY = int(y.float32 / scale)
   template stat(name: string): untyped = vm.uniform(Sky,name).integer
   template data(name: string): untyped = vm.uniform(Sky,name).numbers
   template key(button: untyped) =
@@ -158,11 +174,16 @@ proc checkDeck(vm: NiftyVm) =
   template press(button: GamepadButton) =
     vm.step(FrameInput(dtMilli: 16, gamepads: @[Gamepad(id: 0, pressed: mask(button))]))
   vm.step(FrameInput(dtMilli: 32))
-  doAssert stat("page") == 1 and stat("choice") == 1 and stat("setting") == 1
+  doAssert stat("page") == 1 and stat("choice") == 1 and "Standard" in captions
+  doAssert "NEW GAME" in captions and "FLIGHT TUTORIAL" in captions
+  doAssert vm.graph.hud.vectors.len == 2 and art.len == 2 and art[0] != art[1]
+  doAssert vm.graph.hud.fitScale(ivec2(2560,1440)) == 2
+  doAssert vm.graph.hud.fitScale(ivec2(1280,720), 0.625'f) == 0.625'f
   doAssert vm.scene.commands.len == 6
   press(GamepadDown)
+  captions.setLen(0)
   press(GamepadRight)
-  doAssert stat("setting") == 2
+  doAssert "Hard" in captions and "Standard" notin captions
   press(GamepadUp)
   press(GamepadA)
   doAssert stat("page") == 0 and stat("mission") == 0
@@ -205,7 +226,7 @@ proc checkDeck(vm: NiftyVm) =
   key(KeyDown)
   key(KeyDown)
   key(KeyRight)
-  doAssert stat("setting") == 0
+  doAssert "Easy" in captions
   key(KeyDown)
   key(KeyEnter)
   doAssert stat("mission") == 1 and stat("health") == 9
@@ -216,10 +237,9 @@ proc checkDeck(vm: NiftyVm) =
 
   # Click the tutorial at 4:3. Holding the mouse across the transition
   # must not consume any ammo.
-  vm.graphics.viewport = ivec2(960,720)
+  viewport(960,720)
   key(KeyEscape)
-  vm.graph.pointerX = 134
-  vm.graph.pointerY = 460
+  point(134,460,960,720)
   key(MouseLeft)
   doAssert stat("page") == 0 and stat("mission") == 2
   vm.step(FrameInput(dtMilli: 500, down: {KeyUp,MouseLeft}))
@@ -238,13 +258,13 @@ proc checkDeck(vm: NiftyVm) =
     doAssert stat("health") == 9
   doAssert stat("lesson") == 3 and stat("kills") == 3
   # Stacked portrait layout. Change the setting, then select New Game.
-  vm.graphics.viewport = ivec2(480,720)
+  viewport(480,720)
   key(KeyEscape)
-  vm.graph.pointerX = 310
-  vm.graph.pointerY = 501
+  captions.setLen(0)
+  point(310,501,480,720)
   key(MouseLeft)
-  doAssert stat("setting") == 1 and stat("choice") == 2
-  vm.graph.pointerY = 466
+  doAssert "Standard" in captions and stat("choice") == 2
+  point(310,466,480,720)
   key(MouseLeft)
   doAssert stat("page") == 0 and stat("mission") == 0 and stat("kills") == 0
   doAssert data("feed")[0] == 1
@@ -469,7 +489,7 @@ proc exercise(interpreted: bool) =
     flight = vm.scene.camera
     scout = vm.scene.commands[1].geometryId
     pose = vm.scene.commands[1].matrixWorld
-  doAssert lib.textures.len == 2 and lib.geometries.len == 6
+  doAssert lib.textures.len == 1 and lib.geometries.len == 6
   doAssert vm.scene.commands.len == 6 and flight.configured
   doAssert vm.scene.commands[Port].geometryId == vm.scene.commands[Starboard].geometryId
   doAssert vm.uniform(1, "throttle").numbers[0] == 1

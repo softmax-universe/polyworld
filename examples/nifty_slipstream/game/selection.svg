@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="370" height="46" viewBox="0 0 370 46">
+  <linearGradient id="beam" x1="4" y1="0" x2="370" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#48e6fc"/>
+    <stop offset="1" stop-color="#38b9d4"/>
+  </linearGradient>
+  <path fill="url(#beam)" d="M0 0H370V32L356 46H0Z"/>
+  <path fill="#defaff" d="M0 0H4V46H0Z"/>
+</svg>

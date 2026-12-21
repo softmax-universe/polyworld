@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="466" height="48" viewBox="0 0 466 48">
+  <linearGradient id="ice" x1="0" y1="6" x2="0" y2="48" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#e1f5ff"/>
+    <stop offset="1" stop-color="#a4eeff"/>
+  </linearGradient>
+  <g fill="url(#ice)" transform="matrix(1 0 -0.215 1 10.32 0)">
+    <path d="M41 0V9H11V19H35L41 25V41L34 48H1V39H31V28H7L1 22V7L8 0Z"/>
+    <path d="M48 0H58V39H87V48H48Z M93 0H103V48H93Z"/>
+    <path d="M110 0H143L150 7V24L143 31H120V48H110Z M120 9V22H140V9Z"/>
+    <path d="M197 0V9H167V19H191L197 25V41L190 48H157V39H187V28H163L157 22V7L164 0Z"/>
+    <path d="M204 0H245V9H229V48H219V9H204Z"/>
+    <path d="M251 0H284L291 7V24L284 31H280L293 48H281L270 31H261V48H251Z M261 9V22H281V9Z"/>
+    <path d="M302 0H341V9H312V19H336V28H312V39H341V48H302Z"/>
+    <path d="M347 48L363 0H379L395 48H384L381 39H361L358 48Z M371 8L364 30H378Z"/>
+    <path d="M401 48V0H414L426 23L438 0H451V48H441V15L430 36H422L411 15V48Z"/>
+  </g>
+</svg>

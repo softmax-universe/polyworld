@@ -506,27 +506,24 @@ shader space:
       if value < 1.0 and slot < cells-1.0: ink = ink*0.35
     return vec3(1.0,0.36,0.15)*icon+vec3(0.67,0.88,1.0)*ink
 
-  # The title and lettering share one atlas. Y is the row centre.
-  func label(atlas: Sampler2D, q: Vec2, row: int): float32 =
-    if q.x < 0.0 or q.x > 510.0 or abs(q.y) > 15.5: return 0.0
-    let texel = texture(atlas,vec2(q.x/512.0,(mod(float32(row),11.0)+0.5+q.y/32.0)/11.0))
-    if row >= 22: return texel.b
-    if row >= 11: return texel.g
-    return texel.r
-
+  # The animated instrument lighting stays in the sky pass. Silky draws
+  # the SVG wordmark, selection and live labels on the same logical grid.
   func stroke(d: float32): float32 =
     return 1.0-smoothstep(0.18,1.14,abs(d))
 
-  func hangar(base: Vec3, atlas: Sampler2D, pixel: Vec2, deck: Vec4,
-              page: int, choice: int, setting: int, pad: bool, time: float32, kills: int): Vec3 =
+  func hangar(base: Vec3, pixel: Vec2, deck: Vec4, page: int, choice: int,
+              time: float32, kills: int): Vec3 =
     let cyan = vec3(0.29,0.9,1.0)
-    let white = vec3(0.88,0.96,1.0)
     let gold = vec3(1.0,0.63,0.23)
-    let ink = vec3(0.015,0.068,0.101)
     let p = pixel-deck.zw
     let stacked = deck.x < deck.y*1.1
     var q = pixel-deck.xy*vec2(0.712,0.5)
     if stacked: q = pixel-deck.xy*vec2(0.5,0.195)
+    # The scope belongs to the ship. Its diameter tracks camera framing
+    # while the left-hand controls can be zoomed independently.
+    let reference = (if stacked: vec2(520.0,1100.0) else: vec2(1040.0,720.0))
+    let fit = deck.xy/reference
+    q = q/min(fit.x,fit.y)
     let r = length(q)
     let angle = atan2(q.y,q.x)
     let arc = abs(fract(0.5+angle*1.90986+time*0.013)-0.5)
@@ -541,46 +538,25 @@ shader space:
     var shade = smoothstep(316.0,568.0,p.x)
     if stacked: shade = 1.0-smoothstep(-52.0,155.0,p.y)
     field = mix(vec3(0.009,0.032,0.066)+field*0.27,field,shade)
-    if not stacked: field = field+vec3(0.34,0.66,0.74)*label(atlas,q-vec2(-58.0,303.0),30)
     let tint = (if page == 3: vec3(1.0,0.34,0.16) else: cyan)
     if p.x >= 0.0 and p.x < 37.0 and abs(p.y-79.0) < 7.0:
       let stripe = (p.x+(p.y-79.0)*0.46-3.5)/10.0
       if stripe >= 0.0 and stripe < 3.0 and fract(stripe) < 0.63:
         field = tint*(0.5+floor(stripe)*0.25)
-    field = field+tint*label(atlas,p-vec2(45.0,79.0),9+page)
     if page == 3: field = field+score((p-vec2(211.0,79.0))/14.0,kills)
-    let logo = label(atlas,(p-vec2(0.0,149.0))*vec2(1.0,0.5),0)
-    field = mix(field,mix(white,cyan,0.41*smoothstep(135.0,174.0,p.y)),logo)
     let row = int(floor((p.y-225.0)/54.0))
-    if row >= 0 and row <= 5 and (row != 0 or page == 2):
-      let y = p.y-252.0-float32(row)*54.0
-      let edge = p.x+max(0.0,y-9.0)
-      let active = row == choice
-      var colour = vec3(0.71,0.83,0.87)
-      if active:
-        let d = max(abs(y)-23.0,max(-p.x,edge-370.0))
-        field = mix(field,cyan*(0.96-0.22*p.x/370.0),1.0-smoothstep(-0.5,0.5,d))
-        field = field+cyan*(0.135*exp(-0.071*abs(d))*(1.0-smoothstep(23.0,27.0,abs(y))))
-        colour = ink
-        if abs(y) < 7.0 and row != 2:
-          field = mix(field,ink,stroke(p.x-345.0+abs(y)))
-      elif p.x > 0.0 and p.x < 370.0:
-        field = field+cyan*0.12*stroke(y-24.0)
-      if p.x >= 0.0 and p.x < 4.0 and abs(y) < 23.0:
-        field = (if active: white else: vec3(0.084,0.23,0.29))
-      let id = (if page == 3 and row == 1: 27 else: row+1)
-      field = mix(field,colour,label(atlas,vec2(p.x-23.0,y),id))
-      if row == 2:
-        let value = (if active: ink else: gold)
-        let pos = (if setting == 1: 236.0 else: 251.0)
-        field = mix(field,value,label(atlas,vec2(p.x-pos,y),7+setting))
-        if abs(y) < 6.0:
-          field = mix(field,value,stroke(abs(p.x-272.0)-68.0+abs(y)))
-    if p.x > 0.0 and p.x < 370.0:
-      field = field+cyan*stroke(p.y-579.0)*(if p.x < 42.0: 0.84 else: 0.18)
-    let hint = (if page == 2 and choice == 2: 31 else: 15+choice)
-    field = field+white*0.86*label(atlas,p-vec2(0.0,604.0),hint)
-    field = field+cyan*0.78*label(atlas,p-vec2(0.0,662.0),(if pad: 14 else: 13))
+    let y = p.y-252.0-float32(choice)*54.0
+    let d = max(abs(y)-23.0,max(-p.x,p.x+max(0.0,y-9.0)-370.0))
+    field = field+cyan*(0.14*exp(-0.071*abs(d)))
+    let pixelHeight = fwidth(pixel.y)
+    let rule = max(1.0,floor(1.0/pixelHeight+0.5))*pixelHeight
+    if p.x >= 0.0 and p.x < 370.0:
+      if row >= 0 and row <= 5 and (row != 0 or page == 2) and row != choice:
+        let off = p.y-252.0-float32(row)*54.0
+        if p.x < 4.0 and abs(off) < 23.0: field = vec3(0.084,0.23,0.29)
+        if off >= 23.0 and off < 23.0+rule: field = field+cyan*0.17
+      if p.y >= 579.0 and p.y < 579.0+rule:
+        field = field+cyan*(if p.x < 42.0: 0.84 else: 0.18)
     return field
 
   func targetLight(q: Vec2, foe: Vec4, time: float32): Vec3 =
@@ -608,35 +584,31 @@ shader space:
     let core = 1.0-smoothstep(0.046,0.136,r)
     return tail*(red*(1.61*exp(-r*3.2)+0.5*exp(-r*1.55))+vec3(1.0,0.79,0.42)*core)
 
-  func cockpit(base: Vec3, atlas: Sampler2D, p: Vec2, canvas: Vec2, mission: int,
-               hp: int, lesson: int, pad: bool, flash: float32, time: float32): Vec3 =
+  func cockpit(base: Vec3, p: Vec2, canvas: Vec2, mission: int,
+               hp: int, lesson: int, flash: float32): Vec3 =
     let cyan = vec3(0.38,0.93,1.0)
     let alert = vec3(1.0,0.21,0.09)
-    var field = base+cyan*0.73*label(atlas,p-vec2(canvas.x-112.0,27.0),(if pad: 28 else: 29))
+    var field = base
     if mission == 0:
       let q = p-vec2(20.0,56.0)
       let tint = (if hp <= 3: alert else: cyan)
-      field = field+tint*label(atlas,q,21)
       let f = (q.x-62.0+q.y*0.24)/14.0
       if f >= 0.0 and f < 9.0 and abs(q.y) < 4.5:
         let power = (if f < float32(hp): 1.0 else: 0.14)
         field = field+tint*power*(1.0-smoothstep(0.78,0.89,fract(f)))
       let edge = abs(2.0*p/canvas-1.0)
       field = field+alert*flash*pow(max(edge.x,edge.y),5.0)*0.78
-    elif mission == 1:
-      field = field+cyan*label(atlas,p-vec2(21.0,56.0),22)
-    else:
+    elif mission == 2:
       let q = p-vec2(canvas.x*0.5,canvas.y-46.0)
       let w = (if lesson == 2: 227.0 else: 177.0)
       if abs(q.x) < w+17.0 and abs(q.y) < 23.0:
         field = field*0.21+vec3(0.021,0.091,0.14)
         field = field+cyan*stroke(q.y-22.0)*0.37
-        field = field+vec3(0.84,0.93,1.0)*label(atlas,q+vec2(w,0.0),23+lesson)
     return field
 
   proc fragment(ray: Vec3, eye: Vec3, screen: Vec2, time: Uniform[float32], projectionMatrix: Uniform[Mat4],
-                deck: Uniform[Vec4], atlas: Uniform[Sampler2D], page: Uniform[int], choice: Uniform[int], setting: Uniform[int],
-                frozen: Uniform[bool], usingPad: Uniform[bool], mission: Uniform[int], lesson: Uniform[int],
+                deck: Uniform[Vec4], page: Uniform[int], choice: Uniform[int],
+                mission: Uniform[int], lesson: Uniform[int],
                 health: Uniform[int], impact: Uniform[float32], wreck: Uniform[float32],
                 shot0: Uniform[Vec4], shot1: Uniform[Vec4], shot2: Uniform[Vec4],
                 mode: Uniform[int], clay: Uniform[bool], turn: Uniform[float32], heading: Uniform[Vec2],
@@ -657,8 +629,7 @@ shader space:
     gl_FragDepth = clip.z/clip.w*0.5+0.5
     let uv = vec2(screen.x*projectionMatrix[1][1]/projectionMatrix[0][0],screen.y)
     let hit = eye.xz - ray.xz*(eye.y/min(ray.y,-0.0001))
-    let aspect = projectionMatrix[1][1]/projectionMatrix[0][0]
-    let canvas = vec2(aspect,1.0)*max(720.0,1040.0/aspect)
+    let canvas = max(vec2(1.0),deck.xy)
     let pixel = vec2(1.0+screen.x,1.0-screen.y)*0.5*canvas
     var field = nebula(uv,drift,time)
     if (mode == 0 or mode == 1 or (mode == 5 and health > 0)) and not clay:
@@ -686,7 +657,7 @@ shader space:
       let fire = vec3(1.34,2.26,2.79)*cone*p0.z*flicker
       field = field+smoke(q,track,time)+halo+fire+jets(eye,v,centers.xy,heading,bank,turn,lateral,false,time)
     if mode == 0:
-      field = hangar(field,atlas,pixel*deck.xy/canvas,deck,page,choice,setting,usingPad,time,kills)
+      field = hangar(field,pixel,deck,page,choice,time,kills)
     if mode == 2 and not clay:
       field = field+reticle(hit-centers.xy,false,time,feed)
       field = field+reticle(hit-centers.zw,true,time,feed)
@@ -726,8 +697,7 @@ shader space:
     if mode == 2 or (cursor.y > 0.1 and (mode != 5 or health > 0)):
       field = field+sights(eye,normalize(ray),mount,feed)
       field = marker(field,eye,normalize(ray),cursor,feed)
-    if mode == 5: field = cockpit(field,atlas,pixel,canvas,mission,health,lesson,usingPad,impact,time)
-    if mode == 5 and frozen: field = field+vec3(0.47,0.88,1.0)*label(atlas,pixel-vec2(canvas.x*0.5-74.0,30.0),11)
+    if mode == 5: field = cockpit(field,pixel,canvas,mission,health,lesson,impact)
     if clay: field = vec3(0.075,0.094,0.144)+0.043*exp(-dot(uv,uv))
     let grain = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(0.06711,0.005837))))-0.5
     color = vec4(field+0.009*grain,1.0)

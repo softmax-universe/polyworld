@@ -13,14 +13,20 @@ const PivotHeight = 830
 const BoreHeight = 137
 const MountZ = 180
 const BoreX = 161
+# Millimetres per ms. The shader uses the same speed in metres per second.
+const ShotSpeed = 40
 
-type Scalar = -180000 .. 180000
+type Scalar = -1000000 .. 1000000
 type Bearing = -3141 .. 3141
 type Interval = 0 .. 1000
 
 object Round =
-  origin: UniformVec3
-  path: UniformVec4
+  x: Scalar
+  y: Scalar
+  z: Scalar
+  dx: -1000 .. 1000
+  dz: -1000 .. 1000
+  hit: 0 .. 40000
   age: Interval
 
 object Cannon =
@@ -45,8 +51,8 @@ object Cannon =
   pz: Scalar
 
 func limit(n: int): Scalar =
-  if n < -180000: return -180000
-  if n > 180000: return 180000
+  if n < -1000000: return -1000000
+  if n > 1000000: return 1000000
   return n
 
 func wave(a: int): -1000 .. 1000 =
@@ -54,8 +60,8 @@ func wave(a: int): -1000 .. 1000 =
   if s >= -1000 and s <= 1000: return s
   return 0
 
-func wrap(a: -360000 .. 360000): Bearing =
-  return (a+60*6283+3141)%6283-3141
+func wrap(a: -2000000 .. 2000000): Bearing =
+  return (a+320*6283+3141)%6283-3141
 
 func metres(a: int): float64 =
   return float64(a)*0.001
@@ -72,7 +78,7 @@ proc reset(g: var Cannon, automatic: bool) =
   g.reload = 0
   for i in 0 ..< Capacity:
     g.shots[i].age = 1000
-    g.shots[i].path = vec4(0.0,0.0,0.0,0.0)
+    g.shots[i].hit = 0
 
 proc install(g: var Cannon, ship: Node, mat: ShaderMaterial[AlloyUniforms]) =
   g.gimbal = newGroup()
@@ -88,8 +94,16 @@ proc install(g: var Cannon, ship: Node, mat: ShaderMaterial[AlloyUniforms]) =
   g.mount.add(g.cassette)
   g.reset(false)
 
-# Approximate the cruiser's silhouette with tapered cross sections. Only the
-# first crossing ignites a spark shower. A missed tracer keeps going.
+# Both the demonstration and the live patrol test the tapered outline
+# of the same cruiser mesh in its local coordinates.
+func insideCruiser(x: Scalar, z: Scalar): bool =
+  if z <= -4090 or z >= 3490: return false
+  var half = 2110
+  if z < 880: half = 2110+(z-880)*349/1000
+  if z >= 880: half = 2110-(z-880)*316/1000
+  return x > -half and x < half
+
+# Only the stationary demonstration predicts the whole path on firing.
 func intercept(x: Scalar, z: Scalar, dx: Scalar, dz: Scalar,
                target: Node): 0 .. 25000 =
   let pos = target.position
@@ -104,11 +118,7 @@ func intercept(x: Scalar, z: Scalar, dx: Scalar, dz: Scalar,
     let v = z0+dz*distance/1000
     let localX = (u*c-v*s)/1430
     let localZ = (v*c+u*s)/1430
-    if localZ > -4090 and localZ < 3490:
-      var half = 2110
-      if localZ < 880: half = 2110+(localZ-880)*349/1000
-      if localZ >= 880: half = 2110-(localZ-880)*316/1000
-      if localX > -half and localX < half: return distance
+    if insideCruiser(limit(localX),limit(localZ)): return distance
   return 0
 
 # Keep the shot in world space after it leaves the barrel. A new aim,
@@ -123,9 +133,7 @@ proc fire(g: var Cannon, yaw: Scalar, target: Node) =
   let oz = limit(g.pz+(dz*Muzzle+x*dx)/1000)
   var hit: 0 .. 25000 = 0
   if target.visible: hit = intercept(ox,oz,dx,dz,target)
-  g.shots[slot].origin = vec3(metres(ox),metres(g.py),metres(oz))
-  g.shots[slot].path = vec4(metres(dx),0.0,metres(dz),metres(hit))
-  g.shots[slot].age = 0
+  g.shots[slot] = Round(ox,g.py,oz,dx,dz,hit,0)
   if g.loaded > 0: g.loaded = g.loaded-1
   g.wait = Spacing
   g.queued = false
@@ -220,7 +228,10 @@ proc aim(g: var Cannon, ship: Node, target: Node, camera: PerspectiveCamera,
     g.fire(yaw,target)
 
 func pulse(round: Round): UniformVec4 =
-  return vec4(round.origin.x,round.origin.y,round.origin.z,metres(round.age))
+  return vec4(metres(round.x),metres(round.y),metres(round.z),metres(round.age))
+
+func path(round: Round): UniformVec4 =
+  return vec4(metres(round.dx),0.0,metres(round.dz),metres(round.hit))
 
 proc bindShots(g: Cannon, mat: ShaderMaterial[$T]) =
   mat.uniforms.a0 = pulse(g.shots[0])
@@ -229,11 +240,11 @@ proc bindShots(g: Cannon, mat: ShaderMaterial[$T]) =
   mat.uniforms.a3 = pulse(g.shots[3])
   mat.uniforms.a4 = pulse(g.shots[4])
   mat.uniforms.a5 = pulse(g.shots[5])
-  mat.uniforms.b0 = g.shots[0].path
-  mat.uniforms.b1 = g.shots[1].path
-  mat.uniforms.b2 = g.shots[2].path
-  mat.uniforms.b3 = g.shots[3].path
-  mat.uniforms.b4 = g.shots[4].path
-  mat.uniforms.b5 = g.shots[5].path
+  mat.uniforms.b0 = path(g.shots[0])
+  mat.uniforms.b1 = path(g.shots[1])
+  mat.uniforms.b2 = path(g.shots[2])
+  mat.uniforms.b3 = path(g.shots[3])
+  mat.uniforms.b4 = path(g.shots[4])
+  mat.uniforms.b5 = path(g.shots[5])
   mat.uniforms.cursor = g.cursor
   mat.uniforms.feed = vec2(float64(g.loaded)/float64(Capacity),float64(g.reload)/float64(ReloadTime))

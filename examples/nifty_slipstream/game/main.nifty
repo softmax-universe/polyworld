@@ -1,5 +1,7 @@
 import shipyard
 import battery
+import patrol
+import polyworld_particles
 import polyworld_scene
 import polyworld_materials
 import vmath
@@ -10,6 +12,7 @@ const Flight = 1
 const Contact = 2
 const ScoutView = 3
 const CruiserView = 4
+const Play = 5
 const Period = 12000
 type Phase = 0 .. Period-1
 type Angle = -4000 .. 4000
@@ -24,7 +27,8 @@ var gunmetal: ShaderMaterial[AlloyUniforms]
 var gun: Cannon
 var scout: Node
 var capital: Node
-var mode: 0 .. CruiserView
+var ships: array[Raiders,Node]
+var mode: 0 .. Play
 var elapsed: 0 .. 3599999
 var viewTime: 0 .. 3599999
 var drift: UniformVec2
@@ -32,7 +36,7 @@ var paused: bool
 var clay: bool
 var orbit: -6283 .. 6283
 var pitch: -450 .. 300
-var zoom: -5000 .. 12000
+var zoom: -23000 .. 26000
 
 func lerp(a: Angle, b: Angle, t: int): Angle =
   if t <= 0: return a
@@ -63,8 +67,8 @@ func engine(t: Phase): Thrust =
   if v >= 0 and v <= 1000: return v
   return 0
 
-proc wake(t: Phase) =
-  var knots: array[9, UniformVec3]
+proc wake(t: Phase): array[9, UniformVec3] =
+  var knots: array[9,UniformVec3]
   var x = 0.0
   var z = 0.0
   for i in 0 ..< 9:
@@ -78,6 +82,9 @@ proc wake(t: Phase) =
     let step = 0.38 + power*0.51
     x = x + dx*step
     z = z + dz*step
+  return knots
+
+proc bindTrail(knots: array[9,UniformVec3]) =
   sky.uniforms.p0 = knots[0]
   sky.uniforms.p1 = knots[1]
   sky.uniforms.p2 = knots[2]
@@ -105,7 +112,8 @@ proc setup() =
   white.uniforms.relief = heights
   white.uniforms.heavy = true
   scout = newMesh(hull(false),blue)
-  capital = newMesh(hull(true),white)
+  let cruiserHull = hull(true)
+  capital = newMesh(cruiserHull,white)
   capital.scale = Vec3(1430,1430,1430)
   scene.root.add(scout)
   scene.root.add(capital)
@@ -113,17 +121,32 @@ proc setup() =
   gunmetal.uniforms.relief = heights
   gunmetal.uniforms.moving = true
   gun.install(scout,gunmetal)
-  mode = Flight
+  for i in 0 ..< Raiders:
+    ships[i] = newMesh(cruiserHull,white)
+    ships[i].scale = Vec3(Size,Size,Size)
+    scene.root.add(ships[i])
+  mode = Play
+  launch()
 
 proc controls() =
   if buttonPressed(KeySpace): paused = not paused
-  if buttonPressed(KeyC): clay = not clay
-  if buttonPressed(Key1) or buttonPressed(Key2) or buttonPressed(Key3) or buttonPressed(Key4):
-    if buttonPressed(Key1): mode = Flight
+  if buttonPressed(KeyC):
+    clay = not clay
+    if clay: discard clearEffects()
+  if buttonPressed(Key1) or buttonPressed(Key2) or buttonPressed(Key3) or buttonPressed(Key4) or buttonPressed(Key5):
+    if buttonPressed(Key1):
+      mode = Flight
+      elapsed = 0
+      drift = vec2(0.0,0.0)
     if buttonPressed(Key2): mode = Contact
     if buttonPressed(Key3): mode = ScoutView
     if buttonPressed(Key4): mode = CruiserView
+    if buttonPressed(Key5): mode = Play
+    discard clearEffects()
     gun.reset(mode == Contact)
+    if mode == Play:
+      launch()
+      paused = false
     viewTime = 0
     orbit = 0
     pitch = 0
@@ -133,21 +156,27 @@ proc controls() =
     if not paused:
       elapsed = (elapsed+dt)%3600000
       viewTime = (viewTime+dt)%3600000
+      if mode == Play: gun.advance(dt,not clay)
       if mode == Flight:
         let t = elapsed%Period
         let yaw = heading(t)
         let step = float64(dt)*(0.46+0.0013*float64(engine(t)))*0.000001
         drift = vec2(drift.x-step*float64(wave(yaw)),drift.y+step*float64(wave(yaw+1571)))
-    if buttonDown(KeyLeft): orbit = (orbit+6283-dt)%6283
-    if buttonDown(KeyRight): orbit = (orbit+dt)%6283
-    let up = pitch+dt
-    let down = pitch-dt
-    if buttonDown(KeyUp) and up <= 300: pitch = up
-    if buttonDown(KeyDown) and down >= -450: pitch = down
+    if mode != Play:
+      if buttonDown(KeyLeft): orbit = (orbit+6283-dt)%6283
+      if buttonDown(KeyRight): orbit = (orbit+dt)%6283
+      let up = pitch+dt
+      let down = pitch-dt
+      if buttonDown(KeyUp) and up <= 300: pitch = up
+      if buttonDown(KeyDown) and down >= -450: pitch = down
   let scroll = mouseScrollMilli
   if scroll >= -12000 and scroll <= 12000:
-    let next = zoom-scroll*3/4
-    if next >= -5000 and next <= 12000: zoom = next
+    var next = zoom-scroll*3/4
+    if mode == Play: next = zoom-scroll*3
+    if mode != Play and next < -5000: next = -5000
+    if next < -23000: zoom = -23000
+    elif next > 26000: zoom = 26000
+    else: zoom = next
 
 proc animate() =
   let t = elapsed%Period
@@ -161,10 +190,37 @@ proc animate() =
   var elevation = 978+pitch
   var azimuth = orbit
   var distance = 22400+zoom
-  var target: -200 .. 810 = 810
+  var target: Scalar = 810
+  var focusX: Scalar = 0
   scout.position = Vec3(0,0,0)
   scout.visible = mode != CruiserView
   capital.visible = mode == Contact or mode == CruiserView
+  for i in 0 ..< Raiders:
+    ships[i].visible = mode == Play and fleet[i].hp > 0
+    if ships[i].visible:
+      ships[i].position = Vec3(fleet[i].x,0,fleet[i].z)
+      ships[i].rotation = Vec3(0,fleet[i].yaw,-65)
+  sky.uniforms.centers = vec4(0.0,0.0,0.0,0.0)
+  white.uniforms.throttle = 0.0
+  if mode == Play:
+    scout.position = Vec3(pilot.x,0,pilot.z)
+    yaw = pilot.yaw
+    turn = pilot.spin/5
+    torque = pilot.jet*190
+    power = pilot.power
+    distance = 64000+zoom
+    elevation = 1130
+    target = limit(pilot.z+pilot.vz/4)
+    focusX = limit(pilot.x+pilot.vx/4)
+    white.uniforms.throttle = 0.48
+    sky.uniforms.centers = vec4(metres(pilot.x),metres(pilot.z),metres(pilot.vx),metres(pilot.vz))
+    sky.uniforms.foe0 = contact(fleet[0])
+    sky.uniforms.foe1 = contact(fleet[1])
+    sky.uniforms.foe2 = contact(fleet[2])
+    sky.uniforms.kills = kills
+    sky.uniforms.reverse = metres(pilot.reverse)
+    if hudPointerX() > 0 or hudPointerY() > 0: gun.tracking = true
+    bindTrail(wakeTrail)
   if mode == Contact:
     scout.position = Vec3(4170,0,5190)
     capital.position = Vec3(-4070,0,-4960)
@@ -197,15 +253,16 @@ proc animate() =
     distance = distance*5/4
     if viewport.x <= 32000 and viewport.y <= 32000 and viewport.x*4 < viewport.y*3:
       distance = distance*4/3
+  if distance > 98000: distance = 98000
   let arm = distance*wave(elevation+1571)/1000
-  camera.position = Vec3(arm*wave(azimuth)/1000, distance*wave(elevation)/1000,
+  camera.position = Vec3(focusX+arm*wave(azimuth)/1000, distance*wave(elevation)/1000,
                          arm*wave(azimuth+1571)/1000+target)
-  camera.lookAt(0,0,target)
+  camera.lookAt(focusX,0,target)
   let bank = -turn*3/5
   scout.rotation = Vec3(0,yaw,bank)
   gun.stabilize(scout)
   if not paused and dtMilli >= 0 and dtMilli <= 1000 and scout.visible:
-    gun.cycle(dtMilli)
+    if mode != Play: gun.cycle(dtMilli)
     gun.aim(scout,capital,camera,dtMilli,elapsed)
   gun.pose()
   gun.bindShots(sky)
@@ -221,6 +278,7 @@ proc animate() =
   let force = float64(power)*0.001
   sky.uniforms.time = time
   sky.uniforms.drift = drift
+  if mode == Play: sky.uniforms.drift = parallax
   sky.uniforms.mode = mode
   sky.uniforms.clay = clay
   let jet = float64(torque)*0.005
@@ -230,10 +288,13 @@ proc animate() =
   sky.uniforms.heavyYaw = metres(capital.rotation.y)
   blue.uniforms.turn = jet
   white.uniforms.turn = jet
+  if mode == Play: white.uniforms.turn = 0.0
   blue.uniforms.throttle = force
   blue.uniforms.clay = clay
   white.uniforms.clay = clay
-  if mode == Flight: wake(t)
+  if mode == Flight:
+    let knots = wake(t)
+    bindTrail(knots)
 
 thread main() =
   if setupFrame:

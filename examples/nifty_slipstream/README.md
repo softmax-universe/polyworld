@@ -1,10 +1,14 @@
 # Slipstream
 
-Watch a scout bank through its own wake or take control of its twin
-cannon. Press **2** for a firing demonstration. Look for the muzzle
-flashes reflected in the hull, then watch the gun retract as it reloads.
-This desktop OpenGL example builds both ships in Nifty and runs offline
-without an art pack.
+Pilot a scout through an endless patrol. Three cruisers manoeuvre around
+you. Each takes five hits to destroy. Watch the red segments above a hull
+go dark with each hit. When the last one goes out, the ship breaks apart
+and a replacement flies in from outside the formation. The counter in the
+upper left tracks your kills. The cruisers are moving targets and don't
+shoot back.
+
+The example opens in patrol mode. It runs offline in the desktop OpenGL
+player and builds the ships in Nifty without an art pack.
 
 From the Polyworld root, [build the player](../nifty_examples.md) and run
 
@@ -14,23 +18,49 @@ From the Polyworld root, [build the player](../nifty_examples.md) and run
 
 | Control | Effect |
 | --- | --- |
-| **1** | Follow the scout through a 12-second flight loop. Watch the corner jets switch sides as it brakes. |
-| **2** | Track the cruiser and fire repeated six-round bursts. |
-| **3** / **4** | Orbit the scout or the cruiser up close. |
-| **Mouse** | Move to aim in **1** or **3**. Right-click to take over aiming in **2**. |
-| **Left click** | Take control and fire once when aligned. Hold to keep firing across reloads. |
-| **A** | Toggle automatic aiming and fire in **2**. |
+| **Up** | Accelerate along the bow. Release to coast. |
+| **Down** | Apply reverse thrust. Hold it to back up. |
+| **Left / Right** | Turn the hull with the corner thrusters. |
+| **Mouse** | Aim the turret independently of the hull. Lead fast targets. |
+| **Left click** | Fire once when aligned. Hold to keep firing across reloads. |
+| **Mouse wheel** | Zoom in or out. |
 | **E** | Reload a partially spent magazine. An empty magazine reloads automatically. |
 | **C** | Toggle a neutral clay finish and hide the sky and effects. |
-| **Space** | Pause the animation. Camera controls and material changes still work. |
-| **Arrow keys** / **scroll** | Orbit, tilt or zoom. Press a view key to reset the camera and weapon. |
-| **F5** | Restart the flight. |
+| **Space** | Pause or resume flight and weapons. |
+| **5** | Start a fresh patrol and reset the score. |
+
+Try holding **Up** for a second, releasing it and turning left. The ship
+keeps drifting in the old direction. The small cyan arrow points along
+your velocity and moves closer to the range ring as you slow down.
+Turn the bow into the drift and use reverse thrust to brake.
 
 The sight lines follow the barrels. In manual mode a small circle marks
 the point under the mouse. The two lines turn amber while reloading.
 The six segments next to the scout's range ring show rounds left, then
 fill as the magazine slides home. The same lights appear on the gun in
-close-up. Impacts are visual effects and leave the cruiser intact.
+close-up.
+
+## Rendering views
+
+**1** follows the scripted flight loop. **2** demonstrates automatic fire
+against a single indestructible cruiser. Right-click to take over aiming
+or press **A** to toggle automatic fire in this view. **3** and **4** show
+the scout and cruiser up close. In these four views the arrow keys orbit
+and tilt the camera. Press **5** to return to play.
+
+## Simulation
+
+[Patrol](game/patrol.nifty) advances in 10 ms steps. Each step applies
+thrust along the current heading and removes 0.2% of velocity through
+drag. Steering accelerates the hull into a turn and fires the opposite
+diagonal pair to stop the spin. The camera follows the scout with a small
+offset in the direction of travel.
+
+The cruisers steer towards separate moving waypoints. Each live tracer
+tests the rotated hull outline every 40 cm. The first contact stops the
+round. Destruction uses Polyworld's **CombatSparks**, **FireBurst**,
+**HeatEmbers** and **DebrisBurst** effects. The reactor goes first,
+followed by the bow and stern. The replacement enters 1.45 seconds later.
 
 ## How it renders
 
@@ -51,7 +81,7 @@ projected shadow. Muted graphite and pearl finishes pick up colour from
 the sky, the thrusters, the muzzle flashes and the impacts.
 
 [Flight motion](game/main.nifty) samples the nozzle position and engine
-power at nine points over the previous 1.24 seconds. The space shader
+power at nine points over roughly 1.2 seconds. The space shader
 uses those samples to bend and fade the wake independently of the
 current thrust. It projects the wake and tactical rings onto the flight
 plane and draws them with the sky in one full-screen triangle. The
@@ -62,9 +92,8 @@ One pair starts a turn and the other slows it down.
 [Battery](game/battery.nifty) keeps the gun level as the ship banks and
 projects the pointer onto the plane of the barrels. It alternates barrels
 at 155 ms intervals and takes 1.64 seconds to reload. Each tracer keeps
-its original muzzle position and direction in world space. A tapered
-outline of the cruiser gives the approximate distance to impact. The
-sky and hull shaders share the same tracer, flash and spark calculations.
+its original muzzle position and direction in world space. The sky and
+hull shaders share the same tracer, flash and spark calculations.
 
 ## Editing the ships
 

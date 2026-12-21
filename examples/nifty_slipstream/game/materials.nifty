@@ -59,7 +59,7 @@ shaderlib optics:
     let start = origin.xyz-eye
     let d = path.xyz
     let end = start+d*path.w
-    let age = t-path.w/32.0
+    let age = t-path.w/40.0
     let gold = vec3(1.0,0.62,0.127)
     var light = vec3(0.0)
     if t < 0.18:
@@ -70,8 +70,8 @@ shaderlib optics:
       let dist = length(start-ray*surface)
       light = light+gold*0.78*muzzle/(0.32+dist*dist)
     if path.w == 0.0 or age < 0.085:
-      let head = (if path.w > 0.0: min(path.w,t*32.0) else: t*32.0)
-      let tail = max(0.0,t*32.0-2.76)
+      let head = (if path.w > 0.0: min(path.w,t*40.0) else: t*40.0)
+      let tail = min(head,max(0.0,t*40.0-3.4))
       let tip = start+d*head
       let line = filament(tip,d*(tail-head),ray)
       let front = dot(tip,ray)
@@ -222,6 +222,9 @@ shader alloy:
     let burn = jetGlow(r*0.78)*smoothstep(-1.4,0.05,dot(lamp,v))*throttle
     let bounce = vec3(0.0,0.31,0.58)*max(dot(n,normalize(lamp)),0.0)*throttle/(0.52+dot(lamp,lamp))
     var light = (diffuse+highlight+bounce)*ao + burn + emission
+    if heavy and throttle > 0.0:
+      if kind == 8: emission = vec3(2.7,0.54,0.13)
+      light = (diffuse+highlight+bounce.zyx)*ao + burn.zyx + emission
     if not moving:
       let fore = p.z < 0.0
       var offset = (if fore: 1.04 else: 1.68)
@@ -382,9 +385,114 @@ shader space:
       c = c+vec3(0.48,0.77,0.82)*mark*cutOff
     return c
 
+  # The main blast and expanding pressure front sit behind the physical
+  # fragments, embers and fire emitted at three points along the hull.
+  func detonation(q: Vec2, age: float32): Vec3 =
+    let r = length(q)
+    if r > 11.0 or age > 1.3: return vec3(0.0)
+    let fade = 1.0-smoothstep(0.0,1.3,age)
+    let flash = exp(-age*6.5)
+    let rays = pow(noise(39.0*q/max(0.01,r)),4.0)
+    let dust = cloud(q*1.35/(0.55+age*3.2)+2.0)
+    let fire = max(0.0,dust*2.7-0.63)
+    let core = exp(-r*r/(1.48+age*16.0))
+    let glare = exp(-r*0.51)*flash*(1.43+8.8*rays)*(1.0-smoothstep(5.0,10.9,r))
+    let delta = abs(r-8.9*(1.0-exp(-age*3.75)))
+    let shock = exp(-delta/(0.07+0.37*age))*exp(-age*3.75)
+    let orange = vec3(1.45,0.38,0.047)
+    return orange*(fade*core*fire*fire*1.68+glare)+vec3(1.0,0.83,0.54)*(core*2.85*flash+1.17*shock)
+
+  # Five armour segments stay aligned with the screen as each ship turns.
+  # Only the exhaust follows the bearing. Negative health encodes blast age.
+  func contactLight(q: Vec2, foe: Vec4, time: float32, aa: float32): Vec3 =
+    if foe.w <= 0.0: return detonation(q,-foe.w)
+    let r = length(q)
+    if r > 10.0: return vec3(0.0)
+    let engine = vec2(sin(foe.z),cos(foe.z))
+    let lamp = q-engine*3.02
+    let axial = dot(lamp,engine)
+    let width = abs(dot(lamp,vec2(engine.y,-engine.x)))
+    let flicker = 0.87+0.13*sin(35.0*time+foe.z)
+    let trail = exp(-abs(axial)*0.91-width*8.5)*smoothstep(-0.12,0.1,axial)
+    var light = vec3(1.0,0.26,0.089)*(trail*1.8+0.79*exp(-2.25*length(lamp)))*flicker
+    let d = abs(r-4.02)
+    let a = atan2(q.x,-q.y)
+    let cuts = abs(fract(a*4.46+0.5)-0.5)
+    let red = vec3(1.0,0.135,0.056)
+    let rim = 1.0-smoothstep(0.023,0.023+aa,d)
+    let brackets = smoothstep(0.06,0.11,cuts)*smoothstep(0.87,0.9,abs(a))
+    light = light+red*brackets*(0.49*rim+0.086*exp(-4.2*d))
+    if abs(a) < 0.76:
+      let cell = (a+0.76)*5.0/1.52
+      let cut = smoothstep(0.04,0.09,abs(fract(cell+0.5)-0.5))
+      let power = (if cell < foe.w: 1.0 else: 0.11)
+      let bar = 1.0-smoothstep(0.082,0.082+aa,d)
+      light = light+vec3(1.15,0.2,0.082)*power*cut*(bar+0.41*exp(-d*3.8))
+    return light
+
+  # The small cyan chevron shows the direction of travel independently of
+  # the bow or gun. It pulls further from the ring as speed increases.
+  func velocityMark(q: Vec2, velocity: Vec2): Vec3 =
+    let speed = length(velocity)
+    if speed < 0.1: return vec3(0.0)
+    let axis = velocity/speed
+    let along = dot(q,axis)-5.5-0.28*speed
+    let width = abs(dot(q,vec2(axis.y,-axis.x)))
+    let stroke = abs(along+width*1.18)
+    let ink = (1.0-smoothstep(0.05,0.13,stroke))*(1.0-smoothstep(0.31,0.42,width))
+    return vec3(0.42,0.94,1.0)*smoothstep(0.1,0.75,speed)*(ink+0.31*exp(-3.4*length(vec2(along,width))))
+
+  # A sparse layer close to the flight plane makes coasting legible.
+  # Keep dust in world space and stretch each point along the velocity.
+  func motes(hit: Vec2, velocity: Vec2): Vec3 =
+    let cell = floor(hit*0.32)
+    let seed = hash(cell+17.0)
+    let off = vec2(hash(cell+33.0),hash(cell-7.0))
+    let point = (fract(hit*0.32)-0.2-off*0.6)/0.32
+    let tail = velocity*0.032
+    let t = clamp(dot(point,tail)/max(0.0001,dot(tail,tail)),0.0,1.0)
+    let r = length(point-tail*t)
+    let opacity = (1.0-0.8*t)*seed*seed
+    return vec3(0.44,0.78,0.94)*(0.55*exp(-r*24.0)+0.064*exp(-r*6.7))*opacity
+
+  # Thin illuminated strokes for the tally beside the crosshair.
+  func digit(p: Vec2, n: int): float32 =
+    let q = abs(p)
+    var d = 2.0
+    if n != 1 and n != 4: d = min(d,length(vec2(max(0.0,q.x-0.26),p.y+0.5)))
+    if n != 1 and n != 4 and n != 7: d = min(d,length(vec2(max(0.0,q.x-0.26),p.y-0.5)))
+    if n != 1 and n != 7 and n != 0: d = min(d,length(vec2(max(0.0,q.x-0.26),p.y)))
+    let y = max(0.0,abs(q.y-0.25)-0.22)
+    if (p.y < 0.0 and n != 5 and n != 6) or (p.y >= 0.0 and n != 2):
+      d = min(d,length(vec2(p.x-0.29,y)))
+    if (p.y < 0.0 and n != 1 and n != 2 and n != 3 and n != 7) or
+       (p.y >= 0.0 and (n == 0 or n == 2 or n == 6 or n == 8)):
+      d = min(d,length(vec2(p.x+0.29,y)))
+    return 1.0-smoothstep(0.045,0.105,d)
+
+  func score(p: Vec2, count: int): Vec3 =
+    if p.x < -1.0 or p.x > 7.0 or abs(p.y) > 1.0: return vec3(0.0)
+    let r = length(p)
+    let axis = min(abs(p.x),abs(p.y))
+    let marks = (1.0-smoothstep(0.034,0.1,axis))*smoothstep(0.33,0.4,r)*(1.0-smoothstep(0.72,0.81,r))
+    let icon = (1.0-smoothstep(0.018,0.078,abs(r-0.53)))+marks
+    var cells = 3.0
+    if count >= 1000: cells = 4.0
+    if count >= 10000: cells = 5.0
+    if count >= 100000: cells = 6.0
+    let slot = floor((p.x-1.04)/0.94)
+    var ink = 0.0
+    if slot >= 0.0 and slot < cells:
+      let value = floor(float32(count)/pow(10.0,cells-1.0-slot)+0.0001)
+      ink = digit(p-vec2(1.51+slot*0.94,0.0),int(mod(value,10.0)))
+      if value < 1.0 and slot < cells-1.0: ink = ink*0.35
+    return vec3(1.0,0.36,0.15)*icon+vec3(0.67,0.88,1.0)*ink
+
   proc fragment(ray: Vec3, eye: Vec3, screen: Vec2, time: Uniform[float32], projectionMatrix: Uniform[Mat4],
                 mode: Uniform[int], clay: Uniform[bool], turn: Uniform[float32], heading: Uniform[Vec2],
                 centers: Uniform[Vec4], drift: Uniform[Vec2],
+                foe0: Uniform[Vec4], foe1: Uniform[Vec4], foe2: Uniform[Vec4], kills: Uniform[int],
+                reverse: Uniform[float32],
                 mount: Uniform[Vec4], bank: Uniform[float32], heavyYaw: Uniform[float32],
                 a0: Uniform[Vec4], a1: Uniform[Vec4], a2: Uniform[Vec4],
                 a3: Uniform[Vec4], a4: Uniform[Vec4], a5: Uniform[Vec4],
@@ -400,11 +508,12 @@ shader space:
     let uv = vec2(screen.x*projectionMatrix[1][1]/projectionMatrix[0][0],screen.y)
     let hit = eye.xz - ray.xz*(eye.y/min(ray.y,-0.0001))
     var field = nebula(uv,drift,time)
-    if mode == 1 and not clay:
+    if (mode == 1 or mode == 5) and not clay:
       let tail = vec3(p0.x,0.0,p0.y)-eye
       let v = normalize(ray)
       let center = length(tail-v*dot(tail,v))
-      let plane = vec2(dot(hit,vec2(heading.y,-heading.x)),dot(hit,heading))
+      let local = hit-centers.xy
+      let plane = vec2(dot(local,vec2(heading.y,-heading.x)),dot(local,heading))
       let flicker = 1.0+0.035*sin(44.0*time)+0.029*sin(67.0*time)
       let halo = jetGlow(center*0.78)*p0.z*flicker
       let shift = vec2(noise(hit*0.94+time),noise(hit*1.12-time))-0.5
@@ -422,13 +531,32 @@ shader space:
       let width = 0.225*exp(-axial*1.05)+0.018
       let cone = exp(-plane.x*plane.x/(width*width))*exp(-axial*2.57)*smoothstep(3.10,3.34,plane.y)
       let fire = vec3(1.34,2.26,2.79)*cone*p0.z*flicker
-      field = field+smoke(q,track,time)+halo+fire+jets(eye,v,vec2(0.0),heading,bank,turn,false,time)
+      field = field+smoke(q,track,time)+halo+fire+jets(eye,v,centers.xy,heading,bank,turn,false,time)
     if mode == 2 and not clay:
       field = field+reticle(hit-centers.xy,false,time,feed)
       field = field+reticle(hit-centers.zw,true,time,feed)
       let v = normalize(ray)
       field = field+jets(eye,v,centers.xy,heading,bank,turn,false,time)
       field = field+jets(eye,v,centers.zw,vec2(sin(heavyYaw),cos(heavyYaw)),-0.075,turn,true,time)
+    if mode == 5 and not clay:
+      let aa = clamp(fwidth(hit.x),0.015,0.16)
+      # Reconstruct continuous travel from parallax across origin changes.
+      let dustPlane = hit-centers.xy+vec2(drift.x,-drift.y)*5.0
+      field = field+motes(dustPlane,centers.zw)
+      if reverse > 0.0:
+        # Vent both fore ports forwards and outwards to slow or back up.
+        let side = vec3(heading.y*cos(bank),sin(bank),-heading.x*cos(bank))
+        let front = -vec3(heading.x,0.0,heading.y)
+        let bow = vec3(centers.x,0.0,centers.y)-eye+1.72*front
+        field = field+jet(bow+side*1.04,front*0.87+side*0.49,normalize(ray),0.72*reverse,time)
+        field = field+jet(bow-side*1.04,front*0.87-side*0.49,normalize(ray),0.72*reverse,time+0.5)
+      field = field+reticle(hit-centers.xy,false,time,feed)
+      field = field+velocityMark(hit-centers.xy,centers.zw)
+      field = field+contactLight(hit-foe0.xy,foe0,time,aa)
+      field = field+contactLight(hit-foe1.xy,foe1,time,aa)
+      field = field+contactLight(hit-foe2.xy,foe2,time,aa)
+      let hud = vec2((screen.x+1.0)*projectionMatrix[1][1]/projectionMatrix[0][0],1.0-screen.y)
+      field = field+score(hud*26.0-vec2(1.9,1.9),kills)
     if mode == 2 or cursor.y > 0.1:
       field = field+sights(eye,normalize(ray),mount,feed)+marker(eye,normalize(ray),cursor,feed)
     field = field+salvo(eye,normalize(ray),135.0,a0,a1,a2,a3,a4,a5,b0,b1,b2,b3,b4,b5)

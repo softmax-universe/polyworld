@@ -1,0 +1,239 @@
+import battery
+import polyworld_particles
+import polyworld_scene
+import vmath
+import windy
+
+# Positions are millimetres and velocities are millimetres per second.
+# In 10 ms a tracer travels 40 cm, even on a slow rendering frame.
+const Raiders = 3
+const Armour = 5
+const Size = 900
+const ReturnDelay = 1450
+type Slot = 0 .. Raiders-1
+type Axis = -1 .. 1
+type Power = 0 .. 1000
+
+object Pilot =
+  x: Scalar
+  z: Scalar
+  vx: Scalar
+  vz: Scalar
+  remX: Scalar
+  remZ: Scalar
+  yaw: Bearing
+  spin: -2000 .. 2000
+  jet: -1 .. 1
+  power: Power
+  reverse: Power
+
+object Raider =
+  x: Scalar
+  z: Scalar
+  yaw: Bearing
+  hp: 0 .. Armour
+  timer: 0 .. ReturnDelay
+
+var pilot: Pilot
+var fleet: array[Raiders,Raider]
+var kills: 0 .. 999999
+var clockMs: 0 .. 3599999
+var remainderMs: 0 .. 9
+var wakeTrail: array[9,UniformVec3]
+var exhaust: array[9,UniformVec2]
+var parallax: UniformVec2
+
+func magnitude(x: Scalar, z: Scalar): Scalar =
+  return limit(sqrtMilli((x*x+z*z)/1000))
+
+# Each foe chases a separate waypoint that orbits the player. The two
+# oscillations change the radius and angular speed throughout the pass.
+proc sector(i: Slot): Bearing =
+  let phase = clockMs*6283/42000 + i*2094 - 860
+  return wrap(phase+wave(clockMs/3+i*2870)/4)
+
+proc radius(i: Slot): Scalar =
+  return 13600+wave(clockMs/2+i*2400)*2
+
+proc enter(i: Slot, distance: Scalar) =
+  let a = sector(i)
+  let x = pilot.x+wave(a)*distance/1000
+  let z = pilot.z-wave(a+1571)*distance/1000
+  fleet[i] = Raider(limit(x),limit(z),wrap(3141-a),Armour,0)
+
+proc launch() =
+  pilot = Pilot(0,0,0,0,0,0,0,0,0,0,0)
+  kills = 0
+  clockMs = 0
+  remainderMs = 0
+  parallax = vec2(0.0,0.0)
+  for i in 0 ..< Raiders:
+    enter(i,radius(i))
+    fleet[i].yaw = wrap(-1571-sector(i))
+  for j in 0 ..< 9:
+    wakeTrail[j] = vec3(0.0,3.36,0.0)
+    exhaust[j] = vec2(0.0,0.0)
+
+# Drag opposes the current velocity, even when the bow points elsewhere.
+# A full turn takes a little over three seconds. Counter-thrust on release
+# arrests the spin without removing any of the ship's linear momentum.
+func coast(speed: Scalar): Scalar =
+  return limit(speed*499/500)
+
+proc fly(steer: Axis, throttle: Axis) =
+  let target = steer*2000
+  pilot.jet = 0
+  var rate: Scalar = pilot.spin
+  if rate < target:
+    rate = rate+80
+    pilot.jet = 1
+  elif rate > target:
+    rate = rate-80
+    pilot.jet = -1
+  if rate >= -2000 and rate <= 2000: pilot.spin = rate
+  pilot.yaw = wrap(pilot.yaw+pilot.spin/100)
+  var burn = throttle*80
+  if throttle < 0:
+    burn = -60
+    if pilot.reverse <= 900: pilot.reverse = pilot.reverse+100
+  elif pilot.reverse >= 100: pilot.reverse = pilot.reverse-100
+  if throttle > 0:
+    if pilot.power <= 900: pilot.power = pilot.power+100
+  elif pilot.power >= 100: pilot.power = pilot.power-100
+  pilot.vx = coast(limit(pilot.vx-burn*wave(pilot.yaw)/1000))
+  pilot.vz = coast(limit(pilot.vz-burn*wave(pilot.yaw+1571)/1000))
+  let speed = magnitude(pilot.vx,pilot.vz)
+  if speed > 11500:
+    pilot.vx = limit(pilot.vx*11500/speed)
+    pilot.vz = limit(pilot.vz*11500/speed)
+  # Keep fractional millimetres through slow coasting and axis crossings.
+  let x = pilot.remX+pilot.vx
+  let z = pilot.remZ+pilot.vz
+  pilot.x = limit(pilot.x+x/100)
+  pilot.z = limit(pilot.z+z/100)
+  pilot.remX = limit(x-(x/100)*100)
+  pilot.remZ = limit(z-(z/100)*100)
+  parallax = vec2(parallax.x+float64(pilot.vx)*0.000002,
+                  parallax.y-float64(pilot.vz)*0.000002)
+
+proc trail() =
+  # Each sample keeps its own exhaust direction as the hull turns.
+  if clockMs%150 == 0:
+    for k in 0 ..< 8:
+      let j = 8-k
+      wakeTrail[j] = wakeTrail[j-1]
+      exhaust[j] = exhaust[j-1]
+  for j in 1 ..< 9:
+    let p = wakeTrail[j]
+    wakeTrail[j] = vec3(p.x+exhaust[j].x,p.y+exhaust[j].y,p.z)
+  let dx = metres(wave(pilot.yaw))
+  let dz = metres(wave(pilot.yaw+1571))
+  wakeTrail[0] = vec3(metres(pilot.x)+dx*3.36,metres(pilot.z)+dz*3.36,metres(pilot.power))
+  exhaust[0] = vec2(dx*0.036,dz*0.036)
+
+proc pursue(i: Slot) =
+  let a = sector(i)
+  let r = radius(i)
+  let dx = pilot.x+wave(a)*r/1000-fleet[i].x
+  let dz = pilot.z-wave(a+1571)*r/1000-fleet[i].z
+  # Approach at a bounded speed. Turn into the actual velocity vector.
+  var vx = limit(dx*3/2+pilot.vx/2)
+  var vz = limit(dz*3/2+pilot.vz/2)
+  let speed = magnitude(vx,vz)
+  if speed > 14500:
+    vx = limit(vx*14500/speed)
+    vz = limit(vz*14500/speed)
+  if speed > 160:
+    let goal = limit(atan2Milli(-vx,-vz))
+    let delta = wrap(goal-fleet[i].yaw)
+    if delta > 20: fleet[i].yaw = wrap(fleet[i].yaw+20)
+    elif delta < -20: fleet[i].yaw = wrap(fleet[i].yaw-20)
+    else: fleet[i].yaw = wrap(goal)
+  fleet[i].x = limit(fleet[i].x+vx/100)
+  fleet[i].z = limit(fleet[i].z+vz/100)
+
+# Chain Polyworld's fire and chip bursts from the reactor to the two
+# ends of the hull. The debris span scales the fragments to this ship.
+proc rupture(foe: Raider, offset: -1900 .. 1900) =
+  let x = foe.x+wave(foe.yaw)*offset/1000
+  let z = foe.z+wave(foe.yaw+1571)*offset/1000
+  discard emitParticleBurst(FireBurst,x,460,z)
+  discard emitParticleSpan(DebrisBurst,x,350,z,x+2400,350,z)
+  if offset == 0:
+    discard emitParticleSpan(HeatEmbers,x,400,z,x+2700,400,z)
+
+proc updateFoe(i: Slot, effects: bool) =
+  if fleet[i].hp > 0:
+    pursue(i)
+  else:
+    let t = fleet[i].timer+10
+    if t >= ReturnDelay:
+      enter(i,48000)
+    else:
+      fleet[i].timer = t
+      if effects and t == 100: rupture(fleet[i],-1900)
+      if effects and t == 210: rupture(fleet[i],1900)
+
+proc collide(shot: var Round, effects: bool) =
+  if shot.age == 1000 or shot.hit > 0 or shot.age == 0: return
+  let travel = shot.age*ShotSpeed
+  let x = shot.x+shot.dx*travel/1000
+  let z = shot.z+shot.dz*travel/1000
+  for i in 0 ..< Raiders:
+    let foe = fleet[i]
+    if foe.hp > 0:
+      let u = x-foe.x
+      let v = z-foe.z
+      if u*u+v*v < 18000000:
+        let s = wave(foe.yaw)
+        let c = wave(foe.yaw+1571)
+        if insideCruiser(limit((u*c-v*s)/Size),limit((v*c+u*s)/Size)):
+          shot.hit = travel
+          if effects: discard emitParticleBurst(CombatSparks,x,shot.y,z)
+          fleet[i].hp = foe.hp-1
+          if foe.hp == 1:
+            if kills < 999999: kills = kills+1
+            if effects: rupture(foe,0)
+          return
+
+# Keep travelling indefinitely within the particle system's world bounds.
+# Translate every live position together, leaving the star drift continuous.
+proc rebase(gun: var Cannon) =
+  let x = pilot.x
+  let z = pilot.z
+  if x > -750000 and x < 750000 and z > -750000 and z < 750000: return
+  pilot.x = 0
+  pilot.z = 0
+  for i in 0 ..< Raiders:
+    fleet[i].x = limit(fleet[i].x-x)
+    fleet[i].z = limit(fleet[i].z-z)
+  for j in 0 ..< Capacity:
+    gun.shots[j].x = limit(gun.shots[j].x-x)
+    gun.shots[j].z = limit(gun.shots[j].z-z)
+  for j in 0 ..< 9:
+    let p = wakeTrail[j]
+    wakeTrail[j] = vec3(p.x-metres(x),p.y-metres(z),p.z)
+
+proc advance(gun: var Cannon, dt: Interval, effects: bool) =
+  var steer: Axis = 0
+  var throttle: Axis = 0
+  if buttonDown(KeyLeft): steer = 1
+  if buttonDown(KeyRight): steer = -1
+  if buttonDown(KeyUp): throttle = 1
+  if buttonDown(KeyDown): throttle = -1
+  let steps = (remainderMs+dt)/10
+  remainderMs = (remainderMs+dt)%10
+  for tick in 0 ..< steps:
+    clockMs = (clockMs+10)%3600000
+    fly(steer,throttle)
+    gun.rebase()
+    trail()
+    for i in 0 ..< Raiders: updateFoe(i,effects)
+    gun.cycle(10)
+    for j in 0 ..< Capacity:
+      collide(gun.shots[j],effects)
+
+func contact(foe: Raider): UniformVec4 =
+  var gauge = float64(foe.hp)
+  if foe.hp == 0: gauge = -metres(foe.timer)
+  return vec4(metres(foe.x),metres(foe.z),metres(foe.yaw),gauge)

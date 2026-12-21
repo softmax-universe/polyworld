@@ -1,8 +1,8 @@
 ## Verify flight, gunnery, lighting and retained meshes in both Nifty VMs.
 import vmath
-from windy/common import Key1, Key2, Key3, Key4, KeyC, KeyE, KeyA,
-  KeySpace, KeyLeft, KeyUp, MouseLeft, MouseRight
-import polyworld/[niftyvm, niftypack, niftymaterials]
+from windy/common import Key1, Key2, Key3, Key4, Key5, KeyC, KeyE, KeyA,
+  KeySpace, KeyLeft, KeyRight, KeyUp, KeyDown, MouseLeft, MouseRight
+import polyworld/[niftyvm, niftypack, niftymaterials, niftyeffects, particleshaders]
 
 proc uniform(vm: NiftyVm, draw: int, name: string): MaterialValue =
   let
@@ -109,11 +109,119 @@ proc checkGunnery(vm: NiftyVm) =
   for tick in 0..<10: vm.step(FrameInput(dtMilli: 100))
   doAssert vm.uniform(Sky,"feed").numbers[0] < 0.83
 
+proc checkFlight(vm: NiftyVm) =
+  vm.step(FrameInput())
+  doAssert vm.uniform(Sky,"mode").integer == 5
+  doAssert vm.scene.commands.len == 9
+  let start = vm.scene.camera
+  let contact = vm.uniform(Sky,"foe0")
+  for i in 0..2:
+    doAssert vm.uniform(Sky,"foe" & $i).numbers[3] == 5
+    doAssert vm.scene.commands[Capital+i].geometryId == vm.scene.commands[Capital].geometryId
+  vm.step(FrameInput(dtMilli: 100,mouseScrollMilli: -12000))
+  doAssert vm.scene.camera.eyeY > start.eyeY*1.3
+  doAssert vm.uniform(Sky,"foe0") != contact
+  vm.step(FrameInput(pressed: {Key5}))
+  for i in 1..10: vm.step(FrameInput(dtMilli: 100,down: {KeyUp}))
+  let burn = vm.uniform(Sky,"centers").numbers
+  doAssert burn[1] < -3 and burn[3] in -8'f32 .. -6'f32
+  doAssert vm.uniform(Scout,"throttle").numbers[0] == 1
+  vm.step(FrameInput(dtMilli: 100,down: {KeyRight}))
+  doAssert vm.uniform(Sky,"turn").numbers[0] < 0
+  vm.step(FrameInput(dtMilli: 50))
+  doAssert vm.uniform(Sky,"turn").numbers[0] > 0
+  vm.step(FrameInput(dtMilli: 850))
+  let coast = vm.uniform(Sky,"centers").numbers
+  doAssert coast[1] < burn[1]-5
+  doAssert coast[2] == 0 and coast[3] > burn[3] and coast[3] < burn[3]*0.75
+  doAssert vm.uniform(Scout,"throttle").numbers[0] == 0
+  doAssert vm.uniform(Sky,"heading").numbers[0] < -0.05
+  vm.step(FrameInput(dtMilli: 1000,pressed: {KeySpace},down: {KeyUp,MouseLeft}))
+  doAssert vm.uniform(Sky,"centers").numbers == coast
+  doAssert vm.uniform(Sky,"feed").numbers[0] == 1
+  vm.step(FrameInput(dtMilli: 1000,pressed: {Key5},down: {KeyUp}))
+  doAssert vm.uniform(Sky,"centers").numbers == burn
+  vm.step(FrameInput(dtMilli: 1000,down: {KeyDown}))
+  doAssert vm.uniform(Sky,"centers").numbers[3] > burn[3]*0.2
+  vm.step(FrameInput(dtMilli: 500,down: {KeyDown}))
+  doAssert vm.uniform(Sky,"centers").numbers[3] > 0
+  doAssert vm.uniform(Sky,"reverse").numbers[0] == 1
+
+proc checkLongFlight(vm: NiftyVm) =
+  # Cross the floating origin at top speed. The scout, camera, nozzle
+  # history and approaching ships should all remain in the same formation.
+  vm.step(FrameInput(pressed: {Key5}))
+  var previous = 0'f32
+  var crossed = false
+  for second in 1..70:
+    vm.step(FrameInput(dtMilli: 1000,down: {KeyUp}))
+    let
+      center = vm.uniform(Sky,"centers").numbers
+      tail = vm.uniform(Sky,"p8").numbers
+      camera = vm.scene.camera
+    if center[1] > previous:
+      doAssert previous < -730 and abs(center[1]) < 12
+      crossed = true
+    if second > 2:
+      doAssert center[3] in -11.51'f32 .. -11.49'f32
+      doAssert tail[1]-center[1] in 19'f32 .. 23'f32
+    doAssert abs(camera.targetZ-center[1]-center[3]/4) < 0.002
+    doAssert abs(vm.world(Scout)[3,2]-center[1]) < 0.001
+    for i in 0..2:
+      let foe = vm.uniform(Sky,"foe" & $i).numbers
+      doAssert length(vec2(foe[0],foe[1]-center[1])) < 23
+    previous = center[1]
+  doAssert crossed
+
+proc checkPatrol(vm: NiftyVm) =
+  vm.step(FrameInput(pressed: {Key5}))
+  var target = vm.uniform(Sky,"foe0").numbers
+  vm.graph.pickGround = proc(): GroundHit =
+    (true,int64(target[0]*1000),int64(target[1]*1000))
+  defer: vm.graph.pickGround = nil
+  var
+    impacts, reactors, fire, debris: int
+    health = 5
+    returned = false
+  # Only the first ship is under the cursor. Track its replacement too.
+  for tick in 1..500:
+    vm.step(FrameInput(dtMilli: 20,down: {MouseLeft}))
+    target = vm.uniform(Sky,"foe0").numbers
+    for event in vm.effects.requests:
+      case event.kind
+      of CombatSparks: inc impacts
+      of FireBurst: inc fire
+      of HeatEmbers: inc reactors
+      of DebrisBurst: inc debris
+      else: discard
+    let hp = max(0,target[3].int)
+    if tick <= 20: doAssert hp == 5 # No damage before arrival.
+    if hp < health: doAssert hp == health-1
+    if hp == 0:
+      doAssert vm.scene.commands.len == 8
+      doAssert vm.uniform(Sky,"kills").integer == reactors
+      doAssert impacts == reactors*5
+    elif health == 0:
+      doAssert hp == 5 and vm.scene.commands.len == 9
+      doAssert length(vec2(target[0],target[1])) > 45
+      doAssert fire == 3 and debris == 3
+      returned = true
+    health = hp
+    if reactors == 2: break
+  doAssert returned and reactors == 2 and impacts == 10
+  for i in 1..2: doAssert vm.uniform(Sky,"foe" & $i).numbers[3] == 5
+  vm.step(FrameInput(pressed: {Key5}))
+  doAssert vm.uniform(Sky,"kills").integer == 0
+  doAssert vm.effects.requests.len == 1 and vm.effects.requests[0].op == ClearOp
+
 proc exercise(interpreted: bool) =
   let vm = initNiftyVm("examples/nifty_slipstream/game", interpreted = interpreted)
   defer: vm.close()
   vm.graphics.viewport = ivec2(1280, 720)
-  vm.step(FrameInput())
+  vm.checkFlight()
+  vm.checkPatrol()
+  vm.checkLongFlight()
+  vm.step(FrameInput(pressed: {Key1}))
   let
     lib = vm.bundle.shaders.materials
     flight = vm.scene.camera
@@ -180,4 +288,4 @@ proc exercise(interpreted: bool) =
 
 exercise(false)
 exercise(true)
-echo "Slipstream jets, flight, aiming, fire, recoil, reload and hull inspection passed"
+echo "Slipstream flight, drift, gunnery, destruction, respawn and demo views passed"

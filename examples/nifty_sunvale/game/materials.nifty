@@ -93,13 +93,16 @@ shader valley:
     if lod >= 1.0: return far
     return mix(textureLod(surface, uv, 0.0).ba * 255.0, far, lod)
 
-  # Each plot points at one occupied terrain column and one 8x8 model.
-  # Keep blades, stones and leaves on the same sub-grid as their shadows.
+  # Each terrain column may hold its own eighth-scale model.
+  func coverAt(cell: Vec2): int =
+    let p = ivec2(cell)
+    let items = texelFetch(cover, p / 2, 0)
+    let row = if p.y % 2 == 0: items.rg else: items.ba
+    let value = if p.x % 2 == 0: row.x else: row.y
+    return int(value * 255.0 + 0.5)
+
   func modelAt(cell: Vec2): float32 =
-    let base = floor(cell / 5.0)
-    let plot = floor(texelFetch(cover, ivec2(base), 0) * 255.0 + 0.5)
-    if floor(cell.x) != base.x * 5.0 + plot.x or floor(cell.y) != base.y * 5.0 + plot.y: return 0.0
-    return plot.z
+    return float32(coverAt(cell) % 64)
 
   func sprout(model: float32, cell: Vec2): Vec4 =
     let uv = floor(fract(cell) * 8.0) + vec2(8.0, 8.0 + 24.0 * (model - 1.0))
@@ -299,28 +302,28 @@ shader valley:
     return exp(-0.49 * shade)
 
   func coverShadow(p: Vec3, open: float32): float32 =
-    # A shadow may extend one block past the origin column. Only
-    # adjacent plots on this terrace can contribute.
-    let low = floor((p.xz - 1.0) / 5.0)
-    let high = floor((p.xz + 1.0) / 5.0)
-    for i in 0 ..< 4:
-      let base = low + vec2(float32(i % 2), float32(i / 2))
-      if base.x > high.x or base.y > high.y: continue
-      let plot = floor(texelFetch(cover, ivec2(base), 0) * 255.0 + 0.5)
-      if plot.z < 1.0 or abs(plot.w - p.y) > 0.01: continue
-      let cell = base * 5.0 + plot.xy
-      let local = p.xz - cell
-      if min(local.x,local.y) < -1.0 or max(local.x,local.y) >= 2.0: continue
-      let uv = (local * 8.0 + vec2(8.0, 8.0 + 24.0 * (plot.z - 1.0))) / vec2(textureSize(models, 0))
+    # Neighbours can share the same terrace. Combine their shadows
+    # without darkening overlaps twice or leaking onto a lower step.
+    var shadow = 0.0
+    for i in 0 ..< 9:
+      let cell = floor(p.xz) + vec2(float32(i % 3), float32(i / 3)) - 1.0
+      let model = modelAt(cell)
+      if model == 0.0: continue
+      let h = texelFetch(columns, ivec2(cell), 0).r * 255.0
+      if abs(h - p.y) > 0.01: continue
+      let uv = ((p.xz - cell) * 8.0 + vec2(8.0, 8.0 + 24.0 * (model - 1.0))) / vec2(textureSize(models, 0))
       let shade = textureLod(models, uv, 0.0).ba
-      return 1.0 - (0.32 * shade.x + 0.38 * shade.y * open) * detailFade(cell, plot.w)
-    return 1.0
+      let strength = if model <= 16.0: 0.70 else: 1.0
+      shadow = max(shadow, (0.32 * shade.x + 0.38 * shade.y * open) * strength * detailFade(cell, h))
+    return 1.0 - shadow
 
-  func groundCover(model: float32, data: Vec4, height: float32, n: Vec3): Vec3 =
+  func groundCover(model: float32, data: Vec4, height: float32, n: Vec3, cell: Vec2): Vec3 =
     let tint = data.g
     if model <= 16.0:
-      let green = mix(vec3(0.075, 0.49, 0.11), vec3(0.58, 0.94, 0.16), tint)
-      return green * (0.65 + height * 0.09) + vec3(0.28, 0.21, 0.025) * max(n.y, 0.0)
+      let warmth = float32(coverAt(cell) / 64) / 3.0
+      let base = mix(vec3(0.045, 0.59, 0.34), vec3(0.48, 0.76, 0.09), warmth)
+      let tip = mix(vec3(0.45, 0.94, 0.32), vec3(1.0, 0.94, 0.28), warmth)
+      return mix(base, tip, clamp(tint * 0.38 + height * 0.087 + max(n.y, 0.0) * 0.38, 0.0, 1.0))
     if model <= 32.0:
       return mix(vec3(0.39, 0.42, 0.54), vec3(0.82, 0.77, 0.69), tint)
     if tint > 0.99 and height > data.r * 255.0 - 1.1: return vec3(1.0, 0.22, 0.09)
@@ -358,7 +361,7 @@ shader valley:
     if small:
       let sprig = sprout(model, p.xz - n.xz * 0.002)
       let level = floor((p.y - n.y * 0.002 - c.r) * 8.0)
-      albedo = groundCover(model, sprig, level, n)
+      albedo = groundCover(model, sprig, level, n, voxel.xz)
       contactLight = 0.70 + 0.30 * smoothstep(0.0, 2.0, level + n.y)
     elif leaf:
       albedo = mix(vec3(0.035, 0.60, 0.32), vec3(0.54, 0.91, 0.115), data.g / 184.0)
@@ -385,6 +388,10 @@ shader valley:
     let skyLight = ambient * (0.74 + top * 0.29 + n.x * 0.14 - n.z * 0.085)
     let direct = key * open * (lambert * 0.54 + top * mix(0.265, 0.49, dusk) + 0.09)
     var light = albedo * (skyLight + direct)
+    # Let sunlight through the thin grass blades, especially at the tips.
+    if small and model <= 16.0:
+      let sunlit = open * (1.0 - top) * smoothstep(0.0, 0.45, p.y - c.r)
+      light = light + albedo * key * sunlit * 0.67
     if not small and not leaf and not wood and soil < 2.5: light = light + vec3(0.17, 0.075, 0.0) * (1.0 - dusk)
     if not leaf and layers[1].y > p.y: light = light * 0.71
     if leaf: light = light + vec3(0.15, 0.19, 0.025) * (1.0 - 0.74 * dusk) * open * (0.35 + 0.65 * top)

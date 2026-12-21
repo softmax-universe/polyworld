@@ -9,8 +9,6 @@ const
   SkySize* = 512
   Sea* = 24
   Tile* = 8
-  Plot* = 5
-  Plots* = Size div Plot
   Variants* = 16
   Game* = "examples/nifty_sunvale/game"
   Seed = 4219
@@ -22,7 +20,7 @@ type
     soil*, leaves*, day*, dusk*: uint8
   CoverKind* = enum Grass, Rock, Bush
   Cover* = object
-    x*, z*, model*, ground*: uint8
+    model*, tint*: uint8
   Sprout* = object
     height*, tint*, contact*, shadow*: uint8
   Cloud* = object
@@ -273,15 +271,23 @@ proc makeModels(world: var World) =
     let plant = kind(model.uint8)
     case plant
     of Grass:
-      for blade in 0..rng.rand(8..13):
+      # Short, spreading clumps and taller, narrower tufts. Move the
+      # centre within the tile to break up rows of neighbouring plants.
+      let
+        cx = rng.rand(2..5)
+        cz = rng.rand(2..5)
+        height = rng.rand(3..6)
+        spread = if height >= 5: 2 else: 3
+      for blade in 1..rng.rand(5..12):
         let
-          x = rng.rand(1..6)
-          z = rng.rand(1..6)
-          d = max(abs(x.float - 3.5), abs(z.float - 3.5)).int
-          h = rng.rand(3..5) - d
-        shape[z * 8 + x] = Sprout(height: h.uint8, tint: rng.rand(55..233).uint8)
-      # A taller central blade ties the tuft together.
-      shape[27] = Sprout(height: 5, tint: 199)
+          x = clamp(cx + rng.rand(-spread..spread), 0, 7)
+          z = clamp(cz + rng.rand(-spread..spread), 0, 7)
+          d = max(abs(x - cx), abs(z - cz))
+          h = max(1, height - d + rng.rand(-1..1))
+          tint = rng.rand(55..233).uint8
+        if h > 1 or d < 2:
+          shape[z * 8 + x] = Sprout(height: h.uint8, tint: tint)
+      shape[cz * 8 + cx] = Sprout(height: height.uint8, tint: 199)
     of Rock, Bush:
       let bush = plant == Bush
       for lobe in 0..(if bush: 4 else: 2):
@@ -323,57 +329,92 @@ proc makeModels(world: var World) =
         p.shadow = uint8(shadow * 255)
         world.models.add p
 
+func shoreDistances(world: World): seq[uint8] =
+  # Two distance sweeps from the actual waterline. Count three units
+  # per straight step and four per diagonal, saturating beyond the bank.
+  result = newSeq[uint8](Size * Size)
+  for i, c in world.columns:
+    if c.ground > Sea: result[i] = 60
+  for direction in [1, -1]:
+    for row in 1 ..< Size - 1:
+      for col in 1 ..< Size - 1:
+        let i = if direction == 1: row * Size + col else: Size * Size - 1 - row * Size - col
+        let prev = i - direction * Size
+        result[i] = min(result[i], min(
+          min(result[i - direction], result[prev]) + 3,
+          min(result[prev - 1], result[prev + 1]) + 4))
+
 proc scatter(world: var World) =
-  # One jittered candidate per plot. Check accepted neighbours as well,
-  # so even a sliding 5x5 window never contains two grass clumps.
-  var rng = initRand(Seed + 2)
-  world.cover.setLen(Plots * Plots)
-  for z in 0..<Plots:
-    for x in 0..<Plots:
+  let shore = world.shoreDistances()
+  world.cover.setLen(Size * Size)
+  for z in 5 ..< Size - 5:
+    for x in 5 ..< Size - 5:
       let
-        i = z * Plots + x
-        u = x * Plot + rng.rand(Plot - 1)
-        v = z * Plot + rng.rand(Plot - 1)
-        j = v * Size + u
-        c = world.columns[j]
-        soil = world.surfaces[j].soil
+        i = z * Size + x
+        c = world.columns[i]
+        soil = world.surfaces[i].soil
         h = c.ground.int
       if h <= Sea or soil in [2'u8, 4] or c.wood != 0: continue
-      if u < 4 or v < 4 or u >= Size-4 or v >= Size-4: continue
-      var ledge, grove = false
-      for offset in [-1, 1, -Size, Size]:
-        if abs(world.columns[j + offset].ground.int - h) >= 2: ledge = true
-        if world.columns[j + offset * 4].crown != 0: grove = true
-      let chance = rng.rand(1.0)
+
+      # Measure the slope across several terraces. One isolated step
+      # should not break a meadow, but a cliff or a steep bank should.
+      var
+        low = h
+        high = h
+        grove = false
+      for d in [-1, 1, -Size, Size]:
+        let other = world.columns[i + d * 3].ground.int
+        low = min(low, other)
+        high = max(high, other)
+        if world.columns[i + d * 5].crown > 0: grove = true
+      let
+        u = x.float
+        v = z.float
+        steep = smooth(2, 6, float(high - low))
+        plain = 1.0 - smooth(Sea + 10, Sea + 52, h.float)
+        wet = (1.0 - smooth(12, 54, shore[i].float)) * (1.0 - smooth(Sea + 4, Sea + 13, h.float))
+        # Broad swathes, ragged edges and small islands of growth.
+        patch = 0.43 * noise(u + 71, v, 19) + 0.37 * noise(u, v + 401, 6.5) +
+          0.20 * noise(u + 823, v, 2.4)
+        growth = smooth(0.02, 0.42, patch + 0.16 * wet)
+        roll = 0.5 + 0.5 * hash(x + 4927, z + 1857)
+        gravel = smooth(0.08, 0.57, noise(u + 514, v, 5.5))
+        exposed = if soil == 3: 1.0 else: steep
+        rock = (0.0005 + 0.003 * wet + 0.021 * exposed) * (0.14 + gravel)
       var plant: CoverKind
-      if soil in [1'u8, 3] or ledge or h <= Sea + 2:
-        if chance > 0.29: continue
+      if roll < rock:
         plant = Rock
-      elif grove and chance < 0.23:
-        plant = Bush
-      elif c.crown != 0:
-        continue
-      elif chance < 0.045:
-        plant = Bush
-      elif chance < 0.11:
-        plant = Rock
-      elif chance < 0.75 + noise(u.float + 172, v.float, 34) * 0.32:
-        plant = Grass
-      else:
-        continue
-      var close = false
-      for k in [i - Plots - 1, i - Plots, i - Plots + 1, i - 1]:
-        if k < 0: continue
-        let other = world.cover[k]
-        if other.model == 0: continue
-        let gap = if plant == Grass and kind(other.model) == Grass: Plot else: 3
-        if abs(u - (k mod Plots * Plot + other.x.int)) < gap and
-            abs(v - (k div Plots * Plot + other.z.int)) < gap:
-          close = true
-      if not close:
-        let model = plant.ord * Variants + rng.rand(1..Variants)
-        world.cover[i] = Cover(x: uint8(u mod Plot), z: uint8(v mod Plot),
-          model: model.uint8, ground: c.ground)
+      elif soil >= 16 and steep < 1.0:
+        let
+          edge = if grove and c.crown == 0: 0.035 else: 0.002
+          bush = (edge + wet * 0.008) * (0.15 + growth) * (1.0 - steep)
+          grass = (0.003 + growth * (0.26 + wet * 0.17)) *
+            (0.04 + 0.96 * plain) * (1.0 - steep)
+        if roll < rock + bush: plant = Bush
+        elif c.crown == 0 and roll < rock + bush + grass: plant = Grass
+        else: continue
+      else: continue
+      let
+        variation = hash(x + 771, z + 3573)
+        variant = clamp(int((variation + 1.0) * 0.5 * Variants), 0, Variants - 1)
+      world.cover[i].model = uint8(plant.ord * Variants + variant + 1)
+      if plant == Grass:
+        let warmth = 0.50 + 0.32 * noise(u, v + 96, 9) - 0.30 * wet + variation * 0.16
+        world.cover[i].tint = uint8(round(clamp(warmth, 0.0, 1.0) * 3))
+
+proc packedCover*(world: World): seq[array[4, uint8]] =
+  # Four independent tiles per pixel. Each channel holds a six-bit
+  # model number and two bits of colour variation.
+  static: doAssert 3 * Variants < 64 and Size mod 2 == 0
+  const width = Size div 2
+  result.setLen(width * width)
+  for i, item in world.cover:
+    if item.model == 0: continue
+    let
+      x = i mod Size
+      z = i div Size
+    result[(z div 2) * width + x div 2][(z mod 2) * 2 + x mod 2] =
+      item.model + item.tint * 64
 
 func skyIndex(x, z: int): int =
   # Wrap both the lobes and the empty-space distances at the wind seam.
@@ -488,7 +529,7 @@ when isMainModule:
   save("crowns.png", world.crowns, 256)
   save("surface.png", world.surfaces, Size)
   save("bounds.png", world.bounds, Size div Tile)
-  save("cover.png", world.cover, Plots)
+  save("cover.png", world.packedCover(), Size div 2)
   save("models.png", world.models, 24)
   save("far_columns.png", world.farColumns, Size div Tile)
   save("far_surface.png", world.farSurface, Size div Tile)

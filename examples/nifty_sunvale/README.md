@@ -23,7 +23,7 @@ See the [Nifty examples](../nifty_examples.md) for dependency setup.
 | **Shift** | Fly faster |
 | Hold the right mouse button and drag, or use the arrow keys | Look around |
 | **1 / 2 / 3 / 4** | River bend / treetops / high ridge / water level |
-| **5** | Inspect grass, stones and bushes beside the river |
+| **5** | Inspect patches of grass and stones on the riverbank |
 | **6** | Look up at the voxel clouds over the river bend |
 | **T** | Switch between daylight and sunset |
 | **Escape** | Release the mouse or close the player |
@@ -41,12 +41,16 @@ planting trees with overlapping ellipsoidal crowns. Lobes that touch or
 intersect share a run of leaf blocks. Where a high branch passes above
 a lower tree, each crown keeps its own height range and colour.
 
-Grass grows on open meadow tiles, rocks favor banks and ledges, and bushes
-prefer the edges of groves. Each 5 × 5 plot has at most one detail. A spacing
-check across plot boundaries limits grass to one clump in any 5 × 5 area.
-The renderer subdivides occupied columns into eighths within 112 blocks
-of the camera. Each model uses an 8 × 8 footprint with one block of padding
-on every side for shadows.
+Grass grows in irregular patches. The generator measures the distance to
+water and the change in elevation across nearby terraces. Low, gentle banks
+get the most grass. Patches thin out across the plains and give way to
+occasional stones on steep slopes and bare rock. Bushes favour grove edges.
+Water, trails, snow and trunks stay clear.
+
+Neighbouring tiles can all carry separate tufts. The renderer subdivides
+occupied columns into eighths within 112 blocks of the camera. Each model
+has an 8 × 8 footprint and one block of padding for shadows. Where shadows
+overlap on the same terrace, the renderer takes the strongest shade.
 
 The PNGs in `game/` are raw data textures. Each channel stores one byte.
 Keep the RGB values even when alpha is zero.
@@ -58,10 +62,14 @@ Keep the RGB values even when alpha is zero.
 | `bounds.png` | 8 × 8 maximum height | 32 × 32 maximum | 128 × 128 maximum | Coarse ground height |
 | `far_columns.png` | Coarse ground height | Unused | Forest base | Forest top |
 | `far_surface.png` | Ground palette | Leaf palette | Day shadow height | Sunset shadow height |
-| `cover.png` | Plot X offset | Plot Z offset | Model number | Ground height |
+| `cover.png` | Tile (0, 0) | Tile (1, 0) | Tile (0, 1) | Tile (1, 1) |
 | `models.png` | Height in eighths | Tint | Contact shade | Cast shadow |
 | `clouds.png` | Cloud base | Cloud top | Distance to nearest occupied column | Unused |
 | `crowns.png` | Leaf base | Leaf top | Leaf palette | Remaining runs |
+
+Each pixel of `cover.png` describes a 2 × 2 group of terrain tiles in XZ.
+Each channel stores a six-bit model number (zero for empty) and two bits
+for grass colour.
 
 Columns with more than one leaf run use the high bit of blue in
 `columns.png`. The remaining seven bits and the alpha byte form an index
@@ -109,7 +117,7 @@ cloud passing over the sun also dims its glint.
 
 ## Check
 
-The test regenerates the island and checks the packed data, grass spacing,
+The test regenerates the island and checks the packed data, planting density,
 model footprints, canopy gaps, tile bounds, coarse shoreline and cloud
 heights. It checks empty sky distances across the grid seams and exercises
 the camera, wind clock and light switch in both VM backends.

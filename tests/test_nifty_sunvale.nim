@@ -8,34 +8,64 @@ proc checkCover(island: World, lib: MaterialLibrary) =
   let
     cover = lib.textures[3]
     models = lib.textures[4]
-  doAssert cover.width == Plots and cover.height == Plots
+  doAssert cover.width == Size div 2 and cover.height == Size div 2
   doAssert models.width == 24 and models.height == 3 * Variants * 24
+  type Habitat = enum Bank, Plain, Upland, Steep
   var
     counts: array[CoverKind, int]
-    grass = newSeq[bool](Size * Size)
+    area, grasses, rocks: array[Habitat, int]
+    clustered = 0
   for i, t in island.cover:
-    let pixel = cover.data[i]
-    doAssert [pixel.r, pixel.g, pixel.b, pixel.a] == [t.x, t.z, t.model, t.ground]
-    if t.model == 0: continue
-    doAssert t.x < Plot and t.z < Plot and t.model <= 3 * Variants
     let
-      x = i mod Plots * Plot + t.x.int
-      z = i div Plots * Plot + t.z.int
-      j = z * Size + x
-      c = island.columns[j]
-      soil = island.surfaces[j].soil
-    doAssert t.ground == c.ground and c.ground > Sea and c.wood == 0
-    doAssert soil notin [2'u8, 4]
-    inc counts[t.model.kind]
-    if t.model.kind != Rock: doAssert soil >= 16
+      x = i mod Size
+      z = i div Size
+      p = cover.data[(z div 2) * cover.width + x div 2]
+      code = [p.r, p.g, p.b, p.a][(z mod 2) * 2 + x mod 2]
+      c = island.columns[i]
+      soil = island.surfaces[i].soil
+    doAssert code mod 64 == t.model and code div 64 == t.tint
+    if t.model > 0:
+      doAssert t.model <= 3 * Variants
+      doAssert c.ground > Sea and c.wood == 0 and soil notin [2'u8, 4]
+      inc counts[t.model.kind]
+      if t.model.kind != Rock: doAssert soil >= 16
+      if t.model.kind == Grass: doAssert c.crown == 0
+    if c.ground <= Sea or c.wood != 0 or c.crown != 0 or soil in [1'u8, 2, 4]: continue
+    if min(x,z) < 8 or max(x,z) >= Size - 8: continue
+    # Sample the actual water and relief independently of the scatter weights.
+    var
+      bank = false
+      low = c.ground
+      high = c.ground
+    for d in [-1, 1, -Size, Size]:
+      if island.columns[i + d * 8].ground <= Sea: bank = true
+      let h = island.columns[i + d * 3].ground
+      low = min(low, h)
+      high = max(high, h)
+    let zone =
+      if high - low >= 6: Steep
+      elif bank and c.ground <= Sea + 10: Bank
+      elif c.ground <= Sea + 20: Plain
+      else: Upland
+    inc area[zone]
+    if t.model == 0: continue
+    if t.model.kind == Rock: inc rocks[zone]
     if t.model.kind == Grass:
-      doAssert c.crown == 0
-      # Test the actual occupied cells, including across plot boundaries.
-      for row in max(0, z-4)..min(Size-1, z+4):
-        for col in max(0, x-4)..min(Size-1, x+4):
-          doAssert not grass[row * Size + col]
-      grass[j] = true
+      inc grasses[zone]
+      var near = 0
+      for dz in -2..2:
+        for dx in -2..2:
+          let item = island.cover[i + dz * Size + dx]
+          if item.model > 0 and item.model.kind == Grass: inc near
+      if near >= 4: inc clustered
   for plant in CoverKind: doAssert counts[plant] > 100
+  for zone in Habitat: doAssert area[zone] > 1000
+  doAssert clustered > counts[Grass] div 4
+  doAssert grasses[Bank] / area[Bank] > grasses[Plain] / area[Plain]
+  doAssert grasses[Plain] / area[Plain] > grasses[Upland] / area[Upland]
+  doAssert grasses[Upland] / area[Upland] > grasses[Steep] / area[Steep]
+  doAssert rocks[Steep] / area[Steep] > rocks[Plain] / area[Plain]
+  doAssert rocks[Steep] / area[Steep] < 0.03
   for model in 0..<3 * Variants:
     var solid = 0
     for j in 0..<24*24:

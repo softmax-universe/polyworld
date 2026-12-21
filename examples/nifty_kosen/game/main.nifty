@@ -327,7 +327,9 @@ thread main() =
   else:
     let slot = firstGamepad()
     let menuPressed = gamepadPressed(slot,GamepadStart)
-    let pauseToggle = buttonPressed(KeyP) or menuPressed
+    # Steam's desktop layout may send Escape for the B button (airbrake).
+    let escape = buttonPressed(KeyEscape) and not gamepadDown(slot,GamepadB) and not gamepadPressed(slot,GamepadB)
+    let pauseToggle = buttonPressed(KeyP) or menuPressed or escape
     # A and left click also control boost and fire. Require a fresh press.
     let padRetry = gamepadPressed(slot,GamepadA) or menuPressed
     let retry = ended() and (buttonPressed(MouseLeft) or padRetry)
@@ -338,7 +340,7 @@ thread main() =
       palette = 0
       cinematic = false
       hidden = false
-    elif pauseToggle: paused = not paused
+    elif pauseToggle and not ended(): paused = not paused
     if buttonPressed(KeyT): assisted = not assisted
     if buttonPressed(KeyH): hidden = not hidden
     if buttonPressed(KeyC): cinematic = not cinematic
@@ -361,7 +363,7 @@ thread main() =
     if gamepadConnected(slot):
       if padSteering: source = 1
       else: source = 2
-    elif padNotice > 0: source = 3
+    elif padNotice > 0 or padSteering: source = 3
     finish.uniforms.inputMode = source
     var divisor = 2
     if resolution == 1: divisor = 3

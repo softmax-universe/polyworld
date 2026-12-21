@@ -3,9 +3,11 @@ import vmath
 import paddy/common
 from windy/common import KeyA, KeyD, KeyW, KeyS, KeyLeftShift, KeyZ, KeySpace,
   KeyX, KeyP, KeyT, KeyC, KeyG, KeyH, Key1, Key2, Key3, MouseLeft, MouseRight,
-  MouseMiddle, KeyQ, KeyE, KeyF, KeyM, KeyF6, KeyLeft, KeyRight, KeyUp, KeyDown
+  MouseMiddle, KeyQ, KeyE, KeyF, KeyM, KeyF6, KeyEscape, KeyLeft, KeyRight, KeyUp, KeyDown
 import polyworld/[niftyvm, niftypack, niftymaterials]
 from polyworld/niftygraph import StartCapture
+when defined(windows):
+  import polyworld/niftysteampads
 
 const Game = "examples/nifty_kosen/game"
 
@@ -169,7 +171,8 @@ proc checkPadRelease(interpreted: bool) =
   const up = when defined(windows) or defined(macosx): 1'f else: -1'f
   vm.step(FrameInput(dtMilli: 10, pressed: {KeyF6}))
   doAssert vm.field("inputMode").integer == 3
-  vm.step(FrameInput(dtMilli: 10, pressed: {KeyF6}, gamepads: @[pad]))
+  # The first hardware report may arrive one frame after the scan.
+  vm.step(FrameInput(dtMilli: 10, gamepads: @[pad]))
   doAssert vm.field("inputMode").integer == 1
   # The OS cursor can move on the same frame that the left stick springs
   # to center. A late pointer event must not become a new turn command.
@@ -230,6 +233,34 @@ proc checkMixedSteering(interpreted: bool) =
     vm.step(FrameInput(dtMilli: 50, gamepads: @[pad]))
     doAssert vm.field("gun") == vm.field("bore")
     doAssert vm.field("bore").numbers[0] == left
+  # An isolated warp, a click and slow drift must not take over. A burst
+  # of deliberate movement should work with the controller still connected.
+  vm.graph.pointerX = 400
+  vm.step(FrameInput(dtMilli: 20, gamepads: @[pad], pressed: {MouseLeft, MouseRight},
+                     down: {MouseLeft, MouseRight}))
+  doAssert vm.weapons[2] == 0 and vm.weapons[0] == 4
+  for i in 1..12:
+    vm.graph.pointerX = 400 + i * 5
+    vm.step(FrameInput(dtMilli: 60, gamepads: @[pad]))
+    doAssert vm.field("inputMode").integer == 1
+    doAssert vm.field("gun") == vm.field("bore")
+  vm.step(FrameInput(dtMilli: 400, gamepads: @[pad]))
+  # At high frame rates even a quick wiggle can be only a few pixels per frame.
+  for i in 1..24:
+    vm.graph.pointerX = 460 + min(i,24-i)*8
+    vm.step(FrameInput(dtMilli: 10, gamepads: @[pad]))
+  doAssert vm.field("inputMode").integer == 2
+  doAssert vm.field("gun") != vm.field("bore")
+  pad.axes[GamepadLStickX.ord] = 1
+  vm.step(FrameInput(dtMilli: 250, gamepads: @[pad]))
+  doAssert vm.field("inputMode").integer == 1
+  # A simultaneous disconnect and pointer event used to latch a turn.
+  let heading = vm.field("bore").numbers[0]
+  for i in 0..<16:
+    vm.graph.pointerX = if i mod 2 == 0: 810 else: 390
+    vm.step(FrameInput(dtMilli: 30, down: {KeyRight}))
+    doAssert vm.field("gun") == vm.field("bore")
+    doAssert vm.field("bore").numbers[0] == heading
 
 proc checkController(interpreted: bool) =
   let vm = stickVm(interpreted)
@@ -286,6 +317,10 @@ proc checkController(interpreted: bool) =
   doAssert vm.field("hasPad").integer == 0
   vm.graph.pointerX = 610
   vm.step(FrameInput(dtMilli: 10))
+  doAssert vm.field("gun") == vm.field("bore")
+  for x in [700, 610, 700, 610]:
+    vm.graph.pointerX = x
+    vm.step(FrameInput(dtMilli: 20))
   doAssert vm.field("gun").numbers[0] < heading-5
 
   # The right stick provides proportional rudder and throttle.
@@ -315,6 +350,63 @@ proc checkController(interpreted: bool) =
   pad.pressed = mask(GamepadStart)
   tick(200)
   doAssert vm.field("status").integer == 0 and vm.stats[0] > before[0]
+
+proc checkEscape(interpreted: bool) =
+  let vm = stickVm(interpreted)
+  defer: vm.close()
+  doAssert vm.bundle.manifest.handlesEscape
+  vm.step(FrameInput(dtMilli: 10, pressed: {KeyEscape}))
+  doAssert vm.field("status").integer == 1
+  vm.step(FrameInput(dtMilli: 10, pressed: {KeyEscape}))
+  doAssert vm.field("status").integer == 0
+  let brake = Gamepad(id: 0, buttons: mask(GamepadB), pressed: mask(GamepadB))
+  vm.step(FrameInput(dtMilli: 150, gamepads: @[brake], pressed: {KeyEscape}))
+  doAssert vm.field("status").integer == 0 and vm.stats[0] < 241
+
+when defined(windows):
+  proc checkSteamReceiver(interpreted: bool) =
+    let vm = stickVm(interpreted)
+    defer: vm.close()
+    var pad = Gamepad(id: 0)
+    var packet: array[54, byte]
+    doAssert not pad.decodeSteamReport(packet)
+    packet[0] = 0x42
+    doAssert not pad.decodeSteamReport(packet.toOpenArray(0, 16))
+    packet[11] = 0x70 # right
+    doAssert pad.decodeSteamReport(packet)
+    vm.step(FrameInput(dtMilli: 300, gamepads: @[pad]))
+    let right = vm.field("bore").numbers[0]
+    doAssert right > 50 and vm.field("inputMode").integer == 1
+    # Residual offsets like those reported by the resting receiver.
+    packet[11] = 2
+    packet[13] = 3
+    packet[15] = 6
+    packet[17] = 255
+    doAssert pad.decodeSteamReport(packet)
+    vm.graph.pointerX = 1030
+    vm.step(FrameInput(dtMilli: 400, gamepads: @[pad]))
+    doAssert vm.field("gun") == vm.field("bore")
+    doAssert vm.field("bore").numbers[0] == right
+    packet[0] = 0x47
+    packet[13] = 0x70 # up
+    doAssert pad.decodeSteamReport(packet)
+    vm.step(FrameInput(dtMilli: 300, gamepads: @[pad]))
+    doAssert vm.stats[1] > 115
+    packet[13] = 3
+    doAssert pad.decodeSteamReport(packet)
+    vm.step(FrameInput(dtMilli: 500, gamepads: @[pad]))
+    doAssert vm.field("gun") == vm.field("bore")
+    doAssert abs(vm.field("bore").numbers[1]-vm.stats[1]) < 0.01
+    # A short tap between frames survives queue draining.
+    packet[2] = 1
+    packet[3] = 0x40
+    packet[7] = 0x60
+    doAssert pad.decodeSteamReport(packet)
+    doAssert pad.button(GamepadA) and pad.button(GamepadStart)
+    doAssert pad.buttonPressure(GamepadL2) == 0.75
+    packet[2] = 0
+    doAssert pad.decodeSteamReport(packet)
+    doAssert not pad.button(GamepadA) and pad.buttonPressed(GamepadA) and pad.buttonReleased(GamepadA)
 
 proc checkPadRecovery(interpreted: bool) =
   let vm = stickVm(interpreted)
@@ -451,6 +543,8 @@ for interpreted in [false, true]:
   checkRoll(interpreted)
   checkPadRelease(interpreted)
   checkMixedSteering(interpreted)
+  checkEscape(interpreted)
+  when defined(windows): checkSteamReceiver(interpreted)
   checkController(interpreted)
   checkPadRecovery(interpreted)
   checkPadCombat(interpreted)

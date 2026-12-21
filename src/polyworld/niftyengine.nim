@@ -12,6 +12,8 @@ import
   rtscameras, screenocclusions, screenshots, shadows, toon, viewers
 import niftyterrain, pathing, quadterrain
 import niftyeffects, particles, clickmarks
+when defined(windows):
+  import niftysteampads
 const DesktopGL = not (defined(useDirectX) or defined(useVulkan) or defined(useMetal4) or defined(emscripten))
 when DesktopGL:
   import backends/opengl/[stationrenderer, oceanrenderer, niftymeshes]
@@ -1006,22 +1008,27 @@ proc runEngine*(options: EngineOptions) =
 
   # Discovery can block on device enumeration. Never scan on a frame timer.
   var padsReady = false
+  when defined(windows):
+    var steamPads: SteamPads
   proc discoverPads() =
     try:
       discoverGamepads()
       padsReady = true
     except PaddyError as e:
       stderr.writeLine("Gamepad discovery failed: ", e.msg)
+    when defined(windows):
+      steamPads.discover()
   if not wantScreenshot: discoverPads()
   defer:
     if padsReady: closeGamepads()
+    when defined(windows): steamPads.close()
 
   while not window.closeRequested:
     pollEvents()
     if window.mouseCaptured and (not window.focused or
         (vm.station != nil and window.buttonPressed[KeyEscape])):
       setMouseCapture(false)
-    elif window.buttonPressed[KeyEscape]:
+    elif window.buttonPressed[KeyEscape] and not vm.bundle.manifest.handlesEscape:
       window.closeRequested = true
       break
 
@@ -1091,6 +1098,8 @@ proc runEngine*(options: EngineOptions) =
         stderr.writeLine("Gamepad polling failed: ", e.msg)
         closeGamepads()
         padsReady = false
+    when defined(windows):
+      if not wantScreenshot: steamPads.pollFallback(pads)
     let input = niftyvm.FrameInput(
       gamepads: if window.focused: move(pads) else: @[],
       down: set[Button](window.buttonDown), pressed: set[Button](window.buttonPressed),

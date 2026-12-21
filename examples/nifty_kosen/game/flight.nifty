@@ -73,6 +73,9 @@ var mouseAim: V
 var padAxes: V
 var padSteering: bool
 var padNotice: Timer
+var mouseGuard: Timer
+var mouseWindow: Timer
+var mouseTravel: Scalar
 var pointer: V
 var windowSize: V
 var captured: bool
@@ -247,6 +250,9 @@ proc start() =
   mouseAim = v(0,0,0)
   padAxes = v(0,0,0)
   padNotice = 0
+  mouseGuard = 0
+  mouseWindow = 0
+  mouseTravel = 0
   frameRoll = 0
   rollTime = 0
   rollSide = 0
@@ -637,6 +643,29 @@ proc readMouse(mouse: V, viewport: V, active: bool, reset: bool) =
     if shooting: discard captureMouse()
   if length(mouseAim) > 1000: mouseAim = unit(mouseAim,1000)
 
+func magnitude(n: Scalar): Scalar =
+  if n < 0: return -n
+  return n
+
+proc mouseTakeover(mouse: V, viewport: V, active: bool): bool =
+  # Count deliberate travel in a short burst. One cursor warp, capture
+  # transition, window resize or slow drift cannot steal the controls.
+  if mouseGuard > 0 or captured or active or viewport.x != windowSize.x or viewport.y != windowSize.y or
+      mouse.x < 0 or mouse.y < 0 or mouse.x >= viewport.x or mouse.y >= viewport.y or
+      pointer.x < 0 or pointer.y < 0 or pointer.x >= viewport.x or pointer.y >= viewport.y:
+    mouseWindow = 0
+    return false
+  # Use pixel distances, not the simulation's millimetre length rounding.
+  let delta = sub(mouse,pointer)
+  let travel = magnitude(delta.x)+magnitude(delta.y)
+  if travel <= 1: return false
+  if mouseWindow == 0:
+    mouseWindow = 350
+    mouseTravel = 0
+  if travel > viewport.y/12: mouseTravel = bound(mouseTravel+viewport.y/12)
+  else: mouseTravel = bound(mouseTravel+travel)
+  return mouseTravel*5 >= viewport.y
+
 proc readStick(slot: int, resetMouse: bool) =
   let size = viewportSize()
   let viewport = v(size.x,size.y,0)
@@ -655,13 +684,24 @@ proc readStick(slot: int, resetMouse: bool) =
   else:
     padAxes = padStick(slot)
     let deflected = padAxes.x != 0 or padAxes.y != 0 or padTurn
-    # Stay on the pad through neutral samples. Controller software may
-    # also emit cursor motion, even after the physical stick has centered.
-    if deflected or (connected and buttonPressed(KeyF6)):
+    let padActivity = deflected or analog(gamepadAxis(slot,GamepadRStickY)) != 0 or
+                      gamepadDown(slot,GamepadUp) or gamepadDown(slot,GamepadDown) or
+                      gamepadDown(slot,GamepadL2) or gamepadDown(slot,GamepadR2)
+    # Even a lost connection supplies zero axes. Never inherit a cursor
+    # position from the desktop layout or a previous mouse session.
+    # The first receiver report can arrive a frame after the F6 scan.
+    if padActivity or (connected and padNotice > 0) or (resetMouse and padSteering):
       padSteering = true
-    elif buttonPressed(KeyM) or (not connected and
-        (mouse.x != pointer.x or mouse.y != pointer.y or buttonPressed(MouseLeft) or buttonPressed(MouseRight))):
+      padNotice = 0
+      mouseGuard = 500
+      mouseWindow = 0
+    elif buttonPressed(KeyM):
       padSteering = false
+    elif padSteering:
+      if mouseTakeover(mouse,viewport,active): padSteering = false
+      # Only neutral frames count toward the half-second guard.
+      if dtMilli >= mouseGuard: mouseGuard = 0
+      elif dtMilli > 0: mouseGuard = mouseGuard-dtMilli
     if padSteering:
       mouseAim = v(0,0,0)
       if active: discard releaseMouse()
@@ -683,14 +723,18 @@ proc advance(dt: 0 .. 1000, slot: int) =
   var turn = analog(gamepadAxis(slot,GamepadRStickX))
   var power = -analog(gamepadAxis(slot,GamepadRStickY))
   var climb: Stick = 0
-  if buttonDown(KeyLeft) or buttonDown(KeyA) or gamepadDown(slot,GamepadLeft): turn = -1000
-  if buttonDown(KeyRight) or buttonDown(KeyD) or gamepadDown(slot,GamepadRight): turn = 1000
-  if buttonDown(KeyUp): climb = 1
-  if buttonDown(KeyDown): climb = -1
+  # Desktop layouts can mirror the sticks onto arrow keys.
+  if not padSteering:
+    if buttonDown(KeyLeft): turn = -1000
+    if buttonDown(KeyRight): turn = 1000
+    if buttonDown(KeyUp): climb = 1
+    if buttonDown(KeyDown): climb = -1
+  if buttonDown(KeyA) or gamepadDown(slot,GamepadLeft): turn = -1000
+  if buttonDown(KeyD) or gamepadDown(slot,GamepadRight): turn = 1000
   if buttonDown(KeyW) or gamepadDown(slot,GamepadUp): power = 1000
   if buttonDown(KeyS) or gamepadDown(slot,GamepadDown): power = -1000
   if rollSide == 0:
-    if buttonPressed(MouseMiddle):
+    if not padSteering and buttonPressed(MouseMiddle):
       rollSide = 1
       let aim = sightOffset()
       if aim.x < 0 or (aim.x == 0 and turn < 0): rollSide = -1
@@ -700,26 +744,28 @@ proc advance(dt: 0 .. 1000, slot: int) =
   let brake = buttonDown(KeyZ) or gamepadDown(slot,GamepadB)
   # Keep a held retry click out of the Gatling trigger until the next click.
   if not buttonDown(MouseLeft) or buttonPressed(MouseLeft): retryClickHeld = false
-  let mouseFire = buttonDown(MouseLeft) and not retryClickHeld
+  let mouseFire = not padSteering and buttonDown(MouseLeft) and not retryClickHeld
+  let mouseRocket = not padSteering and buttonDown(MouseRight)
   let gun = trigger(slot,GamepadRTrigger,GamepadR2) or gamepadDown(slot,GamepadX)
   let rocket = trigger(slot,GamepadLTrigger,GamepadL2) or gamepadDown(slot,GamepadY)
   if turn != 0 or climb != 0 or rollSide != 0:
     assisted = false
     piloting = true
-  if gun or gamepadPressed(slot,GamepadX) or buttonPressed(KeySpace) or buttonPressed(MouseLeft): gunTap = true
-  if rocket or gamepadPressed(slot,GamepadY) or buttonPressed(KeyX) or buttonPressed(MouseRight): railTap = true
+  if gun or gamepadPressed(slot,GamepadX) or buttonPressed(KeySpace) or (not padSteering and buttonPressed(MouseLeft)): gunTap = true
+  if rocket or gamepadPressed(slot,GamepadY) or buttonPressed(KeyX) or (not padSteering and buttonPressed(MouseRight)): railTap = true
   let steps = (residual+dt)/10
   residual = (residual+dt)%10
   for j in 0 ..< steps:
     if not ended():
       ticks = (ticks+10)%Period
       padNotice = decay(padNotice)
+      mouseWindow = decay(mouseWindow)
       fly(turn,climb,power,brake)
       let shift = v(player.delta.x,0,player.delta.z)
       foes(shift)
       projectiles(shift)
       weapons(gunTap or gun or buttonDown(KeySpace) or mouseFire or (assisted and lock < Rivals),
-        railTap or rocket or buttonDown(KeyX) or buttonDown(MouseRight) or (assisted and lock < Rivals and railDelay == 0 and ticks%2600 < 10))
+        railTap or rocket or buttonDown(KeyX) or mouseRocket or (assisted and lock < Rivals and railDelay == 0 and ticks%2600 < 10))
       gunTap = false
       railTap = false
       if ticks%90 == 0: samplePaths()

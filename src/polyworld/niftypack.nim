@@ -33,6 +33,7 @@ type
 
   GameManifest* = object
     sceneApi*: bool
+    handlesEscape*: bool  ## Forward Escape to the scene instead of quitting.
     title*: string
     entry*: string
     initScript*: string
@@ -181,6 +182,7 @@ proc parseManifest(jsonText: string): GameManifest =
   if node.kind != JObject:
     raise newException(NiftyPackError, "game.json root must be an object.")
   result.sceneApi = node.getOrDefault("api").getStr("") == "scene"
+  result.handlesEscape = result.sceneApi and node.getOrDefault("handlesEscape").getBool(false)
   if node.hasKey("title") and node["title"].kind == JString:
     result.title = node["title"].getStr()
   if node.hasKey("entry") and node["entry"].kind == JString:

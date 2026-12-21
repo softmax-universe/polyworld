@@ -1,5 +1,6 @@
 {
   "title": "Kōsen Strike",
   "api": "scene",
+  "handlesEscape": true,
   "entry": "main.nifty"
 }

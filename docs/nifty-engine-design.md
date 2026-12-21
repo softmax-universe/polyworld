@@ -286,11 +286,23 @@ All per-frame inputs are read-only host data updated in O(1) before each tick:
   while dragging with mouse capture), `mouseScrollMilli`, `mouseLeft`,
   `mouseRight`
 
+Scene games can set `"handlesEscape": true` in `game.json` to handle
+`buttonPressed(KeyEscape)` in the script. By default, Escape exits the
+desktop player. The window close button works in either mode.
+
 #### Controllers (`import paddy`)
 
 The desktop player scans for controllers at launch. Press **F6** to find
 a controller connected later. Scripts read a consistent snapshot for the
 whole frame. Input is neutral when the window loses focus.
+
+On Windows, when Paddy returns no gamepads, the player also accepts
+stick, trigger and button reports from the Steam Controller Puck
+(USB 28DE:1304). The [receiver reader](../src/polyworld/niftysteampads.nim)
+shares the device with Steam and uses the common input fields in the
+[Triton report format](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/steam/controller_structs.h).
+These controllers use the same script API. The player drops a silent
+receiver slot after 100 ms and resumes when state reports return.
 
 ```nim
 import paddy

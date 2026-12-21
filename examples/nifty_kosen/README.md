@@ -47,7 +47,8 @@ with **P** to release it.
 | **1 / 2 / 3** | Select sunset, daylight or night lighting. The next wave selects its own palette. |
 | **G** | Cycle between 2× pixels, 3× pixels and full resolution. |
 | **C** / **H** | Toggle the orbit camera / flight instruments. |
-| **P** / **F5** / **Escape** | Pause or resume / restart the mission / quit. |
+| **P** or **Escape** | Pause or resume. Close the window to quit. |
+| **F5** | Restart the mission. |
 
 Steer towards the red arrow when the closest threat is out of view. Gold
 brackets indicate rocket lock. A rocket without a lock continues straight.
@@ -77,9 +78,12 @@ to scan and select controller steering. Look below the wave counter for
 Release the stick to center the sight and stop turning immediately.
 The wings level and the jet eases out of a climb or dive, keeping its
 new compass heading and throttle setting. Hold up for a full loop.
-While **PAD** is active, cursor motion has no effect on steering. To
-return to mouse aiming, center the sticks and press **M**. The indicator
-changes to **MOUSE**.
+Moving either stick takes over from the mouse and clears the old aim.
+For half a second after release, the game ignores the mouse. Then wiggle
+the mouse briskly to switch back, or press **M** with the sticks centered
+for an immediate switch. The indicator changes to **MOUSE**. While **PAD**
+is active, mouse clicks and arrow keys are ignored in flight so desktop
+controller bindings cannot double up on steering or weapons.
 
 In [the flight code](game/flight.nifty), `import paddy` exposes the
 current frame's controller inputs to Nifty. `firstGamepad()` gives the
@@ -89,10 +93,13 @@ controller returns neutral input, so the same code runs without a pad.
 
 ### Steam Controller on Windows
 
-Steam's desktop layout can [emulate a mouse](https://partner.steamgames.com/doc/features/steam_controller/legacy_mode)
-without sending a gamepad axis.
-The mouse sight stays where you leave it, so releasing a stick mapped to
-mouse movement can leave the jet turning.
+When Steam's [desktop layout](https://partner.steamgames.com/doc/features/steam_controller/legacy_mode)
+only sends mouse and keyboard events, the Windows player can read both
+sticks directly from a Steam Controller Puck (USB 28DE:1304). This works
+with the ordinary launch command above. Move the left stick and check
+for **PAD**. Press **F6** after plugging in the receiver.
+
+For other receivers or a custom Steam Input layout, use a Steam shortcut.
 
 1. [Add the player as a non-Steam game](https://help.steampowered.com/en/faqs/view/4B8B-9697-2338-40EC).
    Select `tmp\polyworld_nifty.exe`, set **Start In** to the repository

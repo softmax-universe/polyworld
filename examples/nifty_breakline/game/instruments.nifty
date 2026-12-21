@@ -27,6 +27,22 @@ const SnowLabel = staticText("Snow")
 const SandLabel = staticText("Sand")
 const TabWidth = 100
 const TabHeight = 42
+const WeatherKey = staticText("F")
+const ClearLabel = staticText("Clear")
+const FlakeLabel = staticText("Snowfall")
+const RainLabel = staticText("Rainstorm")
+const BlizzardLabel = staticText("Blizzard")
+const DustLabel = staticText("Sandstorm")
+const WeatherWidth = 184
+const WeatherHeight = 36
+const WeatherGap = 6
+
+func conditions(r: Ride): int =
+  if r.forecast == Clear: return ClearLabel
+  if r.forecast == Snowfall: return FlakeLabel
+  if r.level == Snow: return BlizzardLabel
+  if r.level == Sand: return DustLabel
+  return RainLabel
 
 func tabLeft(width: 0 .. 32000): Motion =
   if width < 660: return 22
@@ -36,7 +52,7 @@ func tabTop(width: 0 .. 32000): Motion =
   if width < 660: return 92
   return 22
 
-proc hovered(): -1 .. 2 =
+proc hovered(): -1 .. 3 =
   let width = viewportSize().x
   if width < 0 or width > 32000: return -1
   let x = hudPointerX()
@@ -46,7 +62,13 @@ proc hovered(): -1 .. 2 =
   if y >= top and y < top + TabHeight:
     for i in 0 ..< 3:
       if x >= left + TabWidth * i and x < left + TabWidth * (i + 1): return i
+  let edge = left + 3 * TabWidth
+  let row = top + TabHeight + WeatherGap
+  if x >= edge - WeatherWidth and x < edge and y >= row and y < row + WeatherHeight: return 3
   return -1
+
+proc changeWeather(hidden: bool): bool =
+  return buttonPressed(KeyF) or (not hidden and buttonPressed(MouseLeft) and hovered() == 3)
 
 proc chooseLevel(current: Level, hidden: bool): Level =
   if buttonPressed(Key1): return Water
@@ -54,7 +76,7 @@ proc chooseLevel(current: Level, hidden: bool): Level =
   if buttonPressed(Key3): return Sand
   if not hidden and buttonPressed(MouseLeft):
     let over = hovered()
-    if over >= 0: return over
+    if over >= 0 and over < 3: return over
   return current
 
 object Display =
@@ -105,6 +127,12 @@ proc displayRide(d: Display, r: Ride, hidden: bool) =
     d.ink.uniforms.tabs = vec4(float64(left), float64(top), float64(TabWidth), float64(TabHeight))
     d.ink.uniforms.level = r.level
     d.ink.uniforms.hover = hovered()
+    let wx = left + 3 * TabWidth - WeatherWidth
+    let wy = top + TabHeight + WeatherGap
+    d.ink.uniforms.conditions = vec4(float64(wx), float64(wy), float64(WeatherWidth), float64(WeatherHeight))
+    d.ink.uniforms.forecast = r.forecast
+    hudText(Small, WeatherKey, wx + 14, wy + 9)
+    hudText(Bold, conditions(r), wx + 61, wy + 4)
     for i in 0 ..< 3:
       let x = left + i * TabWidth
       var label = WaterLabel

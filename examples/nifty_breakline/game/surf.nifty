@@ -11,6 +11,11 @@ const Water = 0
 const Snow = 1
 const Sand = 2
 
+type Forecast = 0 .. 2
+const Clear = 0
+const Snowfall = 1
+const Storm = 2
+
 func bound(n: int, lo: Motion, hi: Motion): Motion =
   if n < lo: return lo
   if n > hi: return hi
@@ -79,9 +84,13 @@ object Trace =
   x: Motion
   z: Motion
   foam: Motion
+  yaw: Motion
 
 object Ride =
   level: Level
+  forecast: Forecast
+  flakes: Motion
+  gust: Motion
   x: Distance
   z: Distance
   time: Distance
@@ -104,8 +113,9 @@ object Ride =
   boosting: bool
   heldFlip: -1 .. 1
   heldSpin: -1 .. 1
-  wake: array[12, Trace]
+  wake: array[24, Trace]
   sample: 0 .. 7
+  skip: 0 .. 2
 
 func surface(r: Ride, dx: Motion, dz: Motion): Motion =
   let x = wrap(r.x + dx)
@@ -114,9 +124,12 @@ func surface(r: Ride, dx: Motion, dz: Motion): Motion =
   if r.level == Sand: return dunes(x, z)
   return swell(x, z, r.time)
 
-func initialRide(level: Level): Ride =
+func initialRide(level: Level, forecast: Forecast): Ride =
   var r: Ride
   r.level = level
+  r.forecast = forecast
+  if forecast == Snowfall: r.flakes = 1000
+  if forecast == Storm: r.gust = 1000
   if level == Water:
     r.x = 9900
     r.yaw = 120
@@ -160,18 +173,37 @@ proc land(r: var Ride) =
   r.air = 0
   r.vy = 0
 
+proc record(r: var Ride, t: Trace) =
+  # Keep close samples for the spray. On land, retain every third older
+  # sample for the track behind the rider, including gaps from jumps.
+  if r.level != Water:
+    if r.skip == 0:
+      for i in 0 ..< 12:
+        r.wake[23 - i] = r.wake[22 - i]
+    r.skip = (r.skip + 1) % 3
+  for i in 0 ..< 11:
+    r.wake[11 - i] = r.wake[10 - i]
+  r.wake[0] = t
+
 proc trail(r: var Ride, dx: Motion, dz: Motion) =
-  for i in 0 ..< 12:
-    r.wake[i].x = bound(r.wake[i].x - dx, -60000, 60000)
-    r.wake[i].z = bound(r.wake[i].z - dz, -60000, 60000)
+  for i in 0 ..< 24:
+    r.wake[i].x = bound(r.wake[i].x - dx, -99000, 99000)
+    r.wake[i].z = bound(r.wake[i].z - dz, -99000, 99000)
+  # Pin the ends of a cut to the takeoff and touchdown positions.
+  if r.air == 11:
+    record(r, Trace(-dx, -dz, 1000, r.yaw))
+    r.sample = 0
+  if r.splash == 430: r.sample = 0
   if r.sample == 0:
-    for i in 0 ..< 11:
-      r.wake[11 - i] = r.wake[10 - i]
-    r.wake[0] = Trace(0, 0, 0)
-    if r.air == 0: r.wake[0].foam = 1000
+    if r.air == 0: record(r, Trace(0, 0, 1000, r.yaw))
+    else: record(r, Trace(0, 0, 0, r.yaw))
   r.sample = (r.sample + 1) % 8
 
 proc advance(r: var Ride, jump: bool) =
+  if r.forecast == Snowfall: r.flakes = approach(r.flakes, 1000, 10)
+  else: r.flakes = approach(r.flakes, 0, 10)
+  if r.forecast == Storm: r.gust = approach(r.gust, 1000, 10)
+  else: r.gust = approach(r.gust, 0, 10)
   var turn: -1 .. 1 = 0
   if buttonDown(KeyLeft) or buttonDown(KeyA): turn = 1
   if buttonDown(KeyRight) or buttonDown(KeyD): turn = -1

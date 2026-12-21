@@ -131,8 +131,9 @@ Click the level tabs or press **1** for Water, **2** for Snow or **3** for
 Sand. Steer with the arrow keys, hold **Shift + W** to boost and tap
 **Space** to jump. In the air, use **Up / Down** to flip, **Left / Right**
 to spin and **Z / X** to roll. Release before landing to finish the turn.
-**C** switches to a side view and **H** hides the HUD. Each level keeps its
-own score until restart. No art pack is required.
+**F** cycles the weather, including gentle snowfall, a blizzard, a sandstorm
+and a rainstorm. **C** switches to a side view and **H** hides the HUD. Each
+level keeps its own score and weather until restart. No art pack is required.
 
 ```sh
 ./tmp/polyworld_nifty examples/nifty_breakline/game --auto-reload

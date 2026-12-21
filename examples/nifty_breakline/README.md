@@ -15,6 +15,28 @@ its own score for the session. An unfinished trick is lost when you switch.
 
 The hills and dunes stay fixed as you ride. All three boards have a little
 forward thrust to help you climb, and share the same trick controls.
+Carving throws snow or sand off the outside edge of the board. The track
+follows your turns for a few seconds, breaks at takeoff and starts again
+with a burst of powder or grit when you land.
+
+## Weather
+
+Press **F** or click the weather button below the level tabs. Changes fade
+in over one second, even during a jump. Each level remembers its setting
+until restart. Weather affects visibility and lighting. The slopes, wave
+motion and handling stay the same.
+
+| Level | Starting weather | Press F to cycle through |
+| --- | --- | --- |
+| Water | Clear | Rainstorm, Clear |
+| Snow | Snowfall | Blizzard, Clear, Snowfall |
+| Sand | Clear | Sandstorm, Clear |
+
+**Snowfall** is a quiet twilight ride with drifting flakes and Christmas
+lights in the trees. **Blizzard** brings windblown snow and fog. Choose
+**Clear** for daylight on the mountain.
+
+## Running Breakline
 
 From the Polyworld root, build the desktop OpenGL player with the Nifty
 revision in `nimby.lock`. The example generates all its geometry and shading
@@ -41,6 +63,7 @@ in the interpreter.
 | Space | Jump | No second jump |
 | Z / X | | Roll left / right |
 | C | Switch between chase and side views | Same |
+| F | Cycle this level's weather | Same |
 | H | Toggle HUD and level tabs | Same |
 | F5 / Escape | Restart and clear scores / exit | Same |
 
@@ -63,12 +86,15 @@ drive if you want to keep **Up** free for a front flip.
   terrain between camera and rider to keep crests out of the way.
 - [ocean.nifty](game/ocean.nifty) instances one grid sixteen times for all
   three surfaces. [materials.nifty](game/materials.nifty) displaces it
-  around the rider and draws a wake or tracks at recent points of contact.
+  around the rider. The board stores close contact samples for the wake
+  and spray, then keeps every third older sample for the track on land.
+  The shader uses the change in heading to curve the cut between samples.
+  The precipitation and spray shaders share a mesh of billboard triangles.
   Keep `swell`, `snowPark` and `dunes` in sync with the functions of the
   same name in the simulation when editing the terrain.
 - [rider.nifty](game/rider.nifty) builds three riders and boards around
   a shared mesh. [instruments.nifty](game/instruments.nifty) draws the HUD
-  and handles level selection by mouse and keyboard.
+  and handles level and weather selection by mouse and keyboard.
 
 Run the [control and landing tests](../../tests/test_nifty_breakline.nim)
 on both gameplay backends with one command.

@@ -51,6 +51,9 @@ object Landscape =
   forest: Node
   trees: ShaderMaterial[FirsUniforms]
   spray: ShaderMaterial[SpindriftUniforms]
+  flakes: Node
+  squall: Node
+  air: ShaderMaterial[PrecipitationUniforms]
   sky: ShaderMaterial[SkyUniforms]
   tide: ShaderMaterial[TideUniforms]
 
@@ -65,7 +68,18 @@ proc setupLandscape(scene: Scene): Landscape =
       tile.position = Vec3((x - 2) * Size * 1000, 0, (z - 2) * Size * 1000)
       scene.root.add(tile)
   let spray = newSpindriftMaterial()
-  scene.root.add(newMesh(droplets(), spray))
+  let particles = droplets()
+  scene.root.add(newMesh(particles, spray))
+  let flakes = newGroup()
+  let squall = newGroup()
+  let air = newPrecipitationMaterial()
+  for layer in 0 ..< 6:
+    let cloud = newMesh(particles, air)
+    cloud.position = Vec3(layer * 1000, 0, 0)
+    if layer < 2: flakes.add(cloud)
+    else: squall.add(cloud)
+  scene.root.add(flakes)
+  scene.root.add(squall)
   let forest = newGroup()
   let trees = newFirsMaterial()
   let row = treeline()
@@ -75,22 +89,35 @@ proc setupLandscape(scene: Scene): Landscape =
       pines.position = Vec3((i + 1) * (side * 2 - 1) * 1000, 0, 0)
       forest.add(pines)
   scene.root.add(forest)
-  return Landscape(forest, trees, spray, sky, tide)
+  return Landscape(forest, trees, spray, flakes, squall, air, sky, tide)
 
 func meters(v: int): float64 =
   return float64(v) / 1000.0
 
-func mark(t: Trace): UniformVec3 =
-  return vec3(meters(t.x), meters(t.z), meters(t.foam))
+func mark(t: Trace): UniformVec4 =
+  return vec4(meters(t.x), meters(t.z), meters(t.foam), meters(t.yaw))
 
 proc updateLandscape(terrain: Landscape, r: Ride, eye: Vec3) =
   let u = terrain.tide.uniforms
+  let climate = vec2(meters(r.flakes), meters(r.gust))
   u.level = r.level
+  u.climate = climate
+  terrain.flakes.visible = r.flakes > 0
+  terrain.squall.visible = r.gust > 0
+  let air = terrain.air.uniforms
+  air.level = r.level
+  air.climate = climate
+  air.origin = vec2(meters(r.x), meters(r.z))
+  air.time = meters(r.time)
+  air.eye = vec3(meters(eye.x), meters(eye.y), meters(eye.z))
   terrain.forest.visible = r.level == Snow
   if r.level == Snow:
+    terrain.trees.uniforms.climate = climate
+    terrain.trees.uniforms.time = meters(r.time)
     terrain.trees.uniforms.origin = vec2(meters(r.x), meters(r.z))
     terrain.trees.uniforms.eye = vec2(meters(eye.x), meters(eye.z))
   terrain.sky.uniforms.level = r.level
+  terrain.sky.uniforms.climate = climate
   terrain.sky.uniforms.time = meters(r.time)
   u.time = meters(r.time)
   u.origin = vec2(meters(r.x), meters(r.z))
@@ -111,6 +138,18 @@ proc updateLandscape(terrain: Landscape, r: Ride, eye: Vec3) =
   u.w9 = mark(r.wake[9])
   u.w10 = mark(r.wake[10])
   u.w11 = mark(r.wake[11])
+  u.w12 = mark(r.wake[12])
+  u.w13 = mark(r.wake[13])
+  u.w14 = mark(r.wake[14])
+  u.w15 = mark(r.wake[15])
+  u.w16 = mark(r.wake[16])
+  u.w17 = mark(r.wake[17])
+  u.w18 = mark(r.wake[18])
+  u.w19 = mark(r.wake[19])
+  u.w20 = mark(r.wake[20])
+  u.w21 = mark(r.wake[21])
+  u.w22 = mark(r.wake[22])
+  u.w23 = mark(r.wake[23])
   let mist = terrain.spray.uniforms
   mist.level = r.level
   mist.origin = vec2(meters(r.x), meters(r.z))
@@ -118,4 +157,12 @@ proc updateLandscape(terrain: Landscape, r: Ride, eye: Vec3) =
   mist.heading = vec2(meters(sine(r.yaw)), meters(cosine(r.yaw)))
   mist.speed = meters(r.speed)
   mist.flight = meters(r.air) * 2.65
-  mist.impact = meters(r.splash) * 2.33
+  mist.impact = meters(r.splash) / 0.43
+  mist.steer = meters(r.steer)
+  mist.phase = float64((r.sample + 7) % 8) / 8.0
+  mist.w0 = mark(r.wake[0])
+  mist.w1 = mark(r.wake[1])
+  mist.w2 = mark(r.wake[2])
+  mist.w3 = mark(r.wake[3])
+  mist.w4 = mark(r.wake[4])
+  mist.w5 = mark(r.wake[5])

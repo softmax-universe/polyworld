@@ -12,6 +12,7 @@ var dash: Display
 var hidden: bool
 var sideView: bool
 var scores: array[3, 0 .. 9999999]
+var forecasts: array[3, Forecast]
 var scene: Scene
 var camera: PerspectiveCamera
 var carry: 0 .. 9
@@ -22,7 +23,8 @@ var reach: Motion
 
 proc start(level: Level) =
   scores[ride.level] = ride.points
-  ride = initialRide(level)
+  forecasts[ride.level] = ride.forecast
+  ride = initialRide(level, forecasts[level])
   ride.points = scores[level]
   carry = 0
   pop = false
@@ -73,6 +75,7 @@ thread main() =
   if setupFrame:
     scene = newScene()
     camera = newPerspectiveCamera(54, 80, 450000)
+    forecasts[Snow] = Snowfall
     start(Water)
     terrain = setupLandscape(scene)
     let shape = sphere()
@@ -83,6 +86,10 @@ thread main() =
     if buttonPressed(KeyH): hidden = not hidden
     let choice = chooseLevel(ride.level, hidden)
     if choice != ride.level: start(choice)
+    if changeWeather(hidden):
+      if ride.forecast == Storm: ride.forecast = Clear
+      elif ride.level == Snow and ride.forecast == Clear: ride.forecast = Snowfall
+      else: ride.forecast = Storm
     if buttonPressed(KeyC): sideView = not sideView
     if buttonPressed(KeySpace): pop = true
     let elapsed = bound(dtMilli, 0, 100) + carry

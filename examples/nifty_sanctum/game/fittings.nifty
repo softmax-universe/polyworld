@@ -1,0 +1,80 @@
+import polyworld_scene
+import polyworld_materials
+
+const Floor = 0
+const Stone = 1
+const Trim = 2
+const Iron = 3
+const Brass = 4
+const Wood = 5
+const Leaf = 6
+const Water = 7
+const Wax = 8
+const Wick = 9
+const Glass = 10
+const Coal = 11
+const Carpet = 12
+const Amber = 13
+const Abyss = 14
+const Fresco = 15
+const Lagoon = 16
+const FinishCount = 17
+type Finish = 0 .. FinishCount-1
+type Mm = -40000 .. 40000
+type Radius = 1 .. 6000
+
+var parent: Node
+var surfaces: array[FinishCount, ShaderMaterial[SanctumUniforms]]
+var column: BufferGeometry
+var point: BufferGeometry
+var flare: BufferGeometry
+var band: BufferGeometry
+var rib: BufferGeometry
+var taper: BufferGeometry
+var leaves: BufferGeometry
+var seed: 0 .. 65535
+
+proc place(n: Node, x: int, y: int, z: int, yaw: int) =
+  n.position = Vec3(x, y, z)
+  n.rotation = Vec3(0, yaw, 0)
+  parent.add(n)
+
+proc slab(m: Finish, x: int, y: int, z: int, w: int, h: int, d: int, yaw: int) =
+  let n = newMesh(BoxGeometry(w, h, d), surfaces[m])
+  n.place(x, y, z, yaw)
+
+proc profile(g: BufferGeometry, m: Finish, x: int, y: int, z: int, r: int, h: int) =
+  let n = newMesh(g, surfaces[m])
+  n.scale = Vec3(r, h, r)
+  n.place(x, y, z, 0)
+
+proc arch(g: BufferGeometry, m: Finish, x: int, y: int, z: int, w: int, h: int, d: int) =
+  for i in 0 ..< 2:
+    let n = newMesh(g, surfaces[m])
+    n.scale = Vec3(w, h, d)
+    n.place(x, y, z, i * 3142)
+
+proc roll(span: 1 .. 6283): 0 .. 6282 =
+  seed = (seed * 25173 + 13849) % 65536
+  return seed % span
+
+func sn(a: int): -1000 .. 1000 =
+  let v = sinMilli(a)
+  if v >= -1000 and v <= 1000: return v
+  return 0
+
+func cs(a: int): -1000 .. 1000 =
+  let v = cosMilli(a)
+  if v >= -1000 and v <= 1000: return v
+  return 0
+
+
+proc detail(g: BufferGeometry, m: Finish, x: int, y: int, z: int, w: int, h: int, d: int, yaw: int) =
+  let n = newMesh(g, surfaces[m])
+  n.scale = Vec3(w,h,d)
+  n.place(x,y,z,yaw)
+
+proc group(x: int, y: int, z: int, yaw: int): Node =
+  let n = newGroup()
+  n.place(x,y,z,yaw)
+  return n

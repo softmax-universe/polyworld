@@ -1,73 +1,19 @@
 import polyworld_scene
 import polyworld_materials
 import masonry
+import fittings
+import plan
+import district
 import vmath
 import windy
 
 const ShadowPath = staticText("shadows.png")
-const Floor = 0
-const Stone = 1
-const Trim = 2
-const Iron = 3
-const Brass = 4
-const Wood = 5
-const Leaf = 6
-const Water = 7
-const Wax = 8
-const Wick = 9
-const Glass = 10
-const Coal = 11
-type Finish = 0 .. Coal
-type Mm = -40000 .. 40000
-type Radius = 1 .. 6000
-
 var scene: Scene
 var camera: PerspectiveCamera
-var surfaces: array[Coal + 1, ShaderMaterial[SanctumUniforms]]
-var column: BufferGeometry
-var point: BufferGeometry
-var flare: BufferGeometry
-var band: BufferGeometry
-var rib: BufferGeometry
-var taper: BufferGeometry
-var leaves: BufferGeometry
-var seed: 0 .. 65535
+var portcullis: Node
+var foreground: Node
 var paused: bool
 var elapsed: 0 .. 3600000
-
-proc place(n: Node, x: int, y: int, z: int, yaw: int) =
-  n.position = Vec3(x, y, z)
-  n.rotation = Vec3(0, yaw, 0)
-  scene.root.add(n)
-
-proc slab(m: Finish, x: int, y: int, z: int, w: int, h: int, d: int, yaw: int) =
-  let n = newMesh(BoxGeometry(w, h, d), surfaces[m])
-  n.place(x, y, z, yaw)
-
-proc profile(g: BufferGeometry, m: Finish, x: int, y: int, z: int, r: int, h: int) =
-  let n = newMesh(g, surfaces[m])
-  n.scale = Vec3(r, h, r)
-  n.place(x, y, z, 0)
-
-proc arch(g: BufferGeometry, m: Finish, x: int, y: int, z: int, w: int, h: int, d: int) =
-  for i in 0 ..< 2:
-    let n = newMesh(g, surfaces[m])
-    n.scale = Vec3(w, h, d)
-    n.place(x, y, z, i * 3142)
-
-proc roll(span: 1 .. 6283): 0 .. 6282 =
-  seed = (seed * 25173 + 13849) % 65536
-  return seed % span
-
-func sn(a: int): -1000 .. 1000 =
-  let v = sinMilli(a)
-  if v >= -1000 and v <= 1000: return v
-  return 0
-
-func cs(a: int): -1000 .. 1000 =
-  let v = cosMilli(a)
-  if v >= -1000 and v <= 1000: return v
-  return 0
 
 proc candles(x: Mm, y: Mm, z: Mm) =
   for i in 0 ..< 7:
@@ -158,7 +104,7 @@ proc gate() =
   for i in 0 ..< 6:
     for j in 0 ..< 6:
       slab(Trim, -100 + j * 700, i * 150 + 65, -1350 - i * 365, 691, 163, 370, 0)
-  slab(Stone, 1650, 430, -6800, 4900, 900, 6900, 0)
+  slab(Stone, 1650, 430, -3915, 4900, 900, 1180, 0)
   for side in 0 ..< 2:
     let s = side * 2 - 1
     let x = 1650 + s * 2300
@@ -208,10 +154,9 @@ proc gate() =
       profile(point, Stone, u, 4415, -3070, 111, 524)
     slab(Stone, x, 462, -2100, 878, 904, 966, 0)
     slab(Trim, x, 967, -2190, 956, 116, 1010, 0)
-  # The aisle continues up into the blue spill beyond the iron grille.
-  for j in 0 ..< 12:
-    slab(Stone, 1650, 905 + j * 121, -4650 - j * 405, 3900, 215, 411, 0)
-  slab(Stone, 1650, 5550, -4860, 3700, 540, 1130, 0)
+  let entry = parent
+  portcullis = group(0,0,0,0)
+  parent = portcullis
   for j in 0 ..< 17:
     let x = 1650 + (j - 8) * 194
     slab(Iron, x, 3230, -4990, 48, 4560, 58, 0)
@@ -221,7 +166,7 @@ proc gate() =
   rose()
   for j in 0 ..< 4:
     arch(rib, Iron, 487 + j * 776, 3210, -4890, 540, 918, 112)
-  slab(Stone, 1650, 3340, -9030, 4800, 7040, 500, 0)
+  parent = entry
   slab(Stone, 1650, 6260, -3960, 4900, 1700, 1070, 0)
   arch(band, Stone, 1650, 3300, -3780, 2080, 2190, 1410)
   arch(rib, Trim, 1650, 3300, -3050, 2090, 2190, 160)
@@ -230,8 +175,8 @@ proc gate() =
   arch(rib, Trim, 1650, 3300, -2900, 2650, 2800, 225)
 
 proc ruins() =
-  for i in 0 ..< 14:
-    let x = -13800 + i * 880
+  for i in 0 ..< 9:
+    let x = -9400 + i * 880
     slab(Stone, x, 510, -3630, 868, 1180, 700, 0)
     slab(Trim, x, 1160, -3620, 874, 169, 885, 0)
     if i % 3 == 1:
@@ -243,7 +188,7 @@ proc ruins() =
       slab(Iron, u, 1870, -3460, 37, 1262, 49, 0)
       profile(point, Iron, u, 2501, -3460, 60, 276)
   for j in 0 ..< 2:
-    slab(Iron, -8170, 1400 + j * 864, -3470, 12100, 77, 95, 0)
+    slab(Iron, -5940, 1400 + j * 864, -3470, 7800, 77, 95, 0)
   for j in 0 ..< 3:
     var x = -7600
     var z = 2850
@@ -299,7 +244,7 @@ proc limb(x: Mm, y: Mm, z: Mm, u: Mm, v: Mm, w: Mm, r: Radius) =
   n.scale = Vec3(r, h + r / 2, r)
   n.position = Vec3(x, y, z)
   n.rotation = Vec3(atan2Milli(c, b), 0, atan2Milli(-a, d))
-  scene.root.add(n)
+  parent.add(n)
 
 proc bough(x: -8000 .. 0, y: 0 .. 6000, z: -4000 .. 1000,
            a: -7000 .. 7000, r: 15 .. 200) =
@@ -353,7 +298,7 @@ proc ashTree() =
   bough(-4460, 3560, -1370, 2150, 132)
 
 proc scree(x: Mm, z: Mm) =
-  for j in 0 ..< 67:
+  for j in 0 ..< 51:
     let a = roll(6283)
     let u = x + cs(a) * j / 36
     let v = z + sn(a) * j / 64
@@ -365,7 +310,7 @@ proc scree(x: Mm, z: Mm) =
 
 proc litter() =
   # Smaller chips and fallen leaves spill out from the shelter of the walls.
-  for i in 0 ..< 375:
+  for i in 0 ..< 248:
     let x = roll(6200) + roll(6200) - 6800
     let z = roll(6000) - 2200
     let r = 11 + roll(44)
@@ -394,10 +339,10 @@ proc litter() =
 
 proc setup() =
   scene = newScene()
-  camera = newPerspectiveCamera(30, 100, 70000)
+  camera = newPerspectiveCamera(30, 250, 170000)
   scene.root.add(camera.node)
   let shade = loadTexture(ShadowPath)
-  for i in 0 ..< Coal + 1:
+  for i in 0 ..< FinishCount:
     surfaces[i] = newSanctumMaterial()
     surfaces[i].uniforms.kind = i
     surfaces[i].uniforms.shadows = shade
@@ -408,6 +353,10 @@ proc setup() =
   rib = archivolt(0.04)
   taper = drum(8, 1.0, 0.67)
   leaves = spray()
+  planSanctum()
+  parent = scene.root
+  foreground = group(0,0,0,0)
+  parent = foreground
   ashTree()
   scree(-5550, -1570)
   scree(-3020, -2370)
@@ -418,15 +367,16 @@ proc setup() =
   cistern()
   ruins()
   litter()
-  slab(Floor, 0, -105, 0, 60000, 210, 60000, 0)
+  buildDistrict(scene.root)
 
 var azimuth: -700 .. 940
 var elevation: 0 .. 1260
-var distance: 0 .. 19500
-type PanCoord = -6500 .. 6500
+var distance: 0 .. 94000
+var lift: 0 .. 3000
+type PanCoord = MapCoord
 object Target =
   x: PanCoord
-  y: 0 .. 3000
+  y: -2000 .. 8000
   z: PanCoord
 var focus: Target
 var dragging: bool
@@ -437,6 +387,7 @@ proc wideView() =
   azimuth = 435
   elevation = 714
   distance = 17500
+  lift = 2110
   focus = Target(0, 2110, 0)
 
 proc applyView() =
@@ -449,7 +400,16 @@ proc applyView() =
 proc groundUnderPointer(): GroundPoint =
   applyView()
   camera.useCamera()
-  return pointerOnGround()
+  # Project the engine's y=0 pick back onto the local floor. This keeps
+  # a grabbed paving stone under the cursor on the roofs and in the crypt.
+  let hit = pointerOnGround()
+  let p = camera.position
+  let y = component(p.y)
+  if not hit.valid or y <= 0: return hit
+  let h = focus.y-lift
+  let u = component(hit.x)
+  let v = component(hit.z)
+  return GroundPoint(true,u+(component(p.x)-u)*h/y,v+(component(p.z)-v)*h/y)
 
 func panLimit(value: int, lo: PanCoord, hi: PanCoord): PanCoord =
   if value < lo: return lo
@@ -459,9 +419,9 @@ func panLimit(value: int, lo: PanCoord, hi: PanCoord): PanCoord =
 proc navigate() =
   let middle = buttonDown(MouseMiddle)
   if not middle: dragging = false
-  let zoom = distance - component(mouseScrollMilli) * 3 / 4
-  var next: 9500 .. 19500 = 9500
-  if zoom > 19500: next = 19500
+  let zoom = distance - component(mouseScrollMilli) * (distance+4000) / 24000
+  var next: 9500 .. 94000 = 9500
+  if zoom > 94000: next = 94000
   elif zoom >= 9500: next = zoom
   if not middle and next == distance: return
 
@@ -480,28 +440,39 @@ proc navigate() =
     anchor = hit
     return
 
-  # Move the eye and focus together. Rebase at the courtyard boundaries
+  # Move the eye and focus together. Rebase at the district boundaries
   # so the next motion can immediately pan back in the opposite direction.
-  let x = panLimit(focus.x + anchor.x - hit.x, -6500, 6500)
-  let z = panLimit(focus.z + anchor.y - hit.y, -3000, 4500)
+  let x = panLimit(focus.x + anchor.x - hit.x, -27500, 29900)
+  let z = panLimit(focus.z + anchor.y - hit.y, -27300, 7500)
   anchor = ivec2(hit.x + x - focus.x, hit.y + z - focus.z)
   focus.x = x
   focus.z = z
+  let height = floorAt(x,z)+lift
+  if focus.y != height:
+    focus.y = height
+    let updated = groundUnderPointer()
+    if updated.valid: anchor = ivec2(updated.x,updated.z)
+
+proc viewAt(x: MapCoord, z: MapCoord, yaw: -700 .. 940, tilt: 500 .. 1260,
+            range: 9500 .. 94000, height: 0 .. 3000) =
+  dragging = false
+  azimuth = yaw
+  elevation = tilt
+  distance = range
+  lift = height
+  focus = Target(x,floorAt(x,z)+lift,z)
 
 proc frameCamera() =
+  if buttonPressed(Key0): viewAt(1250,-9400,0,1240,81000,1300)
   if buttonPressed(Key1): wideView()
-  if buttonPressed(Key2):
-    dragging = false
-    azimuth = 768
-    elevation = 1020
-    distance = 13100
-    focus = Target(480, 550, 250)
-  if buttonPressed(Key3):
-    dragging = false
-    azimuth = -336
-    elevation = 605
-    distance = 11300
-    focus = Target(-1560, 1030, 534)
+  if buttonPressed(Key2): viewAt(480,250,768,1020,13100,550)
+  if buttonPressed(Key3): viewAt(-1560,534,-336,605,11300,1030)
+  if buttonPressed(Key4): viewAt(rooms[Nave].x,panLimit(rooms[Nave].z-1900,-27300,7500),246,795,26500,2180)
+  if buttonPressed(Key5): viewAt(rooms[Crypt].x,rooms[Crypt].z,-418,831,20800,1350)
+  if buttonPressed(Key6): viewAt(rooms[Cloister].x,rooms[Cloister].z,493,841,21000,1350)
+  if buttonPressed(Key7): viewAt(13200,rooms[Nave].z,-488,698,23500,850)
+  if buttonPressed(Key8): viewAt(rooms[Orrery].x,rooms[Orrery].z,389,772,22600,1760)
+  if buttonPressed(Key9): viewAt(rooms[Belfry].x,rooms[Belfry].z,-564,703,22800,1940)
   let dt = dtMilli
   if dt >= 0 and dt <= 1000:
     var turn: -1700 .. 1940 = azimuth
@@ -514,11 +485,26 @@ proc frameCamera() =
     if tilt >= 500 and tilt <= 1260: elevation = tilt
   navigate()
   applyView()
+  # Cull whole branches outside the view, retaining the connecting span
+  # while either end can be seen. The overview always shows all decks.
+  var reach: 0 .. 150000 = distance*86/100+1600
+  if elevation < 700: reach = distance*139/100+2200
+  var active: array[RoomCount, bool]
+  for id in 0 ..< RoomCount:
+    let r = rooms[id]
+    active[id] = focus.x > r.x-r.halfX-reach and focus.x < r.x+r.halfX+reach and
+      focus.z > r.z-r.halfZ-reach and focus.z < r.z+r.halfZ+reach
+    roomRoots[id].visible = active[id]
+  for i in 0 ..< LinkCount:
+    linkRoots[i].visible = active[links[i].a] or active[links[i].b]
+  foreground.visible = active[Court]
+  portcullis.visible = focus.z > -3980
   let pos = camera.position
   let eye = vec3(float64(pos.x) * 0.001, float64(pos.y) * 0.001, float64(pos.z) * 0.001)
-  for i in 0 ..< Coal + 1:
+  for i in 0 ..< FinishCount:
     surfaces[i].uniforms.time = float64(elapsed) * 0.001
     surfaces[i].uniforms.eye = eye
+    surfaces[i].uniforms.center = vec2(float64(focus.x)*0.001,float64(focus.z)*0.001)
 
 thread main() =
   if setupFrame:

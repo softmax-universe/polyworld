@@ -109,10 +109,10 @@ shader sanctum:
 
   # Trace rain through three sheets at different distances. The visible
   # length of the ray ends at the fragment, even inside the portico.
-  func shower(ray: Vec3, origin: Vec3, axis: Vec2, layer: float32, t: float32): float32 =
+  func shower(ray: Vec3, origin: Vec3, axis: Vec2, layer: float32, t: float32, center: Vec2): float32 =
     let side = vec2(axis.y, -axis.x)
     let offset = layer * 2.86 - 2.43
-    let fraction = (dot(origin.xz, axis) - offset) / max(0.01, dot(ray.xz, axis))
+    let fraction = (dot(origin.xz-center, axis) - offset) / max(0.01, dot(ray.xz, axis))
     if fraction > 1.0 or fraction < 0.0: return 0.0
     let p = origin - ray * fraction
     let u = dot(p.xz,side) + p.y * 0.135 + 0.06 * sin(1.3 * t + layer)
@@ -126,7 +126,8 @@ shader sanctum:
     return (1.0 - smoothstep(0.0, 0.053, dx)) * (1.0 - smoothstep(0.0, size, dy)) * pow(hash(seed - 4.57), 4.0)
 
   proc fragment(p: Vec3, st: Vec2, origin: Vec3, screen: Vec3,
-                eye: Uniform[Vec3], time: Uniform[float32], kind: Uniform[int],
+                eye: Uniform[Vec3], center: Uniform[Vec2], time: Uniform[float32], kind: Uniform[int],
+                districtMap: Uniform[Sampler2D], lamps: Uniform[Sampler2D], fireCount: Uniform[int], glowCount: Uniform[int],
                 shadows: Uniform[Sampler2D], viewMatrix: Uniform[Mat4], color: var Vec4) =
     let v = normalize(eye - p)
     let face = normalize(cross(dFdx(p), dFdy(p)))
@@ -143,9 +144,13 @@ shader sanctum:
     var emission = vec3(0.0)
     var shade = vec4(0.0)
     var ripple = vec3(0.0)
+    let zone = texture(districtMap, clamp((p.xz + 32.0) / vec2(64.0,48.0),vec2(0.002),vec2(0.995,0.983)))
+    let outside = 1.0 - zone.r
+    let level = zone.g * 7.65 - 2.0
     let well = p.xz - vec2(-1.69, 1.57)
+    if kind == 0 or (kind == 12 and abs(face.y) > 0.9):
+      shade = texture(shadows, (p.xz + 32.0) / vec2(64.0,48.0))
     if kind == 0:
-      shade = texture(shadows, (p.xz + vec2(10.0, 8.0)) / 20.0)
       # Stagger the joints and disturb the edges with fine chips.
       let bed = p.xz + vec2(grit, pit) * 0.007 + 0.012 * noise(q * 9.8)
       let row = floor(bed.y / 0.617)
@@ -157,8 +162,8 @@ shader sanctum:
       let gap = min(edges.x, edges.y)
       let edge = 1.0 - smoothstep(0.006, 0.025, gap)
       let bevel = sign(local) * (1.0 - smoothstep(vec2(0.005), vec2(0.025), edges))
-      let wet = smoothstep(0.471, 0.562, stone(q * 0.93) + 0.045 * grit)
-      ripple = rings(q * 1.17, time)
+      let wet = outside * smoothstep(0.471, 0.562, stone(q * 0.93) + 0.045 * grit)
+      ripple = rings(q * 1.17, time) * outside
       let slope = ripple.xy + grain.xz * mix(0.204, 0.007, wet) + (patina - 0.5) * 0.019 + vec2(tile - 0.5, hash(floor(grid) - 79.5) - 0.5) * 0.048
       n = normalize(vec3(bevel.x * 0.46 + slope.x, 1.0, bevel.y * 0.46 + slope.y))
       let split = abs(local.x + local.y * (tile * 7.8 - 3.9) + 0.14 * patina + pit * 0.029)
@@ -177,7 +182,7 @@ shader sanctum:
       if p.z < -2.71 and abs(face.y) < 0.08 and kind == 1:
         let joint = abs(fract(p.y * 1.8 + 0.014 * grit) - 0.5)
         albedo = albedo * (0.43 + 0.57 * smoothstep(0.0, 0.026, joint))
-      ao = 0.61 + 0.39 * smoothstep(0.0, 0.42, p.y)
+      ao = 0.61 + 0.39 * smoothstep(0.0, 0.42, p.y - level)
     elif kind == 3:
       albedo = vec3(0.048, 0.043, 0.048)
       gloss = 0.78
@@ -214,7 +219,41 @@ shader sanctum:
     elif kind == 9:
       emission = vec3(8.0, 4.1, 1.14) * flicker(time + origin.x * 11.0)
     elif kind == 10:
-      emission = vec3(0.16, 1.01, 1.30)
+      let facet = max(0.0, dot(face,normalize(vec3(-0.24, 0.53, 0.83))))
+      emission = vec3(0.16, 1.01, 1.30) * (0.45 + 1.38 * facet)
+    elif kind == 12:
+      let edge = abs(st.y - 0.5)
+      let stitch = abs(fract(p.z * 2.13) - 0.5)
+      let trim = 1.0 - smoothstep(0.006, 0.016, abs(edge - 0.449 + 0.049 * stitch))
+      let damask = 0.67 + 0.32 * sin(p.x * 7.8) * cos(p.z * 7.8)
+      albedo = mix(vec3(0.39,0.015,0.026) * damask,vec3(0.83,0.42,0.12),trim)
+      gloss = 0.024
+    elif kind == 13:
+      emission = vec3(2.18,0.663,0.094) * flicker(time + origin.x)
+    elif kind == 14:
+      let vapor = stone(q * 0.17 + time * 0.057) * noise(q * 0.36 - time * 0.08)
+      let current = noise(vec2(q.x*0.76, q.y*4.1 + time*0.33))
+      emission = vec3(0.006,0.043,0.067) * (0.2 + vapor + 0.14*current)
+      albedo = vec3(0.0)
+      gloss = 0.0
+    elif kind == 15:
+      let panel = vec2(st.x,st.y)
+      let lattice = abs(fract((panel.x + vec2(-panel.y,panel.y)*0.41)*10.0) - 0.5)
+      let lead = smoothstep(0.02,0.10,min(lattice.x,lattice.y))
+      let trim = smoothstep(0.025,0.061,min(min(st.x,1.0-st.x),min(st.y,1.0-st.y)))
+      emission = mix(vec3(0.05,0.23,0.39),vec3(1.17,0.28,0.036),step(0.58,id)) * lead * trim * (0.36+patina)
+      # Keep the glass inside the lancet where the two ribs converge.
+      if origin.y > 0.0 and outside < 0.5:
+        let arch = vec2(abs(p.x-origin.x)/1.06 + 0.287,max(0.0,p.y-origin.y-0.92)/1.56)
+        emission = emission * (1.0-smoothstep(0.99,1.05,length(arch)))
+      albedo = vec3(0.04)
+    elif kind == 16:
+      let wave = noise(q*3.0+time*0.28)
+      ripple = rings(q * 1.26,time)
+      n = normalize(vec3(wave * 0.18 - 0.09 + ripple.x,1.0,0.084 * (pit-0.5)+ripple.y))
+      albedo = vec3(0.012,0.105,0.13)
+      gloss = 0.51
+      emission = vec3(0.008,0.106,0.125) * (0.35 + wave * wave + ripple.z)
     else:
       emission = vec3(5.0, 1.24, 0.056) * flicker(time + origin.x)
     albedo = albedo * (0.41 + patina * 0.74 + grit * 0.29 + pit * 0.17)
@@ -223,6 +262,17 @@ shader sanctum:
     let direct = vec3(0.063, 0.136, 0.202) * (1.0 - shade.r * 0.92) * max(dot(n,moon), 0.0)
     let key = max(dot(reflect(-v, n), moon), 0.0)
     var light = albedo * (sky + direct) + direct * gloss * (pow(key, 14.0) * 0.24 + pow(key, 210.0) * 0.68)
+    light = light * mix(0.33,1.0,outside)
+    for i in 0 ..< 16:
+      if i >= fireCount: break
+      let high = texelFetch(lamps,ivec2(i,0),0).rgb
+      let low = texelFetch(lamps,ivec2(i,1),0).rgb
+      let d = (high + low*0.005)*255.0 - vec3(32.0,4.0,32.0) - p
+      if dot(d,d) < 100.0 or dot(d - v*dot(d,v),d - v*dot(d,v)) < 4.0:
+        let occluded = mix(shade.g,shade.b,step(zone.b*63.75 - 32.0,p.x+d.x))
+        let reach = 1.0 - smoothstep(49.0,100.0,dot(d,d))
+        let visible = reach * (1.0 - occluded * 0.93)
+        light = light + brazier(d,v,n,albedo,gloss,visible,time + float32(i)*1.71)
     let l = vec3(-0.92, 1.65, -1.28) - p
     let r = vec3(4.22, 1.65, -1.28) - p
     light = light + brazier(l, v, n, albedo, gloss, 1.0 - shade.g * 0.95, time)
@@ -240,7 +290,7 @@ shader sanctum:
       let wall = p + reach * mirror
       let bars = smoothstep(0.12, 0.19, abs(fract((wall.x - 1.65) / 0.194 + 0.5) - 0.5))
       let aperture = 1.0 - smoothstep(1.16, 1.55, abs(wall.x - 1.65) + 0.73 * max(0.0, wall.y - 3.3))
-      let glint = aperture * bars * smoothstep(1.9, 3.6, wall.y) * (1.0 - smoothstep(4.4, 5.6, wall.y))
+      let glint = step(-1.2,p.z) * aperture * bars * smoothstep(1.9, 3.6, wall.y) * (1.0 - smoothstep(4.4, 5.6, wall.y))
       light = light + vec3(0.091,0.205,0.266) * wetShine * wetShine * glint
       light = light + vec3(0.065,0.13,0.21) * (ripple.z * 0.184 + wetShine * 0.048)
     light = light + votive(p,n,v,vec3(-2.99,0.26,2.44),time)
@@ -252,20 +302,31 @@ shader sanctum:
     light = light + votive(p,n,v,vec3(-2.34,0.26,-1.67),time)
     light = light + votive(p,n,v,vec3(-1.108,1.11,-2.57),time)
     light = light + votive(p,n,v,vec3(4.408,1.11,-2.57),time)
-    let depth = smoothstep(4.9, 7.6, -p.z)
+    let depth = smoothstep(4.9, 7.6, -p.z) * (1.0 - smoothstep(7.9, 11.3, -p.z))
     let mist = depth * exp(-0.31 * (p.x - 1.65) * (p.x - 1.65)) * (0.54 + stone(q * 0.71 + time * 0.13))
-    light = light * (1.0 - 0.77 * smoothstep(3.45, 5.0, -p.z))
+    let throat = (1.0 - smoothstep(4.4, 6.1, abs(p.x-1.65))) * (1.0 - smoothstep(6.3, 9.6, -p.z))
+    light = light * (1.0 - 0.77 * smoothstep(3.45, 5.0, -p.z) * throat)
     let spill = max(0.0, dot(n,normalize(vec3(1.65, 2.68, -5.27) - p)))
     light = light + spill * vec3(0.016,0.12,0.16) * exp(-0.42 * length(p - vec3(1.65,2.68,-5.27)))
     let ice = vec3(-1.69, 1.63, 1.57) - p
     light = light + vec3(0.008,0.57,0.74) * (0.21 * glow(v, ice, 5.0) + albedo * max(dot(n,normalize(ice)),0.0) / (0.5 + dot(ice,ice)))
+    for i in 0 ..< 16:
+      if i >= glowCount: break
+      let bulb = texelFetch(lamps,ivec2(i,2),0).rgb * 255.0
+      let d = bulb * vec3(0.25,0.0625,0.25) - vec3(32.0,4.0,32.0) - p
+      let r2 = dot(d,d)
+      if r2 < 100.0:
+        let pulse = (1.0 + 0.16 * sin(2.6*time + float32(i))) * (1.0 - smoothstep(28.0,100.0,r2))
+        let bounce = albedo * max(dot(n,normalize(d)),0.0) * 6.9 / (0.5+r2)
+        light = light + vec3(0.038,0.53,0.83) * pulse * (0.36 * glow(v,d,2.1) + bounce)
     let ndc = screen.xy / screen.z
     let vignette = 1.0 - 0.27 * dot(ndc, ndc)
     let radiance = (light * ao + emission + vec3(0.003,0.165,0.207) * mist) * vignette
     # The reflected arch and the brazier glows sit behind the falling drops.
     # Panning changes the eye position without turning the sheets of rain.
     let axis = normalize(vec2(viewMatrix[0].z, viewMatrix[2].z))
-    let rain = shower(eye-p, eye, axis, 0.0, time) + shower(eye-p, eye, axis, 1.0, time) +
-      shower(eye-p, eye, axis, 2.0, time)
-    let exposed = sqrt(1.0 - exp(-radiance))
-    color = vec4(mix(exposed, vec3(0.76,0.86,1.0), sat(rain * 0.52)), 1.0)
+    let rain = shower(eye-p, eye, axis, 0.0, time, center) + shower(eye-p, eye, axis, 1.0, time, center) +
+      shower(eye-p, eye, axis, 2.0, time, center)
+    let haze = smoothstep(1.6,8.2,-p.y)
+    let exposed = mix(sqrt(1.0 - exp(-radiance)),vec3(0.051,0.146,0.178),haze*0.68)
+    color = vec4(mix(exposed, vec3(0.76,0.86,1.0), sat(rain * 0.52 * outside)), 1.0)

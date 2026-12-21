@@ -1,0 +1,521 @@
+import polyworld_scene
+import polyworld_materials
+import fittings
+import masonry
+import plan
+import pixie
+import vmath
+import bumpy
+
+# One texel per 50 cm. Red marks shelter, green records floor elevation,
+# and blue stores the room midpoint to select left/right fire shadows.
+# Separate tiny palette stores whole and fractional positions of the fires.
+var climate: Image
+var fires: Image
+var fireCount: 0 .. 16
+var glowCount: 0 .. 16
+var building: RoomId
+var shaft: BufferGeometry
+var rail: BufferGeometry
+var stair: BufferGeometry
+var ring: BufferGeometry
+var bells: BufferGeometry
+var roomRoots: array[RoomCount, Node]
+var linkRoots: array[LinkCount, Node]
+
+func byte(n: int): 0 .. 255 =
+  if n < 0: return 0
+  if n > 255: return 255
+  return n
+
+proc pillar(x: int, z: int) =
+  detail(shaft, Trim, x,0,z, 1000,1000,1000,0)
+  profile(column, Brass, x,570,z, 380,54)
+  profile(column, Brass, x,3095,z, 392,64)
+
+proc pinnacle(x: int, z: int) =
+  slab(Stone, x,600,z, 780,1200,780,0)
+  slab(Trim, x,1230,z, 903,152,903,0)
+  profile(point, Iron, x,1300,z, 430,1360)
+  profile(point, Brass, x,2320,z, 117,555)
+
+# Lower intensity glass lamps need just one row at quarter-metre precision.
+proc halo(x: int, y: int, z: int) =
+  if glowCount < 16:
+    let u = byte(component(x)/250+128)
+    let v = byte(component(z)/250+128)
+    let h = byte(component(y)*16/1000+64)
+    fires.fillRect(rect(glowCount,2,1,1),rgba(u,h,v,255))
+    glowCount = glowCount+1
+
+proc beacon(x: Mm, z: Mm) =
+  let room = rooms[building]
+  let u = room.x+x+32000
+  let v = room.z+z+32000
+  let y = room.y+5650
+  if fireCount < 16:
+    fires.fillRect(rect(fireCount,0,1,1),rgba(byte(u/1000),byte(y/1000),byte(v/1000),255))
+    fires.fillRect(rect(fireCount,1,1,1),rgba(byte((u%1000)/5),byte((y%1000)/5),byte((v%1000)/5),255))
+    fireCount = fireCount+1
+  profile(column, Trim, x,0,z, 475,193)
+  profile(taper, Stone, x,193,z, 362,606)
+  profile(column, Brass, x,799,z, 299,88)
+  profile(flare, Iron, x,887,z, 466,295)
+  profile(column, Brass, x,1149,z, 473,52)
+  profile(column, Coal, x,1200,z, 412,19)
+  for i in 0 ..< 6:
+    let a = i*1047
+    let tip = newMesh(point,surfaces[Iron])
+    tip.scale = Vec3(48,245,48)
+    tip.place(x + sn(a)*450/1000,1184,z + cs(a)*450/1000,0)
+
+proc arcade(x: int, y: int, z: int, span: 600 .. 6600, rise: 600 .. 4500) =
+  arch(band, Stone, x,y,z, span*65/100,rise,547)
+  arch(rib, Trim, x,y,z, span*68/100,rise*104/100,706)
+  arch(rib, Brass, x,y,z, span*65/100,rise,566)
+
+proc balustrade(x: Mm, z: int, width: 0 .. 24000) =
+  let count = 1 + width/3400
+  for j in 0 ..< count:
+    let u = (2*j+1-count)*width/(2*count)
+    detail(rail, Trim, x+u,0,z, width*1000/(3200*count),1000,1000,0)
+
+# A full-height back wall and cut-away side walls leave the interior visible.
+# Each wall is built on its own axis with local +Z facing into the room.
+proc wall(id: RoomId, side: Side) =
+  let r = rooms[id]
+  var width: 0 .. 10000 = r.halfX
+  let previous = parent
+  if side == North: parent = group(0,0,-r.halfZ,0)
+  if side == South: parent = group(0,0,r.halfZ,3142)
+  if side == East:
+    width = r.halfZ
+    parent = group(r.halfX,0,0,-1571)
+  if side == West:
+    width = r.halfZ
+    parent = group(-r.halfX,0,0,1571)
+  let door = opening(id,side)
+  let open = door != Closed
+  var gap: 0 .. 2200 = 0
+  if open: gap = 2200
+  if width > gap:
+    for i in 0 ..< 2:
+      let u = (i*2-1)*(width+gap)/2
+      let length = width-gap
+      if length <= 0: return
+      if r.kind == Interior:
+        var h: 620 .. 6600 = 620
+        if side == North: h = 6600
+        if side == West or side == East: h = 1580
+        slab(Stone,u,h/2,0,length,h,660,0)
+        slab(Trim,u,h,0,length,186,785,0)
+        slab(Trim,u,183,0,length,318,878,0)
+        slab(Brass,u,345,432,length,44,42,0)
+        if side != South:
+          let count = 1+length/3150
+          for j in 0 ..< count:
+            let tx = u+(2*j+1-count)*length/(2*count)
+            if side == North:
+              slab(Fresco,tx,2900,353,1450,4400,128,0)
+              arcade(tx,3820,491,1630,1560)
+              for k in 0 ..< 2:
+                detail(shaft,Trim,tx+818*(k*2-1),0,419,520,1050,520,0)
+            else:
+              detail(shaft,Stone,tx,0,288,860,719,860,0)
+      else:
+        balustrade(u,0,length)
+        slab(Trim,u,-255,0,length,510,540,0)
+        if r.kind == Rooftop:
+          # Arched windows below the walkable roof mark the floors underneath.
+          let count = 1+length/2610
+          for j in 0 ..< count:
+            let tx = u+(2*j+1-count)*length/(2*count)
+            slab(Fresco,tx,-2700,-61,887,2810,142,0)
+            arch(band,Trim,tx,-1790,-135,645,781,316)
+            slab(Stone,tx-713,-3820,-89,302,7200,423,0)
+  if open:
+    for i in 0 ..< 2:
+      let x = (i*2-1)*2280
+      if door == Passage or (r.kind == Interior and side != South):
+        pillar(x,0)
+      else:
+        detail(shaft,Trim,x,0,0,880,395,880,0)
+        profile(column,Brass,x,1447,0,434,82)
+        profile(point,Iron,x,1529,0,278,719)
+    if r.kind == Interior and side != South: arcade(0,3655,0,4560,2120)
+  parent = previous
+
+proc foundations(id: RoomId) =
+  let r = rooms[id]
+  let w = r.halfX*2
+  let d = r.halfZ*2
+  let h = r.y+9250
+  slab(Stone,0,-h/2-110,0,w-168,h,d-168,0)
+  slab(Floor,0,-65,0,w,130,d,0)
+  slab(Trim,0,-545,0,w+150,195,d+150,0)
+  for side in 0 ..< 4:
+    if id != Court or side != North:
+      wall(id,side)
+    let x = (side%2*2-1)*r.halfX
+    let z = (side/2*2-1)*r.halfZ
+    slab(Stone,x,-4500,z,1120,9010,1120,0)
+    if r.kind == Interior:
+      pillar(x,z)
+    else:
+      pinnacle(x,z)
+
+# The span runs along local -Z from room A to room B. A flat landing
+# divides two flights. Arcaded passages and open bridges share the rise.
+proc buildLink(edge: Link) =
+  let a = rooms[edge.a]
+  let b = rooms[edge.b]
+  var run: 0 .. 16000 = 0
+  let eastward = edge.side == East
+  if eastward:
+    let start = a.x+a.halfX
+    let length = b.x-b.halfX-start
+    if length >= 0 and length <= 16000: run = length
+    parent.position = Vec3(start,a.y,a.z)
+    parent.rotation = Vec3(0,-1571,0)
+  else:
+    let start = a.z-a.halfZ
+    let length = start-b.z-b.halfZ
+    if length >= 0 and length <= 16000: run = length
+    parent.position = Vec3(b.x,a.y,start)
+  if edge.kind == Gatehouse:
+    # Steps under the original portcullis start at the upper courtyard landing.
+    slab(Stone,0,421,-run/2,4690,838,run,0)
+    for i in 0 ..< 12:
+      let h = 881+(b.y-881)*(i+1)/12
+      slab(Trim,0,h/2,-(2*i+1)*run/24,4260,h,run/12+4,0)
+    return
+  if run < 3000: return
+  let rise = b.y-a.y
+  let flightLength = (run-1740)/2
+  for i in 0 ..< 2:
+    let h = rise*i/2
+    let z = -flightLength/2-i*(flightLength+1740)
+    detail(stair,Trim,0,h,z,1000,rise/2,flightLength,0)
+    slab(Stone,0,h-423,z,4460,840,flightLength,0)
+    for j in 0 ..< 2:
+      let x = (j*2-1)*2130
+      for k in 0 ..< 5:
+        let y = h+rise*(k+1)/10
+        let v = z+flightLength*(2-k)/5
+        slab(Stone,x,y-436,v,380,1200,flightLength/5+5,0)
+        slab(Trim,x,y+196,v,431,104,flightLength/5+5,0)
+  let mid = -run/2
+  let y = rise/2
+  slab(Stone,0,y-510,mid,4710,922,1740,0)
+  slab(Floor,0,y-55,mid,4540,110,1740,0)
+  for i in 0 ..< 2:
+    let x = (i*2-1)*2160
+    slab(Stone,x,y-4810,mid,994,9620,1170,0)
+    if edge.kind == Passage:
+      let gallery = parent
+      parent = group(0,y,mid,0)
+      pillar(x,0)
+      parent = gallery
+      slab(Stone,x,y-2890,mid,470,4990,run,0)
+      for j in 0 ..< 2:
+        # Spring both ribs from the lower capital of each rising bay.
+        let z = -j*run
+        parent = group(x,3540+j*y,(z+mid)/2,1571)
+        arch(band,Stone,0,0,0,run*328/1000,1460,428)
+        arch(rib,Trim,0,0,0,run*342/1000,1540,524)
+        parent = gallery
+      profile(column,Amber,x,y+3630,mid,252,179)
+    else:
+      let landing = parent
+      parent = group(0,y,mid,0)
+      pinnacle(x,0)
+      parent = landing
+      profile(column,Glass,x,y+1250,mid,471,98)
+      if eastward: halo(a.x+a.halfX-mid,a.y+y+1270,a.z+x)
+      else: halo(b.x+x,a.y+y+1270,a.z-a.halfZ+mid)
+      let bridge = parent
+      parent = group(x,y-3790,mid,1571)
+      arch(band,Stone,0,0,0,run*613/1000,2640,653)
+      arch(rib,Trim,0,0,0,run*628/1000,2760,770)
+      parent = bridge
+  if edge.kind == Passage:
+    arcade(0,y+3650,mid,4320,1690)
+    profile(column,Iron,0,y+3860,mid,39,1500)
+    profile(point,Brass,0,y+3820,mid,321,392)
+    profile(column,Glass,0,y+3350,mid,198,488)
+    profile(column,Brass,0,y+3230,mid,272,124)
+    if eastward: halo(a.x+a.halfX-mid,a.y+y+3550,a.z)
+    else: halo(b.x,a.y+y+3550,a.z-a.halfZ+mid)
+
+# Use the same pierced stone and metalwork at several scales, from the
+# petals of the rose window to the latitude circles on the observatory.
+proc wheel(m: Finish, x: int, y: int, z: int, radius: int, tilt: int, yaw: int) =
+  let n = newMesh(ring,surfaces[m])
+  n.place(x,y,z,yaw)
+  n.rotation = Vec3(tilt,yaw,0)
+  n.scale = Vec3(radius,radius,radius)
+
+proc dais(x: Mm, z: Mm, r: Radius) =
+  for j in 0 ..< 4:
+    profile(column,Trim,x,j*150,z,r-j*233,156)
+  profile(column,Brass,x,603,z,r-688,47)
+
+proc crystal(x: Mm, y: Mm, z: Mm, r: Radius) =
+  if r >= 200:
+    let room = rooms[building]
+    halo(room.x+x,room.y+y,room.z+z)
+  profile(point,Glass,x,y,z,r,r*2)
+  let tip = newMesh(point,surfaces[Glass])
+  tip.place(x,y,z,0)
+  tip.scale = Vec3(r,r*2,r)
+  tip.rotation = Vec3(3142,0,0)
+
+proc sanctuary() =
+  slab(Carpet,0,15,830,2310,30,17090,0)
+  for j in 0 ..< 4:
+    slab(Trim,0,j*157+92,-7470-j*238,6320-j*440,171,3200-j*440,0)
+  slab(Stone,0,1080,-7290,2370,906,1130,0)
+  slab(Brass,0,1520,-7290,2660,113,1240,0)
+  slab(Trim,0,1630,-7290,2710,122,1330,0)
+  for i in 0 ..< 12:
+    let a = i*524
+    wheel(Brass,sn(a)*1220/1000,4210+cs(a)*1220/1000,-8590,377,0,0)
+    let x = i*186-1023
+    let h = 218+roll(451)
+    profile(column,Wax,x,1691,-7370,58,h)
+    profile(point,Wick,x,1691+h,-7370,41,115)
+  wheel(Brass,0,4210,-8600,1970,0,0)
+  wheel(Amber,0,4210,-8600,1660,0,0)
+  wheel(Brass,0,4210,-8600,948,0,0)
+  wheel(Glass,0,4210,-8600,600,0,0)
+  # Open the central crossing between the two bridges.
+  for i in 0 ..< 2:
+    let s = i*2-1
+    let x = 3680*s
+    beacon(2120*s,-5010)
+    beacon(1610*s,2220)
+    for j in 0 ..< 5:
+      pillar(x,-7840+j*3920)
+    let aisle = parent
+    parent = group(x,0,0,1571)
+    for j in 0 ..< 4:
+      arcade(-5880+j*3920,3655,0,3920,2080)
+    parent = aisle
+    for j in 0 ..< 6:
+      let z = 1440+(j%3)*1190+(j/3)*2080
+      let v = z*(j/3*2-1)
+      slab(Wood,s*2410,443,v,1820,171,523,0)
+      slab(Wood,s*2410,721,v+202,1830,490,104,0)
+      slab(Brass,s*2410,979,v+202,1860,54,124,0)
+      for k in 0 ..< 2:
+        slab(Wood,s*(1680+1430*k),247,v,121,492,487,0)
+    slab(Carpet,x,3370,-7660,875,3090,54,0)
+    slab(Brass,x,3320,-7600,84,1390,68,0)
+    slab(Brass,x,3540,-7600,581,88,68,0)
+
+proc catacomb() =
+  # Six raised reliquaries line the sides of a processional aisle.
+  for i in 0 ..< 2:
+    let s = i*2-1
+    beacon(1840*s,2740)
+    for j in 0 ..< 3:
+      let x = (2900+1330*j)*s
+      let z = 3990
+      slab(Stone,x,137,z,1220,274,3010,0)
+      slab(Trim,x,387,z,1040,248,2660,0)
+      slab(Brass,x,533,z,1070,67,2710,0)
+      slab(Stone,x,678,z,1120,228,2770,0)
+      slab(Brass,x,818,z,77,63,1660,0)
+      slab(Brass,x,818,z-426,566,65,96,0)
+    for j in 0 ..< 3:
+      let x = (2590+j*1420)*s
+      detail(shaft,Stone,x,0,-4100,948,670,948,0)
+      profile(column,Brass,x,2450,-4100,480,56)
+      profile(point,Iron,x,2500,-4100,420,930+j*322)
+      crystal(x,1540,-3750,148)
+    pillar(2510*s,-2270)
+    pillar(2510*s,2000)
+  dais(0,120,1830)
+  profile(taper,Iron,0,640,120,586,846)
+  profile(flare,Brass,0,1450,120,552,334)
+  crystal(0,2310,120,353)
+  wheel(Brass,0,2260,120,960,0,0)
+  wheel(Brass,0,2260,120,960,0,1571)
+
+
+proc garden() =
+  # Drowned parterres with raised cruciform walks and an island shrine.
+  for i in 0 ..< 4:
+    let a = i%2*2-1
+    let b = i/2*2-1
+    let x = a*3230
+    let z = b*3230
+    slab(Lagoon,x,32,z,3590,61,3590,0)
+    for j in 0 ..< 2:
+      slab(Trim,x+(j*2-1)*1820,90,z,188,205,3830,0)
+      slab(Trim,x,90,z+(j*2-1)*1820,3470,205,188,0)
+    let u = a*4610
+    let v = b*4610
+    profile(column,Stone,u,0,v,780,521)
+    profile(column,Trim,u,500,v,819,137)
+    profile(taper,Wood,u,630,v,184,2270)
+    let height = 1840 + roll(850)
+    profile(point,Wood,u,2480,v,107,height)
+    for j in 0 ..< 24:
+      let theta = j*2400
+      let r = 536-j*18
+      let dx = cs(theta)*r/1000
+      let dz = sn(theta)*r/1000
+      let y = 1560+j*height/19+roll(314)
+      let span = 1220-j*30
+      detail(leaves,Leaf,u+dx,y,v+dz,span,2120,span,theta)
+    for j in 0 ..< 12:
+      let px = u + a*(roll(1410)-1830)
+      let pz = v + b*(roll(1310)-1760)
+      detail(leaves,Leaf,px,160+roll(270),pz,890,1220,970,roll(6283))
+  for i in 0 ..< 4:
+    pillar(-5360+i*3550,-5550)
+    if i < 3: arcade(-3585+i*3550,3650,-5550,3550,1390)
+  for i in 0 ..< 2:
+    beacon((i*2-1)*1600,1780)
+    detail(shaft,Stone,-5550,0,1560-i*3090,1000,386+i*225,1000,0)
+  dais(0,0,2180)
+  profile(column,Stone,0,630,0,547,905)
+  profile(flare,Trim,0,1430,0,1270,505)
+  profile(column,Lagoon,0,1938,0,1170,26)
+  profile(taper,Iron,0,1950,0,248,1020)
+  profile(flare,Brass,0,2930,0,611,210)
+  crystal(0,3550,0,215)
+  for i in 0 ..< 12:
+    let x = sn(i*524)*1070/1000
+    let z = cs(i*524)*1070/1000
+    profile(taper,Glass,x,655,z,22,1292)
+
+proc observatory() =
+  # The stair from the west and the gallery to the north meet on the dial.
+  dais(0,0,3160)
+  profile(column,Iron,0,640,0,2240,108)
+  profile(column,Trim,0,746,0,1140,203)
+  profile(taper,Brass,0,947,0,690,1030)
+  profile(flare,Iron,0,1965,0,871,312)
+  wheel(Brass,0,50,0,4560,1571,0)
+  wheel(Brass,0,52,0,3680,1571,0)
+  for j in 0 ..< 36:
+    let a = j*6283/36
+    let x = sn(a)*4020/1000
+    let z = cs(a)*4020/1000
+    slab(Brass,x,76,z,93,65,323+(j%3)*121,a)
+  wheel(Brass,0,3200,0,2350,0,551)
+  wheel(Brass,0,3200,0,2160,0,2122)
+  wheel(Brass,0,3200,0,2490,1200,313)
+  wheel(Amber,0,3200,0,1940,1722,-338)
+  wheel(Brass,0,3200,0,1570,-781,-933)
+  crystal(0,3200,0,522)
+  for j in 0 ..< 4:
+    let x = (j%2*2-1)*4240
+    let z = (j/2*2-1)*4240
+    detail(shaft,Trim,x,0,z,1310,803,1310,0)
+    profile(column,Brass,x,2930,z,761,120)
+    profile(point,Iron,x,3050,z,676,1840)
+    profile(point,Amber,x,4680,z,123,661)
+  beacon(-2870,3020)
+  beacon(2870,-3020)
+
+proc bellTower() =
+  dais(0,0,2870)
+  for j in 0 ..< 2:
+    let s = j*2-1
+    for i in 0 ..< 2:
+      let x = (i*2-1)*2130
+      let z = 1640*s
+      detail(shaft,Trim,x,0,z,1390,1440,1390,0)
+      profile(column,Brass,x,4410,z,563,162)
+      profile(column,Brass,x,855,z,531,149)
+      profile(point,Iron,x,5260,z,694,1900)
+      profile(point,Brass,x,6950,z,133,660)
+      slab(Carpet,x,3770,z+444,767,2620,50,0)
+      slab(Brass,x,3660,z+480,89,1040,53,0)
+      slab(Brass,x,3890,z+480,452,104,53,0)
+    arcade(0,5250,1640*s,4260,1880)
+    slab(Wood,s*2130,4910,0,558,525,3670,0)
+    beacon(s*3310,1960)
+    beacon(s*3250,-3450)
+    for k in 0 ..< 3:
+      slab(Wood,s*(3490+k*621),227,-5020,430,454,1080,0)
+      slab(Brass,s*(3490+k*621),480,-5020,101,96,1110,0)
+  slab(Wood,0,5100,0,4810,462,544,0)
+  profile(column,Iron,0,4500,0,247,721)
+  detail(bells,Brass,0,2160,0,1220,1220,1220,0)
+  profile(column,Iron,0,2260,0,1590,142)
+  profile(column,Iron,0,3483,0,1020,66)
+  profile(column,Iron,0,1570,0,117,1890)
+  profile(taper,Brass,0,1230,0,315,492)
+  for i in 0 ..< 10:
+    let x = sn(i*628)*1160/1000
+    let z = cs(i*628)*1160/1000
+    profile(point,Amber,x,2730,z,84,355)
+
+proc buildDistrict(root: Node) =
+  fires = newImage(16,3)
+  climate = newImage(128,96)
+  climate.fill(rgba(0,0,0,255))
+  shaft = pier()
+  stair = flight()
+  rail = parapet()
+  ring = hoop()
+  bells = bell()
+  for id in 0 ..< RoomCount:
+    let room = rooms[id]
+    building = id
+    var shelter: 0 .. 255 = 0
+    if room.kind == Interior: shelter = 255
+    climate.fillRect(rect((room.x+32000-room.halfX)/500,(room.z+32000-room.halfZ)/500,
+                          room.halfX/250,room.halfZ/250), rgba(shelter,byte((room.y+2000)/30),byte((room.x+32000)/250),255))
+    parent = root
+    roomRoots[id] = group(room.x,room.y,room.z,0)
+    parent = roomRoots[id]
+    foundations(id)
+    if id == Nave: sanctuary()
+    if id == Crypt: catacomb()
+    if id == Cloister: garden()
+    if id == Orrery: observatory()
+    if id == Belfry: bellTower()
+  for i in 0 ..< LinkCount:
+    parent = root
+    linkRoots[i] = group(0,0,0,0)
+    parent = linkRoots[i]
+    buildLink(links[i])
+  parent = root
+  # Lower buttresses, broken causeways and drowned steeples give the
+  # two openings between the bridges a bottom visible from the roofs.
+  for i in 0 ..< 2:
+    let s = 2*i-1
+    let x = 1500+s*13200
+    slab(Stone,x,-6970,-8670,3180,3740,15400,0)
+    slab(Trim,x,-5020,-8670,3520,202,15400,0)
+    for j in 0 ..< 5:
+      let z = -14520+j*2870
+      let u = x+1520*s*(2*(j%2)-1)
+      let h = 560+roll(2600)
+      detail(shaft,Stone,u,-4980,z,1540,h/3,1540,0)
+      profile(point,Iron,u,-4990+h*122/100,z,827,1890)
+      profile(column,Brass,u,-4990+h*122/100,z,871,118)
+  for j in 0 ..< 14:
+    let x = -38500+j*5900
+    let z = -33400 - roll(5910)
+    let h = 1810 + roll(3590)
+    slab(Stone,x,-6220,z,5830,5240,2840,0)
+    let u = x+roll(2190)-1180
+    profile(taper,Stone,u,-4160,z,1630,2130)
+    profile(point,Iron,u,-2030,z,1220,h)
+    if j%3 == 0:
+      detail(shaft,Trim,u+1880,-3550,z,1680,1100,1680,0)
+      profile(point,Iron,u+1880,475,z,1030,3300)
+  slab(Abyss,0,-8130,-9400,380000,260,380000,0)
+  let map = newTexture(climate)
+  let lamps = newTexture(fires)
+  for i in 0 ..< FinishCount:
+    surfaces[i].uniforms.lamps = lamps
+    surfaces[i].uniforms.districtMap = map
+    surfaces[i].uniforms.fireCount = fireCount
+    surfaces[i].uniforms.glowCount = glowCount

@@ -126,11 +126,12 @@ side view and **H** hides the HUD. No art pack is required.
 
 ## Cinderwake Sanctum
 
-Explore a [rainy cathedral courtyard](nifty_sanctum/README.md) lit by two
-braziers. The example combines shared Nifty geometry with a custom material
-for the flames, wet paving and well water. Press **1**, **2** or **3** to
-switch views. Drag with the middle mouse button to pan, scroll to zoom at the
-cursor and use the arrow keys to orbit. **Space** freezes time.
+Explore a [rainy cathedral district](nifty_sanctum/README.md) with a crypt,
+flooded cloister, nave and two rooftops. A room graph generates arched
+galleries and stepped bridges around the firelit courtyard. Press **0** for
+the entire map, **1** to reset or **2–9** for close views. Drag with the
+middle mouse button to pan, scroll to zoom at the cursor and use the arrow
+keys to orbit. **Space** freezes time.
 
 ```sh
 ./tmp/polyworld_nifty examples/nifty_sanctum/game --auto-reload

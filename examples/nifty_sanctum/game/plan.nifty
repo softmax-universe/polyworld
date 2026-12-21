@@ -1,0 +1,92 @@
+# Plan coordinates in millimetres. X increases east, Z increases south.
+# Each link names its two rooms, so the wall openings, landing positions
+# and stair heights are all derived from the same graph.
+const Court = 0
+const Nave = 1
+const Crypt = 2
+const Cloister = 3
+const Orrery = 4
+const Belfry = 5
+const RoomCount = 6
+const LinkCount = 7
+
+const OpenAir = 0
+const Interior = 1
+const Rooftop = 2
+const Passage = 0
+const Bridge = 1
+const Gatehouse = 2
+const North = 0
+const East = 1
+const South = 2
+const West = 3
+
+type RoomId = 0 .. RoomCount-1
+type Side = 0 .. 3
+type MapCoord = -34000 .. 34000
+type Level = -2000 .. 5000
+
+object Room =
+  kind: 0 .. Rooftop
+  x: MapCoord
+  z: MapCoord
+  y: Level
+  halfX: 0 .. 10000
+  halfZ: 0 .. 10000
+
+object Link =
+  kind: 0 .. Gatehouse
+  a: RoomId
+  b: RoomId
+  side: North .. East
+
+var rooms: array[RoomCount, Room]
+var links: array[LinkCount, Link]
+
+proc planSanctum() =
+  rooms[Court] = Room(OpenAir, 0, 1300, 0, 9250, 5800)
+  rooms[Nave] = Room(Interior, 1650, -18300, 2340, 7200, 9400)
+  rooms[Crypt] = Room(Interior, -21000, 1300, -1440, 6450, 6450)
+  rooms[Cloister] = Room(OpenAir, -21000, -18300, 720, 6400, 6400)
+  rooms[Orrery] = Room(Rooftop, 23500, 1300, 2800, 6650, 6450)
+  rooms[Belfry] = Room(Rooftop, 23500, -18300, 4350, 6000, 6000)
+  links[0] = Link(Gatehouse, Court, Nave, North)
+  links[1] = Link(Passage, Crypt, Court, East)
+  links[2] = Link(Passage, Crypt, Cloister, North)
+  links[3] = Link(Bridge, Cloister, Nave, East)
+  links[4] = Link(Bridge, Court, Orrery, East)
+  links[5] = Link(Bridge, Nave, Belfry, East)
+  links[6] = Link(Passage, Orrery, Belfry, North)
+
+const Closed = 3
+
+proc opening(id: RoomId, side: Side): 0 .. Closed =
+  for i in 0 ..< LinkCount:
+    let edge = links[i]
+    if edge.a == id and side == edge.side: return edge.kind
+    if edge.b == id and side == (edge.side+2)%4: return edge.kind
+  return Closed
+
+# Track the deck exactly inside a room. Between rooms blend the heights
+# by distance to each footprint, including when dragging across open air.
+proc floorAt(x: MapCoord, z: MapCoord): Level =
+  # The denominator is at least 10000, so each weight is at most 50000.
+  var weighted: -RoomCount*50000*2000 .. RoomCount*50000*5000
+  var total: 0 .. RoomCount*50000
+  for id in 0 ..< RoomCount:
+    let r = rooms[id]
+    var dx = 0
+    var dz = 0
+    if x < r.x-r.halfX: dx = r.x-r.halfX-x
+    if x > r.x+r.halfX: dx = x-r.x-r.halfX
+    if z < r.z-r.halfZ: dz = r.z-r.halfZ-z
+    if z > r.z+r.halfZ: dz = z-r.z-r.halfZ
+    if dx == 0 and dz == 0: return r.y
+    let weight = 500000000/(10000+dx*dx+dz*dz)
+    let next = weighted + weight*r.y
+    if next >= -RoomCount*50000*2000 and next <= RoomCount*50000*5000: weighted = next
+    if total+weight <= RoomCount*50000: total = total + weight
+  if total > 0:
+    let level = weighted/total
+    if level >= -2000 and level <= 5000: return level
+  return 0

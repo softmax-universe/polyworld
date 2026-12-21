@@ -5,6 +5,7 @@ from windy/common import KeyA, KeyD, KeyW, KeyS, KeyLeftShift, KeyZ, KeySpace,
   KeyX, KeyP, KeyT, KeyC, KeyG, KeyH, Key1, Key2, Key3, MouseLeft, MouseRight,
   MouseMiddle, KeyQ, KeyE, KeyF, KeyM, KeyF6, KeyLeft, KeyRight, KeyUp, KeyDown
 import polyworld/[niftyvm, niftypack, niftymaterials]
+from polyworld/niftygraph import StartCapture
 
 const Game = "examples/nifty_kosen/game"
 
@@ -391,9 +392,10 @@ proc checkWeapons(interpreted: bool) =
   vm.step(FrameInput(dtMilli: 10))
   doAssert vm.weapons[0] == 1 and vm.weapons[1] == 0
 
-proc checkMission(interpreted, demo: bool) =
+proc checkMission(interpreted, demo, mouseRetry: bool) =
   let vm = initNiftyVm(Game, interpreted = interpreted)
   defer: vm.close()
+  vm.graphics.viewport = ivec2(1280,720)
   var stages: set[1..3]
   for i in 0..<500:
     var input = FrameInput(dtMilli: 100)
@@ -410,22 +412,37 @@ proc checkMission(interpreted, demo: bool) =
     doAssert vm.stats[2] == 0 and vm.field("status").integer == 2
   let final = vm.scene.camera
   let resultScreen = vm.field("status").integer
-  # Reloading the current scripts with boost held must not skip the end screen.
+  # Reloading with boost or fire held must not skip the end screen.
   let reload = vm.reload(preserveState = true)
   doAssert reload.ok and reload.reusedRuntime, reload.error
-  vm.step(FrameInput(dtMilli: 500, down: {KeyD, KeySpace},
+  vm.step(FrameInput(dtMilli: 500, down: {KeyD, KeySpace, MouseLeft},
                      gamepads: @[Gamepad(id: 1, buttons: mask(GamepadA))]))
   doAssert vm.field("status").integer == resultScreen
   doAssert vm.scene.camera == final
   vm.step(FrameInput(dtMilli: 20, gamepads: @[Gamepad(id: 1)]))
   let meshes = vm.bundle.shaders.materials.geometries.len
-  let retry = if demo: GamepadStart else: GamepadA
-  vm.step(FrameInput(dtMilli: 20, gamepads: @[Gamepad(id: 1, pressed: mask(retry))]))
+  if mouseRetry:
+    # Clicking away from the center must not aim, capture or start shooting.
+    vm.graph.pointerX = 1130
+    vm.graph.pointerY = 580
+    vm.step(FrameInput(dtMilli: 20, pressed: {MouseLeft}, down: {MouseLeft}))
+    doAssert vm.graph.captureRequest != StartCapture
+    doAssert vm.field("inputMode").integer == 0
+    doAssert vm.field("gun") == vm.field("bore") and vm.weapons[2] == 0
+    vm.step(FrameInput(dtMilli: 200, down: {MouseLeft}))
+    doAssert vm.field("gun") == vm.field("bore") and vm.weapons[2] == 0
+  else:
+    let retry = if demo: GamepadStart else: GamepadA
+    vm.step(FrameInput(dtMilli: 20, gamepads: @[Gamepad(id: 1, pressed: mask(retry))]))
+    doAssert vm.field("inputMode").integer == 1
   doAssert vm.field("status").integer == 0 and vm.field("demo").integer == 0
-  doAssert vm.field("inputMode").integer == 1
   doAssert vm.kills == 0 and vm.field("battle").numbers[0] == 1
   doAssert vm.stats == [241.2'f, 112, 10, 0] and vm.weapons[0] == 4
   doAssert vm.bundle.shaders.materials.geometries.len == meshes
+  if mouseRetry:
+    vm.step(FrameInput(dtMilli: 10))
+    vm.step(FrameInput(dtMilli: 10, pressed: {MouseLeft}, down: {MouseLeft}))
+    doAssert vm.graph.captureRequest == StartCapture and vm.weapons[2] > 0
 
 for interpreted in [false, true]:
   checkFlight(interpreted)
@@ -438,6 +455,7 @@ for interpreted in [false, true]:
   checkPadRecovery(interpreted)
   checkPadCombat(interpreted)
   checkWeapons(interpreted)
-  checkMission(interpreted, false)
-  checkMission(interpreted, true)
+  for mouseRetry in [false, true]:
+    checkMission(interpreted, false, mouseRetry)
+    checkMission(interpreted, true, mouseRetry)
 echo "Kosen Strike mouse and controller flight, loops, rolls, weapons and three waves passed"

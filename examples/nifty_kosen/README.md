@@ -42,6 +42,7 @@ with **P** to release it.
 | **F** | Center the mouse stick. |
 | **Up / Down** | Pitch up / down with the keyboard. |
 | **Space** or **left mouse** | Hold for continuous Gatling fire. Ammunition is unlimited. |
+| **Left click** on **Shot Down** or **Sky Clear** | Click anywhere to retry. Release and click again to fire. |
 | **X** or **right mouse** | Fire a rocket. Hold to fire in succession. Each replacement takes 3.4 seconds. |
 | **1 / 2 / 3** | Select sunset, daylight or night lighting. The next wave selects its own palette. |
 | **G** | Cycle between 2× pixels, 3× pixels and full resolution. |

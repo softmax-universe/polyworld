@@ -92,6 +92,7 @@ var kills: 0 .. 12
 var victory: bool
 var paused: bool
 var gunTap: bool
+var retryClickHeld: bool
 var railTap: bool
 var barrel: 0 .. Rounds-1
 var tube: 0 .. Rockets-1
@@ -229,7 +230,7 @@ proc wave() =
   interlude = 0
 
 proc start() =
-  # Controller retries keep the loaded scene, materials and geometry.
+  # Retries keep the loaded scene, materials and geometry.
   var fresh: Fighter
   fresh.p = v(0,112000,0)
   player = fresh
@@ -636,7 +637,7 @@ proc readMouse(mouse: V, viewport: V, active: bool, reset: bool) =
     if shooting: discard captureMouse()
   if length(mouseAim) > 1000: mouseAim = unit(mouseAim,1000)
 
-proc readStick(slot: int, pauseToggle: bool) =
+proc readStick(slot: int, resetMouse: bool) =
   let size = viewportSize()
   let viewport = v(size.x,size.y,0)
   let mouse = v(hudPointerX(),hudPointerY(),0)
@@ -665,7 +666,7 @@ proc readStick(slot: int, pauseToggle: bool) =
       mouseAim = v(0,0,0)
       if active: discard releaseMouse()
     else:
-      readMouse(mouse,viewport,active,pauseToggle or buttonPressed(KeyM))
+      readMouse(mouse,viewport,active,resetMouse or buttonPressed(KeyM))
     if deflected or mouseAim.x != 0 or mouseAim.y != 0:
       assisted = false
       piloting = true
@@ -697,6 +698,9 @@ proc advance(dt: 0 .. 1000, slot: int) =
     if buttonPressed(KeyE) or gamepadPressed(slot,GamepadR1): rollSide = 1
   boost = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift) or gamepadDown(slot,GamepadA)
   let brake = buttonDown(KeyZ) or gamepadDown(slot,GamepadB)
+  # Keep a held retry click out of the Gatling trigger until the next click.
+  if not buttonDown(MouseLeft) or buttonPressed(MouseLeft): retryClickHeld = false
+  let mouseFire = buttonDown(MouseLeft) and not retryClickHeld
   let gun = trigger(slot,GamepadRTrigger,GamepadR2) or gamepadDown(slot,GamepadX)
   let rocket = trigger(slot,GamepadLTrigger,GamepadL2) or gamepadDown(slot,GamepadY)
   if turn != 0 or climb != 0 or rollSide != 0:
@@ -714,7 +718,7 @@ proc advance(dt: 0 .. 1000, slot: int) =
       let shift = v(player.delta.x,0,player.delta.z)
       foes(shift)
       projectiles(shift)
-      weapons(gunTap or gun or buttonDown(KeySpace) or buttonDown(MouseLeft) or (assisted and lock < Rivals),
+      weapons(gunTap or gun or buttonDown(KeySpace) or mouseFire or (assisted and lock < Rivals),
         railTap or rocket or buttonDown(KeyX) or buttonDown(MouseRight) or (assisted and lock < Rivals and railDelay == 0 and ticks%2600 < 10))
       gunTap = false
       railTap = false

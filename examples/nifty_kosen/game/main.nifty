@@ -328,10 +328,13 @@ thread main() =
     let slot = firstGamepad()
     let menuPressed = gamepadPressed(slot,GamepadStart)
     let pauseToggle = buttonPressed(KeyP) or menuPressed
-    # A doubles as boost in flight. Holding it through a loss must not retry.
-    if ended() and (gamepadPressed(slot,GamepadA) or menuPressed):
+    # A and left click also control boost and fire. Require a fresh press.
+    let padRetry = gamepadPressed(slot,GamepadA) or menuPressed
+    let retry = ended() and (buttonPressed(MouseLeft) or padRetry)
+    if retry:
       start()
-      padSteering = true
+      padSteering = padRetry
+      retryClickHeld = buttonDown(MouseLeft)
       palette = 0
       cinematic = false
       hidden = false
@@ -340,9 +343,9 @@ thread main() =
     if buttonPressed(KeyH): hidden = not hidden
     if buttonPressed(KeyC): cinematic = not cinematic
     if buttonPressed(KeyG): resolution = (resolution+1)%3
-    readStick(slot,pauseToggle)
+    readStick(slot,pauseToggle or retry)
     let previous = stage
-    if not paused and dtMilli >= 0 and dtMilli <= 1000: advance(dtMilli,slot)
+    if not retry and not paused and dtMilli >= 0 and dtMilli <= 1000: advance(dtMilli,slot)
     if stage != previous and stage > 0: palette = stage-1
     if buttonPressed(Key1): palette = 0
     if buttonPressed(Key2): palette = 1

@@ -500,13 +500,16 @@ shader display:
           let hint = vec2(floor(p.x)+15.0,floor(p.y)-6.0)
           if label(atlas,hint,vec4(28,29,10,27)) or label(atlas,hint-vec2(24,0),vec4(29,-1,-1,-1)): col = amber
         elif status > 1:
-          # Keep both shortcuts visible even when the window loses focus.
-          let button = floor(p)+vec2(37,-6)
+          # CLICK TO RETRY, with keyboard and controller shortcuts alongside.
+          let retry = floor(p)+vec2(61,-6)
+          if abs(p.x+20.0) < 46.0 and abs(p.y-9.5) < 6.5:
+            col = amber
+            if label(atlas,retry,vec4(12,21,18,12)) or label(atlas,retry-vec2(24,0),vec4(20,-1,29,24)) or
+               label(atlas,retry-vec2(48,0),vec4(-1,27,14,29)) or label(atlas,retry-vec2(72,0),vec4(27,34,-1,-1)): col = dark
+          if label(atlas,retry-vec2(95,0),vec4(15,5,-1,-1)): col = white
+          let button = floor(p)-vec2(58,6)
           if length(button-vec2(2,3)) < 6.4:
             col = (if hasPad: vec3(0.27,1.0,0.68) else: white)
             if label(atlas,button,vec4(10,-1,-1,-1)): col = dark
-          let retry = button-vec2(12,0)
-          if label(atlas,retry,vec4(24,27,-1,15)) or label(atlas,retry-vec2(24,0),vec4(5,-1,27,14)) or
-             label(atlas,retry-vec2(48,0),vec4(29,27,34,-1)): col = amber
         elif status == 0 and digits(atlas,q+vec2(6,-6),battle.x,2.0): col = amber
     color = vec4(col,1.0)

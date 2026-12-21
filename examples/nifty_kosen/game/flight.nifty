@@ -788,8 +788,9 @@ func leftAxis(value: Axis): Axis =
   return 0
 
 func padStick(slot: int): V =
+  # Nifty normalizes stick Y to positive down. Pull back for nose-up pitch.
   let axes = v(leftAxis(gamepadAxis(slot,GamepadLStickX)),
-               -leftAxis(gamepadAxis(slot,GamepadLStickY)),0)
+               leftAxis(gamepadAxis(slot,GamepadLStickY)),0)
   if length(axes) > 1000: return unit(axes,1000)
   return axes
 

@@ -203,8 +203,8 @@ proc checkPadRelease(interpreted: bool) =
   doAssert vm.field("gun") == vm.field("bore"), "pointer event took over on stick release"
   vm.step(FrameInput(dtMilli: 500, gamepads: @[pad]))
   doAssert vm.scene.camera.up.x < -0.35 and abs(vm.forwardX) < 8
-  # Captured relative input must not leak into an upward pad release either.
-  pad.axes[GamepadLStickY.ord] = up
+  # Pull back to climb, then release while the mouse is still captured.
+  pad.axes[GamepadLStickY.ord] = -up
   vm.step(FrameInput(dtMilli: 300, gamepads: @[pad], captured: true))
   let pitched = vm.field("bore").numbers[1]-vm.stats[1]
   doAssert pitched > 10 and pitched < 30
@@ -359,15 +359,20 @@ when defined(windows):
     doAssert vm.field("gun") == vm.field("bore")
     doAssert vm.scene.camera.up.x > 0.2 and abs(vm.forwardX) < 6
     packet[0] = 0x47
-    packet[13] = 0x70 # up
+    packet[13] = 0x70 # Push forward to lower the nose.
     doAssert pad.decodeSteamReport(packet)
     vm.step(FrameInput(dtMilli: 300, gamepads: @[pad]))
-    doAssert vm.forwardY > 8
+    doAssert vm.forwardY < -8
     packet[13] = 3
     doAssert pad.decodeSteamReport(packet)
     vm.step(FrameInput(dtMilli: 500, gamepads: @[pad]))
     doAssert vm.field("gun") == vm.field("bore")
-    doAssert vm.forwardY > 10 and vm.stats[1] > 113
+    doAssert vm.forwardY < -10 and vm.stats[1] < 111
+    packet[13] = 0x90 # Pull back out of the dive.
+    doAssert pad.decodeSteamReport(packet)
+    for i in 0..<8:
+      vm.step(FrameInput(dtMilli: 100, gamepads: @[pad]))
+    doAssert vm.forwardY > 10
     # A short tap between frames survives queue draining.
     packet[2] = 1
     packet[3] = 0x40
@@ -384,9 +389,8 @@ proc checkPadRecovery(interpreted: bool) =
   defer: vm.close()
   var pad = Gamepad(id: 5)
   const up = when defined(macosx): 1'f else: -1'f
-  pad.axes[GamepadLStickY.ord] = up
-  # Pitch eases in. Releasing the stick eases the rate to zero and holds
-  # the new attitude rather than commanding level flight.
+  pad.axes[GamepadLStickY.ord] = -up
+  # Pull back to raise the nose. Release to hold the new attitude.
   for i in 0..<5:
     vm.step(FrameInput(dtMilli: 100, gamepads: @[pad]))
   doAssert vm.forwardY > 30 and vm.forwardY < 45
@@ -396,7 +400,7 @@ proc checkPadRecovery(interpreted: bool) =
   doAssert pitch > 40 and pitch < 56 and vm.field("gun") == vm.field("bore")
   vm.step(FrameInput(dtMilli: 500, gamepads: @[pad]))
   doAssert abs(vm.forwardY-pitch) < 0.4
-  pad.axes[GamepadLStickY.ord] = -up
+  pad.axes[GamepadLStickY.ord] = up
   vm.step(FrameInput(dtMilli: 350, gamepads: @[pad]))
   doAssert vm.forwardY < pitch-15
   vm.step(FrameInput(dtMilli: 600))
@@ -707,7 +711,7 @@ proc checkBank(interpreted: bool) =
   tick(400)
   doAssert abs(vm.scene.camera.up.x-banked) < 0.03
   let heading = vm.forwardX
-  pad.axes[GamepadLStickY.ord] = up
+  pad.axes[GamepadLStickY.ord] = -up
   tick(500)
   doAssert vm.forwardX > heading+15 and vm.forwardY > 10
   # A partial right-stick input trims power without deflecting the rudder.

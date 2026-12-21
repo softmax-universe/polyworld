@@ -40,7 +40,7 @@ mission list.
 
 From the title screen press **Up**, then **Enter** or controller **A**.
 The jet starts level at 55% throttle. Roll partway to the right with the
-left stick, release it, then pitch up gently to pull into a turn. Roll
+left stick, release it, then pull back gently to turn. Roll
 left to bring the wings back to level. Use small rudder inputs to line
 up with a target. The jet carries momentum, so its nose moves before its
 flight path catches up.
@@ -111,7 +111,7 @@ to scan and select controller steering. Look below the wave counter for
 
 | Controller | Action |
 | --- | --- |
-| **Left stick** | Roll left / right and pitch up / down. Push up to raise the nose. The sight follows the nose. |
+| **Left stick** | Push forward to lower the nose. Pull back to raise it. Move left / right to roll. |
 | **Right stick** | Move horizontally for rudder and vertically for throttle. Up increases thrust. |
 | **D-pad** | Apply full rudder left or right, or adjust throttle up or down. |
 | **RT / R2** or **X** | Fire the Gatling gun. |
@@ -123,7 +123,7 @@ to scan and select controller steering. Look below the wave counter for
 
 Release the stick to stop commanding rotation. The rotation eases to a
 stop and the aircraft keeps its pitch and bank. A banked jet continues
-to turn. Hold up for a full loop with enough speed and altitude.
+to turn. With enough speed and altitude, hold the stick back for a full loop.
 Moving either stick takes over from the mouse and clears the old aim.
 For half a second after release, the game ignores the mouse. Then wiggle
 the mouse briskly to switch back, or press **M** with the sticks centered

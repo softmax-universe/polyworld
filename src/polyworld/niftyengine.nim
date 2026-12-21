@@ -7,7 +7,7 @@
 
 import
   std/[atomics, options, json, math, monotimes, os, strformat, strutils, tables, times],
-  chroma, gltf, pixie, silky, vmath, windy,
+  chroma, gltf, pixie, silky, vmath, windy, paddy,
   characters, modelresources, niftypack, niftyvm, renderer,
   rtscameras, screenocclusions, screenshots, shadows, toon, viewers
 import niftyterrain, pathing, quadterrain
@@ -990,6 +990,18 @@ proc runEngine*(options: EngineOptions) =
     when DesktopGL:
       if post != 0: materials.finishPost(post, view, projection)
 
+  # Discovery can block on device enumeration. Never scan on a frame timer.
+  var padsReady = false
+  proc discoverPads() =
+    try:
+      discoverGamepads()
+      padsReady = true
+    except PaddyError as e:
+      stderr.writeLine("Gamepad discovery failed: ", e.msg)
+  if not wantScreenshot: discoverPads()
+  defer:
+    if padsReady: closeGamepads()
+
   while not window.closeRequested:
     pollEvents()
     if window.mouseCaptured and (not window.focused or
@@ -1002,6 +1014,7 @@ proc runEngine*(options: EngineOptions) =
     let now = getMonoTime()
     # Check explicit reload signals (POSIX SIGUSR1/SIGUSR2, signal file, R/F5, or optional --auto-reload).
     if not wantScreenshot:
+      if window.buttonPressed[KeyF6]: discoverPads()
       if gSigReloadReset.exchange(false):
         performReload(preserveState = false, reason = "SIGUSR2")
       elif gSigReloadPreserve.exchange(false):
@@ -1055,7 +1068,17 @@ proc runEngine*(options: EngineOptions) =
         )
     let scrollDelta = window.scrollDelta.vec2
 
+    # Consume edges even in the background, but only deliver them in focus.
+    var pads: seq[Gamepad]
+    if padsReady:
+      try:
+        pads = pollGamepads()
+      except PaddyError as e:
+        stderr.writeLine("Gamepad polling failed: ", e.msg)
+        closeGamepads()
+        padsReady = false
     let input = niftyvm.FrameInput(
+      gamepads: if window.focused: move(pads) else: @[],
       down: set[Button](window.buttonDown), pressed: set[Button](window.buttonPressed),
       overUi: overUi, captured: window.mouseCaptured,
       frameIndex: frameIndex,

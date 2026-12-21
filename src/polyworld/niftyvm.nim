@@ -11,7 +11,7 @@
 
 import
   std/[hashes, json, math, monotimes, strutils, tables, times],
-  nifty/scripting,
+  nifty/scripting, paddy/common, niftypads,
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects, niftyreload
 from windy/common import Button, KeyC, KeyQ, KeyE, MouseRight
 from vmath import mat4, vec2, vec3, translate, rotateY, `*`, `-`, `/`, x, y, z, w
@@ -59,6 +59,7 @@ type
 
   FrameInput* = object
     down*, pressed*: set[Button]
+    gamepads*: seq[Gamepad]
     captured*, overUi*: bool
     frameIndex*: int64
     dtMilli*: int64
@@ -398,6 +399,7 @@ proc buildMainHost(target: BindingTarget): Host =
   result = initHost(allowImports = true, allowExterns = false)
 
   vm.graphics.install2d(result, proc(work: int64) = vm.mainRuntime.chargeWork(work))
+  result.installPaddy(proc(): lent seq[Gamepad] = vm.frameInput.gamepads)
   if vm.graph != nil:
     let graph = vm.graph
     graph.installGraph(result, proc(work: int64) = vm.mainRuntime.chargeWork(work))
@@ -1047,7 +1049,7 @@ proc reload*(vm: NiftyVm, preserveState = true,
 proc step*(vm: NiftyVm, input: FrameInput) =
   ## Runs one frame of the game's Nifty script with fresh input and budgets.
   vm.walked = false
-  if vm.station != nil or vm.ocean != nil: vm.frameInput = input
+  vm.frameInput = input
   if vm.ocean != nil:
     vm.flew = false
     vm.ocean.dt = 0

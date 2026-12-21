@@ -242,6 +242,38 @@ All per-frame inputs are read-only host data updated in O(1) before each tick:
   while dragging with mouse capture), `mouseScrollMilli`, `mouseLeft`,
   `mouseRight`
 
+#### Controllers (`import paddy`)
+
+The desktop player scans for controllers at launch. Press **F6** to find
+a controller connected later. Scripts read a consistent snapshot for the
+whole frame. Input is neutral when the window loses focus.
+
+```nim
+import paddy
+
+thread main() =
+  let pad = firstGamepad()
+  let steer = gamepadAxis(pad, GamepadLStickX)
+  let throttle = gamepadAxis(pad, GamepadRTrigger)
+  if gamepadPressed(pad, GamepadA):
+    discard setHudNumber(0, steer)
+    discard setHudNumber(1, throttle)
+```
+
+- `firstGamepad()` returns the first connected slot or `-1`. Slots can have
+  gaps. For multiplayer, scan `0 ..< MaxGamepads` with `gamepadConnected(slot)`.
+- `gamepadAxis(slot, axis)` returns stick values from −1000 to 1000.
+  Right and down are positive. `GamepadLTrigger` and `GamepadRTrigger` return
+  0 to 1000, including on devices that report triggers as button pressure.
+- `gamepadDown(slot, button)` reports a held button. `gamepadPressed` and
+  `gamepadReleased` report transitions for one frame. `gamepadPressure`
+  returns 0 to 1000 when the device provides pressure.
+- Missing slots and invalid controls yield zero or false. A Nim host can
+  supply Paddy snapshots in `FrameInput.gamepads` to test without hardware.
+
+[Kōsen Strike](../examples/nifty_kosen/game/flight.nifty) shows stick
+dead zones, trigger handling and how to switch between mouse and pad.
+
 ### 4.3 Per-Frame Queries & Commands (`main.nifty`, all scalar `int64`)
 
 | Category | Callbacks |

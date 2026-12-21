@@ -1,0 +1,50 @@
+import paddy
+
+const PlayElevation = 1130
+type Bearing = -3141 .. 3141
+type Power = 0 .. 1000
+
+object Stick =
+  heading: Bearing
+  strength: Power
+
+object Controller =
+  connected: bool
+  move: Stick
+  aim: Stick
+  trigger: bool
+  reload: bool
+  pause: bool
+  zoom: -1 .. 1
+
+# Paddy supplies screen axes in thousandths, positive down. Apply a radial
+# dead zone before compensating for the foreshortening of the flight plane.
+# A diagonal should give the same thrust as a cardinal direction.
+func stick(x: -1000 .. 1000, y: -1000 .. 1000, dead: 0 .. 500): Stick =
+  let radius = sqrtMilli((x*x+y*y)/1000)
+  if radius <= dead: return Stick(0,0)
+  var strength: Power = 1000
+  if radius < 1000:
+    let amount = (radius-dead)*1000/(1000-dead)
+    if amount >= 0 and amount <= 1000: strength = amount
+  let tilt = sinMilli(PlayElevation)
+  if tilt < 1 or tilt > 1000: return Stick(0,0)
+  let angle = atan2Milli(-x*tilt,-y*1000)
+  if angle > 3141: return Stick(3141,strength)
+  if angle < -3141: return Stick(-3141,strength)
+  return Stick(angle,strength)
+
+proc readController(active: bool): Controller =
+  var pad: Controller
+  if active:
+    let slot = firstGamepad()
+    pad.connected = gamepadConnected(slot)
+    pad.move = stick(gamepadAxis(slot,GamepadLStickX),gamepadAxis(slot,GamepadLStickY),160)
+    pad.aim = stick(gamepadAxis(slot,GamepadRStickX),gamepadAxis(slot,GamepadRStickY),200)
+    let pressure = gamepadAxis(slot,GamepadRTrigger)
+    pad.trigger = pressure >= 150 or (pressure == 0 and (gamepadDown(slot,GamepadR2) or gamepadPressed(slot,GamepadR2)))
+    pad.reload = gamepadPressed(slot,GamepadX)
+    pad.pause = gamepadPressed(slot,GamepadStart)
+    if gamepadDown(slot,GamepadUp): pad.zoom = -1
+    if gamepadDown(slot,GamepadDown): pad.zoom = 1
+  return pad

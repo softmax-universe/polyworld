@@ -1,6 +1,7 @@
 import shipyard
 import battery
 import patrol
+import sticks
 import polyworld_particles
 import polyworld_scene
 import polyworld_materials
@@ -25,6 +26,7 @@ var blue: ShaderMaterial[AlloyUniforms]
 var white: ShaderMaterial[AlloyUniforms]
 var gunmetal: ShaderMaterial[AlloyUniforms]
 var gun: Cannon
+var pad: Controller
 var scout: Node
 var capital: Node
 var ships: array[Raiders,Node]
@@ -129,7 +131,6 @@ proc setup() =
   launch()
 
 proc controls() =
-  if buttonPressed(KeySpace): paused = not paused
   if buttonPressed(KeyC):
     clay = not clay
     if clay: discard clearEffects()
@@ -151,12 +152,14 @@ proc controls() =
     orbit = 0
     pitch = 0
     zoom = 0
+  pad = readController(mode == Play)
+  if buttonPressed(KeySpace) or pad.pause: paused = not paused
   let dt = dtMilli
   if dt >= 0 and dt <= 1000:
     if not paused:
       elapsed = (elapsed+dt)%3600000
       viewTime = (viewTime+dt)%3600000
-      if mode == Play: gun.advance(dt,not clay)
+      if mode == Play: gun.advance(dt,not clay,pad.move)
       if mode == Flight:
         let t = elapsed%Period
         let yaw = heading(t)
@@ -172,7 +175,9 @@ proc controls() =
   let scroll = mouseScrollMilli
   if scroll >= -12000 and scroll <= 12000:
     var next = zoom-scroll*3/4
-    if mode == Play: next = zoom-scroll*3
+    if mode == Play:
+      next = zoom-scroll*3
+      if dt >= 0 and dt <= 1000: next = next+pad.zoom*dt*20
     if mode != Play and next < -5000: next = -5000
     if next < -23000: zoom = -23000
     elif next > 26000: zoom = 26000
@@ -206,10 +211,10 @@ proc animate() =
     scout.position = Vec3(pilot.x,0,pilot.z)
     yaw = pilot.yaw
     turn = pilot.spin/5
-    torque = pilot.jet*190
+    torque = pilot.jet*190/80
     power = pilot.power
     distance = 64000+zoom
-    elevation = 1130
+    elevation = PlayElevation
     target = limit(pilot.z+pilot.vz/4)
     focusX = limit(pilot.x+pilot.vx/4)
     white.uniforms.throttle = 0.48
@@ -263,7 +268,7 @@ proc animate() =
   gun.stabilize(scout)
   if not paused and dtMilli >= 0 and dtMilli <= 1000 and scout.visible:
     if mode != Play: gun.cycle(dtMilli)
-    gun.aim(scout,capital,camera,dtMilli,elapsed)
+    gun.aim(scout,capital,camera,dtMilli,elapsed,pad)
   gun.pose()
   gun.bindShots(sky)
   gun.bindShots(blue)
@@ -283,6 +288,10 @@ proc animate() =
   sky.uniforms.clay = clay
   let jet = float64(torque)*0.005
   sky.uniforms.turn = jet
+  var lateral = 0.0
+  if mode == Play: lateral = metres(pilot.lateral)
+  sky.uniforms.lateral = lateral
+  blue.uniforms.lateral = lateral
   sky.uniforms.heading = vec2(metres(wave(yaw)),metres(wave(yaw+1571)))
   sky.uniforms.bank = metres(bank)
   sky.uniforms.heavyYaw = metres(capital.rotation.y)

@@ -123,7 +123,7 @@ shader alloy:
   proc fragment(st: Vec2, p: Vec3, coat: float32, eye: Vec3, key: Vec3, world: Vec3,
                 viewMatrix: Uniform[Mat4],
                 throttle: Uniform[float32], relief: Uniform[Sampler2D], heavy: Uniform[bool],
-                moving: Uniform[bool], turn: Uniform[float32], turret: Uniform[Vec2],
+                moving: Uniform[bool], turn: Uniform[float32], lateral: Uniform[float32], turret: Uniform[Vec2],
                 a0: Uniform[Vec4], a1: Uniform[Vec4], a2: Uniform[Vec4],
                 a3: Uniform[Vec4], a4: Uniform[Vec4], a5: Uniform[Vec4],
                 b0: Uniform[Vec4], b1: Uniform[Vec4], b2: Uniform[Vec4],
@@ -230,7 +230,7 @@ shader alloy:
       var offset = (if fore: 1.04 else: 1.68)
       if heavy: offset = (if fore: 1.49 else: 2.35)
       let nozzle = vec3(sign(p.x)*offset,0.0,sign(p.z)*1.72)-p
-      let force = clamp(-sign(p.x*p.z)*turn,0.0,1.0)
+      let force = clamp(-sign(p.x*p.z)*turn-sign(p.x)*lateral,0.0,1.0)
       light = light+force*vec3(0.09,0.59,0.98)*exp(-3.5*length(nozzle))
     let camera = transpose(mat3(viewMatrix))*(-viewMatrix[3].xyz)
     let ray = world-camera
@@ -318,21 +318,22 @@ shader space:
     let heart = vec3(0.58,1.0,1.37)*exp(-3.0*f*f-axial*8.0)
     return energy*(spray+heart+0.72*jetGlow(radius*2.83))
 
-  # Use the same yaw and roll as the ship. One exhaust points outboard
-  # at the bow and the opposite one fires at the stern, with no net shove.
+  # Yaw fires a diagonal pair. Lateral thrust fires a pair on the same
+  # side. Mix the two demands at each end before selecting its nozzle.
   func jets(eye: Vec3, ray: Vec3, center: Vec2, axis: Vec2, bank: float32,
-            torque: float32, heavy: bool, time: float32): Vec3 =
-    let power = clamp(abs(torque),0.0,1.0)
-    if power < 0.025: return vec3(0.0)
+            torque: float32, lateral: float32, heavy: bool, time: float32): Vec3 =
+    if abs(torque)+abs(lateral) < 0.025: return vec3(0.0)
+    let fore = clamp(torque-lateral,-1.0,1.0)
+    let rear = clamp(-torque-lateral,-1.0,1.0)
     let scale = (if heavy: 1.43 else: 1.0)
     let stern = vec3(axis.x,0.0,axis.y)*scale
-    let outward = sign(torque)*scale*vec3(axis.y*cos(bank),sin(bank),-axis.x*cos(bank))
+    let side = scale*vec3(axis.y*cos(bank),sin(bank),-axis.x*cos(bank))
     let foreX = (if heavy: 1.49 else: 1.04)
     let aftX = (if heavy: 2.35 else: 1.68)
     let pivot = vec3(center.x,0.0,center.y)-eye
-    let bow = pivot+foreX*outward-1.72*stern
-    let aft = pivot-aftX*outward+1.72*stern
-    return jet(bow,outward,ray,power,time)+jet(aft,-outward,ray,power,time+0.24)
+    let bow = pivot+foreX*side*sign(fore)-1.72*stern
+    let aft = pivot+aftX*side*sign(rear)+1.72*stern
+    return jet(bow,side*sign(fore),ray,abs(fore),time)+jet(aft,side*sign(rear),ray,abs(rear),time+0.24)
 
   func sights(eye: Vec3, ray: Vec3, mount: Vec4, feed: Vec2): Vec3 =
     let aim = vec3(mount.z,0.0,mount.w)
@@ -492,7 +493,7 @@ shader space:
                 mode: Uniform[int], clay: Uniform[bool], turn: Uniform[float32], heading: Uniform[Vec2],
                 centers: Uniform[Vec4], drift: Uniform[Vec2],
                 foe0: Uniform[Vec4], foe1: Uniform[Vec4], foe2: Uniform[Vec4], kills: Uniform[int],
-                reverse: Uniform[float32],
+                reverse: Uniform[float32], lateral: Uniform[float32],
                 mount: Uniform[Vec4], bank: Uniform[float32], heavyYaw: Uniform[float32],
                 a0: Uniform[Vec4], a1: Uniform[Vec4], a2: Uniform[Vec4],
                 a3: Uniform[Vec4], a4: Uniform[Vec4], a5: Uniform[Vec4],
@@ -531,13 +532,13 @@ shader space:
       let width = 0.225*exp(-axial*1.05)+0.018
       let cone = exp(-plane.x*plane.x/(width*width))*exp(-axial*2.57)*smoothstep(3.10,3.34,plane.y)
       let fire = vec3(1.34,2.26,2.79)*cone*p0.z*flicker
-      field = field+smoke(q,track,time)+halo+fire+jets(eye,v,centers.xy,heading,bank,turn,false,time)
+      field = field+smoke(q,track,time)+halo+fire+jets(eye,v,centers.xy,heading,bank,turn,lateral,false,time)
     if mode == 2 and not clay:
       field = field+reticle(hit-centers.xy,false,time,feed)
       field = field+reticle(hit-centers.zw,true,time,feed)
       let v = normalize(ray)
-      field = field+jets(eye,v,centers.xy,heading,bank,turn,false,time)
-      field = field+jets(eye,v,centers.zw,vec2(sin(heavyYaw),cos(heavyYaw)),-0.075,turn,true,time)
+      field = field+jets(eye,v,centers.xy,heading,bank,turn,0.0,false,time)
+      field = field+jets(eye,v,centers.zw,vec2(sin(heavyYaw),cos(heavyYaw)),-0.075,turn,0.0,true,time)
     if mode == 5 and not clay:
       let aa = clamp(fwidth(hit.x),0.015,0.16)
       # Reconstruct continuous travel from parallax across origin changes.

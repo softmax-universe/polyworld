@@ -183,7 +183,11 @@ keys to orbit. **Space** pauses the weather and lighting.
 ## Slipstream
 
 Fly a [low-poly scout](nifty_slipstream/README.md) against a continuous
-patrol of moving cruisers. **Up** accelerates, **Down** reverses thrust
+patrol of moving cruisers. On a controller, fly with the **left stick**
+and aim with the **right stick**. Push the right stick farther or hold
+**RT / R2** to fire. **X** reloads and **Start** pauses.
+
+On the keyboard, **Up** accelerates, **Down** reverses thrust
 and **Left / Right** turn the hull. Release thrust to drift. Aim with
 the mouse, hold the left button to fire and scroll to zoom. Five hits
 break a cruiser apart. Press **E** to reload early, **Space** to pause

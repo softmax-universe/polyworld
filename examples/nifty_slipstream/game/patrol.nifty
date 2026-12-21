@@ -1,4 +1,5 @@
 import battery
+import sticks
 import polyworld_particles
 import polyworld_scene
 import vmath
@@ -12,7 +13,6 @@ const Size = 900
 const ReturnDelay = 1450
 type Slot = 0 .. Raiders-1
 type Axis = -1 .. 1
-type Power = 0 .. 1000
 
 object Pilot =
   x: Scalar
@@ -23,7 +23,8 @@ object Pilot =
   remZ: Scalar
   yaw: Bearing
   spin: -2000 .. 2000
-  jet: -1 .. 1
+  jet: -80 .. 80
+  lateral: -1000 .. 1000
   power: Power
   reverse: Power
 
@@ -62,7 +63,7 @@ proc enter(i: Slot, distance: Scalar) =
   fleet[i] = Raider(limit(x),limit(z),wrap(3141-a),Armour,0)
 
 proc launch() =
-  pilot = Pilot(0,0,0,0,0,0,0,0,0,0,0)
+  pilot = Pilot(0,0,0,0,0,0,0,0,0,0,0,0)
   kills = 0
   clockMs = 0
   remainderMs = 0
@@ -80,28 +81,45 @@ proc launch() =
 func coast(speed: Scalar): Scalar =
   return limit(speed*499/500)
 
-proc fly(steer: Axis, throttle: Axis) =
-  let target = steer*2000
-  pilot.jet = 0
-  var rate: Scalar = pilot.spin
-  if rate < target:
-    rate = rate+80
-    pilot.jet = 1
-  elif rate > target:
-    rate = rate-80
-    pilot.jet = -1
+func ramp(current: Power, goal: -1000 .. 1000): Power =
+  if goal <= 0:
+    if current > 100: return current-100
+    return 0
+  if goal > current+100 and current <= 900: return current+100
+  if goal < current-100 and current >= 100: return current-100
+  return goal
+
+proc fly(steer: Axis, throttle: Axis, stick: Stick) =
+  var target: Scalar = steer*2000
+  if stick.strength > 0:
+    # Follow the shortest arc and start braking before the bow reaches it.
+    target = wrap(stick.heading-pilot.yaw)*6
+    if target > 2000: target = 2000
+    if target < -2000: target = -2000
+  let change = target-pilot.spin
+  if change > 80: pilot.jet = 80
+  elif change < -80: pilot.jet = -80
+  else: pilot.jet = change
+  let rate = pilot.spin+pilot.jet
   if rate >= -2000 and rate <= 2000: pilot.spin = rate
   pilot.yaw = wrap(pilot.yaw+pilot.spin/100)
+  var direction = pilot.yaw
+  var axial: -1000 .. 1000 = throttle*1000
+  pilot.lateral = 0
   var burn = throttle*80
-  if throttle < 0:
-    burn = -60
-    if pilot.reverse <= 900: pilot.reverse = pilot.reverse+100
-  elif pilot.reverse >= 100: pilot.reverse = pilot.reverse-100
-  if throttle > 0:
-    if pilot.power <= 900: pilot.power = pilot.power+100
-  elif pilot.power >= 100: pilot.power = pilot.power-100
-  pilot.vx = coast(limit(pilot.vx-burn*wave(pilot.yaw)/1000))
-  pilot.vz = coast(limit(pilot.vz-burn*wave(pilot.yaw+1571)/1000))
+  if throttle < 0: burn = -60
+  if stick.strength > 0:
+    # Apply the requested acceleration immediately. While the hull slews,
+    # share the burn between main, reverse and side thrusters.
+    direction = stick.heading
+    let relative = direction-pilot.yaw
+    axial = wave(relative+1571)*stick.strength/1000
+    pilot.lateral = -wave(relative)*stick.strength/1000
+    burn = stick.strength*80/1000
+  pilot.power = ramp(pilot.power,axial)
+  pilot.reverse = ramp(pilot.reverse,-axial)
+  pilot.vx = coast(limit(pilot.vx-burn*wave(direction)/1000))
+  pilot.vz = coast(limit(pilot.vz-burn*wave(direction+1571)/1000))
   let speed = magnitude(pilot.vx,pilot.vz)
   if speed > 11500:
     pilot.vx = limit(pilot.vx*11500/speed)
@@ -214,18 +232,20 @@ proc rebase(gun: var Cannon) =
     let p = wakeTrail[j]
     wakeTrail[j] = vec3(p.x-metres(x),p.y-metres(z),p.z)
 
-proc advance(gun: var Cannon, dt: Interval, effects: bool) =
+proc advance(gun: var Cannon, dt: Interval, effects: bool, move: Stick) =
   var steer: Axis = 0
   var throttle: Axis = 0
   if buttonDown(KeyLeft): steer = 1
   if buttonDown(KeyRight): steer = -1
   if buttonDown(KeyUp): throttle = 1
   if buttonDown(KeyDown): throttle = -1
+  var stick = move
+  if steer != 0 or throttle != 0: stick = Stick(0,0)
   let steps = (remainderMs+dt)/10
   remainderMs = (remainderMs+dt)%10
   for tick in 0 ..< steps:
     clockMs = (clockMs+10)%3600000
-    fly(steer,throttle)
+    fly(steer,throttle,stick)
     gun.rebase()
     trail()
     for i in 0 ..< Raiders: updateFoe(i,effects)

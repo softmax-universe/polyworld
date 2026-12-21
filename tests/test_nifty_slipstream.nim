@@ -1,5 +1,5 @@
 ## Verify flight, gunnery, lighting and retained meshes in both Nifty VMs.
-import vmath
+import vmath, paddy/common
 from windy/common import Key1, Key2, Key3, Key4, Key5, KeyC, KeyE, KeyA,
   KeySpace, KeyLeft, KeyRight, KeyUp, KeyDown, MouseLeft, MouseRight
 import polyworld/[niftyvm, niftypack, niftymaterials, niftyeffects, particleshaders]
@@ -147,6 +147,125 @@ proc checkFlight(vm: NiftyVm) =
   doAssert vm.uniform(Sky,"centers").numbers[3] > 0
   doAssert vm.uniform(Sky,"reverse").numbers[0] == 1
 
+func mask(button: GamepadButton): uint64 =
+  1'u64 shl button.ord
+
+proc checkSticks(vm: NiftyVm) =
+  # Exercise the real Paddy bridge on both the first and a nonzero slot.
+  # Windows DirectInput reports Y with the opposite sign to XInput.
+  for id in [0,5]:
+    let up = when defined(windows): (if id < 4: 1'f else: -1'f)
+             elif defined(macosx): 1'f
+             else: -1'f
+    var pad = Gamepad(id: id)
+    template step(ms: int) =
+      vm.step(FrameInput(dtMilli: ms,gamepads: @[pad]))
+    template field(name: string): untyped = vm.uniform(Sky,name).numbers
+    vm.step(FrameInput(pressed: {Key5}))
+    pad.axes[GamepadLStickX.ord] = 0.09
+    pad.axes[GamepadLStickY.ord] = -0.09
+    pad.axes[GamepadRStickX.ord] = 0.13
+    pad.axes[GamepadRStickY.ord] = -0.12
+    step(250)
+    doAssert field("centers") == default(array[4,float32])
+    doAssert field("cursor")[1] == 0 and field("feed")[0] == 1
+
+    # Half thrust up gives less acceleration. The right stick points
+    # sideways and can aim without spending a round.
+    pad.axes[GamepadLStickX.ord] = 0
+    pad.axes[GamepadLStickY.ord] = up*0.58
+    pad.axes[GamepadRStickX.ord] = 0.45
+    pad.axes[GamepadRStickY.ord] = 0
+    step(300)
+    doAssert field("centers")[3] in -1.3'f32 .. -1.0'f32
+    doAssert field("p0")[2] in 0.48'f32 .. 0.51'f32
+    doAssert field("mount")[2] > 0.99 and field("feed")[0] == 1
+    pad.pressures[GamepadR2.ord] = 0.7
+    step(20)
+    doAssert field("b0")[0] > 0.99 and field("feed")[0] < 0.84
+    pad = Gamepad(id: id,pressed: mask(GamepadX))
+    step(20)
+    doAssert field("feed")[1] == 1
+    pad.pressed = mask(GamepadStart)
+    step(100)
+    let frozen = field("centers")
+    pad.pressed = 0
+    step(100)
+    doAssert field("centers") == frozen and field("feed")[1] == 1
+    let distance = vm.scene.camera.eyeY
+    pad.buttons = mask(GamepadDown)
+    step(150)
+    doAssert vm.scene.camera.eyeY > distance
+    pad = Gamepad(id: id,pressed: mask(GamepadStart))
+    step(100)
+    doAssert field("centers")[1] < frozen[1]
+
+    # Fly right from rest, fire straight up as the hull turns under
+    # the turret, then coast. A stray cursor event must not steal aim.
+    vm.step(FrameInput(pressed: {Key5}))
+    pad = Gamepad(id: id)
+    pad.axes[GamepadLStickX.ord] = 1
+    pad.axes[GamepadRStickY.ord] = up
+    step(100)
+    doAssert field("lateral")[0] > 0.99
+    doAssert field("turn")[0] < 0
+    doAssert field("centers")[2] > 0.7 and abs(field("centers")[3]) < 0.01
+    doAssert field("cursor")[2] < -9
+    doAssert field("b0")[2] < -0.99
+    for i in 1..5: step(160)
+    doAssert field("heading")[0] < -0.95
+    doAssert field("b5")[2] < -0.99 and field("feed")[1] == 1
+    step(1000)
+    step(640)
+    doAssert field("b0")[2] < -0.99 and field("feed")[0] in 0.83'f32 .. 0.84'f32
+    let before = field("centers")
+    pad = Gamepad(id: id)
+    vm.graph.pointerX = 130
+    step(20)
+    step(300)
+    doAssert field("mount")[3] < -0.99
+    doAssert field("centers")[0] > before[0] and field("centers")[2] < before[2]
+    doAssert field("feed")[0] in 0.83'f32 .. 0.84'f32
+    vm.graph.pickGround = proc(): GroundHit = (true,-25000'i64,0'i64)
+    vm.graph.pointerX = 50
+    step(700)
+    doAssert field("mount")[2] < -0.99
+    vm.graph.pointerX = 0
+
+    # New controller direction beats a simultaneous pointer movement.
+    # Disconnect while slewing cancels a pending digital trigger tap
+    # and returns the sight to the mouse's ground intersection.
+    vm.step(FrameInput(pressed: {Key5}))
+    pad.axes[GamepadRStickY.ord] = -up*0.45
+    pad.pressed = mask(GamepadR2)
+    vm.graph.pointerX = 220
+    step(10)
+    doAssert field("cursor")[2] > 9 and field("feed")[0] == 1
+    vm.step(FrameInput(dtMilli: 500))
+    doAssert field("feed")[0] == 1 and field("cursor")[0] < -20
+    vm.graph.pickGround = nil
+    vm.graph.pointerX = 0
+
+    # A diagonal doesn't boost acceleration. Use the camera elevation
+    # to project the diagonal back onto the screen and compare the axes.
+    vm.step(FrameInput(pressed: {Key5}))
+    pad = Gamepad(id: id)
+    pad.axes[GamepadLStickX.ord] = -1
+    pad.axes[GamepadLStickY.ord] = up
+    pad.axes[GamepadRStickX.ord] = 0.3
+    pad.axes[GamepadRStickY.ord] = -up*0.3
+    pad.axes[GamepadRTrigger.ord] = 0.75
+    step(400)
+    let
+      delta = vec2(field("centers")[2],field("centers")[3])
+      shot = vec2(field("b0")[0],field("b0")[2])
+      tilt = sin(1.13'f32)
+    doAssert length(delta) in 2.8'f32 .. 3.1'f32
+    doAssert delta.x < 0 and delta.y < 0 and abs(delta.x-tilt*delta.y) < 0.07
+    doAssert shot.x > 0 and shot.y > 0 and abs(shot.x-tilt*shot.y) < 0.01
+    doAssert field("feed")[0] in 0.83'f32 .. 0.84'f32
+  vm.step(FrameInput(pressed: {Key5}))
+
 proc checkLongFlight(vm: NiftyVm) =
   # Cross the floating origin at top speed. The scout, camera, nozzle
   # history and approaching ships should all remain in the same formation.
@@ -219,6 +338,7 @@ proc exercise(interpreted: bool) =
   defer: vm.close()
   vm.graphics.viewport = ivec2(1280, 720)
   vm.checkFlight()
+  vm.checkSticks()
   vm.checkPatrol()
   vm.checkLongFlight()
   vm.step(FrameInput(pressed: {Key1}))
@@ -288,4 +408,4 @@ proc exercise(interpreted: bool) =
 
 exercise(false)
 exercise(true)
-echo "Slipstream flight, drift, gunnery, destruction, respawn and demo views passed"
+echo "Slipstream twin sticks, flight, drift, gunnery, destruction, respawn and demo views passed"

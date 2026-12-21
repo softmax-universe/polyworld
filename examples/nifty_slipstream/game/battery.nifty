@@ -1,6 +1,7 @@
 import polyworld_scene
 import polyworld_materials
 import shipyard
+import sticks
 import vmath
 import windy
 
@@ -17,7 +18,6 @@ const BoreX = 161
 const ShotSpeed = 40
 
 type Scalar = -1000000 .. 1000000
-type Bearing = -3141 .. 3141
 type Interval = 0 .. 1000
 
 object Round =
@@ -43,6 +43,11 @@ object Cannon =
   queued: bool
   tracking: bool
   sampled: bool
+  stickAim: bool
+  stickHeading: Bearing
+  stickFire: bool
+  triggerHeld: bool
+  mouseGuard: 0 .. 160
   pointerX: int
   pointerY: int
   cursor: UniformVec3
@@ -69,6 +74,10 @@ func metres(a: int): float64 =
 proc reset(g: var Cannon, automatic: bool) =
   g.auto = automatic
   g.sampled = false
+  g.stickAim = false
+  g.stickFire = false
+  g.triggerHeld = false
+  g.mouseGuard = 0
   g.cursor = vec3(0.0,0.0,0.0)
   g.tracking = false
   g.queued = false
@@ -178,27 +187,52 @@ proc stabilize(g: var Cannon, ship: Node) =
   g.py = PivotHeight*wave(roll+1571)/1000+BoreHeight
 
 proc aim(g: var Cannon, ship: Node, target: Node, camera: PerspectiveCamera,
-         dt: Interval, time: 0 .. 3599999) =
+         dt: Interval, time: 0 .. 3599999, pad: Controller) =
   let yaw = limit(ship.rotation.y)
   if buttonPressed(KeyA) and target.visible:
     g.auto = not g.auto
     g.tracking = not g.auto
     g.queued = false
-  if buttonPressed(MouseLeft) or buttonDown(MouseLeft) or buttonPressed(MouseRight) or buttonDown(MouseRight):
-    g.auto = false
-    g.tracking = true
-  if not target.visible and g.sampled and (hudPointerX() != g.pointerX or hudPointerY() != g.pointerY):
-    g.tracking = true
+  let mouse = buttonPressed(MouseLeft) or buttonDown(MouseLeft) or buttonPressed(MouseRight) or buttonDown(MouseRight)
+  let moved = g.sampled and (hudPointerX() != g.pointerX or hudPointerY() != g.pointerY)
+  # Hold a world bearing through a bank and after releasing the stick.
+  # A stationary desktop pointer must never pull the turret off that bearing.
+  if pad.aim.strength > 0 or pad.trigger:
+    if not g.stickAim:
+      g.queued = false
+      g.stickHeading = wrap(yaw+g.bearing)
+    g.stickAim = true
+    if pad.aim.strength > 0: g.stickHeading = pad.aim.heading
+    # Ignore late desktop cursor events when a controller springs back.
+    g.mouseGuard = 160
+  elif mouse or (moved and g.mouseGuard == 0) or not pad.connected:
+    if g.stickAim: g.queued = false
+    g.stickAim = false
+    g.mouseGuard = 0
+  elif dt >= g.mouseGuard: g.mouseGuard = 0
+  else: g.mouseGuard = g.mouseGuard-dt
+  if not g.stickAim:
+    if mouse: g.auto = false
+    if mouse or (not target.visible and moved): g.tracking = true
+  # A second, lower release threshold prevents chatter near the firing point.
+  if pad.aim.strength >= 550: g.stickFire = true
+  if pad.aim.strength < 400: g.stickFire = false
   g.sampled = true
   g.pointerX = hudPointerX()
   g.pointerY = hudPointerY()
   g.cursor = vec3(0.0,0.0,0.0)
-  if buttonPressed(KeyE) and g.loaded < Capacity and g.reload == 0:
+  if (buttonPressed(KeyE) or pad.reload) and g.loaded < Capacity and g.reload == 0:
     g.reload = ReloadTime
     g.queued = false
-  if buttonPressed(MouseLeft) and g.reload == 0: g.queued = true
+  if not g.stickAim and buttonPressed(MouseLeft) and g.reload == 0: g.queued = true
+  if pad.trigger and not g.triggerHeld and g.reload == 0: g.queued = true
+  g.triggerHeld = pad.trigger
   var goal: Bearing = 0
-  if g.auto:
+  if g.stickAim:
+    goal = wrap(g.stickHeading-yaw)
+    g.cursor = vec3(metres(g.px-10*wave(g.stickHeading)),metres(g.py),
+                    metres(g.pz-10*wave(g.stickHeading+1571)))
+  elif g.auto:
     # Sweep across the target's armour between salvos.
     let x = limit(target.position.x)+wave(time*2)*2
     let z = limit(target.position.z)
@@ -219,12 +253,14 @@ proc aim(g: var Cannon, ship: Node, target: Node, camera: PerspectiveCamera,
         g.cursor = vec3(metres(dx+g.px),metres(g.py),metres(dz+g.pz))
         if dx*dx+dz*dz > 360000: goal = wrap(limit(atan2Milli(-dx,-dz))-yaw)
   let error = wrap(goal-g.bearing)
-  let speed = dt*3
+  var speed = dt*3
+  if g.stickAim: speed = dt*8
   if error > speed: g.bearing = wrap(g.bearing+speed)
   elif error < -speed: g.bearing = wrap(g.bearing-speed)
   else: g.bearing = goal
   let ready = g.reload == 0 and g.wait == 0 and g.loaded > 0
-  if ready and g.bearing == goal and (g.queued or buttonDown(MouseLeft) or g.auto):
+  let firing = g.queued or g.stickFire or pad.trigger or (not g.stickAim and buttonDown(MouseLeft)) or g.auto
+  if ready and g.bearing == goal and firing:
     g.fire(yaw,target)
 
 func pulse(round: Round): UniformVec4 =

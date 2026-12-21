@@ -16,6 +16,32 @@ From the Polyworld root, [build the player](../nifty_examples.md) and run
 ./tmp/polyworld_nifty examples/nifty_slipstream/game --auto-reload
 ```
 
+## Controller
+
+Patrol uses the first controller detected by Paddy. Press **F6** to
+rescan after connecting one. You can fly and shoot in opposite directions.
+Try pushing the left stick right while aiming up with the right stick.
+
+| Control | Effect |
+| --- | --- |
+| **Left stick** | Accelerate in the direction you point on screen. Tilt farther for more thrust. Release to coast. |
+| **Right stick** | Tilt lightly to aim. Push past roughly two thirds to fire continuously. Release to stop firing and keep the last aim direction. |
+| **RT / R2** | Fire at the current bearing, even with a light tilt. Tap for one round or hold to keep firing. |
+| **X** | Reload early. |
+| **D-pad up / down** | Zoom in or out. |
+| **Start / Menu** | Pause or resume. |
+
+The scout turns to face the left stick while its side and reverse jets
+push it along the requested heading. To brake, push against the cyan
+velocity arrow. The right stick sets a direction in the flight plane.
+The sight circle shows that direction and the twin lines follow the
+actual barrels. The gun waits for alignment before firing.
+
+You can also fly with the left stick and aim with the mouse. Release the
+right stick and trigger, then move or click the mouse to take over.
+
+## Keyboard and mouse
+
 | Control | Effect |
 | --- | --- |
 | **Up** | Accelerate along the bow. Release to coast. |
@@ -51,10 +77,11 @@ and tilt the camera. Press **5** to return to play.
 ## Simulation
 
 [Patrol](game/patrol.nifty) advances in 10 ms steps. Each step applies
-thrust along the current heading and removes 0.2% of velocity through
+thrust along the commanded heading and removes 0.2% of velocity through
 drag. Steering accelerates the hull into a turn and fires the opposite
 diagonal pair to stop the spin. The camera follows the scout with a small
-offset in the direction of travel.
+offset in the direction of travel. [Stick input](game/sticks.nifty) uses
+radial dead zones and corrects the heading for the camera tilt.
 
 The cruisers steer towards separate moving waypoints. Each live tracer
 tests the rotated hull outline every 40 cm. The first contact stops the

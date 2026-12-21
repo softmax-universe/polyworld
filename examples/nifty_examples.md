@@ -197,12 +197,14 @@ keys to orbit. **Space** pauses the weather and lighting.
 
 Fly a [low-poly scout](nifty_slipstream/README.md) in a live patrol, a
 practice range or a short tutorial. New Game sends armed cruisers after
-you. Dodge their red shots and score kills to repair your hull. Choose
+you in a sunlit asteroid belt. Use the rocks for cover or shoot through
+them. Avoid large rocks and score kills to repair your hull. Choose
 Easy, Standard or Hard on the flight deck.
 
 Fly with the **left stick** and aim with the **right stick**. Release
 the right stick to sight along your drift or over the bow at rest.
-**RT / R2** fires, **X** reloads and **Start** opens the menu.
+**RT / R2** fires, **X** or a **touchpad click** reloads and **Start**
+opens the menu.
 
 On the keyboard, **Up** accelerates, **Down** reverses thrust
 and **Left / Right** turn the hull. Release thrust to drift. Aim with

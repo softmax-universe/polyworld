@@ -20,8 +20,10 @@ The menu fits the window automatically. **Ctrl + minus** shrinks the UI,
 Use **Command** on macOS. These shortcuts also work during flight. The
 wheel and D-pad zoom the flight camera separately.
 
-- **New Game** starts combat. Three cruisers fly in and lock onto a point
-  marked by a dashed red line. Change course to dodge the incoming shot.
+- **New Game** starts combat in an asteroid belt. Three cruisers fly in and
+  lock onto a point marked by a dashed red line. Change course to dodge or
+  take cover behind a rock. The first asteroid straight ahead takes two hits.
+  Ramming it costs one hull segment. Tiny rocks and fragments are harmless.
   Five hits destroy a cruiser and repair one of your nine hull segments.
   A fresh cruiser replaces it. The counter in the upper left tracks kills.
   Lose your last segment and you can retry from the flight deck.
@@ -29,6 +31,7 @@ wheel and D-pad zoom the flight camera separately.
   Easy, Standard or Hard. Higher levels fire more often, send faster
   rounds and aim farther ahead of your drift.
 - **Practice Range** keeps the moving cruisers and disables their guns.
+  Both training modes have clear skies and no asteroids.
 - **Flight Tutorial** starts in empty space. Accelerate, release thrust
   to coast, then take one shot. Press **E**, **X** or click the controller
   touchpad to reload. Finish the three amber targets. Each takes one hit. The
@@ -110,6 +113,14 @@ followed by the bow and stern. The replacement enters 1.45 seconds later.
 Enemy cannons lock their aim 850 ms before firing. Shots travel in world
 space and can still hit after their cruiser breaks apart.
 
+The [belt](game/belt.nifty) places twelve rocks from a repeatable seed.
+It recycles distant rocks ahead of your drift and replaces broken ones
+after nine seconds. Cruisers steer around obstacles as they approach.
+Both sides' rounds chip away at cover. Rocks take one to three hits and
+split into six spinning fragments. Fragments fade out after a few seconds.
+The scout bounces off rocks with a radius of at least 1.25 metres and
+loses one hull segment on contact. Shooting rocks earns no kills.
+
 ## How it renders
 
 [Shipyard](game/shipyard.nifty) joins six-sided cross sections into
@@ -127,6 +138,23 @@ and recesses. This approximation suits the overhead camera. It treats
 overhangs as solid underneath. The rotating gun casts a separate
 projected shadow. Muted graphite and pearl finishes pick up colour from
 the sky, the thrusters, the muzzle flashes and the impacts.
+
+[Stonework](game/stonework.nifty) shares one triangulated mesh across
+the belt and its fragments. A vertex shader displaces each surface, and
+the material adds rough facets and occasional mineral seams.
+
+In combat the space shader marches 18 samples through a drifting dust
+volume below the flight plane. A low sun lights the hulls and rocks from
+the upper right. Each view ray intersects the shadows of the rocks and
+ships once, then reuses those depth intervals at every sample. Spheres
+approximate the rocks and rotating ellipsoids approximate the hulls.
+The scattering fades in thin dust, and reactor flashes light the clouds.
+The two channels of [density.png](game/density.png) hold neighbouring
+noise slices. Regenerate this texture from the repository root with
+
+```sh
+nim c -r --nimcache:tmp/cache_slip_density -o:tmp/slip_density examples/nifty_slipstream/bake_density.nim
+```
 
 [Flight motion](game/main.nifty) samples the nozzle position and engine
 power at nine points over roughly 1.2 seconds. The space shader
@@ -171,8 +199,9 @@ Run the native and interpreted scene tests with
 nim c -r --nimcache:tmp/cache_test_nifty_slipstream -o:tmp/test_nifty_slipstream tests/test_nifty_slipstream.nim
 ```
 
-The OpenGL test checks pixel alignment and atlas refreshes across zoom
-changes, portrait windows and high-DPI framebuffers. Add
+The OpenGL test measures the change in cloud shadows when an asteroid
+disappears or the scout turns. It also checks pixel alignment and atlas
+refreshes across zoom changes, portrait windows and high-DPI framebuffers. Add
 `-d:slipstreamScreenshots` to save the frames in `tmp/livetest/slipstream`.
 
 ```sh

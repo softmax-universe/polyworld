@@ -125,7 +125,7 @@ shader alloy:
   proc vertex(position: Vec3, normal: Vec3, uv: Vec2, modelViewMatrix: Uniform[Mat4],
               modelMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
               st: var Vec2, p: var Vec3, coat: var float32, eye: var Vec3, key: var Vec3,
-              world: var Vec3) =
+              world: var Vec3, sunset: Uniform[bool]) =
     let view = modelViewMatrix * vec4(position,1.0)
     gl_Position = projectionMatrix * view
     st = uv
@@ -133,12 +133,13 @@ shader alloy:
     world = (modelMatrix*vec4(position,1.0)).xyz
     coat = normal.x
     eye = transpose(mat3(modelViewMatrix)) * (-view.xyz)
-    key = normalize(transpose(mat3(modelMatrix)) * vec3(1.0,0.48,-0.24))
+    let lightDir = (if sunset: vec3(1.0,0.34,-0.42) else: vec3(1.0,0.48,-0.24))
+    key = normalize(transpose(mat3(modelMatrix)) * lightDir)
 
   proc fragment(st: Vec2, p: Vec3, coat: float32, eye: Vec3, key: Vec3, world: Vec3,
                 viewMatrix: Uniform[Mat4],
                 shot0: Uniform[Vec4], shot1: Uniform[Vec4], shot2: Uniform[Vec4],
-                throttle: Uniform[float32], relief: Uniform[Sampler2D], heavy: Uniform[bool],
+                sunset: Uniform[bool], throttle: Uniform[float32], relief: Uniform[Sampler2D], heavy: Uniform[bool],
                 moving: Uniform[bool], turn: Uniform[float32], lateral: Uniform[float32], turret: Uniform[Vec2],
                 a0: Uniform[Vec4], a1: Uniform[Vec4], a2: Uniform[Vec4],
                 a3: Uniform[Vec4], a4: Uniform[Vec4], a5: Uniform[Vec4],
@@ -230,9 +231,13 @@ shader alloy:
     let bevel = exp(-edge*1.74)
     let environment = vec3(0.054,0.12,0.19)*(sky*0.23+rim+bevel*0.39)
     let ambient = vec3(0.06,0.098,0.188) + vec3(0.024,0.05,0.094)*n.y
-    let daylight = (if heavy: vec3(1.19,1.16,1.1) else: vec3(0.95,1.22,1.28))
+    var daylight = (if heavy: vec3(1.19,1.16,1.1) else: vec3(0.95,1.22,1.28))
+    var metal = vec3(1.0,0.94,0.86)
+    if sunset:
+      daylight = vec3(1.73,1.05,0.89)
+      metal = vec3(1.32,0.84,0.73)
     let diffuse = paint*(ambient + daylight*ndl*sun)
-    let highlight = environment + vec3(1.0,0.94,0.86)*sun*(sparkle*spec+bevel*ndl*0.22)
+    let highlight = environment + metal*sun*(sparkle*spec+bevel*ndl*0.22)
     let lamp = vec3(0.0,0.0,3.40)-p
     let r = length(lamp-v*dot(lamp,v))
     let burn = jetGlow(r*0.78)*smoothstep(-1.4,0.05,dot(lamp,v))*throttle
@@ -255,6 +260,54 @@ shader alloy:
     light = marker(light,camera,normalize(ray),cursor,feed)
     if clay:
       light = vec3(0.82,0.855,0.91) * ao * (0.42+0.21*n.y+0.41*sun*ndl+0.11*rim)
+    color = vec4(light,1.0)
+
+shader basalt:
+  include optics
+
+  proc vertex(position: Vec3, modelMatrix: Uniform[Mat4], modelViewMatrix: Uniform[Mat4],
+              projectionMatrix: Uniform[Mat4], local: var Vec3, world: var Vec3,
+              seed: var float32) =
+    let r = length(modelMatrix[0].xyz)
+    # Keep shrinking fragments from changing shape with each frame.
+    seed = (if r < 1.2: 0.57 else: floor(r*1000.0+0.5)*0.153)
+    let ridge = noise(position.xz*2.9+position.y*1.87+seed)
+    let pit = noise(position.zy*5.03+position.x*3.8-seed)
+    let shape = position*vec3(1.05,0.97,1.0)
+    local = shape*(0.693+0.39*ridge+0.252*pit)
+    world = (modelMatrix*vec4(local,1.0)).xyz
+    gl_Position = projectionMatrix*modelViewMatrix*vec4(local,1.0)
+
+  proc fragment(local: Vec3, world: Vec3, seed: float32, viewMatrix: Uniform[Mat4],
+                a0: Uniform[Vec4], a1: Uniform[Vec4], a2: Uniform[Vec4],
+                a3: Uniform[Vec4], a4: Uniform[Vec4], a5: Uniform[Vec4],
+                b0: Uniform[Vec4], b1: Uniform[Vec4], b2: Uniform[Vec4],
+                b3: Uniform[Vec4], b4: Uniform[Vec4], b5: Uniform[Vec4],
+                feed: Uniform[Vec2], cursor: Uniform[Vec3], clay: Uniform[bool], color: var Vec4) =
+    let camera = transpose(mat3(viewMatrix))*(-viewMatrix[3].xyz)
+    let ray = normalize(world-camera)
+    let l = normalize(vec3(1.0,0.34,-0.42))
+    let n = normalize(cross(dFdx(world),dFdy(world)))
+    let p = local.xy+local.z*vec2(0.72,-0.69)+seed
+    let q = local.yz-local.x*vec2(0.47,1.17)-seed
+    let cracks = noise(p*6.8)*0.67+noise(q*13.9)*0.33
+    let grain = noise(q*36.0)+noise(p*79.0)*0.43
+    let grit = smoothstep(0.21,0.64,cracks+0.21*grain)
+    let detail = vec3(noise(q*14.0),noise(p*16.0),noise(p*17.0+q))-0.5
+    let broken = normalize(n+0.68*detail)
+    let ndl = max(0.0,dot(broken,l))
+    let rim = pow(1.0-abs(dot(n,ray)),3.0)
+    let edge = max(0.0,dot(n,l))
+    let veins = smoothstep(0.698,0.772,cracks)*smoothstep(0.47,0.77,grain)
+    let mineral = (if fract(seed*1.915) < 0.36: vec3(0.07,0.94,1.0) else: vec3(0.41,0.21,0.15))
+    let rock = mix(vec3(0.057,0.021,0.034),vec3(0.47,0.333,0.34),grit)*(0.37+0.75*grain)
+    let sun = ndl*(0.29+0.82*edge)
+    var light = rock*(vec3(0.123,0.102,0.158)+vec3(1.58,1.23,1.16)*sun)
+    light = light+vec3(1.0,0.69,0.56)*(rim*edge*0.82+pow(edge,11.0)*0.24*grit)
+    light = light+mineral*veins+vec3(0.038,0.017,0.035)*rim
+    light = light+salvo(camera,ray,length(world-camera),a0,a1,a2,a3,a4,a5,b0,b1,b2,b3,b4,b5)
+    light = marker(light,camera,ray,cursor,feed)
+    if clay: light = vec3(0.82,0.855,0.91)*(0.42+0.21*n.y+0.41*edge+0.11*rim)
     color = vec4(light,1.0)
 
 shader space:
@@ -302,6 +355,114 @@ shader space:
     let far = stars(uv*23.0+drift*0.094,24.0)*0.57
     let near = stars(uv*8.7+drift*0.22,36.0)*0.79
     return glow + (far+near)*(0.36+0.65*veil)
+
+  # A trilinear lattice lookup with one filtered RG fetch. Each step in Z
+  # shifts the lattice by (37,17), matching bake_density.nim.
+  func vapour(atlas: Sampler2D, p: Vec3): float32 =
+    let i = floor(p)
+    let f = fract(p)
+    let w = f*f*(3.0-2.0*f)
+    let cell = fract((i.xy+vec2(37.0,17.0)*i.z)/128.0)*128.0
+    let pair = texture(atlas,(cell+w.xy+0.5)/129.0).rg
+    return mix(pair.x,pair.y,w.z)
+
+  # Intersect the view ray with the shadow cylinder parallel to sunlight.
+  # Return its midpoint and half-length in metres of vertical depth. The
+  # ray march below reuses these intervals for every sample in the cloud.
+  func shadowSpan(p: Vec3, stepDir: Vec3, light: Vec3, radius: float32): Vec2 =
+    let a = cross(p,light)
+    let b = cross(stepDir,light)
+    let inv = 1.0/max(0.0001,dot(b,b))
+    let mid = -dot(a,b)*inv
+    let delta = a+b*mid
+    let width = radius*radius-dot(delta,delta)
+    if width <= 0.0: return vec2(-100.0,0.0)
+    return vec2(mid,sqrt(width*inv))
+
+  func castRock(hit: Vec2, stepDir: Vec3, light: Vec3, rock: Vec4): Vec2 =
+    let q = hit-rock.xy
+    return shadowSpan(vec3(q.x,-0.31,q.y),stepDir,light,rock.z*0.98)
+
+  # In the ship's rotated, scaled frame a hull ellipsoid becomes a sphere.
+  func hullSpace(p: Vec3, axis: Vec2): Vec3 =
+    return vec3(dot(p.xz,vec2(axis.y,-axis.x)),p.y,dot(p.xz,axis))*vec3(0.64,1.22,0.32)
+
+  func castHull(q: Vec2, axis: Vec2, stepDir: Vec3, light: Vec3, alive: bool): Vec2 =
+    if not alive: return vec2(-100.0,0.0)
+    let p = hullSpace(vec3(q.x,-0.18,q.y),axis)
+    return shadowSpan(p,hullSpace(stepDir,axis),normalize(hullSpace(light,axis)),1.0)
+
+  func castCruiser(hit: Vec2, stepDir: Vec3, light: Vec3, foe: Vec4): Vec2 =
+    return castHull(hit-foe.xy,vec2(sin(foe.z),cos(foe.z)),stepDir,light,foe.w > 0.0)
+
+  func mids(a: Vec2, b: Vec2, c: Vec2, d: Vec2): Vec4 =
+    return vec4(a.x,b.x,c.x,d.x)
+
+  func widths(a: Vec2, b: Vec2, c: Vec2, d: Vec2): Vec4 =
+    return vec4(a.y,b.y,c.y,d.y)
+
+  # Small inert flecks are concentrated along wisps near the flight
+  # plane. Use a chipped silhouette and a narrow sunward facet.
+  func gravel(base: Vec3, p: Vec2, scale: float32, band: float32, aa: float32): Vec3 =
+    let cell = floor(p*scale)
+    let seed = hash(cell+9.85)
+    let jitter = vec2(hash(cell-5.3),hash(cell+1.4))
+    let q = (fract(p*scale)-0.22-jitter*0.56)/scale
+    let d = max(abs(q.y+q.x*(jitter.y-0.5)),abs(q.x-q.y*0.46)*0.81)
+    let r = max(0.0,seed*seed+band*0.8-0.97)*0.107/scale
+    let cover = (1.0-smoothstep(r-aa,r+aa,d))*smoothstep(0.0,aa,r)
+    let edge = smoothstep(0.28*r,r+aa,q.x*0.7-q.y*0.61)
+    return mix(base,vec3(0.057,0.024,0.027)+vec3(1.0,0.72,0.55)*edge,cover)
+
+  # Light the suspended dust around a reactor failure. The direct
+  # muzzle flashes and the bright core remain in the tactical pass.
+  func flashPower(q: Vec2, hp: float32): float32 =
+    if hp > 0.0 or hp < -1.2: return 0.0
+    return 3.28*exp(hp*3.65-dot(q,q)*0.0081)
+
+  func scatter(atlas: Sampler2D, origin: Vec2, down: Vec3, uv: Vec2, pixel: Vec2, time: float32,
+               flash: float32, mid0: Vec4, width0: Vec4, mid1: Vec4, width1: Vec4,
+               mid2: Vec4, width2: Vec4, mid3: Vec4, width3: Vec4): Vec3 =
+    let wind = vec3(0.034,0.012,0.019)*time
+    let start = vec3(origin.x,0.0,origin.y)+wind
+    let broad = vapour(atlas,start*0.041+vec3(1.4,8.7,4.2))
+    let curl = vapour(atlas,start.zxy*0.12+vec3(14.4,5.2,7.9))
+    let front = smoothstep(0.22,0.84,broad*0.74+curl*0.26)
+    let warm = smoothstep(-1.48,1.94,uv.x+uv.y*0.66)
+    let shaft = dot(origin,vec2(0.42,1.0))
+    let streak = noise(vec2(shaft*1.92,18.2))+noise(vec2(shaft*6.3,4.71))*0.44
+    let sun = mix(vec3(0.324,0.109,0.06),vec3(0.977,0.682,0.637),warm)*(0.895+0.104*streak)
+    let ambient = vec3(0.043,0.016,0.026)+vec3(0.129,0.051,0.065)*warm
+    let jitter = fract(52.982*fract(dot(floor(pixel),vec2(0.06711056,0.00583715))))
+    let warp = vec3(curl,broad,front)*2.3
+    let flare = vec3(1.0,0.527,0.116)*flash
+    var transmission = 1.0
+    var result = vec3(0.0)
+    for i in 0 ..< 18:
+      let depth = (float32(i)+jitter)*0.58
+      let p = start+down*depth+warp
+      let mass = vapour(atlas,p*0.104+vec3(9.1,7.8,25.3))
+      let billow = vapour(atlas,p.yzx*0.233+mass*0.71)
+      let erosion = vapour(atlas,p.zxy*0.51+billow*0.47)
+      let wisp = vapour(atlas,p.xzy*1.24+erosion*1.21)
+      let fog = front*0.266+mass*0.34+billow*0.19+erosion*0.129+wisp*0.075
+      let dust = smoothstep(0.345,0.79,fog)
+      let alpha = 1.0-exp(-0.58*(0.024+0.31*dust*dust))
+      # Union the sixteen projected bodies. Widen the penumbra as
+      # sunlight travels further through the dust.
+      let a = min(abs(mid0-depth)-width0,abs(mid1-depth)-width1)
+      let b = min(abs(mid2-depth)-width2,abs(mid3-depth)-width3)
+      let edge = min(a,b)
+      let gap = min(min(edge.x,edge.y),min(edge.z,edge.w))
+      let blur = 0.36+depth*0.085
+      let visibility = smoothstep(-blur,blur,gap)
+      let light = sun*visibility*(0.61+0.50*billow+0.15*wisp)
+      let fire = flare/(1.0+depth*depth*0.045)
+      result = result+transmission*alpha*(ambient+light+fire)
+      transmission = transmission*(1.0-alpha)
+    let deep = vec3(0.039,0.008,0.016)+vec3(0.21,0.081,0.094)*warm*front
+    let starsBehind = stars(origin*0.36,24.0)*0.18
+    return result+transmission*(deep+starsBehind)
 
   # Accumulate the closest point, interpolated age and ignition level.
   func segment(q: Vec2, a: Vec3, b: Vec3, age: float32, best: Vec3): Vec3 =
@@ -608,11 +769,15 @@ shader space:
 
   proc fragment(ray: Vec3, eye: Vec3, screen: Vec2, time: Uniform[float32], projectionMatrix: Uniform[Mat4],
                 deck: Uniform[Vec4], page: Uniform[int], choice: Uniform[int],
-                mission: Uniform[int], lesson: Uniform[int],
+                densityMap: Uniform[Sampler2D], mission: Uniform[int], lesson: Uniform[int],
                 health: Uniform[int], impact: Uniform[float32], wreck: Uniform[float32],
                 shot0: Uniform[Vec4], shot1: Uniform[Vec4], shot2: Uniform[Vec4],
                 mode: Uniform[int], clay: Uniform[bool], turn: Uniform[float32], heading: Uniform[Vec2],
                 centers: Uniform[Vec4], drift: Uniform[Vec2],
+                r0: Uniform[Vec4], r1: Uniform[Vec4], r2: Uniform[Vec4],
+                r3: Uniform[Vec4], r4: Uniform[Vec4], r5: Uniform[Vec4],
+                r6: Uniform[Vec4], r7: Uniform[Vec4], r8: Uniform[Vec4],
+                r9: Uniform[Vec4], r10: Uniform[Vec4], r11: Uniform[Vec4],
                 foe0: Uniform[Vec4], foe1: Uniform[Vec4], foe2: Uniform[Vec4], kills: Uniform[int],
                 reverse: Uniform[float32], lateral: Uniform[float32],
                 mount: Uniform[Vec4], bank: Uniform[float32], heavyYaw: Uniform[float32],
@@ -631,7 +796,47 @@ shader space:
     let hit = eye.xz - ray.xz*(eye.y/min(ray.y,-0.0001))
     let canvas = max(vec2(1.0),deck.xy)
     let pixel = vec2(1.0+screen.x,1.0-screen.y)*0.5*canvas
-    var field = nebula(uv,drift,time)
+    # The gauge and tally are part of this pass. Reserve their small
+    # screen area at near depth so crossing asteroids cannot cover them.
+    let gauge = mode == 5 and mission == 0 and not clay and pixel.y < 70.0 and pixel.x+0.34*pixel.y < 244.0
+    if gauge: gl_FragDepth = 0.0
+    var field = vec3(0.0)
+    if mode == 5 and mission == 0 and not clay:
+      # Sample a finite solar disc. Nearby shadows stay crisp while
+      # distant shafts disperse instead of ending in a ruler-straight line.
+      let sunDisc = fract(52.982*fract(dot(floor(pixel),vec2(0.00583715,0.06711056))))-0.5
+      let light = normalize(vec3(1.0,0.34,-0.42+sunDisc*0.051))
+      let down = ray/(-ray.y)
+      let origin = hit-centers.xy+vec2(drift.x,-drift.y)*5.0
+      let s0 = castRock(hit,down,light,r0)
+      let s1 = castRock(hit,down,light,r1)
+      let s2 = castRock(hit,down,light,r2)
+      let s3 = castRock(hit,down,light,r3)
+      let s4 = castRock(hit,down,light,r4)
+      let s5 = castRock(hit,down,light,r5)
+      let s6 = castRock(hit,down,light,r6)
+      let s7 = castRock(hit,down,light,r7)
+      let s8 = castRock(hit,down,light,r8)
+      let s9 = castRock(hit,down,light,r9)
+      let s10 = castRock(hit,down,light,r10)
+      let s11 = castRock(hit,down,light,r11)
+      let scout = castHull(hit-centers.xy,heading,down,light,health > 0)
+      let h0 = castCruiser(hit,down,light,foe0)
+      let h1 = castCruiser(hit,down,light,foe1)
+      let h2 = castCruiser(hit,down,light,foe2)
+      var flash = flashPower(hit-foe0.xy,foe0.w)+flashPower(hit-foe1.xy,foe1.w)+flashPower(hit-foe2.xy,foe2.w)
+      if health <= 0: flash = flash+flashPower(hit-centers.xy,-wreck)
+      field = scatter(densityMap,origin,down,uv,pixel,time,flash,
+                      mids(s0,s1,s2,s3),widths(s0,s1,s2,s3),
+                      mids(s4,s5,s6,s7),widths(s4,s5,s6,s7),
+                      mids(s8,s9,s10,s11),widths(s8,s9,s10,s11),
+                      mids(scout,h0,h1,h2),widths(scout,h0,h1,h2))
+      let band = smoothstep(0.38,0.83,noise(origin*0.114)*0.71+noise(origin*0.25)*0.29)
+      let aa = max(0.005,0.54*length(dFdx(origin)))
+      field = gravel(field,origin,0.58,band,aa)
+      field = gravel(field,origin+13.5,1.91,band,aa)
+    else:
+      field = nebula(uv,drift,time)
     if (mode == 0 or mode == 1 or (mode == 5 and health > 0)) and not clay:
       let tail = vec3(p0.x,0.0,p0.y)-eye
       let v = normalize(ray)
@@ -692,6 +897,7 @@ shader space:
         field = field+contactLight(hit-foe2.xy,foe2,time,aa)
       if mission == 0:
         field = field+incoming(point,shot0,time)+incoming(point,shot1,time)+incoming(point,shot2,time)
+      if gauge: field = field*0.24+vec3(0.012,0.027,0.047)
       field = field+score((pixel-vec2(28.0,27.0))/14.0,kills)
     field = field+salvo(eye,normalize(ray),135.0,a0,a1,a2,a3,a4,a5,b0,b1,b2,b3,b4,b5)
     if mode == 2 or (cursor.y > 0.1 and (mode != 5 or health > 0)):

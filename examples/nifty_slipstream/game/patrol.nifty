@@ -1,3 +1,4 @@
+import belt
 import battery
 import sticks
 import polyworld_particles
@@ -98,6 +99,7 @@ proc enter(i: Slot, distance: Scalar) =
 
 proc launch(kind: Mission, level: Difficulty) =
   mission = kind
+  if kind == Combat: resetBelt()
   difficulty = level
   health = Integrity
   impact = 0
@@ -194,6 +196,76 @@ proc trail() =
   wakeTrail[0] = vec3(metres(pilot.x)+dx*3.36,metres(pilot.z)+dz*3.36,metres(pilot.power))
   exhaust[0] = vec2(dx*0.036,dz*0.036)
 
+func unit(x: int): -1000 .. 1000 =
+  if x > 1000: return 1000
+  if x < -1000: return -1000
+  return x
+
+# Slide along the tangent when a cruiser is heading into the clearance
+# circle. Blend in the detour early, then exclude the hull at contact.
+proc avoid(i: Slot, vx: var Scalar, vz: var Scalar) =
+  for j in 0 ..< Rocks:
+    let t = stones[j]
+    if t.hp == 0: continue
+    let x = limit(fleet[i].x-t.x)
+    let z = limit(fleet[i].z-t.z)
+    let edge = t.r+2850
+    if x*x+z*z > (edge+6000)*(edge+6000): continue
+    var length = magnitude(x,z)
+    if length < 1: length = 1
+    let nx = unit(x*1000/length)
+    let nz = unit(z*1000/length)
+    let gap = length-edge
+    let inward = -(vx*nx+vz*nz)/1000
+    if inward > 0:
+      # A tangential component keeps a head-on approach from stalling.
+      var turn = inward
+      if nx*vz-nz*vx < 0: turn = -turn
+      var blend = 1000-gap/6
+      if blend > 1000: blend = 1000
+      vx = limit(vx+(nx*inward-nz*turn)/1000*blend/1000)
+      vz = limit(vz+(nz*inward+nx*turn)/1000*blend/1000)
+    if gap < 0:
+      fleet[i].x = limit(t.x+nx*(edge+30)/1000)
+      fleet[i].z = limit(t.z+nz*(edge+30)/1000)
+
+proc hurt(x: Scalar, z: Scalar, effects: bool) =
+  if impact > 0 or health == 0: return
+  health = health-1
+  impact = 400
+  if effects:
+    discard emitParticleBurst(CombatSparks,x,790,z)
+    if health == 0:
+      discard emitParticleBurst(FireBurst,pilot.x,470,pilot.z)
+      discard emitParticleSpan(DebrisBurst,pilot.x,350,pilot.z,pilot.x+3400,350,pilot.z)
+
+proc collideHull(effects: bool) =
+  for j in 0 ..< Rocks:
+    let t = stones[j]
+    if t.hp == 0 or t.r < HazardRadius: continue
+    let x = limit(pilot.x-t.x)
+    let z = limit(pilot.z-t.z)
+    let d2 = x*x+z*z
+    if d2 > (t.r+3350)*(t.r+3350):
+      stones[j].touching = false
+      continue
+    let length = magnitude(x,z)
+    if length < 1: continue
+    let nx = unit(x*1000/length)
+    let nz = unit(z*1000/length)
+    let along = (nx*wave(pilot.yaw)+nz*wave(pilot.yaw+1571))/1000
+    let clearance = t.r+1330+along*along*1550/1000000
+    if length < clearance:
+      if not t.touching:
+        hurt(limit(t.x+nx*t.r/1000),limit(t.z+nz*t.r/1000),effects)
+        stones[j].touching = true
+      pilot.x = limit(t.x+nx*(clearance+18)/1000)
+      pilot.z = limit(t.z+nz*(clearance+18)/1000)
+      let normal = (pilot.vx*nx+pilot.vz*nz)/1000
+      if normal < 0:
+        pilot.vx = limit(pilot.vx-normal*nx*14/10000)
+        pilot.vz = limit(pilot.vz-normal*nz*14/10000)
+
 proc pursue(i: Slot) =
   let a = sector(i)
   let r = radius(i)
@@ -202,6 +274,7 @@ proc pursue(i: Slot) =
   # Approach at a bounded speed. Turn into the actual velocity vector.
   var vx = limit(dx*3/2+pilot.vx/2)
   var vz = limit(dz*3/2+pilot.vz/2)
+  if mission == Combat: avoid(i,vx,vz)
   let speed = magnitude(vx,vz)
   if speed > 14500:
     vx = limit(vx*14500/speed)
@@ -233,16 +306,10 @@ proc attack(i: Slot, gun: var Battery, effects: bool) =
     let s = wave(pilot.yaw)
     let x = (dx*c-dz*s)/1000
     let z = (dz*c+dx*s)/2000
-    if x*x+z*z < 1822500:
+    if interceptRock(gun.x,gun.z,effects): gun.life = 0
+    elif x*x+z*z < 1822500:
       gun.life = 0
-      if impact == 0 and health > 0:
-        health = health-1
-        impact = 400
-        if effects:
-          discard emitParticleBurst(CombatSparks,gun.x,790,gun.z)
-          if health == 0:
-            discard emitParticleBurst(FireBurst,pilot.x,470,pilot.z)
-            discard emitParticleSpan(DebrisBurst,pilot.x,350,pilot.z,pilot.x+3400,350,pilot.z)
+      hurt(gun.x,gun.z,effects)
   let foe = fleet[i]
   if foe.hp == 0: return
   if gun.delay > Warning:
@@ -330,6 +397,9 @@ proc collide(shot: var Round, effects: bool) =
   let travel = shot.age*ShotSpeed
   let x = shot.x+shot.dx*travel/1000
   let z = shot.z+shot.dz*travel/1000
+  if mission == Combat and interceptRock(limit(x),limit(z),effects):
+    shot.hit = travel
+    return
   for i in 0 ..< Raiders:
     let foe = fleet[i]
     if foe.hp > 0:
@@ -356,6 +426,7 @@ proc rebase(gun: var Cannon) =
   let x = pilot.x
   let z = pilot.z
   if x > -750000 and x < 750000 and z > -750000 and z < 750000: return
+  if mission == Combat: shiftBelt(x,z)
   pilot.x = 0
   pilot.z = 0
   for i in 0 ..< Raiders:
@@ -393,6 +464,10 @@ proc advance(gun: var Cannon, dt: Interval, effects: bool, move: Stick) =
     clockMs = (clockMs+10)%3600000
     fly(steer,throttle,stick)
     gun.rebase()
+    if mission == Combat:
+      streamBelt(pilot.x,pilot.z,forwardAxis())
+      collideHull(effects)
+      if health == 0: continue
     trail()
     if mission == Training: instruct()
     for i in 0 ..< Raiders: updateFoe(i,effects)

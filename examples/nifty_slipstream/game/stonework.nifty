@@ -1,0 +1,62 @@
+import belt
+import battery
+import polyworld_scene
+import polyworld_materials
+import vmath
+
+const Sides = 14
+const Rows = 9
+var bodies: array[Rocks+Shards,Node]
+var stone: ShaderMaterial[BasaltUniforms]
+
+# One triangulated shell, shared by the entire belt and every fragment.
+# Stagger the latitudes and displace vertices in object space in the shader.
+proc shell(): BufferGeometry =
+  let mesh = newBufferGeometry((Rows+1)*Sides,Rows*Sides*6)
+  for j in 0 ..< Rows+1:
+    let phi = j*3142/Rows-1571
+    let r = metres(wave(phi+1571))
+    for i in 0 ..< Sides:
+      let a = j*Sides+i
+      let angle = (i*2+j%2)*3142/Sides
+      mesh.setVertexPosition(a,vec3(r*metres(wave(angle+1571)),metres(wave(phi)),r*metres(wave(angle))))
+      if j < Rows:
+        let b = j*Sides+(i+1)%Sides
+        let k = a*6
+        mesh.setIndex(k,a)
+        mesh.setIndex(k+1,a+Sides)
+        mesh.setIndex(k+2,b)
+        mesh.setIndex(k+3,b)
+        mesh.setIndex(k+4,a+Sides)
+        mesh.setIndex(k+5,b+Sides)
+  return mesh
+
+proc installBelt(world: Scene) =
+  stone = newBasaltMaterial()
+  let mesh = shell()
+  for i in 0 ..< Rocks+Shards:
+    bodies[i] = newMesh(mesh,stone)
+    world.root.add(bodies[i])
+
+proc drawBelt(active: bool, time: 0 .. 3599999, clay: bool, gun: Cannon) =
+  for i in 0 ..< Rocks:
+    let t = stones[i]
+    bodies[i].visible = active and t.hp > 0
+    if bodies[i].visible:
+      bodies[i].position = Vec3(t.x,310,t.z)
+      bodies[i].scale = Vec3(t.r,t.r,t.r)
+      bodies[i].rotation = Vec3((time/(14+i)+i*2300)%6283,(time/(6+i)+i*3571)%6283,i*492)
+  for j in 0 ..< Shards:
+    let i = Rocks+j
+    let t = pieces[j]
+    bodies[i].visible = active and t.life > 0
+    if bodies[i].visible:
+      var size = t.size
+      if t.life < 900: size = t.size*t.life/900
+      if size <= 0: size = 1
+      bodies[i].position = Vec3(t.x,wave(j*2331+t.life)*2,t.z)
+      bodies[i].scale = Vec3(size,size,size)
+      bodies[i].rotation = Vec3((time*2+j*1211)%6283,(time+j*3571)%6283,j*221)
+  if active:
+    stone.uniforms.clay = clay
+    gun.bindShots(stone)

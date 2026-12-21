@@ -1,0 +1,128 @@
+import battery
+import sticks
+import polyworld_particles
+import polyworld_scene
+import polyworld_materials
+import vmath
+
+const Rocks = 12
+const Shards = 24
+const HazardRadius = 1250
+type RockId = 0 .. Rocks-1
+type Radius = 0 .. 4200
+
+object Stone =
+  x: Scalar
+  z: Scalar
+  r: Radius
+  hp: 0 .. 3
+  timer: 0 .. 9000
+  touching: bool
+
+object Shard =
+  x: Scalar
+  z: Scalar
+  dx: Scalar
+  dz: Scalar
+  size: Radius
+  life: 0 .. 4800
+
+var stones: array[Rocks,Stone]
+var pieces: array[Shards,Shard]
+var nextPiece: 0 .. Shards-1
+var sequence: 0 .. 65535
+
+proc sample(): 0 .. 65535 =
+  sequence = (sequence*25173+13849)%65536
+  return sequence
+
+proc place(i: RockId, x: Scalar, z: Scalar, r: Radius) =
+  var hp = 1
+  if r >= HazardRadius: hp = 2
+  if r >= 2500: hp = 3
+  stones[i] = Stone(x,z,r,hp,0,false)
+
+proc resetBelt() =
+  sequence = 1337
+  # An opening shot straight down the bore demonstrates destructible
+  # cover. Scatter the rest in staggered sectors outside the launch zone.
+  place(0,170,-14200,2200)
+  for i in 1 ..< Rocks:
+    let angle = (i-1)*2284+sample()%480
+    let reach = 16800+sample()%15100
+    var r: Radius = 1490+sample()%2230
+    if i >= 8: r = 530+sample()%510
+    place(i,limit(reach*wave(angle)/1000),limit(reach*wave(angle+1571)/1000),r)
+  for i in 0 ..< Shards: pieces[i].life = 0
+  nextPiece = 0
+
+proc shiftBelt(x: Scalar, z: Scalar) =
+  for i in 0 ..< Rocks:
+    stones[i].x = limit(stones[i].x-x)
+    stones[i].z = limit(stones[i].z-z)
+  for i in 0 ..< Shards:
+    pieces[i].x = limit(pieces[i].x-x)
+    pieces[i].z = limit(pieces[i].z-z)
+
+proc streamBelt(x: Scalar, z: Scalar, axis: Bearing) =
+  for i in 0 ..< Rocks:
+    let dx = stones[i].x-x
+    let dz = stones[i].z-z
+    let rangeSq = dx*dx+dz*dz
+    if stones[i].timer >= 10: stones[i].timer = stones[i].timer-10
+    # Recycle trailing rocks ahead of the scout. Broken bodies return
+    # outside the view too, never in the middle of the old debris cloud.
+    if stones[i].timer == 0 and (stones[i].hp == 0 or rangeSq > 4356000000):
+      let a = axis+sample()%1841-920
+      var r: Radius = 1370+sample()%2470
+      if i >= 8: r = 510+sample()%600
+      let px = limit(x-53*wave(a))
+      let pz = limit(z-53*wave(a+1571))
+      var free = true
+      for k in 0 ..< Rocks:
+        let u = px-stones[k].x
+        let v = pz-stones[k].z
+        if k != i and stones[k].hp > 0 and u*u+v*v < 108000000: free = false
+      if free: place(i,px,pz,r)
+      else: stones[i].timer = 120
+  for j in 0 ..< Shards:
+    if pieces[j].life >= 10:
+      pieces[j].x = limit(pieces[j].x+pieces[j].dx)
+      pieces[j].z = limit(pieces[j].z+pieces[j].dz)
+      pieces[j].life = pieces[j].life-10
+
+proc fracture(i: RockId, effects: bool) =
+  let t = stones[i]
+  stones[i].timer = 9000
+  if effects:
+    discard emitParticleSpan(DebrisBurst,t.x,240,t.z,t.x+t.r,240,t.z)
+    discard emitParticleBurst(CombatSparks,t.x,530,t.z)
+  let start = sample()%6283
+  for j in 0 ..< 6:
+    let a = start+j*1047+sample()%420
+    let dx = wave(a)
+    let dz = wave(a+1571)
+    let speed = 16+sample()%50
+    let size = t.r*(150+sample()%125)/1000
+    pieces[nextPiece] = Shard(limit(t.x+dx*t.r/2300),limit(t.z+dz*t.r/2300),
+                              dx*speed/1000,dz*speed/1000,size,3000+sample()%181*10)
+    nextPiece = (nextPiece+1)%Shards
+
+# Direct hits on intact rocks stop rounds from either side. Chips have
+# no collision body and do not consume a second shot from the same salvo.
+proc interceptRock(x: Scalar, z: Scalar, effects: bool): bool =
+  for i in 0 ..< Rocks:
+    let t = stones[i]
+    if t.hp > 0:
+      let dx = x-t.x
+      let dz = z-t.z
+      if dx*dx+dz*dz < t.r*t.r:
+        stones[i].hp = t.hp-1
+        if t.hp == 1: fracture(i,effects)
+        elif effects: discard emitParticleBurst(CombatSparks,x,840,z)
+        return true
+  return false
+
+func shadowRock(t: Stone): UniformVec4 =
+  if t.hp == 0: return vec4(0.0,0.0,0.0,0.0)
+  return vec4(metres(t.x),metres(t.z),metres(t.r),float64(t.hp))

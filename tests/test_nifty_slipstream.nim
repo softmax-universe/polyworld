@@ -206,7 +206,9 @@ proc checkDeck(vm: NiftyVm) =
       doAssert fired
       damaged = true
     if stat("health") == 0 and stat("page") == 0:
-      doAssert vm.scene.commands.len == 4
+      # The sky, patrol and belt remain once the scout is gone.
+      doAssert vm.scene.commands.len > 4
+      doAssert vm.scene.commands[1].geometryId == vm.scene.commands[3].geometryId
       destroyed = true
     if stat("page") == 3: break
   doAssert warning and fired and damaged and destroyed
@@ -281,6 +283,75 @@ proc checkDeck(vm: NiftyVm) =
   vm.graphics.viewport = ivec2(1280,720)
   vm.graph.pointerX = 0
   vm.graph.pointerY = 0
+
+proc checkBelt(vm: NiftyVm) =
+  # checkDeck leaves us at the start of a Standard combat run.
+  template data(name: string): untyped = vm.uniform(Sky,name).numbers
+  template stat(name: string): untyped = vm.uniform(Sky,name).integer
+  doAssert vm.scene.commands.len == 9 + 12
+  let first = data("r0")
+  doAssert first[2] > 2 and first[3] == 2
+  for i in 0..<12:
+    let rock = data("r" & $i)
+    let transform = vm.world(9+i)
+    doAssert abs(transform[3,0] - rock[0]) < 0.002
+    doAssert abs(transform[3,2] - rock[1]) < 0.002
+    doAssert (rock[2] < 1.25) == (i >= 8)
+  var pad = Gamepad(id: 0)
+  vm.step(FrameInput(dtMilli: 50, gamepads: @[pad]))
+  pad.pressures[GamepadR2.ord] = 1
+  var chipped, debris, sparks: bool
+  for t in 1..35:
+    vm.step(FrameInput(dtMilli: 20, gamepads: @[pad]))
+    for event in vm.effects.requests:
+      if event.kind == DebrisBurst: debris = true
+      if event.kind == CombatSparks: sparks = true
+    if data("r0")[3] == 1: chipped = true
+    if data("r0")[3] == 0: break
+  doAssert chipped and debris and sparks
+  doAssert data("r0")[2] == 0 and stat("kills") == 0
+  doAssert vm.scene.commands.len == 9 + 11 + 6
+  # Fly through the expanding fragments without taking a hit. Verify
+  # the cruisers keep clearance while following the moving scout.
+  var near = false
+  for t in 1..22:
+    vm.step(FrameInput(dtMilli: 100, down: {KeyUp}))
+    for i in 0..2:
+      let foe = data("foe" & $i)
+      for j in 1..11:
+        let r = data("r" & $j)
+        let gap = length(vec2(foe[0]-r[0],foe[1]-r[1])) - r[2]
+        doAssert gap > 2.75, $gap
+        if gap < 5: near = true
+  doAssert near and data("centers")[1] < first[1] and stat("health") == 9
+  for t in 1..80: vm.step(FrameInput(dtMilli: 100))
+  doAssert data("r0")[2] > 0 and data("r0") != first
+  doAssert vm.scene.commands.len <= 9 + 12
+  template restart() =
+    for key in [KeyEscape, KeyDown, KeyEnter]:
+      vm.step(FrameInput(dtMilli: 16, pressed: {key}))
+  restart()
+  doAssert data("r0") == first and stat("health") == 9
+  var bounced = false
+  for t in 1..20:
+    vm.step(FrameInput(dtMilli: 100, down: {KeyUp}))
+    if stat("health") == 8 and data("centers")[3] > 0: bounced = true
+  doAssert bounced and stat("health") == 8 and data("centers")[1] > first[1]
+  # Pass through an intact small rock under full thrust.
+  restart()
+  let
+    small = data("r11")
+    direction = normalize(vec2(small[0],-small[1]*0.904))
+    up = when defined(windows) or defined(macosx): 1'f else: -1'f
+  pad = Gamepad(id: 0)
+  pad.axes[GamepadLStickX.ord] = direction.x
+  pad.axes[GamepadLStickY.ord] = up*direction.y
+  var passed = false
+  for t in 1..28:
+    vm.step(FrameInput(dtMilli: 100, gamepads: @[pad]))
+    let p = data("centers")
+    if length(vec2(small[0]-p[0],small[1]-p[1])) < small[2]: passed = true
+  doAssert passed and data("r11") == small and stat("health") == 9
 
 proc checkSticks(vm: NiftyVm) =
   # Exercise the real Paddy bridge on both the first and a nonzero slot.
@@ -489,6 +560,7 @@ proc exercise(interpreted: bool) =
   defer: vm.close()
   vm.graphics.viewport = ivec2(1280, 720)
   vm.checkDeck()
+  vm.checkBelt()
   vm.checkFlight()
   vm.checkSticks()
   vm.checkPatrol()
@@ -499,7 +571,7 @@ proc exercise(interpreted: bool) =
     flight = vm.scene.camera
     scout = vm.scene.commands[1].geometryId
     pose = vm.scene.commands[1].matrixWorld
-  doAssert lib.textures.len == 1 and lib.geometries.len == 6
+  doAssert lib.textures.len == 2 and lib.geometries.len == 7
   doAssert vm.scene.commands.len == 6 and flight.configured
   doAssert vm.scene.commands[Port].geometryId == vm.scene.commands[Starboard].geometryId
   doAssert vm.uniform(1, "throttle").numbers[0] == 1
@@ -556,8 +628,8 @@ proc exercise(interpreted: bool) =
   vm.step(FrameInput(dtMilli: 100))
   doAssert vm.uniform(0, "drift") != before
   vm.checkGunnery()
-  doAssert vm.bundle.shaders.materials == lib and lib.geometries.len == 6
+  doAssert vm.bundle.shaders.materials == lib and lib.geometries.len == 7
 
 exercise(false)
 exercise(true)
-echo "Slipstream menu, combat, tutorial, twin sticks, flight, gunnery, respawn and demo views passed"
+echo "Slipstream menu, combat, belt, tutorial, twin sticks, flight, gunnery, respawn and demo views passed"

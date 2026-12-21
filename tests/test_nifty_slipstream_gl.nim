@@ -2,11 +2,12 @@
 ## screenshots are needed. Optionally build with -d:slipstreamScreenshots.
 import std/math, opengl, vmath, windy
 import silky except FrameInput
-import polyworld/[niftyhud, niftypack, niftyvm, renderer, viewers]
+import polyworld/[niftyhud, niftymaterials, niftypack, niftyvm, renderer, viewers]
 import polyworld/backends/opengl/niftymeshes
+from polyworld/backends/opengl/renderer import readFrameImage
+import pixie
 when defined(slipstreamScreenshots):
-  import std/os, pixie
-  from polyworld/backends/opengl/renderer import readFrameImage
+  import std/os
 
 proc checkPixels(sk: Silky) =
   let vertices = sk.drawer.layers[0]
@@ -70,6 +71,44 @@ proc main() =
       readFrameImage(size.x,size.y).writeFile(outDir / (name & ".png"))
     echo name, " ", size, " at ", density
 
+  proc checkShafts() =
+    # Draw just the dust pass at launch. Keep the camera, light, noise
+    # and time fixed while changing one projected body at a time.
+    let
+      size = ivec2(640,360)
+      sky = vm.scene.commands[0]
+      lib = vm.bundle.shaders.materials
+      mat = lib.instances[sky.meshMaterial-1]
+      cam = cameraMatrices(vm.scene.camera, size)
+    var target = newFrameTarget(size.x, size.y)
+    defer: target.destroyFrameTarget()
+    bindFrameTarget(target.framebuffer)
+    setRenderViewport(size)
+    proc dust(): Image =
+      glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+      gpu.drawMaterial(sky, cam.view, cam.projection)
+      return readFrameImage(size.x,size.y)
+    let before = dust()
+    var checks = 0
+    for i, field in lib.definitions[mat.definition].fields:
+      if field.name notin ["r0", "heading"]: continue
+      let saved = mat.values[i]
+      let rock = field.name == "r0"
+      if rock: mat.values[i] = MaterialValue()
+      else: mat.values[i].numbers = [1'f32,0,0,0]
+      let after = dust()
+      mat.values[i] = saved
+      # Sample the down-sun side, clear of both mesh silhouettes.
+      let y0 = if rock: 85 else: 190
+      var changed = 0
+      for y in y0..<y0+100:
+        for x in 100..<260:
+          let delta = int(after[x,y].r)-int(before[x,y].r)
+          if (if rock: delta else: abs(delta)) > 3: inc changed
+      doAssert changed > 100, field.name & " shadow pixels " & $changed
+      inc checks
+    doAssert checks == 2 and glGetError() == GL_NO_ERROR
+
   draw("deck-base", ivec2(1280,720), 1)
   draw("deck-half", ivec2(1280,720), 0.5)
   draw("deck-small", ivec2(800,450), 1)
@@ -79,6 +118,7 @@ proc main() =
   draw("deck-fractional", ivec2(1536,864), 1)
   draw("deck-portrait", ivec2(720,1080), 1)
   draw("deck-combat", ivec2(1536,864), 1, FrameInput(pressed: {KeyEnter}))
+  checkShafts()
   draw("deck-far", ivec2(1536,864), 1, FrameInput(mouseScrollMilli: -8000))
   draw("deck-resume", ivec2(1536,864), 1, FrameInput(pressed: {KeyEscape}))
 

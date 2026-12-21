@@ -1,5 +1,6 @@
 import menu
 import lettering
+import stonework
 import shipyard
 import battery
 import patrol
@@ -11,6 +12,7 @@ import vmath
 import windy
 import paddy
 
+const Density = staticText("density.png")
 const Relief = staticText("relief.png")
 const Flight = 1
 const Contact = 2
@@ -113,6 +115,7 @@ proc setup() =
   background.setVertexPosition(1,vec3(3.0,-1.0,0.0))
   background.setVertexPosition(2,vec3(-1.0,3.0,0.0))
   scene.root.add(newMesh(background,sky))
+  sky.uniforms.densityMap = loadTexture(Density)
   let heights = loadTexture(Relief)
   blue = newAlloyMaterial()
   white = newAlloyMaterial()
@@ -133,6 +136,7 @@ proc setup() =
     ships[i] = newMesh(cruiserHull,white)
     ships[i].scale = Vec3(Size,Size,Size)
     scene.root.add(ships[i])
+  installBelt(scene)
   setting = 1
   launch(Practice,setting)
   showMenu(Title)
@@ -300,6 +304,19 @@ proc animate() =
     focusX = limit(pilot.x+pilot.vx/4)
     white.uniforms.throttle = 0.48
     sky.uniforms.centers = vec4(metres(pilot.x),metres(pilot.z),metres(pilot.vx),metres(pilot.vz))
+    if mission == Combat:
+      sky.uniforms.r0 = shadowRock(stones[0])
+      sky.uniforms.r1 = shadowRock(stones[1])
+      sky.uniforms.r2 = shadowRock(stones[2])
+      sky.uniforms.r3 = shadowRock(stones[3])
+      sky.uniforms.r4 = shadowRock(stones[4])
+      sky.uniforms.r5 = shadowRock(stones[5])
+      sky.uniforms.r6 = shadowRock(stones[6])
+      sky.uniforms.r7 = shadowRock(stones[7])
+      sky.uniforms.r8 = shadowRock(stones[8])
+      sky.uniforms.r9 = shadowRock(stones[9])
+      sky.uniforms.r10 = shadowRock(stones[10])
+      sky.uniforms.r11 = shadowRock(stones[11])
     sky.uniforms.foe0 = contact(fleet[0])
     sky.uniforms.foe1 = contact(fleet[1])
     sky.uniforms.foe2 = contact(fleet[2])
@@ -364,6 +381,7 @@ proc animate() =
       teachReload(gun)
       sky.uniforms.lesson = lesson
   gun.pose()
+  drawBelt(mode == Play and mission == Combat,clockMs,plain,gun)
   var a: UniformVec4
   var b: UniformVec4
   var c: UniformVec4
@@ -379,6 +397,10 @@ proc animate() =
   gun.bindShots(blue)
   gun.bindShots(white)
   gun.bindShots(gunmetal)
+  let sunset = mode == Play and mission == Combat
+  blue.uniforms.sunset = sunset
+  white.uniforms.sunset = sunset
+  gunmetal.uniforms.sunset = sunset
   gunmetal.uniforms.clay = plain
   let barrel = yaw+gun.bearing
   let mount = vec4(metres(gun.px),metres(gun.pz),

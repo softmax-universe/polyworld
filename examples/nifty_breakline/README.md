@@ -3,7 +3,7 @@
 Choose a biome, time of day and weather in the main menu. Use the **left
 stick**, **D-pad** or **arrow keys** to move up and down the rows and left
 and right through the options. The scene previews each choice. Press **A**
-or **Enter** to ride. You can also click the arrows and **Start ride**.
+or **Enter** to ride. You can also click the arrows and **Play**.
 
 Press **Start** or **Esc** during a ride to pause and open the same menu.
 Choose **Resume ride** to apply the light and weather exactly where you
@@ -47,8 +47,8 @@ and handling stay the same.
 | Snow | Snowfall | Blizzard, Clear, Snowfall |
 | Sand | Clear | Sandstorm, Clear |
 
-Try **Snowfall** at **Night** for drifting flakes and Christmas lights
-in the trees. **Blizzard** brings windblown snow and fog.
+Try **Snowfall** at **Night** for drifting flakes over snow-covered firs.
+**Blizzard** brings windblown snow and fog.
 
 ## Running Breakline
 
@@ -101,8 +101,9 @@ or **W** for forward drive to keep **Up** free for a front flip.
   reference height so the rider stays near the origin on long runs.
 - [menu.nifty](game/menu.nifty) handles the menu layout, input and pending
   choices. [main.nifty](game/main.nifty) renders a separate preview while
-  the ride is paused. In play it samples the terrain between camera and
-  rider to keep crests out of the way.
+  the ride is paused. The board, wave, spray and weather share a clock
+  running at one seventh of normal speed. During play, the camera samples
+  the terrain between itself and the rider to keep crests out of the way.
 - [ocean.nifty](game/ocean.nifty) instances one grid sixteen times for all
   three surfaces. [materials.nifty](game/materials.nifty) displaces it
   around the rider. The board stores close contact samples for the wake

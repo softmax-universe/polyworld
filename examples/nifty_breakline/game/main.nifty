@@ -73,46 +73,100 @@ proc aim(r: Ride) =
   if r.level == Sand: look = 1800
   camera.lookAt(0, r.y + look + reach / 25 - bound(r.air * 3, 0, 840), 0)
 
-proc renderRider(r: Ride, period: TimeOfDay) =
+proc renderRider(r: Ride, period: TimeOfDay, scroll: Vec3) =
   for i in 0 ..< 3: riders[i].course.visible = i == r.level
   pose(riders[r.level], r)
-  var skyTime = r.time
-  if lobby.open: skyTime = lobby.clock
-  updateLandscape(terrain, r, camera.position, period, skyTime)
+  updateLandscape(terrain, r, camera.position, period, scroll)
 
-proc preview(m: MainMenu) =
-  # A separate board and camera pose let the menu run while play is frozen.
-  var r = initialRide(m.level, m.choices[m.level].forecast)
-  r.time = m.clock
-  var azimuth: Motion = 190
-  var rise: Motion = 2160
-  if m.level == Water:
-    r.time = bound(610 + sine(m.clock / 3) / 4, 350, 860)
-    r.z = -8000
-    r.yaw = -435
-    azimuth = 1440
-  elif m.level == Snow:
+const Slowdown = 7
+const PoseStep = 35
+const PoseDuration = PoseStep * Slowdown
+
+# Follow the same part of the moving wave, or carve across a ridge.
+proc previewPose(r: var Ride, t: -600000 .. 600000) =
+  r.time = 610 + t
+  if r.level == Water:
+    r.z = wrap(-8000 - 8 * t)
+    # Start with the travelling wave and correct for the crossing swells.
+    r.x = wrap((360 * r.time + 260000) / 78)
+    for i in 0 ..< 3:
+      let error = 260 - swellPhase(r.x, r.z, r.time)
+      r.x = wrap(r.x + bound(error * 1000 / 78, -12000, 12000))
+    r.yaw = -435 + sine(t * 2) / 10
+  elif r.level == Snow:
     r.z = -58800
-    r.yaw = -440
-    rise = 2830
+    r.x = 2 * sine(t)
+    r.yaw = bound(atan2Milli(-3000 - 2 * cosine(t), 9000), -600, 0)
   else:
-    r.x = 18000
     r.z = -71400
-    r.yaw = 230
-    rise = 1930
+    r.x = 18000 + 2 * sine(t)
+    r.yaw = bound(atan2Milli(2000 - 2 * cosine(t), 9000), 0, 500)
   r.y = surface(r, 0, 0)
   let sx = sine(r.yaw)
   let cz = cosine(r.yaw)
   r.pitch = bound(atan2Milli(surface(r, -sx, -cz) - surface(r, sx, cz), 2000), -1320, 1320)
   let cut = surface(r, cz / 2, -sx / 2) - surface(r, -cz / 2, sx / 2)
   r.bank = bound(atan2Milli(cut * cosine(r.pitch) / 1000, 1000), -1150, 1150)
-  for i in 0 ..< 12: r.wake[i] = Trace(sx * i, cz * i, 1000, r.yaw)
-  let angle = azimuth + sine(m.clock / 4) / 14
+
+func between(a: Motion, b: Motion, part: -PoseDuration .. PoseDuration): Motion =
+  return bound(a + (b - a) * part / PoseDuration, -100000, 100000)
+
+proc preview(m: MainMenu) =
+  # Interpolate fixed samples of the integer terrain. At slow speed a
+  # rounding step in the wave height would otherwise shake the whole view.
+  let t = m.clock / Slowdown
+  let sample = m.clock / PoseDuration * PoseStep
+  let part = m.clock % PoseDuration
+  var r = initialRide(m.level, m.choices[m.level].forecast)
+  var next: Ride
+  next.level = m.level
+  previewPose(r, sample)
+  previewPose(next, sample + PoseStep)
+  r.time = 610 + t
+  r.x = wrap(r.x + bound(next.x - r.x, -1000, 1000) * part / PoseDuration)
+  r.y = between(r.y, next.y, part)
+  r.yaw = between(r.yaw, next.yaw, part)
+  r.pitch = between(r.pitch, next.pitch, part)
+  r.bank = between(r.bank, next.bank, part)
+  r.speed = 10000
+  var azimuth: Motion = 190
+  var rise: Motion = 2160
+  var scroll = Vec3(0, 0, 0)
+  if m.level == Water:
+    r.z = wrap(r.z - 8 * part / Slowdown)
+    azimuth = 1440
+  else:
+    r.steer = sine(t) / 5
+    if m.level == Snow:
+      scroll = Vec3(3 * t, 0, -9 * t)
+      rise = 2720
+    else:
+      scroll = Vec3(-2 * t, 0, -9 * t)
+      rise = 1780
+  let sx = sine(r.yaw)
+  let cz = cosine(r.yaw)
+  # First sample at the board, then one every 80 ms along the cut.
+  r.sample = 1
+  for i in 0 ..< 12:
+    let age = i * 80
+    var dx: Motion = sx * age / 100
+    var dz: Motion = cz * age / 100
+    if m.level != Water:
+      let side = 2 * (sine(t - age) - sine(t))
+      if m.level == Snow: dx = side - 3 * age
+      else: dx = side + 2 * age
+      dz = 9 * age
+    r.wake[i] = Trace(dx, dz, 1000, r.yaw)
+  let angle = azimuth + sine(m.clock / 3) / 10
   let x = sine(angle)
   let z = cosine(angle)
+  # Leave room above the controller legend in short windows.
+  let margin = bound((710 - viewportSize().y) * 2, 0, 490)
+  let look = 1150 - margin
+  rise = bound(rise - margin * 2 / 3, 1480, 3000)
   camera.position = Vec3(x * 6, r.y + rise, z * 6)
-  camera.lookAt(-z * 18 / 10, r.y + 1250, x * 18 / 10)
-  renderRider(r, m.choices[m.level].period)
+  camera.lookAt(-z * 18 / 10, r.y + look, x * 18 / 10)
+  renderRider(r, m.choices[m.level].period, scroll)
 
 proc play(slot: int) =
   let cmd = readControls(slot)
@@ -177,7 +231,7 @@ thread main() =
       drawMenu(lobby, ride.level, pad)
     else:
       aim(ride)
-      renderRider(ride, settings[ride.level].period)
+      renderRider(ride, settings[ride.level].period, Vec3(0, 0, 0))
       displayRide(dash, ride, hidden, pad)
     scene.render(camera)
     discard setHudNumber(0, ride.speed)

@@ -19,7 +19,7 @@ const DawnLabel = staticText("Dawn")
 const DayLabel = staticText("Day")
 const SunsetLabel = staticText("Sunset")
 const NightLabel = staticText("Night")
-const RideLabel = staticText("Start ride")
+const PlayLabel = staticText("Play")
 const ResumeLabel = staticText("Resume ride")
 const QuitLabel = staticText("Quit game")
 const ConfirmLabel = staticText("Quit game? Press again to exit")
@@ -117,6 +117,7 @@ proc navigate(m: var MainMenu, slot: int): 0 .. 2 =
     if m.confirm: m.confirm = false
     elif m.paused: return Cancel
     return Stay
+  let previous = m.level
   let box = layout()
   let px = hudPointerX()
   let py = hudPointerY()
@@ -168,6 +169,7 @@ proc navigate(m: var MainMenu, slot: int): 0 .. 2 =
   if buttonPressed(Key1): m.level = Water
   if buttonPressed(Key2): m.level = Snow
   if buttonPressed(Key3): m.level = Sand
+  if previous != m.level: m.clock = 0
   if gamepadPressed(slot, GamepadY) or buttonPressed(KeyF):
     m.choices[m.level].forecast = cycleWeather(m.level, m.choices[m.level].forecast, 1)
   if gamepadPressed(slot, GamepadStart): return Accept
@@ -199,7 +201,7 @@ proc drawMenu(m: MainMenu, current: Level, pad: bool) =
   if m.paused: hudText(Small, PausedLabel, titleX + 2, mid + 10)
   else: hudText(Small, MainLabel, titleX + 2, mid + 10)
   let choice = m.choices[m.level]
-  let startY = y + row / 2 - 14
+  let startY = y + row / 2 - 11
   let labelX = x + 32
   let valueX = x + width - 154
   hudText(Caption, Biome, labelX, startY + 2)
@@ -210,10 +212,17 @@ proc drawMenu(m: MainMenu, current: Level, pad: bool) =
   hudText(Bold, conditions(m.level, choice.forecast), valueX, startY + 2 * row)
   let center = x + width / 2
   let playY = startY + 3 * row
-  if pad: hudText(Bold, AcceptPad, center - 78, playY)
-  else: hudText(Small, AcceptKey, center - 88, playY + 5)
-  if m.paused and m.level == current: hudText(Bold, ResumeLabel, center - 42, playY)
-  else: hudText(Bold, RideLabel, center - 42, playY)
+  let resume = m.paused and m.level == current
+  var keyOffset: Motion = 26
+  if resume: keyOffset = 64
+  ink.keyOffset = float64(keyOffset)
+  let keyX = center - keyOffset
+  if pad: hudText(Bold, AcceptPad, keyX - 7, playY)
+  else: hudText(Small, AcceptKey, keyX - 17, playY + 5)
+  var playX = keyX + 27
+  if not pad: playX = keyX + 36
+  if resume: hudText(Bold, ResumeLabel, playX, playY)
+  else: hudText(Bold, PlayLabel, playX, playY)
   if m.confirm: hudText(Caption, ConfirmLabel, center - 112, playY + row + 2)
   else: hudText(Caption, QuitLabel, center - 36, playY + row + 2)
   let helpY = y + 5 * row + box.footer / 2 - 9

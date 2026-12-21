@@ -292,6 +292,53 @@ proc menuVisible(vm: NiftyVm): bool =
   let m = lib.instance(vm.scene.commands[^1].meshMaterial)
   lib.definitions[m.definition].name == "lobby"
 
+proc previewMotion(interpreted: bool) =
+  let vm = initNiftyVm(Game, interpreted = interpreted)
+  defer: vm.close()
+  vm.graphics.viewport = ivec2(960, 540)
+  var play = false
+  vm.graph.overlayText = proc(font, label: string, x, y: int) =
+    if label == "Play": play = true
+  for level in [Key1, Key2, Key3]:
+    play = false
+    vm.tick(pressed = {level}, dt = 0)
+    doAssert play and vm.menuVisible
+    let start = vm.water("time")
+    let eye = vm.scene.camera
+    var last = start
+    var x = vm.water("origin")
+    # The old ocean clock reversed after 4.7 s. Run through the turn
+    # using uneven frame durations, including frames shorter than 7 ms.
+    for i in 0..<150:
+      let dt = [4, 16, 80][i mod 3]
+      vm.tick(dt = dt)
+      let t = vm.water("time")
+      doAssert t >= last and t - last < 0.013
+      for shader in ["spindrift", "precipitation", "sky"]:
+        doAssert vm.uniform(shader, "time").numbers[0] == t
+      if level == Key2: doAssert vm.uniform("firs", "time").numbers[0] == t
+      if level == Key1:
+        let here = vm.water("origin")
+        doAssert here >= x and here - x < 0.18
+        x = here
+      last = t
+    doAssert vm.scene.camera != eye
+    doAssert abs(last - start - 0.714) < 0.0011
+    let scroll = vm.uniform("tide", "scroll").numbers
+    if level == Key1: doAssert scroll[1] == 0
+    else:
+      doAssert scroll[1] < -5.9
+      doAssert vm.uniform("spindrift", "phase").numbers[0] == 0
+      doAssert vm.uniform("spindrift", "w0").numbers[2] == 1
+    vm.tick(pressed = {KeyF}, dt = 0)
+    doAssert vm.water("time") == last
+  # Playing immediately restores the simulation clock and world coordinates.
+  vm.tick(pressed = {KeyEnter}, dt = 0)
+  doAssert vm.water("time") == 0
+  vm.tick(dt = 100)
+  doAssert abs(vm.water("time") - 0.1) < 0.001
+  for i in 0..1: doAssert vm.uniform("tide", "scroll").numbers[i] == 0
+
 proc menuControls(interpreted: bool) =
   let vm = initNiftyVm(Game, interpreted = interpreted)
   defer: vm.close()
@@ -418,6 +465,7 @@ doAssert drive({KeyDown}, 50) < coast and coast < paddle and paddle < boost
 doAssert drive({KeyLeftShift}, 50) == coast
 doAssert drive({KeyUp, KeyRightShift}, 16) == boost
 for interpreted in [false, true]:
+  previewMotion(interpreted)
   menuControls(interpreted)
   padRide(interpreted)
   weatherAndTracks(interpreted)

@@ -97,7 +97,7 @@ func meters(v: int): float64 =
 func mark(t: Trace): UniformVec4 =
   return vec4(meters(t.x), meters(t.z), meters(t.foam), meters(t.yaw))
 
-proc updateLandscape(terrain: Landscape, r: Ride, eye: Vec3, period: TimeOfDay, skyTime: Distance) =
+proc updateLandscape(terrain: Landscape, r: Ride, eye: Vec3, period: TimeOfDay, scroll: Vec3) =
   let u = terrain.tide.uniforms
   let climate = vec2(meters(r.flakes), meters(r.gust))
   u.level = r.level
@@ -111,8 +111,11 @@ proc updateLandscape(terrain: Landscape, r: Ride, eye: Vec3, period: TimeOfDay, 
   let air = terrain.air.uniforms
   air.level = r.level
   air.climate = climate
-  air.origin = vec2(meters(r.x), meters(r.z))
-  air.time = meters(skyTime)
+  # Keep the ridge and skyline in shot while the board carves across it.
+  # Only the surface detail and airborne particles travel past the camera.
+  u.scroll = vec2(meters(scroll.x), meters(scroll.z))
+  air.origin = vec2(meters(r.x) + meters(scroll.x), meters(r.z) + meters(scroll.z))
+  air.time = meters(r.time)
   air.eye = vec3(meters(eye.x), meters(eye.y), meters(eye.z))
   terrain.forest.visible = r.level == Snow
   if r.level == Snow:
@@ -122,7 +125,7 @@ proc updateLandscape(terrain: Landscape, r: Ride, eye: Vec3, period: TimeOfDay, 
     terrain.trees.uniforms.eye = vec2(meters(eye.x), meters(eye.z))
   terrain.sky.uniforms.level = r.level
   terrain.sky.uniforms.climate = climate
-  terrain.sky.uniforms.time = meters(skyTime)
+  terrain.sky.uniforms.time = meters(r.time)
   u.time = meters(r.time)
   u.origin = vec2(meters(r.x), meters(r.z))
   u.eye = vec3(meters(eye.x), meters(eye.y), meters(eye.z))

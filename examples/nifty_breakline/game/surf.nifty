@@ -59,11 +59,14 @@ func cosine(a: int): Direction =
 
 # Keep in phase with swell() in materials.nifty. A compressed leading face,
 # a long back and two crossing swells make each section break differently.
-func swell(x: Distance, z: Distance, t: Distance): Motion =
-  let phase = (78 * x - 360 * t) / 1000 +
+func swellPhase(x: Distance, z: Distance, t: Distance): Distance =
+  return (78 * x - 360 * t) / 1000 +
     370 * sine((73 * z + 240 * t) / 1000) / 1000 +
     155 * sine((147 * z - 340 * t) / 1000) / 1000 +
     180 * sine((27 * x + 49 * z + 160 * t) / 1000) / 1000
+
+func swell(x: Distance, z: Distance, t: Distance): Motion =
+  let phase = swellPhase(x, z, t)
   let bend = phase + 600 * sine(phase) / 1000 + 420 * (1000 - cosine(phase)) / 1000
   let face = (1000 + cosine(bend)) / 2
   let height = 10400 + 25 * sine((65 * z + 590 * t) / 1000 + 1200) / 10 +

@@ -296,33 +296,14 @@ shader firs:
     let sun = max(dot(n, sunlight(1, period)), 0.0)
     var c = vec3(0.122, 0.147, 0.224)
     if branch.y > 0.5:
-      let frost = smoothstep(0.29, 0.38, branch.x + 0.74 * (tufts - 0.42) + 0.15 * branch.z)
+      let frost = smoothstep(0.21, 0.32, branch.x + 0.69 * (tufts - 0.42) + 0.15 * branch.z)
       let needle = mix(vec3(0.027, 0.11, 0.158), vec3(0.12, 0.295, 0.307), sun)
       let snow = mix(vec3(0.465, 0.629, 0.834), vec3(1.0, 0.985, 0.926), sun)
       c = mix(needle, snow, frost) * (0.78 + 0.34 * tufts)
     if period == 2: c = c * vec3(0.602, 0.674, 0.87) + vec3(0.021, 0.024, 0.086)
-    var bulbsLit = vec3(0.0)
-    if climate.x > 0.0:
-      if branch.y > 0.5 and branch.y < 6.5 and branch.x < 0.57:
-        # A strand follows each tier, dipping between branches. Consecutive
-        # lamps share the tree's coordinates, so the garlands stay still.
-        let a = atan2(normal.x, normal.z + 0.00001)
-        let bulbs = 24.0 - branch.y * 2.0
-        let u = a * bulbs / 6.283185 + branch.z
-        let v = (branch.x - 0.18 + 0.064 * sin(4.0 * a + branch.z * 6.28)) * 3.7
-        let d = length(vec2(fract(u) - 0.5, v))
-        let seed = hash(vec2(floor(u), branch.z))
-        let gold = vec3(1.0, 0.475, 0.076)
-        var lamp = gold
-        if seed < 0.23: lamp = vec3(1.0, 0.044, 0.018)
-        if seed > 0.88: lamp = vec3(0.15, 0.876, 0.897)
-        let glow = lamp * (1.1 * exp(-5.0 * d) + 0.26 * exp(-2.1 * abs(v)))
-        let core = vec3(1.0, 0.898, 0.601) * (1.0 - smoothstep(0.064, 0.152, d))
-        let pulse = 0.85 + 0.15 * cos(time * 2.25 + seed * 73.0)
-        bulbsLit = climate.x * pulse * (glow + core)
     let mist = (if period == 2: vec3(0.575, 0.575, 0.827) else: haze(1))
     c = throughWind(mix(c, mist, fog), p, length(world.xz - eye), 1, time, climate.y)
-    color = vec4(grade(c, 1, period) + bulbsLit * (1.0 - fog), 1.0)
+    color = vec4(grade(c, 1, period), 1.0)
 
 shader tide:
   include weather
@@ -414,13 +395,14 @@ shader tide:
     let light = sunlight(level, period)
     let lambert = max(dot(light, n), 0.0) * (1.0 - wave.x)
     let reliefLight = smoothstep(0.0, 0.18, lambert)
-    let coarse = storm(p * 0.34)
-    let grain = noise(p * 36.3) - 0.5
+    let q = p + scroll
+    let coarse = storm(q * 0.34)
+    let grain = noise(q * 36.3) - 0.5
     let detail = 1.0 - smoothstep(8.0, 35.0, dist)
     var ground = vec3(0.0)
     if level == 1:
       let glint = pow(max(dot(n, normalize(light + view)), 0.0), 15.0)
-      let drift = storm(p * vec2(1.27, 0.46) + coarse)
+      let drift = storm(q * vec2(1.27, 0.46) + coarse)
       let shadow = vec3(0.47, 0.63, 0.85) + 0.11 * drift
       let lit = mix(vec3(0.76, 0.85, 0.99), vec3(1.035, 1.02, 0.991), lambert)
       ground = mix(shadow, lit, reliefLight) + (drift - 0.6) * 0.056
@@ -440,7 +422,7 @@ shader tide:
       let bounce = clamp(dot(n, light) * 0.75 + 0.52 - 0.17 * wave.x + 0.13 * coarse, 0.0, 1.0)
       let shade = mix(vec3(0.453, 0.17, 0.246), vec3(0.959, 0.452, 0.197), bounce)
       let sand = mix(vec3(0.888, 0.413, 0.172), vec3(1.068, 0.842, 0.494), sqrt(lambert))
-      let ripple = 17.0 * p.y + 8.6 * p.x + 3.1 * sin(1.2 * p.x + p.y * 0.41) + coarse * 6.0
+      let ripple = 17.0 * q.y + 8.6 * q.x + 3.1 * sin(1.2 * q.x + q.y * 0.41) + coarse * 6.0
       let waves = sin(ripple) + 0.37 * sin(2.0 * ripple + 0.48)
       let fine = waves * 0.037 * smoothstep(0.06, 0.69, coarse) * (1.0 - smoothstep(0.55, 2.25, fwidth(ripple)))
       ground = mix(shade, sand, reliefLight) + vec3(1.0, 0.8, 0.4) * (fine + 0.064 * (coarse - 0.5) + grain * 0.107 * detail)
@@ -477,7 +459,7 @@ shader tide:
       ground = mix(ground, dust, climate.y * 0.59 * sheet * (1.0 - smoothstep(7.0, 31.0, dist)))
     return grade(ground, level, period)
 
-  proc fragment(world: Vec3, broad: Vec3, wave: Vec2, level: Uniform[int],
+  proc fragment(world: Vec3, broad: Vec3, wave: Vec2, level: Uniform[int], scroll: Uniform[Vec2],
                 origin: Uniform[Vec2], time: Uniform[float32], eye: Uniform[Vec3], climate: Uniform[Vec2],
                 heading: Uniform[Vec2], contact: Uniform[float32], height: Uniform[float32], period: Uniform[int],
                 w0: Uniform[Vec4], w1: Uniform[Vec4], w2: Uniform[Vec4], w3: Uniform[Vec4],
@@ -696,7 +678,9 @@ shader spindrift:
     gl_Position = projectionMatrix * vec4(p.xyz + vec3(uv * radius, 0.0), 1.0)
 
   proc fragment(uv: Vec2, tint: Vec3, color: var Vec4) =
-    if dot(uv, uv) > 1.0 - 0.68 * hash(gl_FragCoord.xy): discardFragment()
+    # Keep the ragged edge on each droplet as it moves across the screen.
+    let grain = hash(floor(uv * 4.0) + floor(tint.x * 100.0))
+    if dot(uv, uv) > 1.0 - 0.68 * grain: discardFragment()
     color = vec4(tint, 1.0)
 
 # Two banks of drifting flakes and four denser banks of storm particles
@@ -867,7 +851,7 @@ shader lobby:
 
   proc fragment(pixel: Vec2, viewport: Uniform[Vec2], frame: Uniform[Vec4],
                 spacing: Uniform[Vec2], level: Uniform[int], focus: Uniform[int],
-                confirm: Uniform[bool], hasPad: Uniform[bool], color: var Vec4) =
+                confirm: Uniform[bool], hasPad: Uniform[bool], keyOffset: Uniform[float32], color: var Vec4) =
     let p = pixel - frame.xy
     let width = frame.z
     let head = frame.w
@@ -915,7 +899,7 @@ shader lobby:
             if abs(tip - 77.0) < 1.55 and abs(dy) <= 6.0: ink = surf
           if index == 3:
             ink = mix(vec3(0.013, 0.275, 0.398), surf * 0.45, 0.57)
-            let key = p.x - width * 0.5 + 71.0
+            let key = p.x - width * 0.5 + keyOffset
             if hasPad and length(vec2(key,dy)) < 13.0: ink = blue
             if not hasPad and abs(key) < 23.0 and abs(dy) < 11.0: ink = blue
             let tip = width - p.x - abs(dy)

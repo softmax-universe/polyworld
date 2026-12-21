@@ -81,6 +81,23 @@ currently require desktop OpenGL.
   The ocean renderer runs the wave simulation
   and sky and water shaders. It needs OpenGL 4.3 compute support.
 
+### Game shaders
+
+Tokyo and Poseidon each import a local `shaders.nifty` module from
+`main.nifty`. The Nifty compiler emits GPU stages alongside the native game
+program. Polyworld matches each required pass by its shader block name at
+load or reload. The renderer owns texture slots, buffer bindings, draw order
+and compute dispatch sizes. Draws use the linked programs directly.
+
+Keep a pass's name and resource interface stable while editing its code.
+The player links changed passes before replacing the active set. An edit to
+a dedicated shader module can reuse the live scene and CPU runtime. Changing
+lighting invalidates Tokyo's cached probes and shadow maps. Changing
+`oceanSpectrum` regenerates the initial wave spectrum.
+
+Use trusted games for these custom GPU passes. Nifty's CPU sandbox and
+instruction budget do not bound work submitted to the graphics driver.
+
 ## 2. Current prototype
 
 The prototype runs a capability-sandboxed Nifty VM in the native Polyworld

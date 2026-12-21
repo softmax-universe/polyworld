@@ -1,7 +1,7 @@
-## Native station passes. All shader code ships with Polyworld. The art pack
+## Native station passes use shaders compiled with the game. The art pack
 ## supplies only the bounded mesh, texture and probe streams.
 import std/[math, options, tables]
-import vmath, passapi
+import vmath, passapi, niftyprograms
 import ../../[stations, niftypack, niftygraph]
 
 type
@@ -20,6 +20,7 @@ type
     count: GLsizei
     program: ShaderProgram
   StationRenderer* = object
+    shaders: GameShaders
     station: Station
     textures: seq[GLuint]
     probes: array[2, GLuint]
@@ -40,25 +41,22 @@ type
     sun: Vec3
     nose: float32
 
-const
-  WorldVertex = staticRead("station/world.vert")
-  ScreenVertex = staticRead("station/screen.vert")
-  Light = "#version 410 core\n" & staticRead("station/light.glsl") & "\n"
-  WorldFragment = Light & staticRead("station/world.frag")
-  SkyFragment = Light & staticRead("station/sky.frag")
-  Contact = Light & staticRead("station/contact.glsl") & "\n"
-  FilmFragment = Contact & staticRead("station/film.frag")
-  WaterFragment = Contact & staticRead("station/water.frag")
-  OcclusionFragment = staticRead("station/occlusion.frag")
-  TemporalFragment = Light & staticRead("station/temporal.frag")
-  BlurFragment = staticRead("station/blur.frag")
-  PrefilterFragment = staticRead("station/prefilter.frag")
-  DepthFragment = staticRead("station/depth.frag")
-  FrontFragment = staticRead("station/crossing.frag")
-  TicketVertex = staticRead("station/ticket.vert")
-  TicketFragment = staticRead("station/ticket.frag")
-  EmberVertex = staticRead("station/embers.vert")
-  EmberFragment = staticRead("station/embers.frag")
+proc active*(r: StationRenderer): bool = r.station != nil
+
+proc linkShaders*(r: var StationRenderer, next: GameShaders) =
+  let lighting = [r.solid, r.depth, r.sky, r.prefilter]
+  r.shaders.linkPasses(next, [
+    ("stationWorld", addr r.solid), ("stationDepth", addr r.depth),
+    ("stationSky", addr r.sky), ("stationFilm", addr r.film),
+    ("stationTemporal", addr r.temporal), ("stationBlur", addr r.blur),
+    ("stationPrefilter", addr r.prefilter), ("stationWater", addr r.water),
+    ("stationOcclusion", addr r.occlusion), ("stationCrossing", addr r.front),
+    ("stationTicket", addr r.tickets.program), ("stationEmbers", addr r.embers.program)])
+  if lighting != [r.solid, r.depth, r.sky, r.prefilter]:
+    # selectLighting regenerates both the shadow maps and the filtered probes.
+    glDeleteTextures(r.environments.len.GLsizei, r.environments[0].addr)
+    r.environments = default(typeof(r.environments))
+  r.sample = 0
 
 proc destroy(t: var Surface) =
   glDeleteTextures(1, t.color.addr)
@@ -67,7 +65,7 @@ proc destroy(t: var Surface) =
   t = Surface()
 
 proc close*(r: var StationRenderer) =
-  if r.station == nil: return
+  if not r.active: return
   for layer in r.batches.mitems:
     for b in layer.mitems:
       glDeleteVertexArrays(1, b.vao.addr)
@@ -201,7 +199,6 @@ proc prepare(d: var Drifters, tickets: bool) =
   d.count = if tickets: 216 else: 12000
   var seeds = newSeq[Vec4](d.count)
   if tickets:
-    d.program = newProgram(TicketVertex, TicketFragment)
     for i, seed in seeds.mpairs:
       let
         side = if i mod 2 == 1: 1.0 else: -1.0
@@ -211,7 +208,6 @@ proc prepare(d: var Drifters, tickets: bool) =
       seed = vec4(x.float32, z.float32, height.float32, random().float32)
     seeds[0] = vec4(2.38, 9.46, 0.78, 0.95)
   else:
-    d.program = newProgram(EmberVertex, EmberFragment)
     for seed in seeds.mitems:
       let
         x = random()*21-10.5
@@ -233,16 +229,7 @@ proc prepare(r: var StationRenderer, s: Station, pack: PackBundle) =
   glGetIntegerv(GL_MAX_TEXTURE_SIZE, maxSize.addr)
   if maxSize < 8192:
     raise newException(NiftyPackError, "The station requires 8192-pixel OpenGL textures")
-  r.solid = newProgram(WorldVertex, WorldFragment)
-  r.depth = newProgram(WorldVertex, DepthFragment)
-  r.sky = newProgram(ScreenVertex, SkyFragment)
-  r.film = newProgram(ScreenVertex, FilmFragment)
-  r.temporal = newProgram(ScreenVertex, TemporalFragment)
-  r.blur = newProgram(ScreenVertex, BlurFragment)
-  r.prefilter = newProgram(ScreenVertex, PrefilterFragment)
-  r.water = newProgram(ScreenVertex, WaterFragment)
-  r.occlusion = newProgram(ScreenVertex, OcclusionFragment)
-  r.front = newProgram(ScreenVertex, FrontFragment)
+  r.linkShaders(pack.shaders)
   r.tickets.prepare(true)
   r.embers.prepare(false)
   glGenVertexArrays(1, r.triangle.addr)
@@ -602,6 +589,8 @@ proc drawStation*(r: var StationRenderer, s: Station, pack: PackBundle,
   if r.station != s:
     r.close()
     r.prepare(s, pack)
+  elif r.shaders != pack.shaders:
+    r.linkShaders(pack.shaders)
   r.syncBatches(commands)
   let
     (eye, view, projection) = lens.cameraMatrices(size)

@@ -785,6 +785,7 @@ proc loadGame(gameZipPath: string, artPackPaths: openArray[string], limits: Limi
     if result.compiler == nil:
       result.compiler = newGameCompiler(bundle, mainHost, limits, backend)
     result.mainProgram = result.compiler.program
+    bundle.shaders = GameShaders(stages: result.mainProgram.shaders)
     result.mainBackend = result.mainProgram.backend()
     result.mainRuntime = if compiler == nil: initRuntime(result.mainProgram)
                          else: initRuntime(result.mainProgram, mainHost)
@@ -838,7 +839,8 @@ proc assetsEqual(a, b: seq[AssetRecord]): bool =
       return false
   true
 
-proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
+proc reload*(vm: NiftyVm, preserveState = true,
+    linkShaders: proc(shaders: GameShaders) {.closure.} = nil): ReloadResult =
   ## Live edits use the existing compiler, runtime and scene. Re-run setup in
   ## isolation for a reset, resource edits or changes to persistent layout.
   let t0 = getMonoTime()
@@ -860,13 +862,19 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
       compiler = vm.compiler
       stats = compiler.refresh(vm.bundle, next)
       advanced = true
-      let canKeep = preserveState and not stats.fullRecompile and
+      next.shaders = vm.bundle.shaders
+      if compiler.program.shaders != vm.mainProgram.shaders:
+        next.shaders = GameShaders(stages: compiler.program.shaders)
+      let canKeep = preserveState and
+        (not stats.fullRecompile or vm.bundle.onlyShaderEdits(next)) and
         stamp == vm.assetStamp and
         (not vm.hasInitScript or sameInitSources(vm.bundle, next)) and
         (graph == nil or (graph.sameTextConstants(vm.graph) and
           (stats.recompiledDefs == 0 or next.setupInputs() == vm.setupInputs)))
-      if canKeep and vm.mainRuntime.canPreserveGlobals(compiler.program) and
-          compiler.sync(vm.mainRuntime):
+      if canKeep and vm.mainRuntime.canPreserveGlobals(compiler.program):
+        if linkShaders != nil and next.shaders != vm.bundle.shaders:
+          linkShaders(next.shaders)
+        discard compiler.sync(vm.mainRuntime)
         vm.mainProgram = compiler.program
         next.artPacks = move(vm.bundle.artPacks)
         vm.bundle.close()
@@ -921,6 +929,10 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
               nw.checked = ow.checked
             break
 
+    if linkShaders != nil and candidate.mainProgram.shaders != vm.mainProgram.shaders and
+        ((vm.station != nil and candidate.station != nil) or
+         (vm.ocean != nil and candidate.ocean != nil)):
+      linkShaders(candidate.bundle.shaders)
     let oldBundle = vm.bundle
     vm.target.instance = nil
     vm.target = candidate.target

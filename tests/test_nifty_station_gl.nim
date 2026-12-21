@@ -7,6 +7,7 @@ import polyworld/backends/opengl/stationrenderer
 proc main() =
   let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"])
   defer: vm.close()
+  doAssert vm.bundle.shaders.stages.len == 24
   let size = ivec2(1600, 900)
   vm.graphics.viewport = size
   let window = newGameWindow("Station test", size, vsync = false, visible = false)

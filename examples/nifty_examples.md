@@ -87,6 +87,12 @@ OpenGL renderers. Prepare the [Tokyo art pack](nifty_tokyo/README.md#run)
 once before launching the station. [Poseidon](nifty_poseidon/README.md)
 includes both skies and requires OpenGL 4.3 compute shaders.
 
+The [Tokyo shaders](nifty_tokyo/game/shaders.nifty) and
+[Poseidon shaders](nifty_poseidon/game/shaders.nifty) compile with the
+game. Add `--auto-reload` to either command to try shader edits live.
+Keep the pass names and resource bindings intact. Run these custom GPU
+passes only from trusted games.
+
 ```sh
 ./tmp/polyworld_nifty examples/nifty_tokyo/game --art-pack tmp/tokyo_art
 ./tmp/polyworld_nifty examples/nifty_poseidon/game

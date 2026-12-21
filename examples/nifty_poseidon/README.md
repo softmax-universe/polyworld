@@ -54,23 +54,27 @@ UI and image overlays afterward.
 The [OpenGL renderer](../../src/polyworld/backends/opengl/oceanrenderer.nim)
 generates a 620 × 1280 radial grid and seeded Gaussian and surface noise.
 Three 256 × 256 JONSWAP spectra cover 1024, 144 and 24 metre patches.
-The GPU rebuilds the initial spectrum when wind settings change.
+The game imports [game/shaders.nifty](game/shaders.nifty). Its
+`oceanSpectrum` compute program rebuilds the initial spectrum when wind
+settings change. The `oceanWaves` program runs the following transform.
 Each frame, two compute dispatches perform the row and column Stockham
 inverse FFTs in shared memory. Four complex fields per cascade carry the
 displacement and its derivatives. Whitecaps come from the smallest
 eigenvalue of the horizontal displacement Jacobian. Foam history drifts,
 spreads and decays between simulation steps.
 
-The [water shader](../../src/polyworld/backends/opengl/ocean/ocean.frag)
+The `oceanWater` shader
 combines dielectric Fresnel, wave scattering, glints, foam and underwater
 refraction. The two sky rigs change the panorama, direct and ambient light,
 haze and highlight response together. Four HDR samples per pixel are
-resolved before Khronos PBR Neutral tone mapping and sRGB output.
+resolved by `oceanResolve` before Khronos PBR Neutral tone mapping and sRGB output.
 
 ## Verify
 
 These commands drive the real Nifty script. The graphics test uses a
-hidden GL window and writes five frames under `tmp/livetest`. The optional
+hidden GL window and writes five frames under `tmp/livetest`. It also tests
+live shader replacement and recovery from a missing pass in a temporary
+game copy. The optional
 20-second recording needs FFmpeg with libtheora.
 
 ```sh

@@ -1,8 +1,12 @@
 # Shader authoring and validation
 
-Author shader stages and helpers as Nim procedures compiled by Shady. All engine,
-game, experiment, and rendering-test shaders use this path. Do not add GLSL files,
-inline GLSL, or source-string patches. The unit suite checks this convention.
+Author shared shader stages and helpers as Nim procedures compiled by Shady.
+For custom passes in Nifty games, use `shader` blocks in a game module and
+import it from the entry script. See [Tokyo](../examples/nifty_tokyo/game/shaders.nifty)
+for graphics stages and [Poseidon](../examples/nifty_poseidon/game/shaders.nifty)
+for compute stages. These [game shaders](nifty-engine-design.md#game-shaders)
+currently use desktop OpenGL. Do not add GLSL files, inline GLSL, or
+source-string patches. The unit suite checks this convention.
 
 Use an explicit shader stage and target when calling `toShader`. Desktop renderers
 use GLSL 330 or 410; browser renderers use `glsl3WebGL` and require WebGL 2.

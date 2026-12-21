@@ -1,18 +1,10 @@
 ## Poseidon's three-band ocean, native OpenGL 4.3 compute and HDR rendering.
 ## Adapted from owenyuwono/poseidon, MIT (examples/nifty_poseidon/LICENSE).
 import std/[math, tables]
-import pixie/fileformats/png, vmath, passapi, ocean/noise
+import pixie/fileformats/png, vmath, passapi, ocean/noise, niftyprograms
 import ../../[niftypack, oceans, niftygraph]
 
 const
-  Common = staticRead("ocean/common.glsl") & "\n"
-  Screen = staticRead("ocean/screen.vert")
-  Initial = staticRead("ocean/spectrum.comp")
-  Transform = staticRead("ocean/waves.comp")
-  Vertex = Common & staticRead("ocean/ocean.vert")
-  Surface = Common & staticRead("ocean/ocean.frag")
-  SkyFragment = Common & staticRead("ocean/sky.frag")
-  ResolveFragment = staticRead("ocean/resolve.frag")
   Target = GL_TEXTURE_2D_ARRAY
   Samples = 4
   N = 256
@@ -25,6 +17,7 @@ const
 
 type
   OceanRenderer* = object
+    shaders: GameShaders
     ocean: Ocean
     spectrum, waves, water, sky, resolve: ShaderProgram
     vao, vertices, indices: GLuint
@@ -135,6 +128,21 @@ proc radialGrid(r: var OceanRenderer) =
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,r.indices)
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,(indices.len*4).GLsizeiptr,indices[0].addr,GL_STATIC_DRAW)
 
+proc linkShaders*(r: var OceanRenderer, next: GameShaders) =
+  let spectrum = r.spectrum
+  r.shaders.linkPasses(next, [
+    ("oceanWater", addr r.water), ("oceanSky", addr r.sky),
+    ("oceanResolve", addr r.resolve)], [
+    ("oceanSpectrum", addr r.spectrum), ("oceanWaves", addr r.waves)])
+  # Sampler slots belong to the engine's texture bindings, not gameplay.
+  for program in [r.water, r.sky, r.resolve, r.waves]:
+    glUseProgram(program.handle)
+    for unit, key in ["history", "displacement", "derivatives", "detailTex", "panorama", "hdr"]:
+      if program != r.waves or unit == 0:
+        glUniform1i(program.loc(key), unit.GLint)
+  glUseProgram(0)
+  if r.spectrum != spectrum: r.wind.x = -1
+
 proc prepare(r: var OceanRenderer, o: Ocean, pack: PackBundle) =
   var major,minor: GLint
   glGetIntegerv(GL_MAJOR_VERSION,major.addr)
@@ -142,11 +150,7 @@ proc prepare(r: var OceanRenderer, o: Ocean, pack: PackBundle) =
   if major*10+minor<43:
     raise newException(ValueError,"Poseidon needs OpenGL 4.3 compute shaders")
   r.ocean = o
-  r.spectrum = newComputeProgram(Initial)
-  r.waves = newComputeProgram(Transform)
-  r.water = newProgram(Vertex, Surface)
-  r.sky = newProgram(Screen,SkyFragment)
-  r.resolve = newProgram(Screen,ResolveFragment)
+  r.linkShaders(pack.shaders)
   glActiveTexture(GL_TEXTURE0)
   for i,path in o.skies:
     let bytes = pack.readAssetBytes(path)
@@ -166,7 +170,7 @@ proc prepare(r: var OceanRenderer, o: Ocean, pack: PackBundle) =
   for j,t in twiddles.mpairs:
     let angle = 2*PI*j.float/N
     t = vec2(cos(angle).float32,sin(angle).float32)
-  # std430 rounds the vec4 + vec2 mode to a 32-byte stride.
+  # Modes and transformed fields each occupy two vec4 columns in std430.
   for i,buf in r.buffers:
     glBindBuffer(GL_SHADER_STORAGE_BUFFER,buf)
     let bytes = [N*N*8,Count*32,Count*32,N*4][i]
@@ -252,6 +256,8 @@ proc drawOcean*(r: var OceanRenderer, o: Ocean, pack: PackBundle, lens: CameraSt
   if r.ocean!=o:
     r.close()
     r.prepare(o,pack)
+  elif r.shaders != pack.shaders:
+    r.linkShaders(pack.shaders)
   r.simulate()
   if size.x<=0 or size.y<=0: return
   r.resize(size)

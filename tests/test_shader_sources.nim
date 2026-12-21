@@ -1,10 +1,10 @@
-## Keeps shader authoring in Shady, including render regression fixtures.
+## Keep shader authoring in Shady and Nifty, including regression fixtures.
 
 import std/[os, strutils]
 
 const
   Root = currentSourcePath().parentDir.parentDir
-  SourceDirectories = ["src", "games", "experiments", "tests", "tools"]
+  SourceDirectories = ["src", "games", "examples", "experiments", "tests", "tools"]
   GeneratedDirectories = ["build", "tmp", "nimcache", "emscripten"]
   ShaderExtensions = [".glsl", ".vert", ".frag", ".geom", ".tesc",
     ".tese", ".comp"]
@@ -18,8 +18,8 @@ proc checkShaderSources(directory: string) =
     elif kind == pcFile:
       let extension = path.splitFile.ext
       doAssert extension notin ShaderExtensions,
-        "Use a Shady procedure instead of " & path
-      if extension in [".nim", ".nims"] and path != currentSourcePath():
+        "Use a Shady procedure or Nifty shader block instead of " & path
+      if extension in [".nim", ".nims", ".nifty"] and path != currentSourcePath():
         let source = readFile(path)
         for marker in ["#version", "void main(", "void main (",
             "precision highp", "precision mediump"]:
@@ -28,4 +28,4 @@ proc checkShaderSources(directory: string) =
 
 for directory in SourceDirectories:
   checkShaderSources(Root / directory)
-echo "All shader sources are authored in Shady"
+echo "No handwritten GLSL found in Shady or Nifty sources"

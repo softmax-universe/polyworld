@@ -1,4 +1,5 @@
 import polyworld_scene
+import shaders
 import polyworld_ocean
 import windy
 import silky

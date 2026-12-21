@@ -756,8 +756,19 @@ proc runEngine*(options: EngineOptions) =
       discardFirstCapturedDelta = false
       captureWarmupFrames = 0
 
+  when DesktopGL:
+    var stationRenderer: StationRenderer
+    var oceanRenderer: OceanRenderer
+    defer:
+      stationRenderer.close()
+      oceanRenderer.close()
+
   proc performReload(preserveState: bool, reason: string) =
-    let res = vm.reload(preserveState = preserveState)
+    proc tryShaders(shaders: GameShaders) =
+      when DesktopGL:
+        if stationRenderer.active: stationRenderer.linkShaders(shaders)
+        elif oceanRenderer.active: oceanRenderer.linkShaders(shaders)
+    let res = vm.reload(preserveState = preserveState, linkShaders = tryShaders)
     lastPreserved = res.preservedGlobals
     statusPending = true
     if options.autoReload:
@@ -777,13 +788,6 @@ proc runEngine*(options: EngineOptions) =
         &"native cache {res.stats.nativeCacheHits} hits, {res.stats.nativeCacheMisses} misses"
     else:
       stderr.writeLine(&"[hot-reload] FAILED ({reason}): {res.error} (keeping previous version)")
-
-  when DesktopGL:
-    var stationRenderer: StationRenderer
-    var oceanRenderer: OceanRenderer
-    defer:
-      stationRenderer.close()
-      oceanRenderer.close()
 
   proc drawWorld(dtMilli: int64) =
     let pass = vm.scene.commands.worldPass

@@ -124,10 +124,12 @@ not write depth on any backend.
 
 ## Shader coordinates
 
-All stages are authored in Shady. Backends select `glsl3`/`glsl4`, `glsl3WebGL`,
+Shared engine stages are authored in Shady. Backends select `glsl3`/`glsl4`, `glsl3WebGL`,
 or `metalMSL`. The Windows drivers compile Shady stages at build time and embed
 DXIL or SPIR-V with uniform and texture reflection. Metal uniforms use Shady's reflected field offsets and alignment.
-There are no handwritten GLSL or Metal shader source strings.
+The [custom Nifty passes](nifty-engine-design.md#game-shaders) in Tokyo and
+Poseidon compile to desktop GLSL with the game. There are no handwritten
+GLSL or Metal shader source strings.
 
 CaC cards and post-processing use the canonical stages in
 `games/cac/scene/backends/shaders`. Their rendering passes only select a shader

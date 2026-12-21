@@ -60,11 +60,12 @@ uses the Nim JS backend to call those builders and rasterize the signs
 without a browser. It bakes the two station models, train, material maps,
 HDR skies, ticket artwork, turbulence, probes and collision data into a 519 MiB
 directory pack in `tmp/tokyo_art`. Each mesh stream uses 16 MiB pages
-so the existing per-entry sandbox limit stays in force. Game scripts receive
-no filesystem access or shader source.
+so the existing per-entry sandbox limit stays in force. Game scripts access
+these assets through the pack API.
 
 The [OpenGL passes](../../src/polyworld/backends/opengl/stationrenderer.nim)
-use Polyworld's shader programs and frame targets. The native shaders implement
+bind the 12 programs in [game/shaders.nifty](game/shaders.nifty) to
+Polyworld's frame targets. These shaders compile alongside the game and implement
 directional light probes, sun shadows, surface wear, leaf transmission,
 volumetric sunlight, contact shadows, temporal antialiasing, bloom and film
 grading. The renderer prepares both station cubemaps and shadow maps at
@@ -74,7 +75,7 @@ rays. Rebuild older packs with the command above to include the eclipse art.
 
 During a crossing the renderer shades both scenes from one camera. Each
 linear frame stores view depth in alpha, including the water surface. The
-front in [crossing.frag](../../src/polyworld/backends/opengl/station/crossing.frag)
+front in `stationCrossing`
 follows the nearer surface, with the original erosion texture shaping the
 golden rim. Temporal accumulation resumes when the crossing ends.
 The original automatic eclipse is now the third selectable mode. Its timing

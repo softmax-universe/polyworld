@@ -1,0 +1,1120 @@
+# Tokyo Platform, adapted from norio/tokyo-platform (MIT). See ../LICENSE.
+
+# One vertex path for the main scene and shadow maps.
+shaderlib geometry:
+  proc vertex(
+    position: Vec3,
+    normal: Vec3,
+    uv: Vec2,
+    tint: Vec4,
+    instanceOffset: Vec3,
+    vp: Uniform[Mat4],
+    modelMatrix: Uniform[Mat4],
+    time: Uniform[float32],
+    sway: Uniform[bool],
+    pos: var Vec3,
+    geom: var Vec3,
+    st: var Vec2,
+    paint: var Vec4,
+  ) =
+    pos = (modelMatrix * vec4(position + instanceOffset, 1.0)).xyz
+    if sway:
+      let wave = sin(pos.x * 2.48 + pos.z * 1.76 + time * 2.3)
+      let pulse = sin(pos.z * 4.61 - time * 4.1)
+      pos = pos + (fract(uv.y * 2.0) * vec3(0.014 * wave + 0.008 * pulse, 0.006 * wave, 0.012 * cos(pos.x +
+        pos.z + time * 2.0)))
+    geom = transpose(inverse(mat3(modelMatrix))) * normal
+    st = uv
+    paint = tint
+    gl_Position = vp * vec4(pos, 1.0)
+
+shaderlib fullscreen:
+  proc vertex(
+    uv: var Vec2,
+  ) =
+    uv = vec2((gl_VertexID shl 1) bitand 2, gl_VertexID bitand 2)
+    gl_Position = vec4(uv * 2.0 - 1.0, 1.0, 1.0)
+
+# Shared daylight, panorama and depth reconstruction for both eras.
+shaderlib lighting:
+  func worldAt(uv: Vec2, depth: float32): Vec3 =
+    let h = invVP * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0)
+    return h.xyz / h.w
+
+  func shadeAt(p: Vec3): float32 =
+    let q = (lightVP * vec4(p, 1.0)).xyz * 0.5 + 0.5
+    if any(greaterThan(abs(q - 0.5), vec3(0.4999))):
+      return 1.0
+    return texture(sunDepth, q)
+
+  func sky(ray: Vec3): Vec3 =
+    let d = length(ray - sun)
+    let el = asin(clamp(ray.y, -1.0, 1.0))
+    let az = atan2(ray.z, ray.x) - atan2(sun.z, sun.x)
+    let h = asin(sun.y)
+    let tilt = (h - 0.0399) * (1.0 - smoothstep(h, 1.55, el))
+    let uv = (if mode == 1: vec2(0.595 + az * 0.15915494, 0.5 + el * 0.31830989) else: vec2(0.60034 + az *
+      0.15915494, 0.5 + (el - tilt) * 0.31830989))
+    let hdr = max(vec3(0.0), textureLod(panorama, uv, 0.0).rgb)
+    if mode == 1:
+      let clouds = smoothstep(0.46, 0.93, hdr.r / max(0.001, hdr.b))
+      let clear = mix(vec3(0.097, 0.41, 1.04), vec3(0.012, 0.146, 0.69), smoothstep(0.02, 0.75, ray.y))
+      let blue = clear * (0.67 + min(2.0, hdr.b) * 1.34)
+      return min(vec3(42.0), mix(blue, hdr * vec3(1.83, 2.02, 2.26), clouds) + vec3(1.0, 0.94, 0.82) *
+        (0.006 / (d * d + 0.002) + (1.0 - smoothstep(0.005, 0.008, d)) * 35.0))
+    let high = mix(vec3(0.19, 0.4, 0.78), hdr * vec3(0.38, 0.46, 0.65), 0.71)
+    let horizon = mix(vec3(0.89, 0.485, 0.232), vec3(0.27, 0.51, 0.85), smoothstep(0.015, 0.52, ray.y))
+    let halo = vec3(1.0, 0.465, 0.091) * (0.047 / (d * d + 0.014) + (1.0 - smoothstep(0.007, 0.009, d)) * 38.0)
+    return mix(horizon, high, smoothstep(0.23, 0.57, ray.y)) + halo + vec3(1.0, 0.53, 0.19) * min(vec3(0.53),
+      hdr * 0.049) * exp(-d * 2.9)
+
+# Depth-weighted bilinear upsampling keeps contact shadows on their surface.
+shaderlib contacts:
+  func noise(p: Vec2): float32 =
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))))
+
+  func depthAt(u: Vec2): float32 =
+    return textureLod(depthMap, u, 0.0).r
+
+  func surfaceAt(u: Vec2): Vec3 =
+    let size = vec2(textureSize(depthMap, 0))
+    return worldAt((floor(u * size) + 0.5) / size, depthAt(u))
+
+  func contactColor(color: Vec3, st: Vec2, p: Vec3): Vec3 =
+    let d = (vp * vec4(p, 1.0)).w
+    let luma = dot(color, vec3(0.33))
+    if d > 40.0 or luma >= 1.0:
+      return color
+    let size = textureSize(occlusion, 0)
+    let pos = st * vec2(size) - 0.5
+    let base = ivec2(floor(pos))
+    let f = fract(pos)
+    var total = 0.0
+    var weight = 0.0
+    for y in 0 ..< 2:
+      for x in 0 ..< 2:
+        let sampleAO = texelFetch(occlusion, clamp(base + ivec2(x, y), ivec2(0), size - 1), 0).rg
+        let dz = (sampleAO.g - d) / max(0.15, d)
+        let w = ((if x == 0: 1.0 - f.x else: f.x)) * ((if y == 0: 1.0 - f.y else: f.y)) / (0.002 + 180.0 *
+          dz * dz)
+        total = total + (sampleAO.r * w)
+        weight = weight + (w)
+    return color * mix(total / weight, 1.0, smoothstep(0.35, 1.0, luma))
+
+shaderlib quadCorners:
+  func corner(id: int): Vec2 =
+    let x = if id == 1 or id == 2 or id == 4: 1.0 else: 0.0
+    let y = if id == 2 or id >= 4: 1.0 else: 0.0
+    return vec2(x, y)
+
+# Materials, foliage and weathering from materials.ts, foliage.ts and patina.ts.
+shader stationWorld:
+  include geometry
+  include lighting
+
+  func PI(): float32 =
+    return 3.14159265
+
+  # Six side-by-side 32 x 12 x 224 half-float probe volumes.
+  func irradiance(n: Vec3): Vec3 =
+    let ext = smoothstep(6.4, 8.0, abs(pos.x)) + smoothstep(51.0, 56.0, abs(pos.z)) + smoothstep(3.9, 5.0,
+      pos.y) + smoothstep(0.3, 1.8, -pos.y)
+    let outside = mix(vec3(0.125, 0.098, 0.082), vec3(0.48, 0.57, 0.73), n.y * 0.5 + 0.5)
+    if ext >= 1.0:
+      return outside
+    let size = vec3(32.0, 12.0, 224.0)
+    let p = (pos + n * 0.185 - vec3(-7.75, -0.75, -55.75)) * 2.0
+    let uv = (clamp(p, vec3(0.0), size - 1.0) + 0.5) / size
+    let face = (vec3(1.0, 3.0, 5.0) - step(vec3(0.0), n) + uv.x) / 6.0
+    let w = n * n
+    return mix(w.x * textureLod(probes, vec3(face.x, uv.yz), 0.0).rgb + w.y * textureLod(probes, vec3(face.y,
+      uv.yz), 0.0).rgb + w.z * textureLod(probes, vec3(face.z, uv.yz), 0.0).rgb, outside, ext)
+
+  func slopeNormal(n: Vec3, slope: Vec2): Vec3 =
+    let dx = cross(dFdy(pos), n)
+    let dy = cross(n, dFdx(pos))
+    let t = dx * dFdx(st.x) + dy * dFdy(st.x)
+    let b = dx * dFdx(st.y) + dy * dFdy(st.y)
+    let scale = inversesqrt(max(max(dot(t, t), dot(b, b)), 1e-15))
+    return normalize(n * sqrt(max(0.01, 1.0 - dot(slope, slope))) + (t * slope.x + b * slope.y) * scale)
+
+  proc paving(base: var Vec3, r: var float32, n: var Vec3) =
+    let tiles = pos.xz / ((if finish == 3: vec2(0.32, 0.45) else: vec2(0.295, 0.59)))
+    let g = fract(tiles) - 0.5
+    let dist = 0.5 - abs(g)
+    let w = min(fwidth(tiles), vec2(0.28))
+    let grout = 1.0 - smoothstep(vec2(0.003, 0.001) - w * 0.5, vec2(0.009, 0.005) + w * 0.5, dist)
+    let bevel = (1.0 - smoothstep(vec2(0.002), vec2(0.019, 0.012) + w * 0.45, dist)) * (1.0 -
+      smoothstep(vec2(0.024), vec2(0.097), w))
+    let t = fract(fract(dot(floor(tiles), vec2(0.06711, 0.5306))) * 52.982)
+    let groove = max(grout.x, grout.y)
+    let scuff = texture(scuffs, pos.xz * 0.126).r
+    let pits = texture(aggregate, pos.xz * 0.525).g
+    let dirt = texture(aggregate, pos.xz * 0.089).g
+    let edge = 1.0 - smoothstep(0.0, 0.43, abs(abs(pos.x) - 3.0))
+    base = base * (vec3(0.96, 0.99, 1.0) * (0.875 + t * 0.2) * (0.97 + clamp((pits - 0.108) * 1.12, -0.13,
+      0.21)) * clamp(scuff * 1.05 - 0.05, 0.28, 1.0) * mix(0.965, 1.125, smoothstep(0.06, 0.29, dirt)) *
+      (1.0 - edge * 0.22) * (1.0 - groove * 0.71))
+    r = clamp(r - 0.105 + t * 0.072 + groove * 0.35 + abs(pits - 0.09) * 0.34 + (1.0 - scuff) * 0.36, 0.32, 0.94)
+    n = normalize(n + vec3(sign(g.x) * bevel.x, 0.0, sign(g.y) * bevel.y) * 0.184)
+
+  proc patina(base: var Vec3, r: var float32, m: var float32, n: var Vec3, pavement: bool) =
+    let dir = abs(geom)
+    var q = (if dir.y > 0.68: pos.xz else: vec2((if dir.x > 0.7: pos.z - offset.z else: pos.x), -pos.y))
+    if mode != 1:
+      if pavement or textured or opacity < 1.0 or length(emission) > 0.0:
+        return
+      q.y = -q.y
+      let fine = texture(aggregate, q * 0.78).g
+      let stains = texture(aggregate, q * vec2(0.21, 0.094)).g
+      let cracks = texture(scuffs, q * 0.4).r
+      let pits = smoothstep(0.21, 0.52, fine * 1.2 + stains * 0.3)
+      base = base * (clamp(0.86 + min(0.31, fine) * 0.84 + (stains - 0.11) * 0.66, 0.54, 1.23) * (0.74 +
+        cracks * 0.26) * (1.0 - (1.0 - smoothstep(0.018, 0.51, abs(pos.y))) * (0.14 + stains * 0.46)))
+      base = mix(base, vec3(0.106, 0.056, 0.027), pits * 0.4 * (1.0 - m * 0.6))
+      r = clamp(r + pits * 0.25 + (1.0 - cracks) * 0.22, 0.08, 0.98)
+      return
+    if organic:
+      return
+    let stain = texture(erosion, q * 0.143).r
+    let detail = texture(erosion, q * 0.851).rgb
+    let runs = texture(erosion, q * vec2(2.64, 0.149)).r
+    let grain = texture(aggregate, q * 0.7).r
+    let seam = texture(erosion, q * 0.151).g
+    let velvet = vec3(0.098, 0.233, 0.019) * (0.26 + detail.r * 0.85 + grain * 2.24)
+    let green = mix(texture(moss, q * 0.39).rgb * vec3(1.08, 1.77, 0.94), velvet, 0.43)
+    let mask = stain * 0.58 + detail.r * 0.35 + runs * 0.26 + detail.b * 0.076 + 0.052 + grain * 0.63
+    let solid = smoothstep(0.08, 0.52, m)
+    var loss = smoothstep(0.77, 1.08, mask + solid * 0.078)
+    var relief = grain * 0.002 + detail.r * 0.0014 + loss * 0.00085 - seam * 0.002
+    if pavement:
+      let edge = abs(pos.x)
+      let banks = 1.0 - smoothstep(0.21, 1.23, min(edge, abs(edge - 3.86)))
+      let margin = (texture(bank, q / vec2(8.5, 108.0) + 0.5).r - 0.5) * 1.244
+      let rim = 1.0 - smoothstep(0.015, 0.35, abs(margin))
+      let growth = smoothstep(0.623, 0.851, stain * 0.57 + detail.r * 0.46 + grain * 0.69 + banks * 0.29 +
+        rim * 0.31)
+      let ground = mix(green, texture(litter, q * 0.364).rgb, smoothstep(0.7, 0.95, stain) * 0.47)
+      let pool = smoothstep(-0.022, 0.091, margin)
+      base = mix(base * 1.27 * (0.57 + detail.r), ground, growth * (1.0 - pool * 0.81)) * (1.0 - seam * 0.81)
+      relief = (relief + growth * 0.006 + dot(base, vec3(0.3, 0.62, 0.08)) * 0.006 - seam * 0.009) * (1.0 -
+        pool * 0.7)
+      r = 0.9
+    else:
+      var corrosion = clamp(0.07 + solid * 0.84 + step(2.8, pos.y) * 0.26, 0.0, 0.89)
+      var faded = pow(max(vec3(0.001), mix(base, vec3(dot(base, vec3(0.26, 0.6, 0.14))), 0.43)),
+        vec3(0.84)) * vec3(0.89, 0.93, 0.887)
+      if finish == 4:
+        loss = loss * (0.47)
+        corrosion = 0.3
+        faded = faded * (1.14)
+      let oxide = texture(rust, q * vec2(0.445, 0.42)).rgb
+      let scale = mix(vec3(0.115, 0.124, 0.103) * (grain * 4.0 + 0.5), oxide, corrosion)
+      let worn = mix(faded, scale, loss * 0.94) * clamp(0.89 + grain * 0.22 + detail.r * 0.26 -
+        smoothstep(0.47, 0.99, mask) * 0.35 - seam * 0.25, 0.14, 1.05)
+      let growth = smoothstep(0.92, 1.21, mask + (1.0 - smoothstep(0.05, 0.89, abs(pos.y))) * 0.348 +
+        step(0.68, dir.y) * 0.141)
+      var finishColor = mix(worn, green, growth * 0.94)
+      if pos.y < -1.07 and abs(abs(pos.x) - 6.3) < 2.05:
+        let gauge = abs(abs(pos.x) - 5.99)
+        let rail = abs(gauge - 0.5675) < 0.083 and pos.y > -1.27
+        finishColor = (if rail: mix(vec3(0.37, 0.12, 0.04), oxide, 0.48) else: mix(base * vec3(1.47, 1.34,
+          1.14), green, 0.72 * smoothstep(0.54, 0.87, detail.r * 0.66 + stain * 0.41 + grain * 0.22)))
+      base = finishColor
+      r = clamp(0.66 + detail.r * 0.27 - solid * 0.14, 0.47, 1.0)
+    m = m * (0.24 * (1.0 - loss))
+    let dx = dFdx(pos)
+    let dy = dFdy(pos)
+    let rx = cross(dy, n)
+    let ry = cross(n, dx)
+    let det = dot(dx, rx)
+    n = normalize(n - sign(det) * (rx * dFdx(relief) + ry * dFdy(relief)) / max(abs(det), 0.000001))
+
+  func visibility(n: Vec3): float32 =
+    let p = pos + n * 0.008 + sun * 0.002873
+    let shadow = (lightVP * vec4(p, 1.0)).xyz * 0.5 + 0.5
+    var v = 1.0
+    if all(lessThan(abs(shadow - 0.5), vec3(0.5))):
+      var angle = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))
+      let radius = 1.58 / vec2(textureSize(sunDepth, 0))
+      v = 0.0
+      for i in 0 ..< 5:
+        let offset = radius * sqrt((float32(i) + 0.5) / 5.0) * vec2(cos(angle), sin(angle))
+        v = v + (0.2 * texture(sunDepth, shadow + vec3(offset, 0.0)))
+        angle = angle + (2.3999632)
+    if mode != 1 and offset.x == 0.0:
+      let a = (vec3(-7.42, -0.37, nose - 240.0) - pos) / sun
+      let b = (vec3(-4.56, 2.72, nose) - pos) / sun
+      let l = min(a, b)
+      let h = max(a, b)
+      v = v * (1.0 - smoothstep(0.0, 0.138, min(h.x, min(h.y, h.z)) - max(0.0, max(l.x, max(l.y, l.z)))))
+    return v
+
+  proc fragment(
+    mode: Uniform[int],
+    eye: Uniform[Vec3],
+    sun: Uniform[Vec3],
+    lightVP: Uniform[Mat4],
+    invVP: Uniform[Mat4],
+    panorama: Uniform[Sampler2D],
+    sunDepth: Uniform[Sampler2DShadow],
+    time: Uniform[float32],
+    transit: Uniform[Vec4],
+    motionTime: Uniform[float32],
+    pos: Vec3,
+    geom: Vec3,
+    st: Vec2,
+    paint: Vec4,
+    rgb: var Vec4,
+    probes: Uniform[Sampler3D],
+    environment: Uniform[SamplerCube],
+    capturing: Uniform[bool],
+    albedo: Uniform[Sampler2D],
+    normalMap: Uniform[Sampler2D],
+    aggregate: Uniform[Sampler2D],
+    scuffs: Uniform[Sampler2D],
+    erosion: Uniform[Sampler2D],
+    moss: Uniform[Sampler2D],
+    rust: Uniform[Sampler2D],
+    litter: Uniform[Sampler2D],
+    bank: Uniform[Sampler2D],
+    windowLight: Uniform[Sampler2D],
+    orm: Uniform[Sampler2D],
+    litWindows: Uniform[bool],
+    hasOrm: Uniform[bool],
+    tint: Uniform[Vec3],
+    emission: Uniform[Vec3],
+    offset: Uniform[Vec3],
+    roughness: Uniform[float32],
+    metal: Uniform[float32],
+    opacity: Uniform[float32],
+    cutoff: Uniform[float32],
+    strength: Uniform[float32],
+    ao: Uniform[float32],
+    nose: Uniform[float32],
+    textured: Uniform[bool],
+    packedRoughness: Uniform[bool],
+    emissionMap: Uniform[bool],
+    paintGlow: Uniform[bool],
+    organic: Uniform[bool],
+    finish: Uniform[int],
+  ) =
+    let texel = (if textured: texture(albedo, st) else: vec4(1.0))
+    if texel.a < cutoff:
+      discardFragment()
+    var n = normalize((if gl_FrontFacing: geom else: -geom))
+    if strength != 0.0:
+      n = slopeNormal(n, (texture(normalMap, st).rg * 2.0 - 1.0) * strength)
+    var base = tint * paint.rgb * texel.rgb
+    var r = (if finish == 1: st.x else: roughness * ((if packedRoughness: texel.a else: 1.0)))
+    var m = (if finish == 1: st.y else: metal)
+    if hasOrm:
+      let rm = texture(orm, st).gb
+      r = r * (rm.x)
+      m = m * (rm.y)
+    let tile = finish == 2 or finish == 3
+    if tile:
+      paving(base, r, n)
+    patina(base, r, m, n, tile)
+    let view = normalize(eye - pos)
+    let halfV = normalize(view + sun)
+    let nl = dot(n, sun)
+    let nv = max(0.001, dot(n, view))
+    let nh = max(dot(n, halfV), 0.0)
+    r = clamp(r, 0.065, 1.0)
+    let a2 = r * r * r * r
+    let d = nh * nh * (a2 - 1.0) + 1.0
+    let g = 0.5 / max(0.00001, max(nl, 0.0) * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 -
+      a2) + a2))
+    let f0 = mix(vec3(0.04), base, m)
+    let fresnel = pow(clamp(1.0 - dot(view, halfV), 0.0, 1.0), 5.0)
+    let f = f0 + (1.0 - f0) * fresnel
+    let diffuse = base * (1.0 - m)
+    var direct = (diffuse * 0.96 * (1.0 - fresnel) + f * g * a2 / max(d * d, 0.0000001)) * max(nl, 0.0) / PI()
+    let ambient = irradiance(n)
+    # Split-sum environment BRDF and multiple scattering compensation.
+    let k = vec4(-1.0, -0.0275, -0.572, 0.022) * r + vec4(1.0, 0.0425, 1.04, -0.04)
+    let ab = vec2(-1.04, 1.04) * (min(k.x * k.x, exp2(-9.28 * nv)) * k.x + k.y) + k.zw
+    let single = f0 * ab.x + ab.y
+    let missing = 1.0 - ab.x - ab.y
+    let avg = f0 + (1.0 - f0) / 21.0
+    let multi = single * avg * missing / (1.0 - avg * missing)
+    let dielectric = (0.04 * ab.x + ab.y) / (1.0 - (0.04 + 0.96 / 21.0) * missing)
+    var bounce = ambient * (diffuse * (1.0 - dielectric) + multi) * ((if mode == 1: 1.28 else: 1.0))
+    if not capturing:
+      let refl = normalize(mix(reflect(-view, n), n, a2))
+      bounce = bounce + (textureLod(environment, refl, 5.0 * r * (2.0 - r)).rgb * single * 0.88)
+    if finish >= 5:
+      let thickness = (if finish == 6: 1.04 - 0.51 * smoothstep(0.04, 0.45, texel.g) + 4.0 * (1.0 -
+        smoothstep(-0.005, 0.04, texel.g - texel.r)) else: (if finish == 7: st.x else: mix(1.25, 0.4,
+        fract(st.y * 2.0))))
+      let tau = vec3(0.82, 0.73, 1.95) * thickness
+      let trans = mix(base, sqrt(base), 0.54) * exp(-tau)
+      let phase = 0.7296 * pow(max(0.01, 1.2704 + 1.04 * dot(view, sun)), -1.5)
+      direct = direct + (trans * exp(-tau * 0.42 * (1.0 - abs(nl))) * max(0.0, (0.24 - nl) / 1.24) * (0.63 +
+        0.33 * phase) / PI())
+      bounce = bounce + (irradiance(-n) * trans * 0.46)
+    let power = (if mode == 1: vec3(9.6, 9.26, 8.12) else: vec3(15.8, 9.18, 4.77))
+    direct = direct * (power * visibility(n))
+    var glow = emission * paint.a * ((if paintGlow: base else: (if litWindows: texture(windowLight,
+      st).rgb else: (if emissionMap: texel.rgb else: vec3(1.0)))))
+    bounce = bounce * (mix(1.0, texel.a, ao))
+    var color = direct + bounce
+    if transit.x >= 0.0:
+      let t = transit.x
+      let corona = transit.z
+      let delay = clamp((pos.z - transit.w) * 0.021, -0.53, 0.61)
+      let loss = smoothstep(0.52, 0.596, t - delay) * (1.0 - smoothstep(12.53, 12.63, t + delay * 0.78))
+      let alive = step(1.5, mod(floor(pos.z * 0.25), 3.0))
+      let bulb = step(3.14, pos.y) * step(pos.y, 3.25)
+      let electrical = mix(vec3(1.0), vec3(0.061, 0.118, 0.18), loss)
+      glow = glow * (electrical * mix(vec3(1.0), mix(vec3(0.045), vec3(1.1, 2.77, 3.21), alive * corona),
+        loss * bulb))
+      let night = smoothstep(0.46, 1.0, t - delay) * (1.0 - smoothstep(12.25, 12.71, t + delay * 0.46))
+      let surge = exp(-9.0 * abs(t - 2.26 - delay * 0.75)) + 0.84 * exp(-7.0 * abs(t - 12.25 - delay * 0.39))
+      let phase = sin(motionTime * 3.04 + pos.z * 0.23)
+      var shade = bounce * vec3(0.036, 0.119, 0.211) * (0.53 + corona * 0.62)
+      shade = shade + (direct * (vec3(0.26, 0.088, 0.028) * corona * (1.0 + 0.071 * phase) + vec3(0.012,
+        0.035, 0.058)))
+      var lamp = vec3(sign(pos.x) * 2.97, 3.2, floor((pos.z - 4.0) / 12.0) * 12.0 + 10.0) - pos
+      lamp.z = sign(lamp.z) * max(0.0, abs(lamp.z) - 1.28)
+      shade = shade + (vec3(0.057, 0.238, 0.385) * max(0.0, dot(n, normalize(lamp + 0.0001))) * base *
+        corona / (1.0 + dot(lamp, lamp) * 0.15))
+      color = mix(color, shade, night) + surge * (direct * vec3(1.4, 0.96, 0.72) + base * vec3(0.63, 0.45, 0.26))
+    let haze = (if mode == 1: vec3(0.255, 0.529, 0.83) else: mix(vec3(0.65, 0.556, 0.46), vec3(0.037, 0.082,
+      0.106), transit.y))
+    let fog = ((if mode == 1: 0.0079 else: 0.0076 + 0.003 * transit.y)) / gl_FragCoord.w
+    rgb = vec4(mix(haze, color + glow, exp(-fog * fog)), opacity *
+      ((if packedRoughness or ao > 0.0: 1.0 else: texel.a)))
+
+shader stationDepth:
+  include geometry
+
+  proc fragment(
+    albedo: Uniform[Sampler2D],
+    cutoff: Uniform[float32],
+    st: Vec2,
+  ) =
+    if cutoff > 0.0 and texture(albedo, st).a < cutoff:
+      discardFragment()
+
+# The eclipse, gravitational lensing and orbiting disc from singularity.ts.
+shader stationSky:
+  include fullscreen
+  include lighting
+
+  func cloud(initialP: Vec2): float32 =
+    var p = initialP
+    var v = 0.0
+    for i in 0 ..< 6:
+      v = v + (texture(eddies, p / 256.0).r * exp2(-0.8 * float32(i)))
+      p = mat2(1.73, -1.27, 1.27, 1.73) * p + vec2(4.7, 3.2)
+    return v * 0.457
+
+  func stars(p: Vec2): Vec3 =
+    let s = textureLod(eddies, (mod(floor(p), 256.0) + 0.5) / 256.0, 0.0)
+    let d = fract(p) - 0.14 - s.xy * 0.72
+    let mag = pow(s.z, 26.0) * exp(-116.0 * dot(d, d))
+    return mix(vec3(0.33, 0.66, 1.0), vec3(1.0, 0.74, 0.57), s.w) * (mag * 2.6)
+
+  func plasma(r: float32, phi: float32, t: float32, strength: float32): Vec3 =
+    let inner = smoothstep(1.42, 1.84, r)
+    let outer = exp(-0.43 * max(0.0, r - 2.18)) * (1.0 - smoothstep(7.0, 11.0, r))
+    let orbit = phi - t * 3.8 * pow(max(r, 1.35), -1.29)
+    let p = vec2(cos(orbit), sin(orbit))
+    let jitter = textureLod(eddies, (p * r * 1.42 + 9.0) / 256.0, 0.0).r - 0.5
+    let band = log(max(1.0, r)) + jitter * 0.042
+    let f = vec2(band * 69.0, p.x * 4.0 + p.y * 3.0)
+    let gas = 0.5 * textureLod(eddies, f / 256.0, 0.0).r + 0.3 * textureLod(eddies, (f * 3.3 + vec2(0.0, t *
+      0.38)) / 256.0, 0.0).g + 0.2 * textureLod(eddies, f * 8.7 / 256.0, 0.0).b
+    let edge = 0.67 + 2.4 * exp(-2.6 * abs(r - 1.86))
+    let e = inner * outer * edge * strength * (0.27 + gas * gas * 3.7)
+    return mix(vec3(1.0, 0.158, 0.024), vec3(1.0, 0.74, 0.4), smoothstep(0.25, 3.9, e)) * e
+
+  func eclipseSky(ray: Vec3): Vec3 =
+    let t = motionTime
+    let size = transit.z
+    let center = normalize(sun + vec3(0.041, 0.061, 0.03) * size)
+    let east = normalize(cross(center, vec3(0, 1, 0)))
+    let up = cross(east, center)
+    let side = dot(ray, center)
+    let v = vec2(dot(east, ray), dot(up, ray))
+    let dist = length(v)
+    let radius = size * 0.136
+    let bend = smoothstep(0.0, 0.8, side) * radius * radius / max(0.0001, dist * dist)
+    let bent = normalize(ray - (east * v.x + up * v.y) * bend)
+    let ang = vec2(atan2(bent.z, bent.x), asin(clamp(bent.y, -1.0, 1.0)))
+    let haze = cloud(ang * vec2(4.0, 7.0) + vec2(t * 0.024, 0.0))
+    let wisps = cloud(ang * vec2(11.0, 24.0) + haze * 2.0)
+    var cold = mix(vec3(0.044, 0.129, 0.176), vec3(0.001, 0.004, 0.019), smoothstep(-0.14, 0.56, ray.y))
+    cold = cold * (0.62 + haze * 0.92)
+    cold = cold + (vec3(0.017, 0.116, 0.173) * smoothstep(0.43, 0.76, haze * 0.56 + wisps * 0.44))
+    cold = cold + ((stars(ang * 114.0) + stars(ang * 232.0) * 0.44) * smoothstep(0.07, 0.37, ray.y))
+    cold = cold * (0.34 + size * 0.66)
+    if side <= 0.0 or size <= 0.003:
+      return cold
+    let p = mat2(0.985, -0.173, 0.173, 0.985) * v / max(radius, 0.0001)
+    let d = max(0.001, length(p))
+    let rim = abs(d - 1.0)
+    let eastGlow = 0.93 - clamp(p.x * 0.51, -1.0, 1.0) * 0.48
+    let cloudLight = 0.35 + wisps * 0.95 + haze * 0.45
+    let fire = vec3(1.0, 0.292, 0.058)
+    var color = cold + fire * cloudLight * (exp(-rim * 1.91) * 0.35 + exp(-d * 0.6) * 0.095)
+    color = color + (vec3(1.0, 0.45, 0.138) * 0.128 * exp(-abs(p.y) * 4.6 - abs(p.x) * 0.21))
+    var imagePos = p * (1.0 - 1.0 / (d * d))
+    imagePos.y = imagePos.y * ((if p.y > 0.0: 5.3 else: 13.0))
+    let phi = atan2(abs(imagePos.y), imagePos.x)
+    color = color + (plasma(length(imagePos), phi, t, eastGlow * ((if p.y > 0.0: 1.21 else: 0.42))) *
+      smoothstep(1.0, 1.04, d))
+    color = color * (smoothstep(0.986, 1.009, d))
+    let flare = textureLod(eddies, p * 0.054 + vec2(0.024, 0.006) * t, 0.0).r
+    color = color + (vec3(1.0, 0.56, 0.227) * (0.52 + flare) * eastGlow * (exp(-rim * 166.0) * 8.4 +
+      exp(-rim * 24.0) * 0.87))
+    let front = vec2(p.x, (p.y + 0.015) * 8.7)
+    let dust = plasma(length(front), atan2(front.y, front.x), t, eastGlow * 1.97)
+    color = mix(color, color * exp(-dust.r * 0.82) + dust, 1.0 - smoothstep(-0.036, 0.022, p.y))
+    color = color + (fire * cloudLight * 0.077 * exp(-abs(p.y + 0.18) * 2.0) * smoothstep(0.8, 1.5, d))
+    let pulse = transit.x - 2.05
+    color = color + (fire * exp(-abs(dist - pulse * 0.85) * 54.0 - max(0.0, pulse) * 2.0) * 2.3)
+    return mix(cold, color, smoothstep(0.0, 0.59, side))
+
+  proc fragment(
+    mode: Uniform[int],
+    eye: Uniform[Vec3],
+    sun: Uniform[Vec3],
+    lightVP: Uniform[Mat4],
+    invVP: Uniform[Mat4],
+    panorama: Uniform[Sampler2D],
+    sunDepth: Uniform[Sampler2DShadow],
+    time: Uniform[float32],
+    transit: Uniform[Vec4],
+    motionTime: Uniform[float32],
+    uv: Vec2,
+    rgb: var Vec4,
+    eddies: Uniform[Sampler2D],
+  ) =
+    let ray = normalize(worldAt(uv, 0.5) - eye)
+    var c = sky(ray)
+    if transit.y > 0.0:
+      c = mix(c, eclipseSky(ray), transit.y)
+    rgb = vec4(c, 1.0)
+
+# Depth-dependent film, bloom and shafts of sunlight from optics.ts.
+shader stationFilm:
+  include fullscreen
+  include lighting
+  include contacts
+
+  func filmic(inputColor: Vec3): Vec3 =
+    var x = max(inputColor - 0.004, vec3(0.0))
+    let y = dot(x, vec3(0.24, 0.68, 0.08))
+    x = mix(x, vec3(y), smoothstep(1.0, 4.0, y) * 0.09)
+    return clamp(x * (x * 2.46 + 0.04) / (x * (x * 2.43 + 0.76) + 0.147), 0.0, 1.0)
+
+  func sunlight(u: Vec2): Vec3 =
+    let h = vp * vec4(eye + sun, 1.0)
+    let center = h.xy / h.w * 0.5 + 0.5
+    if h.w < 0.01 or max(abs(center.x - 0.5), abs(center.y - 0.5)) > 0.49:
+      return vec3(0.0)
+    var amount = 0.0
+    for i in 0 ..< 5:
+      let t = float32(i) * 1.257
+      amount = amount + (step(0.999999, depthAt(center + 0.004 * vec2(cos(t), sin(t)))) * 0.2)
+    let size = vec2(textureSize(frame, 0))
+    let r = (u - center) * vec2(size.x / size.y, 1.0)
+    let l = length(r)
+    let star = pow(abs(cos(atan2(r.y, r.x) * 5.0 + 0.325)), 68.0) * exp(-l * 47.0)
+    let halo = vec3(1.0, 0.462, 0.104) * (exp(-l * 4.9) * 0.128 + exp(-l * 24.0) * 0.52) + vec3(1.0, 0.77,
+      0.47) * star * 3.4
+    return halo * amount
+
+  proc fragment(
+    mode: Uniform[int],
+    eye: Uniform[Vec3],
+    sun: Uniform[Vec3],
+    lightVP: Uniform[Mat4],
+    invVP: Uniform[Mat4],
+    panorama: Uniform[Sampler2D],
+    sunDepth: Uniform[Sampler2DShadow],
+    time: Uniform[float32],
+    transit: Uniform[Vec4],
+    motionTime: Uniform[float32],
+    uv: Vec2,
+    rgb: var Vec4,
+    frame: Uniform[Sampler2D],
+    depthMap: Uniform[Sampler2D],
+    vp: Uniform[Mat4],
+    occlusion: Uniform[Sampler2D],
+    blur0: Uniform[Sampler2D],
+    blur1: Uniform[Sampler2D],
+    blur2: Uniform[Sampler2D],
+    blur3: Uniform[Sampler2D],
+    blur4: Uniform[Sampler2D],
+    crossing: Uniform[bool],
+  ) =
+    let lens = uv * 2.0 - 1.0
+    let r2 = dot(lens, lens)
+    var u = lens * (0.935 + r2 * 0.032) * 0.5 + 0.5
+    var ca = (u * 2.0 - 1.0) * r2 * 0.00037
+    var pulse = 0.0
+    if transit.x > 0.0:
+      let age = transit.x - ((if transit.x > 8.05: 12.25 else: 2.05))
+      let proj = vp * vec4(eye + sun, 1.0)
+      let source = (if proj.w > 0.04: clamp(proj.xy / proj.w * 0.5 + 0.5, vec2(-0.3), vec2(1.3)) else: vec2(0.5))
+      let radial = u - source
+      let size = vec2(textureSize(frame, 0))
+      let r = length(radial * vec2(size.x / size.y, 1.0))
+      pulse = smoothstep(-0.16, 0.012, age) * exp(-6.8 * max(0.0, age))
+      let shell = exp(-abs((r - age * 2.76) * 11.0)) * smoothstep(-0.04, 0.06, age) * (1.0 - smoothstep(0.27,
+        0.82, age))
+      u = u + (radial * shell * 0.024 + lens * (pulse * 0.011 - transit.z * 0.008))
+      ca = ca + (radial * shell * 0.008 + lens * pulse * 0.003)
+    let p = surfaceAt(u)
+    let ray = normalize(p - eye)
+    let d = length(p - eye)
+    let jitter = noise(gl_FragCoord.xy)
+    var c = vec3(textureLod(frame, u + ca, 0.0).r, textureLod(frame, u, 0.0).g, textureLod(frame, u - ca, 0.0).b)
+    if mode != 1:
+      c = contactColor(c, u, p)
+    let flare = texture(blur0, u).rgb * 0.25 + texture(blur1, u).rgb * 0.23 + texture(blur2, u).rgb * 0.22 +
+      texture(blur3, u).rgb * 0.3 + texture(blur4, u).rgb * 0.35
+    let center = normalize(sun + vec3(0.041, 0.061, 0.03) * transit.z)
+    let mask = transit.y * (1.0 - smoothstep(0.099, 0.143, length(ray - center) / max(0.001, transit.z)))
+    var lit = 0.0
+    let len = min(39.0, d)
+    for i in 0 ..< 20:
+      lit = lit + (shadeAt(eye + ray * ((float32(i) + jitter) * len / 20.0)))
+    let phase = 1.0 / (0.056 + max(0.0, 1.0 - dot(ray, sun)))
+    var beam = ((if mode == 1: vec3(0.94, 0.98, 0.89) * 0.82 else: vec3(1.0, 0.557, 0.187))) * lit * 0.05 *
+      len * (0.00052 + phase * 0.0004)
+    beam = beam * (mix(vec3(1.0), vec3(0.42, 0.17, 0.074) * transit.z, transit.y))
+    c = c + ((1.0 - mask * 0.94) * (flare * ((if mode == 1: 0.063 else: 0.105 + 0.046 * transit.y)) + beam))
+    c = c + ((1.0 - transit.y) * sunlight(u) * ((if mode == 1: vec3(0.71, 1.26, 2.1) else: vec3(1.0))) +
+      vec3(0.19, 0.154, 0.102) * pulse)
+    c = c * (1.0 - ((if mode == 1: 0.109 else: 0.204)) * r2)
+    var tone = filmic(c * ((if mode == 1: 1.15 else: 1.08)))
+    let luma = dot(tone, vec3(0.23, 0.69, 0.08))
+    tone = mix(vec3(luma), tone, (if mode == 1: 1.086 else: 0.868))
+    if mode == 1:
+      tone = tone * (mix(vec3(0.78, 0.996, 1.17), vec3(1.014, 1.005, 0.978), smoothstep(0.03, 0.55, luma)))
+    tone = tone + (((if mode == 1: vec3(0.0075, 0.018, 0.025) else: vec3(0.0015, 0.006, 0.012))) * (1.0 -
+      smoothstep(0.0, 0.32, luma)))
+    tone = max(vec3(0.0), tone)
+    let encoded = mix(12.92 * tone, 1.055 * pow(tone, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), tone))
+    let grain = noise(gl_FragCoord.xy + fract(time * 13.0) * 243.0) - 0.5
+    let depth = (if mode == 1: textureLod(frame, u, 0.0).a else: max(1.0, (vp * vec4(p, 1.0)).w))
+    rgb = vec4(((if crossing: tone else: encoded)) + grain * (((if mode == 1: 0.016 else: 0.025)) - luma *
+      0.012), (if crossing: depth else: 1.0))
+
+# Reproject the nearest surface and clip history in bounded YCoCg.
+shader stationTemporal:
+  include fullscreen
+  include lighting
+
+  func packColor(initialC: Vec3): Vec3 =
+    var c = initialC
+    c = c / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722)))
+    let t = (c.r + c.b) * 0.5
+    return vec3((c.g + t) * 0.5, c.r - c.b, c.g - t)
+
+  func unpackColor(v: Vec3): Vec3 =
+    let t = v.x - 0.5 * v.z
+    let c = max(vec3(t + 0.5 * v.y, t + v.z, t - 0.5 * v.y), vec3(0.0))
+    return c / max(0.001, 1.0 - dot(c, vec3(0.2126, 0.7152, 0.0722)))
+
+  # Five bilinear samples preserve signs during subpixel movement.
+  func sampleHistory(past: Vec2, size: Vec2): Vec3 =
+    let pos = vec2(past.x, 1.0 - past.y) * size
+    let base = floor(pos - 0.5) + 0.5
+    let f = pos - base
+    let f2 = f * f
+    let f3 = f2 * f
+    let a = f2 - 0.5 * (f3 + f)
+    let b = 1.0 + 1.5 * f3 - 2.5 * f2
+    let d = 0.5 * (f3 - f)
+    let mid = 1.0 - a - d
+    var l = (base - 1.0) / size
+    var r = (base + 2.0) / size
+    var m = (base + (mid - b) / mid) / size
+    l.y = 1.0 - l.y
+    r.y = 1.0 - r.y
+    m.y = 1.0 - m.y
+    let sum = textureLod(history, m, 0.0).rgb * (mid.x * mid.y) + textureLod(history, vec2(l.x, m.y),
+      0.0).rgb * (a.x * mid.y) + textureLod(history, vec2(r.x, m.y), 0.0).rgb * (d.x * mid.y) +
+      textureLod(history, vec2(m.x, l.y), 0.0).rgb * (mid.x * a.y) + textureLod(history, vec2(m.x, r.y),
+      0.0).rgb * (mid.x * d.y)
+    return max(vec3(0.0), sum / (mid.x + mid.y - mid.x * mid.y))
+
+  proc fragment(
+    mode: Uniform[int],
+    eye: Uniform[Vec3],
+    sun: Uniform[Vec3],
+    lightVP: Uniform[Mat4],
+    invVP: Uniform[Mat4],
+    panorama: Uniform[Sampler2D],
+    sunDepth: Uniform[Sampler2DShadow],
+    time: Uniform[float32],
+    transit: Uniform[Vec4],
+    motionTime: Uniform[float32],
+    uv: Vec2,
+    rgb: var Vec4,
+    frame: Uniform[Sampler2D],
+    history: Uniform[Sampler2D],
+    depthMap: Uniform[Sampler2D],
+    previousVP: Uniform[Mat4],
+    jitter: Uniform[Vec2],
+    reset: Uniform[bool],
+  ) =
+    let size = textureSize(frame, 0)
+    let center = ivec2(gl_FragCoord.xy)
+    let current = texelFetch(frame, center, 0).rgb
+    rgb = vec4(current, 1.0)
+    if reset:
+      return
+    var sum = vec3(0.0)
+    var sq = vec3(0.0)
+    var nearest = center
+    var best = 2.0
+    for j in -1 .. 1:
+      for i in -1 .. 1:
+        let c = clamp(center + ivec2(i, j), ivec2(0), size - 1)
+        let col = packColor(texelFetch(frame, c, 0).rgb)
+        sum = sum + (col)
+        sq = sq + (col * col)
+        let d = texelFetch(depthMap, c, 0).r
+        if d < best:
+          nearest = c
+          best = d
+    let u = (vec2(nearest) + 0.5) / vec2(size)
+    let prev = previousVP * vec4(worldAt(u, best), 1.0)
+    if prev.w < 0.01:
+      return
+    let motion = u - jitter - prev.xy / prev.w * 0.5 - 0.5
+    let past = uv - motion
+    if any(greaterThan(abs(past - 0.5), vec2(0.5))):
+      return
+    let mean = sum / 9.0
+    let span = 1.25 * sqrt(max(vec3(0.0), sq / 9.0 - mean * mean))
+    let hist = clamp(packColor(sampleHistory(past, vec2(size))), mean - span, mean + span)
+    let alpha = mix(0.08, 0.22, clamp(length(motion * vec2(size)) * 0.25, 0.0, 1.0))
+    rgb = vec4(unpackColor(mix(hist, packColor(current), alpha)), 1.0)
+
+shader stationBlur:
+  include fullscreen
+
+  func tap(stepUV: Vec2): Vec3 =
+    let c = textureLod(source, uv + stepUV, 0.0).rgb
+    return (if first: max(min(c, vec3(9.0)) - 0.69, vec3(0.0)) else: c)
+
+  proc fragment(
+    uv: Vec2,
+    rgb: var Vec4,
+    source: Uniform[Sampler2D],
+    first: Uniform[bool],
+  ) =
+    let pixel = 1.0 / vec2(textureSize(source, 0))
+    var sum = tap(vec2(0.0)) * 4.0
+    for ix in 0 ..< 2:
+      for iy in 0 ..< 2:
+        let x = ix * 2 - 1
+        let y = iy * 2 - 1
+        let offset = vec2(x, y) * pixel
+        sum = sum + (2.0 * tap(offset * 0.95) + tap(offset * 2.16))
+    rgb = vec4(sum / 16.0, 1.0)
+
+# Integrate the specular environment for each lighting condition.
+shader stationPrefilter:
+  include fullscreen
+
+  proc fragment(
+    uv: Vec2,
+    rgb: var Vec4,
+    environment: Uniform[SamplerCube],
+    invVP: Uniform[Mat4],
+    roughness: Uniform[float32],
+  ) =
+    let h = invVP * vec4(uv * 2.0 - 1.0, 0.0, 1.0)
+    let n = normalize(h.xyz)
+    if roughness == 0.0:
+      rgb = textureLod(environment, n, 0.0)
+      return
+    let tangent = normalize(cross((if abs(n.z) < 0.999: vec3(0, 0, 1) else: vec3(1, 0, 0)), n))
+    let bitangent = cross(n, tangent)
+    let a2 = pow(roughness, 4.0)
+    let size = float32(textureSize(environment, 0).x)
+    let bias = log2(size) + 0.5 * log2(6.0 / (float32(128) * a2)) + 0.5
+    var sum = vec3(0.0)
+    var weight = 0.0
+    for i in 0 ..< 128:
+      let t = (float32(i) + 0.5) / float32(128)
+      let phi = float32(i) * 2.39996323
+      let cos2 = (1.0 - t) / (1.0 - t + a2 * t)
+      let nl = 2.0 * cos2 - 1.0
+      if nl <= 0.0:
+        break
+      let l = nl * n + sqrt(max(0.0, 1.0 - nl * nl)) * (tangent * cos(phi) + bitangent * sin(phi))
+      let lod = bias + log2(1.0 + (a2 - 1.0) * cos2)
+      sum = sum + (textureLod(environment, l, lod).rgb * nl)
+      weight = weight + (nl)
+    rgb = vec4(sum / weight, 1.0)
+
+# Reflection, refraction and caustics from water.ts, ripples.ts and ssr.ts.
+shader stationWater:
+  include fullscreen
+  include lighting
+  include contacts
+
+  func gap(st: Vec2, w: float32): float32 =
+    let nearPlane = 0.045
+    let farPlane = 420.0
+    let d = depthAt(st)
+    return w - (nearPlane * farPlane) / (farPlane - d * (farPlane - nearPlane))
+
+  # March in clip space. Clip W is the linear view depth.
+  func traceWater(hit: Vec3, reflected: Vec3): Vec3 =
+    let origin = vp * vec4(hit, 1.0)
+    let dir = vp * vec4(reflected, 0.0)
+    var inFront = true
+    var last = 0.0
+    for i in 1 .. 40:
+      let j = float32(i)
+      let t = 0.018 + j * (0.042 + j * (0.011 + j * 0.00062))
+      let q = origin + t * dir
+      var st = q.xy / q.w * 0.5 + 0.5
+      if q.w <= 0.05 or any(greaterThan(abs(st - 0.5), vec2(0.5))):
+        break
+      let delta = gap(st, q.w)
+      if inFront and delta >= 0.0:
+        var lo = last
+        var hi = t
+        var residual = delta
+        for k in 0 ..< 5:
+          let mid = (lo + hi) * 0.5
+          let p = origin + mid * dir
+          let m = p.xy / p.w * 0.5 + 0.5
+          let d = gap(m, p.w)
+          if d >= 0.0:
+            hi = mid
+            st = m
+            residual = d
+          else:
+            lo = mid
+        let thickness = 0.04 + (origin.w + dir.w * hi) * 0.012
+        if residual < thickness:
+          let edge = min(st, 1.0 - st)
+          let fade = smoothstep(0.003, 0.054, min(edge.x, edge.y))
+          return vec3(st, fade * (1.0 - smoothstep(thickness * 0.24, thickness, residual)))
+      inFront = delta < 0.0
+      last = t
+    return vec3(0.0)
+
+  func ring(delta: Vec2, age: float32, speed: float32): Vec2 =
+    let r = length(delta)
+    let x = r - age * speed
+    let band = exp(-abs(x) * 11.0) + 0.44 * exp(-abs(x + 0.19) * 6.0)
+    return delta / max(0.014, r) * cos(x * 59.0) * band * smoothstep(0.0, 0.09, age) * (1.0 -
+      smoothstep(0.17, 1.68, age))
+
+  func waterSlope(p: Vec2, channel: bool): Vec2 =
+    let drift = vec2(0.028, -0.052) * time
+    let a = textureLod(waves, p * vec2(0.33, 0.51) + drift, 0.0).rg - 0.5
+    let b = textureLod(waves, p.yx * vec2(0.61, 0.38) - drift * 0.77, 0.0).gr - 0.5
+    let c = textureLod(waves, p * vec2(1.64, 2.1) + drift * 1.62, 0.0).rg - 0.5
+    var slope = (a * 0.047 + b * 0.031 + c * 0.015) * ((if channel: 1.0 else: 0.33))
+    let cell = floor(p * 0.48)
+    let seed = noise(cell)
+    let origin = (cell + 0.3 + vec2(seed, noise(cell + 16.0)) * 0.4) / 0.48
+    slope = slope + (ring(p - origin, mod(time + seed * 24.0, 4.8), 0.47) * 0.023)
+    if not channel:
+      for i in 0 ..< 6:
+        let age = time - steps[i].z
+        if age < 1.68:
+          slope = slope + (ring(p - steps[i].xy, age, 0.9) * 0.13)
+    return slope
+
+  proc water(initialBase: Vec3, u: Vec2, initialBottom: Vec3, ray: Vec3, viewDepth: var float32): Vec3 =
+    var base = initialBase
+    var bottom = initialBottom
+    let channel = bottom.y < -0.5
+    let level = (if channel: -0.5 else: 0.008)
+    if ray.y >= 0.0 or bottom.y >= level:
+      return base
+    let dist = (level - eye.y) / ray.y
+    let hit = eye + ray * dist
+    let p = hit.xz
+    var wet = 1.0
+    if channel:
+      let stairs = abs(p.x) < 0.96 and p.y < -12.0 and p.y > -19.5
+      if abs(p.x) > 8.35 or abs(p.y) > 177.0 or (abs(p.x) < 4.25 and abs(p.y) < 54.0 and not stairs):
+        return base
+    else:
+      if bottom.y < -0.014 or abs(p.x) > 4.25 or abs(p.y) > 54.0:
+        return base
+      wet = smoothstep(-0.018, 0.026, (textureLod(bank, p / vec2(8.5, 108.0) + 0.5, 0.0).r - 0.5) * 1.244)
+      if wet <= 0.0:
+        return base
+    viewDepth = max(1.0, (vp * vec4(hit, 1.0)).w)
+    let slope = waterSlope(p, channel) * (1.0 - 0.83 * smoothstep(6.0, 25.0, dist))
+    let n = normalize(vec3(slope.x, 1.0, slope.y))
+    let reflected = reflect(ray, n)
+    let trace = (if reflected.y > 0.0: traceWater(hit, reflected) else: vec3(0.0))
+    let mirror = mix(textureLod(environment, reflected, 0.95).rgb, textureLod(frame, trace.xy, 0.0).rgb, trace.z)
+    let fresnel = 0.024 + 0.957 * pow(1.0 - clamp(dot(n, -ray), 0.0, 1.0), 4.7)
+    let lit = shadeAt(hit + vec3(0.0, 0.019, 0.0))
+    var result: Vec3
+    if channel:
+      let refracted = refract(ray, n, 0.751)
+      let clip = vp * vec4(hit + refracted * (0.69 / max(-refracted.y, 0.3)), 1.0)
+      let bent = mix(u, clip.xy / clip.w * 0.5 + 0.5, 0.24) + slope * 0.116
+      let candidate = worldAt(bent, depthAt(bent))
+      if all(lessThan(abs(bent - 0.5), vec2(0.499))) and candidate.y < level and abs(candidate.x) <= 8.36:
+        bottom = candidate
+        base = contactColor(textureLod(frame, bent, 0.0).rgb, bent, surfaceAt(bent))
+      let depth = clamp(level - bottom.y, 0.0, 2.0)
+      let q = (bottom.xz + sun.xz * depth * 0.72) * 0.446
+      let drift = vec2(0.019, -0.031) * time
+      let a = textureLod(waves, q + drift, 0.0).b
+      let b = textureLod(waves, q.yx * 1.38 - drift * 0.81, 0.0).b
+      let shimmer = min(2.6, (a * b * 1.8 + (a + b) * 0.54) * 1.43) * shadeAt(bottom + vec3(0.0, 0.045,
+        0.0)) * smoothstep(0.0, 0.34, depth)
+      let bed = base * (0.93 + shimmer)
+      let transmit = exp(-vec3(0.66, 0.28, 0.19) * depth / max(-refracted.y, 0.3))
+      var scatter = mix(vec3(0.009, 0.153, 0.205), vec3(0.016, 0.47, 0.54), lit)
+      scatter = scatter * (mix(vec3(0.86, 1.17, 0.83), vec3(0.81, 0.82, 1.17), textureLod(erosion, p * 0.123,
+        0.0).r))
+      let color = bed * transmit + scatter * (1.0 - transmit) * (0.74 + shimmer * 0.49)
+      result = mix(color, mirror * vec3(0.88, 0.99, 1.04), min(0.94, 0.047 + fresnel * 0.86))
+    else:
+      result = mix(base, mix(base * vec3(0.53, 0.59, 0.61), mirror, min(0.96, 0.25 + fresnel * 0.95)), wet)
+    let spec = max(dot(reflected, sun), 0.0)
+    result = result + (vec3(1.0, 0.99, 0.91) * lit * wet * (pow(spec, 1860.0) * 17.0 + pow(spec, 140.0) * 0.67))
+    return mix(vec3(0.255, 0.529, 0.83), result, exp(-dist * dist * 0.000045))
+
+  proc fragment(
+    mode: Uniform[int],
+    eye: Uniform[Vec3],
+    sun: Uniform[Vec3],
+    lightVP: Uniform[Mat4],
+    invVP: Uniform[Mat4],
+    panorama: Uniform[Sampler2D],
+    sunDepth: Uniform[Sampler2DShadow],
+    time: Uniform[float32],
+    transit: Uniform[Vec4],
+    motionTime: Uniform[float32],
+    uv: Vec2,
+    rgb: var Vec4,
+    frame: Uniform[Sampler2D],
+    depthMap: Uniform[Sampler2D],
+    vp: Uniform[Mat4],
+    occlusion: Uniform[Sampler2D],
+    waves: Uniform[Sampler2D],
+    bank: Uniform[Sampler2D],
+    erosion: Uniform[Sampler2D],
+    environment: Uniform[SamplerCube],
+    steps: Uniform[array[6, Vec3]],
+  ) =
+    let p = surfaceAt(uv)
+    var c = contactColor(textureLod(frame, uv, 0.0).rgb, uv, p)
+    var viewDepth = max(1.0, (vp * vec4(p, 1.0)).w)
+    c = water(c, uv, p, normalize(p - eye), viewDepth)
+    rgb = vec4(c, viewDepth)
+
+# Half-resolution horizon-based contact shadows.
+shader stationOcclusion:
+  include fullscreen
+
+  func viewZ(texel: IVec2): float32 =
+    let nearPlane = 0.045
+    let farPlane = 420.0
+    let z = texelFetch(depthMap, clamp(texel, ivec2(0), textureSize(depthMap, 0) - 1), 0).r
+    return (nearPlane * farPlane) / (farPlane - z * (farPlane - nearPlane))
+
+  func delta(texel: IVec2, offset: Vec2, p: Vec3): Vec3 =
+    let z = viewZ(texel + ivec2(offset))
+    let q = uv + offset / vec2(textureSize(depthMap, 0))
+    return vec3((2.0 * q - 1.0) * projScale * z, -z) - p
+
+  proc fragment(
+    uv: Vec2,
+    rgb: var Vec4,
+    depthMap: Uniform[Sampler2D],
+    projScale: Uniform[Vec2],
+  ) =
+    let size = textureSize(depthMap, 0)
+    let texel = ivec2(uv * vec2(size))
+    let depth = viewZ(texel)
+    rgb = vec4(1.0, depth, 0.0, 1.0)
+    if depth > 40.0:
+      return
+    let p = vec3((2.0 * uv - 1.0) * projScale * depth, -depth)
+    let a = delta(texel, vec2(1, 0), p)
+    let b = -delta(texel, vec2(-1, 0), p)
+    let c = delta(texel, vec2(0, 1), p)
+    let d = -delta(texel, vec2(0, -1), p)
+    let normal = normalize(cross((if abs(a.z) < abs(b.z): a else: b), (if abs(c.z) < abs(d.z): c else: d)))
+    let angle = 6.283 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))
+    var dir = vec2(cos(angle), sin(angle))
+    let radius = min(128.0, 0.38 * float32(size.y) / depth) / 324.0
+    var occlusion = 0.0
+    for i in 0 ..< 18:
+      let t = float32(i) + 0.5
+      let v = delta(texel, round(dir * (1.5 + radius * t * t)), p)
+      let dist2 = dot(v, v)
+      let horizon = max(0.0, dot(normal, v) * inversesqrt(max(dist2, 1.0e-8)) - 0.075)
+      occlusion = occlusion + (horizon * max(0.0, 1.0 - dist2 * 3.0))
+      dir = mat2(-0.73737, 0.67549, -0.67549, -0.73737) * dir
+    rgb.x = clamp(1.0 - 0.128 * occlusion, 0.34, 1.0)
+
+# Depth-dependent transition between eras, from chronology.ts.
+shader stationCrossing:
+  include fullscreen
+
+  proc fragment(
+    uv: Vec2,
+    rgb: var Vec4,
+    present: Uniform[Sampler2D],
+    ruins: Uniform[Sampler2D],
+    erosion: Uniform[Sampler2D],
+    age: Uniform[float32],
+    time: Uniform[float32],
+  ) =
+    let a = texture(present, uv)
+    let b = texture(ruins, uv)
+    let u = (uv - 0.5) * vec2(1.78, 1.0)
+    let terrain = max(0.0, min(a.a, b.a))
+    let local = texture(erosion, u * 0.59 + time * vec2(0.04, 0.012)).r
+    let edge = texture(erosion, u * 2.8 - time * vec2(0.02, 0.1)).r
+    let span = 0.72 * exp(-terrain * 0.117) + length(u) * 0.18 + (local - 0.5) * 0.22 + (edge - 0.5) *
+      0.085 + 0.045
+    let x = mix(-0.28, 1.31, age) - span
+    let f = smoothstep(-0.145, 0.145, x)
+    let glow = exp(-16.0 * abs(x))
+    let rim = exp(-66.0 * abs(x))
+    let shift = (0.5 - uv) * (glow * 0.041 + rim * 0.018) * (local + 0.8)
+    var c = mix(texture(present, uv + shift).rgb, texture(ruins, uv - shift).rgb, f)
+    c.r = mix(c.r, a.r, glow * 0.43 * (1.0 - f))
+    c.b = mix(c.b, b.b, glow * 0.43 * f)
+    c = c + (vec3(1.0, 0.68, 0.27) * (glow * 0.41 + rim * 0.51) * (0.22 + edge * 0.8))
+    c = c + (vec3(0.055, 0.081, 0.093) * sin(age * 3.14159265) * (local + 0.65))
+    c = max(vec3(0.0), c)
+    rgb = vec4(mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)), 1.0)
+
+# A ticket is a 10 by 2 sheet. Curl and torsion vanish as it lands.
+shader stationTicket:
+  include quadCorners
+
+  func rot(a: float32): Mat2 =
+    let s = sin(a)
+    let c = cos(a)
+    return mat2(c, s, -s, c)
+
+  proc vertex(
+    seed: Vec4,
+    vp: Uniform[Mat4],
+    eye: Uniform[Vec3],
+    transit: Uniform[Vec4],
+    motionTime: Uniform[float32],
+    uv: var Vec2,
+    lighting: var Vec3,
+  ) =
+    let cell = gl_VertexID / 6
+    uv = (vec2(cell % 10, cell / 10) + corner(gl_VertexID % 6)) / vec2(10.0, 2.0)
+    let lag = clamp((seed.y - transit.w) * 0.021, -0.5, 0.64)
+    let t = motionTime - 0.86 - lag * 0.48 - seed.w * 2.16
+    let rise = smoothstep(0.0, 1.83 + seed.z * 1.7, t)
+    let fall = max(0.0, transit.x - 12.25 + lag * 0.37 + seed.z * 0.28)
+    let phase = seed.z * 161.0 + t * (0.45 + seed.w * 0.8)
+    var lift = max(0.0, rise * (0.36 + seed.z * 2.29 + sin(phase) * 0.175) - fall * fall * 2.98)
+    let free = rise * (1.0 - smoothstep(0.0, 0.96, fall))
+    let travel = min(t, 11.0) + sin(max(0.0, t - 11.0) * 0.18) / 0.18
+    var center = vec3(seed.x + free * (sin(phase) * 0.22 + cos(phase * 1.87) * 0.13), lift + 0.013, seed.y +
+      free * (cos(phase) * 0.54 - travel * 0.275))
+    let drift = motionTime - 5.12
+    if gl_InstanceID == 0:
+      let advance = min(drift, 6.0) + sin(max(0.0, drift - 6.0) * 0.24) / 0.24
+      center.x = seed.x + sin(drift * 1.08) * 0.286
+      center.y = 0.014 + max(0.0, (1.49 + sin(drift * 0.67) * 0.45) * smoothstep(0.0, 1.46, t) - fall *
+        fall * 2.98)
+      center.z = seed.y - advance * 0.117 - max(0.0, advance - 0.97) * 0.43
+      lift = center.y - 0.014
+    let fade = smoothstep(0.0, 0.53, t) * (1.0 - smoothstep(0.24, 1.16, fall)) * smoothstep(0.25, 0.69,
+      distance(eye, center))
+    let loose = smoothstep(0.0, 0.15, lift)
+    let curve = loose * (sin(phase * 3.0) * 0.34 + 0.21)
+    var p = vec3((uv - 0.5) * vec2(1.0, 0.5), 0.0)
+    p.z = curve * p.x * p.x + p.x * p.y * loose * 0.078
+    var n = vec3(-2.0 * curve * p.x, -0.078 * p.x * loose, 1.0)
+    var spin = rot(phase * 3.0 + seed.w * 7.0)
+    var roll = rot(-1.57 + loose * (1.37 + sin(phase * 1.81) * 1.23))
+    var yaw = rot(phase + seed.z * 32.0)
+    if gl_InstanceID == 0:
+      spin = rot(0.26 + drift * 0.55)
+      roll = rot(-1.57 + loose * (1.42 + sin(drift * 3.7) * 0.29))
+      yaw = rot(0.15 + drift * 0.53 + max(0.0, drift - 0.85) * 1.47)
+    p.xy = spin * p.xy
+    n.xy = spin * n.xy
+    p.yz = roll * p.yz
+    n.yz = roll * n.yz
+    p.xz = yaw * p.xz
+    n.xz = yaw * n.xz
+    let warm = pow(abs(dot(normalize(n), normalize(vec3(0.55, 0.29, -0.8)))), 2.0)
+    lighting = (vec3(0.145, 0.287, 0.364) + vec3(1.41, 0.51, 0.109) * warm * transit.z) * mix(0.4, 1.0, loose)
+    gl_Position = vp * vec4(center + p * (0.103 + seed.w * 0.088) * fade, 1.0)
+
+  proc fragment(
+    uv: Vec2,
+    lighting: Vec3,
+    ticket: Uniform[Sampler2D],
+    rgb: var Vec4,
+  ) =
+    var ink = texture(ticket, uv).rgb
+    if not gl_FrontFacing:
+      ink = vec3(0.26, 0.29, 0.3) * (0.59 + ink * 0.4)
+    rgb = vec4(ink * lighting, 1.0)
+
+# Expand the billboards in pixels after projecting each spark.
+shader stationEmbers:
+  include quadCorners
+
+  proc vertex(
+    seed: Vec4,
+    vp: Uniform[Mat4],
+    eye: Uniform[Vec3],
+    transit: Uniform[Vec4],
+    motionTime: Uniform[float32],
+    viewport: Uniform[Vec2],
+    uv: var Vec2,
+    bright: var float32,
+    slant: var float32,
+  ) =
+    uv = corner(gl_VertexID) - 0.5
+    let id = float32(gl_InstanceID)
+    let phase = id * 2.413
+    let air = smoothstep(3.9, 4.6, abs(seed.x))
+    let age = motionTime - 0.78 - seed.y * 3.42
+    let rush = smoothstep(10.93, 12.93, transit.x)
+    let k = smoothstep(0.0, 1.0, age * 0.19) + rush
+    let y = seed.y * (3.6 + air * 15.0) * k
+    let travel = min(motionTime, 11.0) + sin(max(0.0, motionTime - 11.0) * 0.18) / 0.18
+    let p = vec3(seed.x, y, seed.z) + k * vec3(sin(phase + age) * 0.43 + rush * 2.1, cos(phase + age *
+      0.81) * 0.26, sin(phase + age * 0.65) * 0.53 - travel * 0.232 - rush * 4.0)
+    let d = distance(p, eye)
+    let rhythm = 0.61 + sin(id * 0.98 + motionTime * 1.22) * 0.39
+    let b = transit.y * (1.0 - smoothstep(6.0, 23.0, d)) * smoothstep(0.21, 1.0, d) * smoothstep(0.02, 0.49, y)
+    bright = b * rhythm * rhythm * (1.14 + seed.y * 5.2)
+    slant = 1.0 - rush * 0.79
+    let size = clamp((seed.y * 37.0 + 7.0) / max(d, 0.2), 3.1, 26.0)
+    gl_Position = vp * vec4(p, 1.0)
+    gl_Position.xy = gl_Position.xy + (uv * size * 2.0 / viewport * gl_Position.w)
+
+  proc fragment(
+    uv: Vec2,
+    bright: float32,
+    slant: float32,
+    rgb: var Vec4,
+  ) =
+    let r = length(uv)
+    let a = length(uv * vec2(1.0, slant))
+    let core = 1.0 - smoothstep(0.011, 0.129, a)
+    let spark = vec3(1.0, 0.283, 0.038) * (exp(-8.0 * r) * 0.24 + core * 2.3)
+    rgb = vec4(spark, bright * (1.0 - smoothstep(0.33, 0.5, r)))

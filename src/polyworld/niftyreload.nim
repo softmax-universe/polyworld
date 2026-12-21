@@ -48,6 +48,29 @@ proc sameInitSources*(a, b: PackBundle): bool =
     if path != a.manifest.entry and source != b.scripts[path]: return false
   true
 
+proc shaderModule(source: string): bool =
+  ## A dedicated shader module cannot change CPU definitions or setup code.
+  var depth = 0
+  var header = false
+  for t in lexer.tokenize(source):
+    case t.kind
+    of IndentToken: inc depth
+    of DedentToken: dec depth
+    of NewlineToken: header = false
+    of EofToken: break
+    else:
+      if depth == 0 and not header:
+        if t.kind != IdentToken or t.text notin ["shader", "shaderlib"]: return false
+        header = true
+        result = true
+
+proc onlyShaderEdits*(a, b: PackBundle): bool =
+  ## Caller has already checked that the two packs have the same file list.
+  for path, source in a.scripts:
+    if source != b.scripts[path]:
+      if not shaderModule(source) or not shaderModule(b.scripts[path]): return false
+      result = true
+
 proc refresh*(compiler: GameCompiler, previous, next: PackBundle): ReloadStats =
   compiler.install(next, previous)
   try:

@@ -8,6 +8,7 @@
 import
   std/[algorithm, json, os, strutils, tables, times],
   zippy/ziparchives
+from nifty/glsltypes import ShaderSource
 
 const
   MaxVirtualPathLen* = 256
@@ -44,7 +45,11 @@ type
     reader*: ZipArchiveReader
     entries*: Table[string, string]  ## normalized virtual path -> raw archive key or relative OS path
 
+  GameShaders* = ref object
+    stages*: seq[ShaderSource]
+
   PackBundle* = ref object
+    shaders*: GameShaders   ## Compiled from the same virtual modules as gameplay.
     gameZip*: MountedZip
     artPacks*: seq[MountedZip]
     manifest*: GameManifest

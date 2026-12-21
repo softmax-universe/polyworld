@@ -15,7 +15,7 @@ import
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects, niftyreload
 from windy/common import Button, KeyC, KeyQ, KeyE, MouseRight
 from vmath import mat4, vec2, vec3, translate, rotateY, `*`, `-`, `/`, x, y, z, w
-import stations, oceans, niftymaterials, niftygeometry
+import stations, oceans, niftymaterials, niftygeometry, niftyprojection
 export nifty2d, niftygraph
 
 const
@@ -427,6 +427,11 @@ proc buildMainHost(target: BindingTarget): Host =
       0)
     vm.effects.installEffects(result)
     vm.terrain.installTerrain(result, proc(): bool = vm.inSetup,
+      proc(work: int64) = vm.mainRuntime.chargeWork(work))
+    result.installProjection(graph, vm.terrain, vm.graphics,
+      proc(): MaterialLibrary =
+        if not vm.inSetup: raise newException(NiftyVmError, "Project terrain during setup")
+        vm.bundle.shaders.materials,
       proc(work: int64) = vm.mainRuntime.chargeWork(work))
     result.addFunction("sceneTerrain", 0, proc(a: openArray[int64]): int64 =
       if not vm.terrain.ready: raise newException(NiftyVmError, "Bake terrain before creating its scene node")

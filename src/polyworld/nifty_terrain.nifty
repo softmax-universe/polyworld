@@ -16,6 +16,17 @@ const MissingTile = 0
 const AutoLayer = -1
 const VisibleSurface = -2
 
+# During setup, tag only meshes that should contribute to a ground layer.
+# Projection samples their current world transforms before terrainBake().
+proc walkableFloor(node: Node) =
+  discard terrainSource(node.token, 1)
+
+proc obstacle(node: Node) =
+  discard terrainSource(node.token, 2)
+
+proc projectTerrain(scene: Scene, layer: int, padding: int, headroom: int, maxRise: int) =
+  discard terrainProject(scene.root.token, layer, padding, headroom, maxRise)
+
 func terrainHeight(x: int, z: int, layer: int): -32000 .. 32000 =
   let h = terrainSurface(x, z, layer)
   if h >= -32000 and h <= 32000: return h

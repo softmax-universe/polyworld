@@ -525,6 +525,56 @@ thread main() =
         checkpoint name
         check vm.mainRuntime.getGlobal(name).asBool()
 
+  test "scene projection follows parent transforms, skips roofs and blocks pillars":
+    let game = tmpDir / "projected_navigation"
+    createDir(game)
+    writeFile(game / "game.json", """{"api":"scene"}""")
+    let source = """
+import polyworld_scene
+import polyworld_terrain
+
+var height: int
+var blocked: bool
+var open: bool
+thread main() =
+  if setupFrame:
+    let scene = newScene()
+    let wing = newGroup()
+    scene.root.add(wing)
+    wing.position = Vec3(3000,1000,0)
+    wing.yaw = 1571
+    let deck = box(4000,500,2000,50,50,50)
+    deck.walkableFloor()
+    wing.add(deck)
+    let roof = box(6000,300,3000,50,50,50)
+    roof.position = Vec3(0,3000,0)
+    wing.add(roof)
+    let pier = box(760,3000,760,50,50,50)
+    pier.position = Vec3(500,1500,500)
+    pier.obstacle()
+    wing.add(pier)
+    let ground = terrainNewLayer(-5,-5,10,10,GroundLayer)
+    scene.projectTerrain(ground,100,1600,500)
+    discard terrainBake()
+  else:
+    let ground = GroundLayer
+    height = terrainHeight(2500,1500,ground)
+    blocked = terrainLayerAt(3500,-500) < 0 and terrainLayerAt(1500,500) < 0
+    open = terrainLayerAt(2500,1500) == ground
+"""
+    let entry = game / "main.nifty"
+    writeFile(entry, source)
+    let vm = initNiftyVm(game)
+    defer: vm.close()
+    for y in [1000,2000]:
+      if y == 2000:
+        writeFile(entry, source.replace("3000,1000,0", "3000,2000,0"))
+        require vm.reload(preserveState = true).ok
+      vm.step(FrameInput())
+      check vm.mainRuntime.getGlobal("height").asInt() == y+250
+      check vm.mainRuntime.getGlobal("blocked").asBool()
+      check vm.mainRuntime.getGlobal("open").asBool()
+
   test "Pixie allocation bills the active native script work budget":
     let game = tmpDir / "image_budget.zip"
     buildZipFromFiles(game, [("main.nifty", """

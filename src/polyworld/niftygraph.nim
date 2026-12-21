@@ -20,6 +20,7 @@ type
   NodeKind = enum SceneNodeKind, GroupNode, CameraNode, MeshNode
 
   WorldPass* = enum StandardPass, StationPass, OceanPass
+  TerrainRole* = enum IgnoreTerrain, TerrainFloor, TerrainObstacle
 
   DrawCommandKind* = enum
     DrawGroundCmd
@@ -34,6 +35,7 @@ type
   DrawCommand* = object
     matrixWorld*: Mat4
     worldYaw*: float32
+    terrainRole*: TerrainRole
     case kind*: DrawCommandKind
     of DrawBatchCmd:
       layer*, batch*: int
@@ -275,6 +277,12 @@ proc cameraState*(g: SceneGraph, id: int64): CameraState =
 
 proc checkScene*(g: SceneGraph, id: int64) =
   if g.node(id).kind != SceneNodeKind: raise newException(ValueError, "Expected a Scene")
+
+proc setTerrainRole*(g: SceneGraph, id: int64, role: TerrainRole) =
+  let n = g.node(id)
+  if n.kind != MeshNode or n.primitive.kind notin {DrawBoxCmd, DrawBufferGeometryCmd}:
+    raise newException(ValueError, "Terrain projection needs a box or buffer mesh")
+  n.primitive.terrainRole = role
 
 proc submit*(g: SceneGraph, root: int64, commands: var seq[DrawCommand]) =
   g.pending.setLen(0)

@@ -292,6 +292,13 @@ proc advance(t: ScriptTerrain, id: int, destination: Waypoint, stride: int,
   if u.retry > 0:
     dec u.retry
     return false
+  # Agents meeting at a corner can end up circling the same intermediate
+  # waypoint. Once a detour opens the next leg, leave that corner behind.
+  if u.hasLeg and u.next < u.route.len and distance(u.at.pos, u.leg.pos) < Mm and
+      t.clear(u.at, u.route[u.next], u.radius):
+    u.leg = u.route[u.next]
+    inc u.next
+    u.avoiding = false
   if not u.hasLeg:
     if u.next >= u.route.len:
       if not t.clear(u.at, goal, u.radius):

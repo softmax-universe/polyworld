@@ -1,0 +1,432 @@
+import host
+import windy
+
+# The simulation advances in 10 ms steps. Coordinates are millimetres and
+# bearings are milliradians clockwise from -Z. Aircraft and projectiles
+# share a horizontally moving origin, keeping even long pursuits precise.
+const Rivals = 4
+const Rounds = 24
+const Rockets = 4
+const Bolts = 12
+const Salvo = Rounds+Rockets
+const Arsenal = Salvo+Bolts
+const Stages = 3
+const Reload = 3400
+const Period = 3600000
+type Scalar = -12000000 .. 12000000
+type Angle = -3142 .. 3142
+type Timer = 0 .. 30000
+type Id = 0 .. Rivals
+type Slot = 0 .. Arsenal-1
+type Clock = 0 .. Period
+type Stick = -1 .. 1
+
+object V =
+  x: Scalar
+  y: Scalar
+  z: Scalar
+
+object Fighter =
+  p: V
+  delta: V
+  yaw: Angle
+  pitch: Angle
+  bank: Angle
+  hp: 0 .. 10
+  flash: Timer
+  timer: Timer
+  attack: bool
+  fire: Timer
+
+object Shot =
+  p: V
+  yaw: Angle
+  pitch: Angle
+  life: Timer
+  seek: Id
+
+object Blast =
+  p: V
+  age: Timer
+
+var player: Fighter
+var squad: array[Rivals,Fighter]
+var ammo: array[Arsenal,Shot]
+var bursts: array[Rivals,Blast]
+var drift: V
+var speed: 0 .. 120000
+var ticks: Clock
+var stage: 0 .. Stages
+var tally: 0 .. 999999
+var loaded: 0 .. Rockets
+var charge: Timer
+var kick: Timer
+var lock: Id
+var closest: Id
+var gunDelay: Timer
+var railDelay: Timer
+var interlude: Timer
+var kills: 0 .. 12
+var victory: bool
+var paused: bool
+var gunTap: bool
+var railTap: bool
+var barrel: 0 .. Rounds-1
+var tube: 0 .. Rockets-1
+var cannon: 0 .. Bolts-1
+var residual: 0 .. 9
+var boost: bool
+var assisted: bool
+
+# World-space wake samples survive turns. A newly spawned ship or rocket
+# starts with an empty trail, so no stroke connects successive sorties.
+const Traces = 4+Rivals+Rockets
+object Trace =
+  history: array[7,V]
+  count: 0 .. 7
+var paths: array[Traces,Trace]
+
+func bound(n: int): Scalar =
+  if n < -12000000: return -12000000
+  if n > 12000000: return 12000000
+  return n
+
+func v(x: int, y: int, z: int): V =
+  return V(bound(x),bound(y),bound(z))
+
+func add(a: V, b: V): V =
+  return v(a.x+b.x,a.y+b.y,a.z+b.z)
+
+func sub(a: V, b: V): V =
+  return v(a.x-b.x,a.y-b.y,a.z-b.z)
+
+func scaled(a: V, k: Scalar): V =
+  return v(a.x*k/1000,a.y*k/1000,a.z*k/1000)
+
+func dot(a: V, b: V): -432000000000000 .. 432000000000000 =
+  return a.x*b.x+a.y*b.y+a.z*b.z
+
+func length(a: V): Scalar =
+  return bound(sqrtMilli(dot(a,a)/1000))
+
+func sine(a: int): -1000 .. 1000 =
+  let k = sinMilli(a)
+  if k >= -1000 and k <= 1000: return k
+  return 0
+
+func cosine(a: int): -1000 .. 1000 =
+  let k = cosMilli(a)
+  if k >= -1000 and k <= 1000: return k
+  return 0
+
+func wrap(n: Scalar): Angle =
+  return (n+2000*6283+3141)%6283-3141
+
+func heading(p: V): Angle =
+  return wrap(bound(atan2Milli(p.x,-p.z)))
+
+func elevation(p: V): Angle =
+  return wrap(bound(atan2Milli(p.y,length(v(p.x,0,p.z)))))
+
+func forward(yaw: Angle, pitch: Angle): V =
+  return v(sine(yaw)*cosine(pitch)/1000,sine(pitch),-cosine(yaw)*cosine(pitch)/1000)
+
+# Rotate a point on an airframe about its roll, pitch and yaw axes.
+func socket(f: Fighter, x: Scalar, y: Scalar, z: Scalar): V =
+  let a = (x*cosine(f.bank)-y*sine(f.bank))/1000
+  let b = (x*sine(f.bank)+y*cosine(f.bank))/1000
+  let c = (b*sine(f.pitch)+z*cosine(f.pitch))/1000
+  return add(f.p,v((a*cosine(f.yaw)-c*sine(f.yaw))/1000,
+                    (b*cosine(f.pitch)-z*sine(f.pitch))/1000,
+                    (a*sine(f.yaw)+c*cosine(f.yaw))/1000))
+
+func approach(a: Angle, b: Angle, step: 0 .. 500): Angle =
+  let d = wrap(b-a)
+  if d > step: return wrap(a+step)
+  if d < -step: return wrap(a-step)
+  return b
+
+func decay(t: Timer): Timer =
+  if t < 10: return 0
+  return t-10
+
+func wrapped(n: Scalar): Scalar =
+  return (n+5*Period+Period/2)%Period-Period/2
+
+proc nozzle(i: 0 .. Traces-1): V =
+  let side = i%2*2-1
+  if i < 2: return socket(player,side*1960,20,5360)
+  if i < 4: return socket(player,side*8360,-360,5350)
+  if i < 4+Rivals: return socket(squad[i-4],0,0,3550)
+  return ammo[Rounds+i-4-Rivals].p
+
+proc samplePaths() =
+  for i in 0 ..< Traces:
+    for j in 0 ..< 6: paths[i].history[6-j] = paths[i].history[5-j]
+    paths[i].history[0] = add(nozzle(i),drift)
+    if paths[i].count < 7: paths[i].count = paths[i].count+1
+
+proc ended(): bool =
+  return player.hp == 0 or victory
+
+proc spawn(i: 0 .. Rivals-1, fresh: bool) =
+  var f: Fighter
+  f.hp = 3+stage
+  if not fresh: f.hp = squad[i].hp
+  var side = (i*2-3)*28300
+  if i == 1: side = 0
+  if i == 2: side = 47300
+  var reach = 117000+i*37100
+  if stage == 2: reach = 248000+i*42300
+  if stage == 3:
+    reach = 169000+i*58300
+    side = side*2
+  let dir = forward(player.yaw,0)
+  let right = forward(wrap(player.yaw+1571),0)
+  f.p = add(scaled(dir,reach),scaled(right,side))
+  f.p.y = bound(player.p.y+(i-1)*8700)
+  f.yaw = wrap(player.yaw+145-i*76)
+  f.bank = wrap((i*2-3)*134)
+  f.timer = 3450+i*720
+  f.fire = 1500+i*810
+  if stage >= 2 and i%2 == 0:
+    f.attack = true
+    f.yaw = wrap(player.yaw+3141)
+    f.fire = 730+i*360
+  paths[4+i].count = 0
+  squad[i] = f
+
+proc wave() =
+  if stage < Stages: stage = stage+1
+  for i in 0 ..< Rivals: spawn(i,true)
+  # Discard old fire and stale homing references between formations.
+  for i in 0 ..< Arsenal: ammo[i].life = 0
+  player.hp = 10
+  loaded = Rockets
+  charge = 0
+  interlude = 0
+
+proc start() =
+  player.p = v(0,112000,0)
+  player.bank = -485
+  speed = 67000
+  lock = 1
+  closest = 1
+  for i in 0 ..< Rivals: bursts[i].age = 2000
+  wave()
+
+proc fly(turn: Stick, climb: Stick, slow: bool) =
+  var goal: 36200 .. 108000 = 67000
+  if boost: goal = 108000
+  if slow: goal = 36200
+  if speed+550 < goal: speed = speed+550
+  elif speed-550 > goal: speed = speed-550
+  else: speed = goal
+  var roll: Angle = turn * -1080
+  var pitch: Angle = climb * 640
+  if turn == 0 and ticks < 1040 and stage == 1 and kills == 0:
+    roll = wrap(-485+ticks*485/1040)
+  var rate = turn*12
+  if slow: rate = turn*17
+  if boost: rate = turn*9
+  if assisted and closest < Rivals:
+    let rel = sub(squad[closest].p,player.p)
+    let a = approach(player.yaw,heading(rel),14)
+    rate = wrap(a-player.yaw)
+    roll = wrap(-rate*66)
+    pitch = approach(0,elevation(rel),500)
+  player.bank = approach(player.bank,roll,35)
+  player.yaw = wrap(player.yaw+rate)
+  # Terrain following at the lower limit and a soft ceiling.
+  if player.p.y < 83000 and pitch < 0: pitch = approach(0,pitch,190)
+  if player.p.y < 73500 and pitch < 0: pitch = 0
+  if player.p.y > 260000 and pitch > 0: pitch = 0
+  player.pitch = approach(player.pitch,pitch,18)
+  player.delta = scaled(forward(player.yaw,player.pitch),speed/100)
+  player.p.y = bound(player.p.y+player.delta.y)
+  drift.x = wrapped(bound(drift.x+player.delta.x))
+  drift.z = wrapped(bound(drift.z+player.delta.z))
+  player.flash = decay(player.flash)
+  kick = decay(kick)
+
+proc launch(slot: Slot, origin: V, yaw: Angle, pitch: Angle, life: Timer, seek: Id) =
+  ammo[slot] = Shot(origin,yaw,pitch,life,seek)
+
+proc intercept(i: 0 .. Rivals-1, f: var Fighter) =
+  let toward = sub(player.p,f.p)
+  let range = length(toward)
+  let target = add(toward,scaled(player.delta,bound(range*1000/2100)))
+  let dir = forward(f.yaw,f.pitch)
+  if range > 32000 and range < 430000 and dot(dir,toward) > range*830 and f.fire == 0:
+    let muzzle = socket(f,0,0,-5700)
+    launch(Salvo+cannon,muzzle,heading(target),elevation(target),2400,Rivals)
+    cannon = (cannon+1)%Bolts
+    f.fire = 1680-260*stage+i*50
+
+proc foes(shift: V) =
+  var best = -2000000
+  var nearest = -2000000
+  lock = Rivals
+  closest = Rivals
+  let forwardDir = forward(player.yaw,player.pitch)
+  for i in 0 ..< Rivals:
+    var f = squad[i]
+    if f.hp > 0:
+      f.p = sub(f.p,shift)
+      f.timer = decay(f.timer)
+      f.flash = decay(f.flash)
+      f.fire = decay(f.fire)
+      let delta = sub(player.p,f.p)
+      let dist = length(delta)
+      if dist > 650000:
+        spawn(i,false)
+        f = squad[i]
+      else:
+        let t = ticks*2+i*1500
+        if f.timer == 0:
+          f.attack = not f.attack
+          if f.attack: f.timer = 5100
+          else: f.timer = 2720+i*240
+        var yaw = wrap(f.yaw+sine(t)/182)
+        var pitch = wrap(sine(t/2)/10)
+        if f.attack:
+          yaw = heading(delta)
+          pitch = approach(0,elevation(delta),420)
+          intercept(i,f)
+          if dist < 36000: f.timer = 0
+        let next = approach(f.yaw,yaw,14)
+        f.bank = approach(f.bank,wrap(-wrap(next-f.yaw)*65),29)
+        f.yaw = next
+        if f.p.y < 77000 and pitch < 0: pitch = 85
+        f.pitch = approach(f.pitch,pitch,12)
+        f.delta = scaled(forward(f.yaw,f.pitch),445+stage*42+i*13)
+        f.p = add(f.p,f.delta)
+      let to = sub(f.p,player.p)
+      let distance = length(to)
+      if distance > 0:
+        let alignment = dot(forwardDir,to)/distance
+        let priority = alignment*1000-distance/3
+        if priority > nearest:
+          nearest = priority
+          closest = i
+        if alignment > 904 and distance < 555000 and priority > best:
+          best = priority
+          lock = i
+      squad[i] = f
+
+proc weapons(gun: bool, rocket: bool) =
+  gunDelay = decay(gunDelay)
+  railDelay = decay(railDelay)
+  if loaded < Rockets:
+    if charge+10 >= Reload:
+      loaded = loaded+1
+      charge = 0
+    else: charge = charge+10
+  if gun and gunDelay == 0:
+    let side = barrel%2*2-1
+    let origin = socket(player,side*3320,-60,-3320)
+    var aim = sub(socket(player,0,0,-159000),origin)
+    if lock < Rivals:
+      let prey = squad[lock]
+      let to = sub(prey.p,player.p)
+      let dist = length(to)
+      # A little deflection assistance at the sight, fixed once fired.
+      if dot(to,forward(player.yaw,player.pitch)) > dist*994:
+        aim = add(sub(prey.p,origin),scaled(prey.delta,bound(dist*1000/4450)))
+    launch(barrel,origin,heading(aim),elevation(aim),1250,Rivals)
+    barrel = (barrel+1)%Rounds
+    gunDelay = 60
+    if kick < 32: kick = 32
+  if rocket and railDelay == 0 and loaded > 0:
+    let side = tube%2*2-1
+    launch(Rounds+tube,socket(player,side*5210,-650,1400),
+           wrap(player.yaw+side*340),wrap(player.pitch-134),2690,lock)
+    paths[4+Rivals+tube].count = 0
+    loaded = loaded-1
+    tube = (tube+1)%Rockets
+    railDelay = 390
+    kick = 135
+
+proc damage(i: 0 .. Rivals-1, missile: bool) =
+  squad[i].flash = 90
+  if squad[i].hp <= 1 or missile:
+    let pos = squad[i].p
+    bursts[i] = Blast(pos,0)
+    squad[i].hp = 0
+    if kills < 12: kills = kills+1
+    if tally < 990000: tally = tally+500*stage
+    kick = 245
+    if lock == i: lock = Rivals
+    if closest == i: closest = Rivals
+    if kills == Rivals*stage: interlude = 2050
+  else:
+    squad[i].hp = squad[i].hp-1
+    if tally < 990000: tally = tally+50
+
+proc projectiles(shift: V) =
+  for i in 0 ..< Rivals:
+    if bursts[i].age < 2000:
+      bursts[i].age = bursts[i].age+10
+      bursts[i].p = sub(bursts[i].p,shift)
+  for i in 0 ..< Arsenal:
+    var s = ammo[i]
+    if s.life > 0:
+      s.life = decay(s.life)
+      s.p = sub(s.p,shift)
+      let missile = i >= Rounds and i < Salvo
+      var speedStep = 4450
+      if i >= Salvo: speedStep = 2100
+      if missile:
+        speedStep = 2470
+        if s.seek < Rivals and squad[s.seek].hp > 0:
+          let to = sub(squad[s.seek].p,s.p)
+          s.yaw = approach(s.yaw,heading(to),47)
+          s.pitch = approach(s.pitch,elevation(to),47)
+      s.p = add(s.p,scaled(forward(s.yaw,s.pitch),speedStep))
+      if i >= Salvo:
+        let d = sub(s.p,player.p)
+        if dot(d,d) < 94000000:
+          s.life = 0
+          if player.hp > 0 and player.flash < 100:
+            player.hp = player.hp-1
+            player.flash = 410
+            kick = 320
+      else:
+        for k in 0 ..< Rivals:
+          if s.life > 0 and squad[k].hp > 0:
+            let d = sub(s.p,squad[k].p)
+            if dot(d,d) < 44300000:
+              damage(k,missile)
+              s.life = 0
+      ammo[i] = s
+
+proc advance(dt: 0 .. 1000) =
+  var turn: Stick = 0
+  var climb: Stick = 0
+  if buttonDown(KeyLeft) or buttonDown(KeyA): turn = -1
+  if buttonDown(KeyRight) or buttonDown(KeyD): turn = 1
+  if buttonDown(KeyUp) or buttonDown(KeyW): climb = 1
+  if buttonDown(KeyDown) or buttonDown(KeyS): climb = -1
+  boost = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift)
+  if turn != 0 or climb != 0: assisted = false
+  if buttonPressed(KeySpace) or buttonPressed(MouseLeft): gunTap = true
+  if buttonPressed(KeyX) or buttonPressed(MouseRight): railTap = true
+  let steps = (residual+dt)/10
+  residual = (residual+dt)%10
+  for j in 0 ..< steps:
+    if not ended():
+      ticks = (ticks+10)%Period
+      fly(turn,climb,buttonDown(KeyZ))
+      let shift = v(player.delta.x,0,player.delta.z)
+      foes(shift)
+      projectiles(shift)
+      weapons(gunTap or buttonDown(KeySpace) or buttonDown(MouseLeft) or (assisted and lock < Rivals),
+        railTap or buttonDown(KeyX) or buttonDown(MouseRight) or (assisted and lock < Rivals and railDelay == 0 and ticks%2600 < 10))
+      gunTap = false
+      railTap = false
+      if ticks%90 == 0: samplePaths()
+      if interlude > 0:
+        interlude = decay(interlude)
+        if interlude == 0:
+          if stage == Stages: victory = true
+          else: wave()

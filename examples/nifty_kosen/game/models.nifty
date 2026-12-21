@@ -1,0 +1,269 @@
+import polyworld_scene
+import polyworld_materials
+import vmath
+
+# Draw the starboard half and reflect it, including the winding. Each panel
+# gets its own four UV corners. The shader derives the normal per triangle.
+type Point = UniformVec3
+type Finish = 0 .. 19
+const Ink = 0
+const Slate = 1
+const White = 2
+const Red = 3
+const Brass = 4
+const Glass = 5
+const Vent = 6
+const Blue = 7
+const Hot = 8
+const Wing = 9
+const Rival = 10
+const Rose = 11
+const Flare = 12
+const Rock = 13
+const Moss = 14
+const Foam = 15
+const Cloud = 16
+const Ember = 17
+const Plume = 18
+const Laser = 19
+
+var geo: BufferGeometry
+var faces: 0 .. 8192
+var reflectX: float64
+var countOnly: bool
+
+proc corner(i: int, p: Point, u: float64, v: float64, finish: Finish) =
+  geo.setVertexPosition(i,vec3(p.x*reflectX,p.y,p.z))
+  geo.setNormal(i,vec3(float64(finish),0.0,0.0))
+  geo.setUV(i,vec2(u,v))
+
+proc panel(f: Finish, a: Point, b: Point, c: Point, d: Point) =
+  let i = faces*4
+  let j = faces*6
+  if faces < 8192: faces = faces+1
+  if countOnly: return
+  corner(i,a,0.0,0.0,f)
+  corner(i+1,b,0.0,1.0,f)
+  corner(i+2,c,1.0,1.0,f)
+  corner(i+3,d,1.0,0.0,f)
+  var l = i+1
+  var r = i+3
+  if reflectX < 0.0:
+    r = i+1
+    l = i+3
+  geo.setIndex(j,i)
+  geo.setIndex(j+1,l)
+  geo.setIndex(j+2,i+2)
+  geo.setIndex(j+3,i)
+  geo.setIndex(j+4,i+2)
+  geo.setIndex(j+5,r)
+
+# Transverse, chamfered fuselage sections. Forward is -Z.
+object Rib =
+  x: float64
+  y: float64
+  z: float64
+  w: float64
+  h: float64
+
+func rib(x: float64, y: float64, z: float64, w: float64, h: float64): Rib =
+  return Rib(x,y,z,w,h)
+
+func points(s: Rib): array[8, Point] =
+  var a: array[8, Point]
+  for i in 0 ..< 8:
+    let angle = i*6283/8-1178
+    a[i] = vec3(s.x+float64(sinMilli(angle))*s.w*0.00108,
+                s.y+float64(cosMilli(angle))*s.h*0.00108,s.z)
+  return a
+
+proc deck(f: Finish, first: Rib, last: Rib) =
+  if countOnly and faces <= 8184:
+    faces = faces+8
+    return
+  let a = points(first)
+  let b = points(last)
+  for i in 0 ..< 8:
+    let k = (i+1)%8
+    panel(f,a[i],b[i],b[k],a[k])
+
+proc shell(f: Finish, first: Rib, last: Rib) =
+  deck(f,first,last)
+  if countOnly and faces <= 8186:
+    faces = faces+6
+    return
+  let a = points(first)
+  let b = points(last)
+  for i in 0 ..< 3:
+    panel(f,a[i],a[i+1],a[6-i],a[7-i])
+    panel(f,b[7-i],b[6-i],b[i+1],b[i])
+
+# The leading and trailing edges may sweep independently. Wings thin
+# towards the tip, with dark exposed carbon on their trailing edges.
+proc foil(f: Finish, x: float64, y: float64, front: float64, back: float64,
+          tx: float64, ty: float64, nose: float64, tail: float64) =
+  let a = vec3(x,y,front)
+  let b = vec3(x,y,back)
+  let c = vec3(tx,ty,tail)
+  let d = vec3(tx,ty,nose)
+  let aa = vec3(x,y-0.25,front)
+  let bb = vec3(x,y-0.25,back)
+  let cc = vec3(tx,ty-0.13,tail)
+  let dd = vec3(tx,ty-0.13,nose)
+  panel(f,a,b,c,d)
+  panel(Ink,dd,cc,bb,aa)
+  panel(Slate,aa,bb,b,a)
+  panel(f,d,c,cc,dd)
+  panel(Ink,b,bb,cc,c)
+  panel(f,d,dd,aa,a)
+
+proc rudder(f: Finish, x: float64, y: float64, z: float64, w: float64,
+            dx: float64, h: float64, sweep: float64, tip: float64) =
+  let a = vec3(x,y,z)
+  let b = vec3(x,y,z+w)
+  let c = vec3(x+dx,y+h,z+sweep+tip)
+  let d = vec3(x+dx,y+h,z+sweep)
+  let aa = vec3(x+0.18,y,z)
+  let bb = vec3(x+0.18,y,z+w)
+  let cc = vec3(x+dx+0.07,y+h,z+sweep+tip)
+  let dd = vec3(x+dx+0.07,y+h,z+sweep)
+  panel(f,a,b,c,d)
+  panel(f,dd,cc,bb,aa)
+  panel(Brass,d,c,cc,dd)
+  panel(Ink,c,b,bb,cc)
+  panel(f,aa,a,d,dd)
+
+proc interceptor() =
+  shell(White,rib(0.0,0.02,-9.3,0.06,0.08),rib(0.0,0.16,-4.2,0.82,0.68))
+  shell(Red,rib(0.0,0.0,-9.5,0.02,0.02),rib(0.0,0.06,-8.1,0.29,0.28))
+  shell(White,rib(0.0,0.16,-4.2,0.82,0.68),rib(0.0,0.05,0.8,1.42,0.92))
+  shell(Slate,rib(0.0,0.05,0.8,1.42,0.92),rib(0.0,0.0,4.5,0.48,0.45))
+  shell(Red,rib(0.0,0.89,-0.9,0.59,0.32),rib(0.0,0.37,5.3,0.11,0.09))
+  # Raised canopy and an armoured brow.
+  shell(Ink,rib(0.0,0.71,-5.35,0.13,0.08),rib(0.0,0.94,-1.66,0.85,0.73))
+  shell(Glass,rib(0.0,0.75,-5.35,0.12,0.08),rib(0.0,1.09,-1.7,0.78,0.83))
+  shell(Glass,rib(0.0,1.09,-1.7,0.78,0.83),rib(0.0,0.94,-0.41,0.64,0.53))
+  shell(White,rib(0.0,0.94,-0.45,0.65,0.58),rib(0.0,0.74,0.64,0.53,0.37))
+  for i in 0 ..< 2:
+    foil(Red,0.51,0.12,-5.76,-3.01,3.02,0.08,-3.28,-2.62)
+    foil(White,0.55,0.22,-3.91,3.26,3.41,0.13,-0.94,3.32)
+    foil(Wing,2.18,0.23,-1.93,3.38,7.49,-0.32,3.19,4.72)
+    foil(Red,7.49,-0.32,3.19,4.72,8.46,-0.34,4.1,5.04)
+    foil(Slate,2.65,-0.04,2.71,4.37,5.99,-0.27,3.85,4.35)
+    shell(Ink,rib(8.36,-0.36,3.32,0.05,0.04),rib(8.36,-0.36,5.32,0.14,0.15))
+    shell(Blue,rib(8.36,-0.36,5.28,0.13,0.14),rib(8.36,-0.36,5.45,0.1,0.08))
+    # Intake, paired turbine nacelles, flush vents and tailplanes.
+    shell(Ink,rib(1.96,0.0,-3.17,0.56,0.42),rib(1.96,0.02,4.05,1.04,0.96))
+    shell(Red,rib(1.96,0.04,-3.02,0.69,0.55),rib(1.96,0.16,1.12,1.09,0.95))
+    shell(White,rib(1.96,0.16,1.12,1.09,0.95),rib(1.96,0.02,4.18,0.98,0.84))
+    shell(Vent,rib(1.96,0.98,-0.76,0.34,0.06),rib(1.96,1.12,1.04,0.38,0.07))
+    shell(Brass,rib(1.96,0.02,4.1,0.99,0.86),rib(1.96,0.02,4.36,0.95,0.82))
+    shell(Ink,rib(1.96,0.02,4.36,0.95,0.82),rib(1.96,0.02,4.99,0.82,0.77))
+    shell(Blue,rib(1.96,0.02,4.98,0.71,0.65),rib(1.96,0.02,5.31,0.57,0.51))
+    shell(Hot,rib(1.96,0.02,5.3,0.56,0.5),rib(1.96,0.02,6.28,0.24,0.22))
+    deck(Plume,rib(1.96,0.02,5.4,0.44,0.39),rib(1.96,0.02,9.6,0.01,0.01))
+    foil(Red,2.48,0.16,2.71,4.83,4.91,0.36,5.22,6.28)
+    rudder(Red,2.2,0.65,0.85,3.25,1.4,2.53,2.94,1.24)
+    rudder(Ink,2.33,0.71,1.73,2.37,1.08,1.94,2.12,1.09)
+    # Wing guns.
+    shell(Slate,rib(3.32,-0.06,-2.1,0.17,0.16),rib(3.32,-0.09,2.75,0.27,0.28))
+    shell(Ink,rib(3.32,-0.06,-3.32,0.12,0.1),rib(3.32,-0.06,-1.98,0.14,0.13))
+    reflectX = -1.0
+
+proc sting() =
+  shell(Rival,rib(0.0,0.0,-6.8,0.09,0.13),rib(0.0,0.0,0.71,1.79,1.09))
+  shell(Ink,rib(0.0,0.0,0.71,1.79,1.09),rib(0.0,0.0,3.52,0.97,0.84))
+  shell(Rose,rib(0.0,0.7,-3.1,0.17,0.14),rib(0.0,1.09,0.26,0.62,0.53))
+  shell(Flare,rib(0.0,0.0,3.5,0.93,0.72),rib(0.0,0.0,5.6,0.15,0.15))
+  for i in 0 ..< 2:
+    foil(Rival,0.63,0.3,-2.89,3.04,5.72,0.71,0.07,2.67)
+    foil(Rose,5.72,0.71,0.07,2.67,8.43,0.98,-2.87,-1.66)
+    rudder(Rose,1.1,0.41,0.38,2.15,1.62,1.99,2.03,0.68)
+    shell(Ink,rib(4.71,0.71,-1.27,0.18,0.13),rib(4.71,0.71,3.29,0.49,0.42))
+    shell(Flare,rib(4.71,0.71,3.28,0.4,0.32),rib(4.71,0.71,3.85,0.18,0.14))
+    reflectX = -1.0
+
+# Irregular horizontal rings. Stagger the corners for broad triangular
+# facets and keep the same seam angle between adjoining strata.
+func rim(x: float64, y: float64, z: float64, rx: float64, rz: float64,
+         k: int, twist: 0 .. 1000): Point =
+  let a = (k%9)*698+twist
+  let r = 0.001+0.00012*float64(sinMilli((k%9)*3520))/1000.0
+  return vec3(x+rx*float64(cosMilli(a))*r,y,z+rz*float64(sinMilli(a))*r)
+
+proc course(f: Finish, x: float64, z: float64, w: float64, d: float64,
+            y: float64, a: float64, h: float64, b: float64, t: 0 .. 1000, u: 0 .. 1000) =
+  for i in 0 ..< 9:
+    panel(f,rim(x,y,z,w*a,d*a,i,t),rim(x,h,z,w*b,d*b,i,u),
+            rim(x,h,z,w*b,d*b,i+1,u),rim(x,y,z,w*a,d*a,i+1,t))
+
+proc puff(x: float64, y: float64, z: float64, w: float64, h: float64) =
+  course(Cloud,x,z,w,w*0.73,y-h*0.32,0.0,y-h*0.18,0.85,0,172)
+  course(Cloud,x,z,w,w*0.73,y-h*0.18,0.85,y+h*0.14,1.0,172,0)
+  course(Cloud,x,z,w,w*0.73,y+h*0.14,1.0,y+h*0.62,0.72,0,273)
+  course(Cloud,x,z,w,w*0.73,y+h*0.62,0.72,y+h*0.8,0.0,273,0)
+
+proc peak(x: float64, z: float64, w: float64, h: float64) =
+  course(Foam,x,z,w,w*0.76,0.0,1.16,0.31,0.94,258,97)
+  course(Rock,x,z,w,w*0.76,0.25,1.0,h*0.42,0.74,97,0)
+  course(Rock,x,z,w,w*0.76,h*0.42,0.74,h*0.88,0.49,0,209)
+  course(Moss,x,z,w,w*0.76,h*0.88,0.49,h,0.42,209,172)
+  course(Moss,x,z,w,w*0.76,h,0.42,h*1.11,0.0,172,0)
+
+const Kite = 0
+const Wasp = 1
+const Island = 2
+const Nimbus = 3
+const Bolt = 4
+const Missile = 5
+const Debris = 6
+const Beacon = 7
+type Model = 0 .. Beacon
+proc build(kind: Model) =
+  faces = 0
+  reflectX = 1.0
+  if kind == Kite: interceptor()
+  if kind == Wasp: sting()
+  if kind == Island:
+    peak(0.0,0.0,91.0,54.0)
+    peak(69.0,22.0,48.0,36.0)
+    peak(-58.0,-12.0,54.0,47.0)
+    peak(12.0,45.0,42.0,19.0)
+    peak(119.0,-14.0,24.0,18.0)
+    peak(-107.0,28.0,26.0,11.0)
+  if kind == Beacon:
+    course(Slate,0.0,0.0,11.0,11.0,0.0,1.0,14.0,0.61,0,0)
+    course(Red,0.0,0.0,7.0,7.0,14.0,1.0,19.0,1.0,0,0)
+    course(White,0.0,0.0,7.0,7.0,19.0,1.0,37.0,0.63,0,0)
+    course(Ink,0.0,0.0,8.0,8.0,37.0,1.0,42.0,1.0,0,0)
+    course(Ember,0.0,0.0,6.0,6.0,42.0,1.0,46.0,1.0,0,0)
+    course(Red,0.0,0.0,8.0,8.0,46.0,1.0,53.0,0.0,0,0)
+  if kind == Nimbus:
+    puff(0.0,0.0,0.0,104.0,58.0)
+    puff(18.0,16.0,0.0,67.0,87.0)
+    puff(-76.0,-4.0,-3.0,69.0,46.0)
+    puff(81.0,-5.0,5.0,67.0,39.0)
+    puff(-123.0,-8.0,-4.0,47.0,21.0)
+  if kind == Bolt:
+    deck(Laser,rib(0.0,0.0,-1.0,0.16,0.16),rib(0.0,0.0,1.0,0.02,0.02))
+    shell(Hot,rib(0.0,0.0,-1.12,0.02,0.02),rib(0.0,0.0,-1.0,0.17,0.17))
+  if kind == Missile:
+    shell(White,rib(0.0,0.0,-1.81,0.03,0.03),rib(0.0,0.0,1.17,0.34,0.34))
+    deck(Ember,rib(0.0,0.0,1.16,0.31,0.31),rib(0.0,0.0,4.0,0.03,0.03))
+  if kind == Debris:
+    shell(Ember,rib(0.0,0.0,-0.83,0.11,0.11),rib(0.0,0.0,0.87,0.59,0.52))
+
+proc modelMesh(kind: Model): BufferGeometry =
+  countOnly = true
+  build(kind)
+  geo = newBufferGeometry(faces*4,faces*6)
+  countOnly = false
+  build(kind)
+  return geo
+
+proc screenMesh(): BufferGeometry =
+  let mesh = newBufferGeometry(3,0)
+  mesh.setVertexPosition(0,vec3(-1.0,-1.0,0.0))
+  mesh.setVertexPosition(1,vec3(3.0,-1.0,0.0))
+  mesh.setVertexPosition(2,vec3(-1.0,3.0,0.0))
+  return mesh

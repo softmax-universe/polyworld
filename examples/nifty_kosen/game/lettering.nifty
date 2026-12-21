@@ -1,0 +1,65 @@
+import pixie
+import vmath
+import bumpy
+import polyworld_materials
+
+# Five-bit scanlines, 0..9 followed by A..Z. Snapshot once for sampling
+# in the final colour pass at an integer multiple of the instrument grid.
+type Row = 0 .. 31
+proc glyph(img: Image, id: 0 .. 35, a: Row, b: Row, c: Row, d: Row,
+           e: Row, f: Row, g: Row) =
+  let tile = newImage(6,8)
+  var rows: array[7,Row]
+  rows[0] = a
+  rows[1] = b
+  rows[2] = c
+  rows[3] = d
+  rows[4] = e
+  rows[5] = f
+  rows[6] = g
+  for y in 0 ..< 7:
+    var k = rows[y]
+    for x in 0 ..< 5:
+      if k%2 == 1: tile.fillRect(rect(4-x,y,1,1),rgba(255,255,255,255))
+      k = k/2
+  img.blit(tile,ivec2(id*6,0))
+
+proc makeAtlas(): Texture =
+  let img = newImage(216,8)
+  glyph(img,0,14,17,19,21,25,17,14)
+  glyph(img,1,4,12,4,4,4,4,14)
+  glyph(img,2,30,1,1,14,16,16,31)
+  glyph(img,3,30,1,1,14,1,1,30)
+  glyph(img,4,2,6,10,18,31,2,2)
+  glyph(img,5,31,16,16,30,1,1,30)
+  glyph(img,6,14,16,16,30,17,17,14)
+  glyph(img,7,31,1,2,4,8,8,8)
+  glyph(img,8,14,17,17,14,17,17,14)
+  glyph(img,9,14,17,17,15,1,1,14)
+  glyph(img,10,14,17,17,31,17,17,17)
+  glyph(img,11,30,17,17,30,17,17,30)
+  glyph(img,12,15,16,16,16,16,16,15)
+  glyph(img,13,30,17,17,17,17,17,30)
+  glyph(img,14,31,16,16,30,16,16,31)
+  glyph(img,15,31,16,16,30,16,16,16)
+  glyph(img,16,15,16,16,23,17,17,15)
+  glyph(img,17,17,17,17,31,17,17,17)
+  glyph(img,18,14,4,4,4,4,4,14)
+  glyph(img,19,7,2,2,2,2,18,12)
+  glyph(img,20,17,18,20,24,20,18,17)
+  glyph(img,21,16,16,16,16,16,16,31)
+  glyph(img,22,17,27,21,21,17,17,17)
+  glyph(img,23,17,25,21,21,19,17,17)
+  glyph(img,24,14,17,17,17,17,17,14)
+  glyph(img,25,30,17,17,30,16,16,16)
+  glyph(img,26,14,17,17,17,21,18,13)
+  glyph(img,27,30,17,17,30,20,18,17)
+  glyph(img,28,15,16,16,14,1,1,30)
+  glyph(img,29,31,4,4,4,4,4,4)
+  glyph(img,30,17,17,17,17,17,17,14)
+  glyph(img,31,17,17,17,17,17,10,4)
+  glyph(img,32,17,17,17,21,21,21,10)
+  glyph(img,33,17,17,10,4,10,17,17)
+  glyph(img,34,17,17,10,4,4,4,4)
+  glyph(img,35,31,1,2,4,8,16,31)
+  return newTexture(img)

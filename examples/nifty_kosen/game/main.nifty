@@ -1,0 +1,354 @@
+import models
+import lettering
+import flight
+import polyworld_scene
+import polyworld_materials
+import vmath
+import windy
+import pixie
+
+const Isles = 40
+const Banks = 56
+
+object Plane =
+  pivot: Node
+  body: Node
+  coat: ShaderMaterial[EnamelUniforms]
+
+object Streak =
+  strip: Node
+  mat: ShaderMaterial[WakeUniforms]
+
+object Explosion =
+  flame: Node
+  mat: ShaderMaterial[FireballUniforms]
+  chips: array[8,Node]
+
+var scene: Scene
+var camera: PerspectiveCamera
+var boom: Node
+var mount: Node
+var paint: ShaderMaterial[EnamelUniforms]
+var palette: 0 .. 2
+var sky: ShaderMaterial[HorizonUniforms]
+var finish: ShaderMaterial[DisplayUniforms]
+var hero: Plane
+var enemies: array[Rivals,Plane]
+var effects: array[Rivals,Explosion]
+var trails: array[Traces,Streak]
+var projectiles3d: array[Arsenal,Node]
+var peaks: array[Isles,Node]
+var clouds: array[Banks,Node]
+var hidden: bool
+var cinematic: bool
+var resolution: 0 .. 2
+
+func metres(p: V): UniformVec3 =
+  return vec3(float64(p.x)*0.001,float64(p.y)*0.001,float64(p.z)*0.001)
+
+func mm(p: V): Vec3 =
+  return Vec3(p.x,p.y,p.z)
+
+proc plane(shape: BufferGeometry): Plane =
+  var jet: Plane
+  jet.pivot = newGroup()
+  scene.root.add(jet.pivot)
+  jet.coat = newEnamelMaterial()
+  jet.body = newMesh(shape,jet.coat)
+  jet.pivot.add(jet.body)
+  return jet
+
+proc pose(jet: Plane, f: Fighter) =
+  jet.pivot.position = mm(f.p)
+  jet.pivot.rotation = Vec3(0,-f.yaw,0)
+  jet.body.rotation = Vec3(f.pitch,0,f.bank)
+  jet.pivot.visible = f.hp > 0
+  jet.coat.uniforms.palette = palette
+  jet.coat.uniforms.flash = float64(f.flash)*0.004
+
+proc atmosphere() =
+  let island = modelMesh(Island)
+  let beacon = modelMesh(Beacon)
+  let cloud = modelMesh(Nimbus)
+  for i in 0 ..< Isles:
+    let n = newMesh(island,paint)
+    scene.root.add(n)
+    let scale = 460+(i*379+420)%540
+    n.scale = Vec3(scale,scale,scale)
+    n.rotation = Vec3(0,i*933,0)
+    peaks[i] = n
+    if i%3 == 0:
+      let tower = newMesh(beacon,paint)
+      tower.position = Vec3(0,57500,0)
+      tower.scale = Vec3(470,460,470)
+      n.add(tower)
+  for i in 0 ..< Banks:
+    let n = newMesh(cloud,paint)
+    scene.root.add(n)
+    let scale = 440+(i*123+420)%1280
+    n.scale = Vec3(scale,scale*3/4,scale)
+    clouds[i] = n
+
+proc landscape() =
+  sky.uniforms.palette = palette
+  paint.uniforms.palette = palette
+  sky.uniforms.drift = vec2(float64(drift.x)*0.001,float64(drift.z)*0.001)
+  sky.uniforms.clock = float64(ticks)*0.001
+  for i in 0 ..< Isles:
+    var x = (i*1177313+i*i*3231)%Period-1800000
+    var z = (i*498341+i*i*938)%Period-1800000
+    if i == 0:
+      x = -168000
+      z = -255000
+    if i == 1:
+      x = 264000
+      z = -331000
+    if i == 2:
+      x = -431000
+      z = -613000
+    if i == 3:
+      x = 227000
+      z = -704000
+    peaks[i].position = Vec3(wrapped(bound(x-drift.x)),0,wrapped(bound(z-drift.z)))
+  for i in 0 ..< Banks:
+    var x = (i*493897+i*i*2363)%Period-1800000
+    var z = (i*896931+i*i*439)%Period-1800000
+    var h = 347000+(i*125621)%350000
+    if i%3 == 1: h = 205000+(i*34567)%92000
+    if i == 0:
+      x = -341000
+      z = -582000
+      h = 204000
+    if i == 1:
+      x = -154000
+      z = -604000
+      h = 221000
+    if i == 2:
+      x = 466000
+      z = -631000
+      h = 174000
+    clouds[i].position = Vec3(wrapped(bound(x-drift.x+ticks*2)),h,wrapped(bound(z-drift.z)))
+
+proc ribbon(): BufferGeometry =
+  let mesh = newBufferGeometry(30,84)
+  for i in 0 ..< 15:
+    let x = float64(i)/14.0
+    mesh.setVertexPosition(2*i,vec3(x,-1.0,0.0))
+    mesh.setVertexPosition(2*i+1,vec3(x,1.0,0.0))
+    if i < 14:
+      let k = 6*i
+      mesh.setIndex(k,2*i)
+      mesh.setIndex(k+1,2*i+1)
+      mesh.setIndex(k+2,2*i+2)
+      mesh.setIndex(k+3,2*i+1)
+      mesh.setIndex(k+4,2*i+3)
+      mesh.setIndex(k+5,2*i+2)
+  return mesh
+
+proc setupEffects(screen: BufferGeometry) =
+  let strip = ribbon()
+  for i in 0 ..< Traces:
+    let mat = newWakeMaterial()
+    let node = newMesh(strip,mat)
+    scene.root.add(node)
+    trails[i] = Streak(node,mat)
+    mat.uniforms.hue = vec3(0.046,0.77,1.55)
+    mat.uniforms.width = 0.46
+    if i >= 2:
+      mat.uniforms.hue = vec3(0.73,0.92,1.22)
+      mat.uniforms.width = 0.086
+    if i >= 4:
+      mat.uniforms.hue = vec3(1.42,0.218,0.374)
+      mat.uniforms.width = 0.41
+    if i >= 4+Rivals:
+      mat.uniforms.hue = vec3(1.64,1.18,0.57)
+      mat.uniforms.width = 0.51
+  let slug = modelMesh(Bolt)
+  let rocket = modelMesh(Missile)
+  let enemy = newEnamelMaterial()
+  enemy.uniforms.hostile = true
+  for i in 0 ..< Arsenal:
+    var n: Node
+    if i < Rounds:
+      n = newMesh(slug,paint)
+      n.scale = Vec3(1040,1040,5330)
+    elif i < Salvo: n = newMesh(rocket,paint)
+    else:
+      n = newMesh(slug,enemy)
+      n.scale = Vec3(4200,4200,4500)
+    projectiles3d[i] = n
+    scene.root.add(n)
+  let chip = modelMesh(Debris)
+  for i in 0 ..< Rivals:
+    let mat = newFireballMaterial()
+    let node = newMesh(screen,mat)
+    scene.root.add(node)
+    effects[i].flame = node
+    effects[i].mat = mat
+    for j in 0 ..< 8:
+      let n = newMesh(chip,paint)
+      scene.root.add(n)
+      effects[i].chips[j] = n
+
+proc knot(i: 0 .. Traces-1, k: 0 .. 6): UniformVec3 =
+  var j = k
+  if paths[i].count > 0 and paths[i].count <= k: j = paths[i].count-1
+  let p = sub(paths[i].history[j],drift)
+  return metres(v(wrapped(p.x),p.y,wrapped(p.z)))
+
+proc drawEffects() =
+  for i in 0 ..< Arsenal:
+    let s = ammo[i]
+    let n = projectiles3d[i]
+    n.visible = s.life > 0
+    if s.life > 0:
+      n.position = mm(s.p)
+      # The local -Z axis of the XYZ Euler mesh follows the projectile.
+      let d = forward(s.yaw,s.pitch)
+      n.rotation = Vec3(atan2Milli(d.y,-d.z),atan2Milli(-d.x,length(v(0,d.y,d.z))),0)
+  for i in 0 ..< Traces:
+    var active = paths[i].count > 0
+    if i >= 4 and i < 4+Rivals and squad[i-4].hp == 0: active = false
+    if i >= 4+Rivals and ammo[Rounds+i-4-Rivals].life == 0: active = false
+    trails[i].strip.visible = active
+    if active:
+      let m = trails[i].mat
+      m.uniforms.head = metres(nozzle(i))
+      if i < 2:
+        # The exhaust starts along the engine axis. Limit its length so the
+        # camera never passes through a ribbon during a tight turn.
+        let side = i*2-1
+        let bend = player.bank*2
+        m.uniforms.a = metres(socket(player,side*1960,20,11100))
+        m.uniforms.b = metres(socket(player,side*1960+bend/3,20,17300))
+        m.uniforms.c = metres(socket(player,side*1960+bend,20,22500))
+      else:
+        m.uniforms.a = knot(i,1)
+        m.uniforms.b = knot(i,3)
+        m.uniforms.c = knot(i,6)
+      m.uniforms.phase = float64(ticks)*0.044
+  for i in 0 ..< Rivals:
+    let age = bursts[i].age
+    effects[i].flame.visible = age < 1140
+    if age < 1140:
+      effects[i].flame.position = mm(bursts[i].p)
+      effects[i].mat.uniforms.age = float64(age)*0.001
+    for j in 0 ..< 8:
+      let n = effects[i].chips[j]
+      n.visible = age < 1100
+      if age < 1100:
+        let dir = forward(wrap(j*2360),wrap(sine(j*1003)))
+        let p = add(bursts[i].p,scaled(dir,bound(age*(53+j*3))))
+        n.position = Vec3(p.x,p.y-age*age/28,p.z)
+        n.rotation = Vec3(age*7,j*470+age*3,age*4)
+        n.scale = Vec3(1130-age,635-age/2,2220-age*2)
+
+proc setup() =
+  scene = newScene()
+  camera = newPerspectiveCamera(52,500,4200000)
+  boom = newGroup()
+  mount = newGroup()
+  scene.root.add(boom)
+  boom.add(mount)
+  mount.add(camera.node)
+  sky = newHorizonMaterial()
+  let screen = screenMesh()
+  scene.root.add(newMesh(screen,sky))
+  paint = newEnamelMaterial()
+  finish = newDisplayMaterial()
+  finish.uniforms.atlas = makeAtlas()
+  atmosphere()
+  hero = plane(modelMesh(Kite))
+  let enemy = modelMesh(Wasp)
+  for i in 0 ..< Rivals: enemies[i] = plane(enemy)
+  setupEffects(screen)
+  start()
+
+proc follow() =
+  var pan = -player.bank/5
+  var rise = 8030-player.bank*player.bank/870
+  var distance = 26700+(speed-67000)/12+player.bank*player.bank/550
+  var tilt = -139
+  var roll = player.bank/4
+  if cinematic:
+    pan = 890+sine(ticks/2)*19/10
+    rise = 9350
+    distance = 18100
+    tilt = -452
+    roll = 0
+  elif ticks < 1650 and stage == 1 and kills == 0:
+    pan = pan+(1650-ticks)/24
+    distance = distance-(1650-ticks)/2
+  boom.position = mm(player.p)
+  boom.rotation = Vec3(0,-player.yaw+pan,0)
+  mount.rotation = Vec3(player.pitch,0,0)
+  let dx = kick*sine(ticks*87)/580
+  let dy = kick*cosine(ticks*139)/710
+  camera.position = Vec3(dx,rise+dy,distance)
+  camera.rotation = Vec3(tilt,0,roll)
+  let size = viewportSize()
+  if size.x > 0 and size.x <= 32000 and size.y > size.x and size.y <= 32000:
+    distance = bound(distance*size.y/size.x)
+    if distance > 55000: distance = 55000
+    camera.position = Vec3(dx,rise*distance/26700+dy,distance)
+  hero.coat.uniforms.power = float64(speed)*0.000012+float64(sine(ticks*55))*0.00019
+
+proc marker(i: 0 .. Rivals-1): UniformVec4 =
+  let f = squad[i]
+  let p = metres(f.p)
+  var flag = 0.0
+  if f.hp > 0:
+    flag = 1.0
+    if i == closest: flag = 2.0
+    if i == lock: flag = 3.0
+  return vec4(p.x,p.y,p.z,flag)
+
+proc instruments() =
+  finish.uniforms.stats = vec4(float64(speed)*0.0036,float64(player.p.y)*0.001,
+                              float64(player.hp),float64(tally))
+  finish.uniforms.weapon = vec4(float64(loaded),float64(charge)/3400.0,
+                               float64(gunDelay)*0.01667,float64(railDelay)/390.0)
+  finish.uniforms.battle = vec4(float64(stage),float64(kills),float64(interlude),float64(player.flash)/410.0)
+  finish.uniforms.engineL = metres(nozzle(0))
+  finish.uniforms.engineR = metres(nozzle(1))
+  finish.uniforms.muzzle = metres(socket(player,(1-2*(barrel%2))*3320,-60,-3320))
+  finish.uniforms.gun = metres(socket(player,0,0,-175000))
+  finish.uniforms.hostile0 = marker(0)
+  finish.uniforms.hostile1 = marker(1)
+  finish.uniforms.hostile2 = marker(2)
+  finish.uniforms.hostile3 = marker(3)
+  var state = 0
+  if paused: state = 1
+  if player.hp == 0: state = 2
+  if victory: state = 3
+  finish.uniforms.status = state
+  finish.uniforms.demo = assisted
+  finish.uniforms.hud = not hidden and not cinematic
+  finish.uniforms.boost = boost
+  finish.uniforms.clock = float64(ticks)*0.001
+
+thread main() =
+  if setupFrame:
+    setup()
+  else:
+    if buttonPressed(KeyP): paused = not paused
+    if buttonPressed(KeyT): assisted = not assisted
+    if buttonPressed(KeyH): hidden = not hidden
+    if buttonPressed(KeyC): cinematic = not cinematic
+    if buttonPressed(KeyG): resolution = (resolution+1)%3
+    let previous = stage
+    if not paused and dtMilli >= 0 and dtMilli <= 1000: advance(dtMilli)
+    if stage != previous and stage > 0: palette = stage-1
+    if buttonPressed(Key1): palette = 0
+    if buttonPressed(Key2): palette = 1
+    if buttonPressed(Key3): palette = 2
+    landscape()
+    pose(hero,player)
+    for i in 0 ..< Rivals: pose(enemies[i],squad[i])
+    follow()
+    drawEffects()
+    instruments()
+    var divisor = 2
+    if resolution == 1: divisor = 3
+    if resolution == 2: divisor = 1
+    scene.renderPost(camera,finish,divisor)

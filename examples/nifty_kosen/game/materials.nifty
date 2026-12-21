@@ -1,0 +1,466 @@
+shaderlib sunset:
+  func sunlight(): Vec3 =
+    return normalize(vec3(0.348,0.146,-1.0))
+
+  func haze(ray: Vec3, palette: int): Vec3 =
+    if palette == 1: return vec3(0.12,0.968,1.07)
+    if palette == 2: return vec3(0.708,0.211,0.63)
+    let sun = max(0.0,dot(ray,sunlight()))
+    return mix(vec3(0.99,0.46,0.55),vec3(1.22,0.83,0.49),pow(sun,6.0))
+
+  func hash(p: Vec2): float32 =
+    var a = fract(p.xyx*vec3(0.1031,0.1030,0.0973))
+    a = a+dot(a,a.yzx+33.33)
+    return fract((a.x+a.y)*a.z)
+
+shader horizon:
+  include sunset
+  proc vertex(position: Vec3, projectionMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
+              ray: var Vec3, eye: var Vec3) =
+    let basis = transpose(mat3(viewMatrix))
+    ray = basis*vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.0)
+    eye = basis*(-viewMatrix[3].xyz)
+    gl_Position = vec4(position.xy,0.99999,1.0)
+
+  func sky(d: Vec3, palette: int): Vec3 =
+    let sun = sunlight()
+    let t = max(d.y,0.0)
+    let u = t*0.57+floor(t*16.0)*0.43/16.0
+    let edge = haze(d,palette)
+    var col = mix(edge,vec3(0.38,0.245,0.75),smoothstep(0.0,0.285,u))
+    col = mix(col,vec3(0.092,0.09,0.42),smoothstep(0.16,0.496,u))
+    col = mix(col,vec3(0.018,0.022,0.165),smoothstep(0.54,0.88,u))
+    let radius = length(d-sun)
+    if palette == 1:
+      let band = floor(t*15.0)/15.0
+      col = mix(edge,vec3(0.012,0.239,0.784),smoothstep(0.0,0.35,band))
+      col = mix(col,vec3(0.014,0.025,0.22),smoothstep(0.21,0.86,band))
+      col = col+vec3(0.72,0.87,1.0)*exp(-6.0*radius)
+    elif palette == 2:
+      col = mix(edge,vec3(0.096,0.059,0.322),smoothstep(0.0,0.19,u))
+      col = mix(col,vec3(0.013,0.01,0.085),smoothstep(0.12,0.49,u))
+      col = col+vec3(0.17,0.46,1.25)*exp(-8.6*radius)
+    else:
+      col = col+vec3(1.0,0.36,0.07)*(0.54*exp(-4.6*radius)+0.8*exp(-16.0*radius))
+    if radius < 0.089:
+      let s = (d.y-sun.y)/0.089
+      if palette == 2:
+        col = mix(vec3(0.451,0.704,1.24),vec3(1.06,1.4,1.81),0.5+0.5*s)
+      elif s > 0.12 or fract(s*5.7) > 0.05-0.34*s:
+        col = mix(vec3(1.66,0.58,0.26),vec3(2.18,1.94,0.96),0.54+0.47*s)
+    # Fine high-altitude cirrus and distant stars between the colour bands.
+    let p = d.xz/max(0.04,d.y)
+    let line = sin(p.y*42.0+2.2*sin(p.x*2.6))+0.7*cos(p.x*2.2+p.y*12.0)
+    col = col+vec3(0.32,0.14,0.12)*smoothstep(1.39,1.7,line)*smoothstep(0.11,0.36,t)
+    let star = p*48.0
+    if hash(floor(star)) > 0.989 and length(fract(star)-0.5) < 0.09:
+      col = col+vec3(0.62,0.72,0.81)*smoothstep(0.27,0.73,t)
+    if palette == 2 and radius > 0.089:
+      let stars = vec2(atan2(d.x,d.z+0.00001),t)*93.0
+      let glint = hash(floor(stars))
+      if glint > 0.903 and length(fract(stars)-0.5) < 0.089:
+        col = col+vec3(0.73,0.77,1.16)*smoothstep(0.06,0.25,t)
+    return col
+
+  func sea(d: Vec3, p: Vec2, dist: float32, time: float32, palette: int): Vec3 =
+    let c = p*0.19
+    let cell = floor(c*vec2(0.29,1.14))
+    let n = hash(cell)
+    let curl = 0.42*sin(c.x*0.68+c.y*0.39+time)+0.21*cos(c.x*2.4-time*0.72)
+    let wave = fract(c.y*0.74+curl+time*0.36)
+    # Fade subpixel glints towards the horizon where they otherwise flicker.
+    let detail = 1.0-smoothstep(235.0,960.0,dist)
+    let streak = step(wave,0.13)*smoothstep(0.28,0.71,n)*detail
+    let ripple = sin(c.y*0.28-c.x*0.046+curl+time*0.33)
+    let deep = vec3(0.047,0.09,0.32)
+    var ocean = mix(deep,vec3(0.039,0.46,0.74),0.5+0.26*ripple+0.25*d.x)
+    ocean = ocean+vec3(0.14,0.38,0.46)*streak
+    let sun = sunlight()
+    let along = max(dot(normalize(d.xz),normalize(sun.xz)),0.0)
+    let pool = pow(along,42.0)
+    let spark = mix(0.39*pool,step(0.96,pool*0.85+n*0.65+0.36*ripple-0.25*wave),detail)
+    let path = pow(along,110.0)*max(0.0,1.14+1.32*d.y)
+    ocean = mix(ocean,vec3(0.58,0.22,0.52),0.62*smoothstep(-0.62,-0.12,d.y))
+    ocean = ocean+vec3(1.34,0.49,0.15)*path*(0.27+0.83*spark+streak)
+    ocean = ocean+vec3(1.61,0.92,0.33)*path*spark*step(0.6,n)
+    if palette == 1:
+      ocean = mix(vec3(0.014,0.144,0.591),vec3(0.004,0.726,0.9),0.54+0.18*ripple+0.16*n)
+      ocean = ocean+vec3(0.39,0.76,0.97)*(step(wave,0.104)*(0.38+0.71*n)*detail+path*spark)
+    if palette == 2:
+      ocean = vec3(0.027,0.02,0.134)+vec3(0.152,0.07,0.407)*(0.41+0.35*ripple+0.35*d.y)
+      ocean = ocean+vec3(0.76,0.1,0.51)*streak+vec3(0.14,0.76,1.37)*path*(spark+0.18)
+    return mix(ocean,haze(d,palette),smoothstep(330.0,2480.0,dist))
+
+  proc fragment(ray: Vec3, eye: Vec3, drift: Uniform[Vec2], palette: Uniform[int], clock: Uniform[float32], color: var Vec4) =
+    let d = normalize(ray)
+    var col = sky(d,palette)
+    if d.y < -0.001:
+      let dist = -eye.y/d.y
+      col = sea(d,eye.xz+d.xz*dist+drift,dist,clock,palette)
+    color = vec4(col,1.0)
+
+shader enamel:
+  include sunset
+  proc vertex(position: Vec3, normal: Vec3, uv: Vec2, modelMatrix: Uniform[Mat4],
+              projectionMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
+              power: Uniform[float32], world: var Vec3, st: var Vec2, tag: var float32,
+              local: var Vec3) =
+    var p = position
+    if normal.x == 18.0: p.z = p.z+max(0.0,p.z-5.6)*power
+    world = (modelMatrix*vec4(p,1.0)).xyz
+    gl_Position = projectionMatrix*viewMatrix*vec4(world,1.0)
+    st = uv
+    tag = normal.x
+    local = p
+
+  proc fragment(world: Vec3, st: Vec2, tag: float32, local: Vec3,
+                viewMatrix: Uniform[Mat4], flash: Uniform[float32], palette: Uniform[int], hostile: Uniform[bool],
+                color: var Vec4) =
+    let eye = transpose(mat3(viewMatrix))*(-viewMatrix[3].xyz)
+    let ray = world-eye
+    let d = normalize(ray)
+    let n = normalize(cross(dFdx(world),dFdy(world)))
+    let l = normalize(vec3(0.61,0.77,-0.47))
+    let lit = dot(n,l)
+    let rim = pow(1.0-max(0.0,dot(-d,n)),3.0)
+    let light = 0.46+0.27*step(0.0,lit)+0.24*step(0.49,lit)+0.1*n.y
+    let f = int(tag+0.5)
+    let dark = vec3(0.044,0.031,0.115)
+    let red = vec3(1.04,0.085,0.105)
+    let gold = vec3(1.17,0.57,0.063)
+    let ivory = vec3(1.0,0.969,0.923)
+    var paint = dark
+    if f == 1: paint = vec3(0.2,0.22,0.37)
+    if f == 2: paint = ivory
+    if f == 3:
+      paint = red
+      if local.y > 2.53: paint = ivory
+      if local.y > 2.84: paint = red
+    if f == 4: paint = gold
+    if f == 5:
+      let refl = reflect(d,n)
+      paint = mix(vec3(0.021,0.047,0.32),vec3(0.045,0.79,0.99),0.46+0.5*refl.y)
+      if refl.y > 0.59: paint = vec3(0.72,1.25,1.49)
+    if f == 6 and fract(local.z*3.64) < 0.26: paint = vec3(0.31,0.34,0.47)
+    if f == 9:
+      let x = abs(local.x)
+      paint = ivory
+      if x > 6.38 or st.y < 0.085: paint = red
+      if x > 6.14 and x < 6.3: paint = dark
+      if st.y > 0.83: paint = vec3(0.48,0.56,0.76)
+      # A split sun roundel with a swept cut through it.
+      let crest = vec2(x-4.93,local.z-2.39)
+      if length(crest) < 0.79:
+        paint = red
+        if abs(crest.y-0.55*crest.x) < 0.13: paint = ivory
+    if f == 10: paint = vec3(0.19,0.035,0.22)
+    if f == 11: paint = vec3(1.0,0.026,0.245)
+    let seam = min(min(st.x,1.0-st.x),min(st.y,1.0-st.y))
+    if seam < 0.022: paint = paint*0.64
+    let shine = pow(max(0.0,dot(reflect(d,n),l)),32.0)
+    var col = paint*light+vec3(0.083,0.042,0.199)*(1.0-light)+
+              vec3(0.45,0.19,0.11)*(0.56*rim+0.36*shine)
+    if f == 7: col = vec3(0.08,1.68,3.5)
+    if f == 8: col = vec3(3.4,4.3,4.9)
+    if f == 12: col = vec3(4.6,0.15,0.64)
+    if f == 13:
+      col = mix(vec3(0.076,0.043,0.213),vec3(0.68,0.223,0.34),0.46+0.48*lit)
+      if n.y > 0.64: col = col+vec3(0.28,0.11,0.014)
+    if f == 14: col = mix(vec3(0.026,0.147,0.317),vec3(0.081,0.71,0.65),light*0.83)
+    if f == 15: col = vec3(0.34,0.96,1.23)
+    if f == 16:
+      col = mix(vec3(0.52,0.358,0.75),vec3(1.06,0.676,0.61),0.54+0.43*lit)
+      if lit > 0.66: col = vec3(1.17,0.858,0.694)
+    if f == 17: col = vec3(3.4,0.96,0.07)
+    if f == 18: col = vec3(0.08,1.36,3.91)
+    if f == 19: col = (if hostile: vec3(4.5,0.07,0.35) else: vec3(4.5,2.7,0.24))
+    if f < 13: col = col+flash*vec3(1.85,0.87,0.58)
+    let fog = smoothstep(75.0,1750.0,length(ray))
+    if palette == 1:
+      if f == 16: col = mix(vec3(0.35,0.687,0.97),vec3(1.05,1.11,1.16),0.58+0.46*lit)
+      elif f == 13: col = mix(vec3(0.04,0.115,0.297),vec3(0.43,0.31,0.52),0.43+0.5*lit)
+      elif f == 14: col = vec3(0.49,0.95,0.31)*light
+    if palette == 2:
+      if f == 16: col = mix(vec3(0.112,0.053,0.293),vec3(0.52,0.32,0.764),0.43+0.46*lit)
+      elif f == 13 or f == 14: col = col*vec3(0.25,0.33,0.67)
+      elif f == 15: col = vec3(0.71,0.18,0.88)
+      elif f < 7 or f == 9: col = col*vec3(0.65,0.61,0.94)+vec3(0.35,0.11,0.39)*rim
+    col = mix(col,haze(d,palette),sqrt(fog)*0.76)
+    color = vec4(col,1.0)
+
+# Camera-facing strips reconstructed from fixed-interval trail samples.
+shader wake:
+  proc vertex(position: Vec3, viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
+              head: Uniform[Vec3], a: Uniform[Vec3], b: Uniform[Vec3], c: Uniform[Vec3],
+              phase: Uniform[float32], width: Uniform[float32], st: var Vec2) =
+    let t = position.x
+    let u = 1.0-t
+    let p = head*u*u*u+3.0*a*u*u*t+3.0*b*u*t*t+c*t*t*t
+    let tangent = (a-head)*u*u+2.0*(b-a)*t*u+(c-b)*t*t
+    let view = viewMatrix*vec4(p,1.0)
+    let perp = normalize(cross(view.xyz,mat3(viewMatrix)*tangent)+vec3(0.00001))
+    let r = width*(1.0-0.92*t)*(1.0+0.085*sin(phase+t*29.0))
+    gl_Position = projectionMatrix*vec4(view.xyz+perp*position.y*r,1.0)
+    st = position.xy
+
+  proc fragment(st: Vec2, hue: Uniform[Vec3], color: var Vec4) =
+    let shine = 1.0-abs(st.y)
+    color = vec4(hue*(0.68+0.76*shine)+vec3(0.65*shine*shine),1.0)
+
+shader fireball:
+  include sunset
+  proc vertex(position: Vec3, modelViewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
+              st: var Vec2) =
+    st = position.xy
+    gl_Position = projectionMatrix*(modelViewMatrix[3]+vec4(position.xy*28.0,0.0,0.0))
+
+  proc fragment(st: Vec2, age: Uniform[float32], color: var Vec4) =
+    let radius = length(st)
+    let angle = atan2(st.y,st.x+0.00001)
+    let t = age
+    var col = vec3(0.0)
+    let shock = abs(radius-0.053-1.31*t)
+    if t < 0.62 and shock < 0.015-0.02*t:
+      col = vec3(2.4,1.34,0.89)*(1.0-t)
+    let slice = floor(angle*9.0)
+    let speed = hash(vec2(slice,3.0))
+    let spark = t*(0.53+speed*1.55)
+    if fract(angle*9.0) < 0.165 and radius < spark and radius > spark*(0.56+t*0.63):
+      col = vec3(3.74,1.47,0.26)
+    for i in 0 ..< 14:
+      let seed = vec2(float32(i),5.1)
+      let phi = float32(i)*2.4
+      let dir = vec2(sin(phi),cos(phi))
+      let p = st-dir*sqrt(t)*(0.18+0.48*hash(seed))-vec2(0.0,t*t*0.21)
+      let r = length(p)+0.006*(1.0-smoothstep(0.5,1.0,t))*floor(sin(atan2(p.x,p.y+0.0001)*6.0)*2.0)
+      let size = (0.12+0.17*hash(seed+0.63))*smoothstep(0.0,0.13,t)*(1.0-smoothstep(0.39,1.25,t))
+      let heat = 1.0-1.17*t-0.46*r/max(0.001,size)+0.36*hash(seed+1.91)
+      if r < size:
+        col = vec3(0.12,0.054,0.167)
+        if heat > 0.08: col = vec3(0.47,0.113,0.128)
+        if heat > 0.26: col = vec3(1.43,0.177,0.024)
+        if heat > 0.51: col = vec3(2.52,0.74,0.04)
+        if heat > 0.81: col = vec3(3.18,1.88,0.24)
+    if t < 0.27 and radius < 0.18+0.25*pow(abs(sin(angle*5.0)),14.0)-t:
+      col = vec3(4.2,3.8,2.1)
+    if col.r < 0.01: discardFragment()
+    color = vec4(col,1.0)
+
+shader display:
+  proc vertex(position: Vec3, uv: Vec2, st: var Vec2) =
+    st = uv
+    gl_Position = vec4(position,1.0)
+
+  func bright(field: Sampler2D, uv: Vec2): Vec3 =
+    return max(vec3(0.0),texture(field,uv).rgb-1.03)
+
+  # Each letter is a single nearest-neighbour fetch. Keeping the HUD on a
+  # separate grid lets the world resolution change without moving a glyph.
+  func label(font: Sampler2D, p: Vec2, ids: Vec4): bool =
+    if p.y < 0.0 or p.y >= 7.0 or p.x < 0.0 or p.x >= 24.0: return false
+    var id = ids.x
+    if p.x >= 6.0: id = ids.y
+    if p.x >= 12.0: id = ids.z
+    if p.x >= 18.0: id = ids.w
+    if id < 0.0: return false
+    return texelFetch(font,ivec2(id*6.0+mod(p.x,6.0),p.y),0).a > 0.5
+
+  func digits(font: Sampler2D, p: Vec2, value: float32, count: float32): bool =
+    if p.y < 0.0 or p.y >= 7.0 or p.x < 0.0 or p.x >= count*6.0: return false
+    let slot = count-1.0-floor(p.x/6.0)
+    let digit = mod(floor((value+0.5)/pow(10.0,slot)),10.0)
+    return texelFetch(font,ivec2(digit*6.0+mod(p.x,6.0),p.y),0).a > 0.5
+
+  func glare(uv: Vec2, vp: Mat4, pos: Vec3, aspect: float32, tint: Vec3): Vec3 =
+    let clip = vp*vec4(pos,1.0)
+    let p = (uv-(clip.xy/clip.w*0.5+0.5))*vec2(aspect,1.0)
+    let radius = length(p)
+    return tint*(0.48*exp(-radius*31.0)+1.16*exp(-radius*92.0)+
+                 0.39*exp(-abs(p.y)*426.0-abs(p.x)*19.0))
+
+  func marker(font: Sampler2D, base: Vec3, pixel: Vec2, canvas: Vec2, jet: Vec4,
+              vp: Mat4): Vec3 =
+    if jet.w < 0.5: return base
+    let clip = vp*vec4(jet.xyz,1.0)
+    let offset = clip.xy*vec2(0.5,-0.5)*canvas/max(1.0,clip.w)
+    let center = canvas*0.5+offset
+    let q = pixel-center
+    let dim = vec3(0.09,0.017,0.153)
+    let hot = vec3(1.0,0.2,0.18)
+    let gold = vec3(1.0,0.92,0.36)
+    let box = clamp(3670.0/max(1.0,clip.w),11.0,42.0)
+    if clip.w <= 0.0 or abs(offset.x) > canvas.x*0.46 or abs(offset.y) > canvas.y*0.38:
+      if jet.w < 1.5: return base
+      # Point towards the nearest contact when it leaves the field of view.
+      var dir = normalize(offset+vec2(0.002,0.001))
+      if clip.w < 0.0: dir = normalize(vec2(dir.x,dir.y*0.25)+vec2(0.001,0.0))
+      let v = pixel-canvas*0.5-dir*vec2(canvas.x*0.35,117.0)
+      let a = dot(v,dir)+abs(dot(v,vec2(-dir.y,dir.x)))*1.12
+      if abs(a) < 3.6 and length(v) < 10.0: return (if abs(a) < 2.1: hot else: dim)
+    elif jet.w > 2.5:
+      let p = abs(q)/vec2(1.0,0.72)
+      let edge = abs(max(p.x,p.y)-box)
+      if edge < 1.46 and min(p.x,p.y) > box-6.0:
+        return (if edge < 0.86: gold else: dim)
+      let t = q-vec2(-11.0,max(24.0,box*0.72+4.0))
+      if abs(t.x-11.0) < 13.0 and abs(t.y-3.5) < 5.0:
+        if digits(font,t,clip.w,3.0) or label(font,t-vec2(18,0),vec4(22,-1,-1,-1)): return gold
+        return mix(base,dim,0.68)
+    else:
+      let t = q+vec2(0.0,box*0.5+5.0)
+      if abs(t.x) < 4.7 and abs(t.y)+abs(t.x) < 5.6 and t.y > -1.6:
+        return (if t.y > 0.0 and abs(t.x)+t.y < 4.5: hot else: dim)
+    return base
+
+  func readouts(src: Vec3, font: Sampler2D, pixel: Vec2, canvas: Vec2,
+                stats: Vec4, weapon: Vec4, battle: Vec4, demo: bool, boost: bool): Vec3 =
+    let dark = vec3(0.042,0.031,0.132)
+    let white = vec3(0.99,0.99,1.0)
+    let coral = vec3(1.0,0.17,0.18)
+    let mint = vec3(0.235,1.0,0.93)
+    let gold = vec3(1.0,0.807,0.19)
+    var col = src
+    let w = canvas.x
+    let h = canvas.y
+    let p = floor(pixel)
+    # Flight insignia and squad count.
+    var top = p-vec2(15,15)
+    let slash = top.x+floor(top.y*0.34)
+    if top.y >= 0.0 and top.y < 15.0 and slash > 1.0 and slash < 108.0:
+      col = mix(src,dark,0.89)
+      if slash < 23.0:
+        col = coral
+        let wing = vec2(slash-12.0,top.y-7.0)
+        if abs(wing.x) < 8.0 and wing.y < 5.0-abs(wing.x) and wing.y > -5.0+0.61*abs(wing.x): col = white
+        if abs(wing.x) < 1.0 and wing.y < 0.0: col = coral
+      let title = vec2(slash-27.0,top.y-4.0)
+      if label(font,title,vec4(20,24,28,14)) or label(font,title-vec2(24,0),vec4(23,-1,-1,-1)): col = white
+      if label(font,title-vec2(35,0),vec4(28,29,27,18)) or label(font,title-vec2(59,0),vec4(20,14,-1,-1)): col = gold
+      if slash > 102.0 and mod(slash,3.0) < 2.0: col = coral
+    let wave = p-vec2(18,36)
+    if label(font,wave-vec2(0,1),vec4(32,10,31,14)) or digits(font,wave-vec2(29,1),battle.x,2.0): col = dark
+    if label(font,wave,vec4(32,10,31,14)) or digits(font,wave-vec2(29,0),battle.x,2.0): col = white
+    if wave.x >= 49.0 and wave.x < 89.0 and abs(wave.y-3.0)+abs(mod(wave.x-49.0,10.0)-4.0) <= 4.0:
+      col = (if floor((wave.x-49.0)/10.0) < battle.x*4.0-battle.y: coral else: dark)
+    # Score and optional demo annunciator.
+    let score = p-vec2(w-89.0,15.0)
+    let numeral = vec2(score.x+floor(score.y*0.25),score.y)*0.5
+    if digits(font,numeral-vec2(0.0,1.0),stats.w,6.0): col = dark
+    if digits(font,numeral,stats.w,6.0): col = white
+    if demo and label(font,score-vec2(46,21),vec4(13,14,22,24)): col = gold
+    # Side tapes with boxed speed and altitude.
+    let left = p.x < w*0.5
+    let x = min(p.x,w-p.x)
+    let y = p.y-h*0.5
+    let value = (if left: stats.x else: stats.y)
+    if x >= 18.0 and x <= 53.0 and abs(y) < 43.0:
+      let line = mod(y+floor(value*0.6)+900.0,9.0)
+      if x == 50.0 or (line == 0.0 and x > 45.0): col = mix(src,white,0.82)
+      if y >= -17.0 and y < 9.0:
+        col = mix(src,dark,0.72)
+        let m = vec2((if left: x-18.0 else: 53.0-x),y)
+        if digits(font,vec2(m.x-5.0,y+3.0)/1.5,value,3.0): col = white
+        if left and label(font,m-vec2(8,-13),vec4(28,25,13,-1)): col = (if boost: gold else: mint)
+        if not left and label(font,m-vec2(8,-13),vec4(10,21,29,-1)): col = mint
+      if x > 50.0 and abs(y) < 54.0-x: col = white
+    # Slanted hull segments and four individually charging launch rails.
+    let bot = p-vec2(18.0,h-42.0)
+    let bx = bot.x+floor(bot.y*0.27)
+    if bot.y >= 0.0 and bot.y < 24.0 and bx >= 4.0 and bx < 102.0:
+      col = mix(src,dark,0.84)
+      if label(font,bot-vec2(7,4),vec4(17,30,21,21)): col = white
+      if digits(font,bot-vec2(68,4),stats.z*10.0,3.0): col = mint
+      if bx >= 9.0 and bx < 97.0 and bot.y > 13.0 and bot.y < 21.0:
+        if mod(bx-9.0,9.0) < 7.0:
+          col = vec3(0.22,0.18,0.31)
+          if floor((bx-9.0)/9.0) < stats.z: col = (if stats.z < 4.0: coral else: mint)
+    let arms = p-vec2(w-115.0,h-42.0)
+    let ax = arms.x+floor(arms.y*0.27)
+    if arms.y >= 0.0 and arms.y < 24.0 and ax >= 0.0 and ax < 101.0:
+      col = mix(src,dark,0.85)
+      if label(font,arms-vec2(5,4),vec4(16,30,23,-1)): col = white
+      let symbol = arms-vec2(34,7)
+      if abs(length(vec2(abs(symbol.x)-3.0,symbol.y))-3.0) < 0.85: col = mint
+      if label(font,arms-vec2(4,14),vec4(27,20,29,-1)): col = white
+      if digits(font,arms-vec2(28,14),weapon.x,2.0): col = gold
+      if ax > 47.0 and ax < 96.0 and arms.y >= 4.0 and arms.y < 20.0:
+        let rail = floor((ax-48.0)/12.0)
+        let r = vec2(abs(mod(ax-48.0,12.0)-4.0),arms.y-4.0)
+        if r.x < 1.0+r.y and r.x < 2.5+step(9.0,r.y)*1.9 and r.y < 15.0:
+          col = vec3(0.27,0.24,0.4)
+          if rail < weapon.x or (rail == weapon.x and r.y > 15.0-weapon.y*15.0): col = gold
+    return col
+
+  proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], atlas: Uniform[Sampler2D],
+                viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
+                stats: Uniform[Vec4], battle: Uniform[Vec4], weapon: Uniform[Vec4],
+                hostile0: Uniform[Vec4], hostile1: Uniform[Vec4],
+                hostile2: Uniform[Vec4], hostile3: Uniform[Vec4], gun: Uniform[Vec3],
+                engineL: Uniform[Vec3], engineR: Uniform[Vec3], muzzle: Uniform[Vec3],
+                status: Uniform[int], demo: Uniform[bool], hud: Uniform[bool],
+                boost: Uniform[bool], clock: Uniform[float32], color: var Vec4) =
+    let size = vec2(textureSize(sceneColor,0))
+    var col = texelFetch(sceneColor,ivec2(st*size),0).rgb
+    var glow = vec3(0.0)
+    for i in 0 ..< 10:
+      let a = float32(i)*2.4
+      let k = 0.002+float32(i)*0.00162
+      glow = glow+bright(sceneColor,st+vec2(cos(a),sin(a))*k*size.y/size)
+    col = col+0.078*glow
+    let v = st-0.5
+    col = col*(1.04-0.36*dot(v,v))
+    let canvas = vec2(360.0*projectionMatrix[1][1]/projectionMatrix[0][0],360.0)
+    let pixel = vec2(st.x,1.0-st.y)*canvas
+    let vp = projectionMatrix*viewMatrix
+    let sight = vp*vec4(gun,1.0)
+    let center = (sight.xy/max(0.1,sight.w)*vec2(0.5,-0.5)+0.5)*canvas
+    let dark = vec3(0.04,0.019,0.14)
+    let white = vec3(0.974,1.0,1.0)
+    let amber = vec3(1.0,0.81,0.19)
+    col = col+vec3(1.0,0.03,0.04)*dot(v,v)*battle.w*2.0
+    if boost:
+      let a = atan2(v.y,v.x+0.0001)
+      let lines = sin(floor(a*180.0)*284.3+floor(clock*18.0))
+      if lines > 0.948: col = col+smoothstep(0.31,0.78,length(v))*vec3(0.38,0.77,1.0)
+    let blue = vec3(0.07,0.58,1.05)
+    let aspect = canvas.x/360.0
+    let plume = glare(st,vp,engineL,aspect,blue)+glare(st,vp,engineR,aspect,blue)
+    col = col+plume*(if boost: 1.39 else: 0.86)
+    if weapon.z > 0.0:
+      col = col+glare(st,vp,muzzle,aspect,vec3(1.72,0.77,0.106))*weapon.z*weapon.z
+    if hud:
+      col = marker(atlas,col,pixel,canvas,hostile0,vp)
+      col = marker(atlas,col,pixel,canvas,hostile1,vp)
+      col = marker(atlas,col,pixel,canvas,hostile2,vp)
+      col = marker(atlas,col,pixel,canvas,hostile3,vp)
+      let q = abs(pixel-center)
+      let r = length(q)
+      let crosshair = min(q.x,q.y)
+      let ring = abs(r-16.0-weapon.z*1.5)
+      if (r > 12.0 and r < 22.0 and crosshair < 1.0) or (ring < 1.05 and crosshair < 7.0) or r < 1.85:
+        col = mix(dark,white,0.94)
+        if (ring > 0.58 and crosshair > 0.56) or (r > 1.0 and r < 2.0): col = mix(col, dark, 0.68)
+      col = readouts(col,atlas,pixel,canvas,stats,weapon,battle,demo,boost)
+    if status != 0 or (hud and battle.z > 0.0):
+      let p = pixel-canvas*0.5
+      let q = vec2(p.x+floor(p.y*0.31),p.y)
+      if status != 0: col = mix(col,dark,0.43)
+      if abs(q.x) < 88.0 and abs(q.y) < 21.0:
+        col = mix(col,dark,0.92)
+        if abs(q.y) > 19.0: col = amber
+        let word = floor((q+vec2(54,13))/2.0)
+        let end = word-vec2(30,0)
+        if status == 1:
+          if label(atlas,word-vec2(9,0),vec4(25,10,30,28)) or label(atlas,word-vec2(33,0),vec4(14,13,-1,-1)): col = white
+          if label(atlas,p+vec2(18,-6),vec4(25,-1,25,21)) or label(atlas,p-vec2(6,6),vec4(10,34,-1,-1)): col = amber
+        elif status == 2:
+          if label(atlas,word,vec4(28,17,24,29)) or label(atlas,end,vec4(13,24,32,23)): col = white
+        elif status == 3:
+          if label(atlas,word,vec4(28,20,34,-1)) or label(atlas,word-vec2(24,0),vec4(12,21,14,10)) or label(atlas,word-vec2(48,0),vec4(27,-1,-1,-1)): col = white
+        else:
+          if label(atlas,word,vec4(32,10,31,14)) or label(atlas,end,vec4(12,21,14,10)) or label(atlas,end-vec2(24,0),vec4(27,-1,-1,-1)): col = white
+        if status > 1:
+          let retry = vec2(floor(p.x)+24.0,floor(p.y)-6.0)
+          if label(atlas,retry,vec4(15,5,-1,27)) or label(atlas,retry-vec2(24,0),vec4(14,29,27,34)): col = amber
+        elif status == 0 and digits(atlas,q+vec2(6,-6),battle.x,2.0): col = amber
+    color = vec4(col,1.0)

@@ -106,7 +106,8 @@ switch textures and **Space** to pause rotation.
 Explore a [rainy cathedral courtyard](nifty_sanctum/README.md) lit by two
 braziers. The example combines shared Nifty geometry with a custom material
 for the flames, wet paving and well water. Press **1**, **2** or **3** to
-switch views. The arrow keys orbit, the wheel zooms and **Space** freezes time.
+switch views. Drag with the middle mouse button to pan, scroll to zoom at the
+cursor and use the arrow keys to orbit. **Space** freezes time.
 
 ```sh
 ./tmp/polyworld_nifty examples/nifty_sanctum/game --auto-reload

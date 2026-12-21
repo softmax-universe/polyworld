@@ -109,10 +109,9 @@ shader sanctum:
 
   # Trace rain through three sheets at different distances. The visible
   # length of the ray ends at the fragment, even inside the portico.
-  func shower(ray: Vec3, origin: Vec3, layer: float32, t: float32): float32 =
-    let axis = normalize(origin.xz)
+  func shower(ray: Vec3, origin: Vec3, axis: Vec2, layer: float32, t: float32): float32 =
     let side = vec2(axis.y, -axis.x)
-    let offset = min(layer * 2.86 - 2.43, length(origin.xz) * 0.82)
+    let offset = layer * 2.86 - 2.43
     let fraction = (dot(origin.xz, axis) - offset) / max(0.01, dot(ray.xz, axis))
     if fraction > 1.0 or fraction < 0.0: return 0.0
     let p = origin - ray * fraction
@@ -128,7 +127,7 @@ shader sanctum:
 
   proc fragment(p: Vec3, st: Vec2, origin: Vec3, screen: Vec3,
                 eye: Uniform[Vec3], time: Uniform[float32], kind: Uniform[int],
-                shadows: Uniform[Sampler2D], color: var Vec4) =
+                shadows: Uniform[Sampler2D], viewMatrix: Uniform[Mat4], color: var Vec4) =
     let v = normalize(eye - p)
     let face = normalize(cross(dFdx(p), dFdy(p)))
     let q = p.xz + vec2(0.67, 1.2) * p.y
@@ -264,6 +263,9 @@ shader sanctum:
     let vignette = 1.0 - 0.27 * dot(ndc, ndc)
     let radiance = (light * ao + emission + vec3(0.003,0.165,0.207) * mist) * vignette
     # The reflected arch and the brazier glows sit behind the falling drops.
-    let rain = shower(eye-p, eye, 0.0, time) + shower(eye-p, eye, 1.0, time) + shower(eye-p, eye, 2.0, time)
+    # Panning changes the eye position without turning the sheets of rain.
+    let axis = normalize(vec2(viewMatrix[0].z, viewMatrix[2].z))
+    let rain = shower(eye-p, eye, axis, 0.0, time) + shower(eye-p, eye, axis, 1.0, time) +
+      shower(eye-p, eye, axis, 2.0, time)
     let exposed = sqrt(1.0 - exp(-radiance))
     color = vec4(mix(exposed, vec3(0.76,0.86,1.0), sat(rain * 0.52)), 1.0)

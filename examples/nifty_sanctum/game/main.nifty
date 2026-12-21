@@ -1,6 +1,7 @@
 import polyworld_scene
 import polyworld_materials
 import masonry
+import vmath
 import windy
 
 const ShadowPath = staticText("shadows.png")
@@ -422,26 +423,81 @@ proc setup() =
 var azimuth: -700 .. 940
 var elevation: 0 .. 1260
 var distance: 0 .. 19500
+type PanCoord = -6500 .. 6500
 object Target =
-  x: -2000 .. 2000
+  x: PanCoord
   y: 0 .. 3000
-  z: 0 .. 2000
+  z: PanCoord
 var focus: Target
+var dragging: bool
+var anchor: IVec2
 
 proc wideView() =
+  dragging = false
   azimuth = 435
   elevation = 714
   distance = 17500
   focus = Target(0, 2110, 0)
 
+proc applyView() =
+  let arm = distance * cs(elevation) / 1000
+  camera.position = Vec3(focus.x + arm * sn(azimuth) / 1000,
+                         focus.y + distance * sn(elevation) / 1000,
+                         focus.z + arm * cs(azimuth) / 1000)
+  camera.lookAt(focus.x, focus.y, focus.z)
+
+proc groundUnderPointer(): GroundPoint =
+  applyView()
+  camera.useCamera()
+  return pointerOnGround()
+
+func panLimit(value: int, lo: PanCoord, hi: PanCoord): PanCoord =
+  if value < lo: return lo
+  if value > hi: return hi
+  return value
+
+proc navigate() =
+  let middle = buttonDown(MouseMiddle)
+  if not middle: dragging = false
+  let zoom = distance - component(mouseScrollMilli) * 3 / 4
+  var next: 9500 .. 19500 = 9500
+  if zoom > 19500: next = 19500
+  elif zoom >= 9500: next = zoom
+  if not middle and next == distance: return
+
+  # Grab a point on the paving before changing the lens distance.
+  var ground = groundUnderPointer()
+  if not dragging:
+    anchor = ivec2(ground.x, ground.z)
+  let anchored = dragging or ground.valid
+  if next != distance:
+    distance = next
+    ground = groundUnderPointer()
+  dragging = middle and ground.valid
+  if not ground.valid: return
+  let hit = ivec2(ground.x, ground.z)
+  if not anchored:
+    anchor = hit
+    return
+
+  # Move the eye and focus together. Rebase at the courtyard boundaries
+  # so the next motion can immediately pan back in the opposite direction.
+  let x = panLimit(focus.x + anchor.x - hit.x, -6500, 6500)
+  let z = panLimit(focus.z + anchor.y - hit.y, -3000, 4500)
+  anchor = ivec2(hit.x + x - focus.x, hit.y + z - focus.z)
+  focus.x = x
+  focus.z = z
+
 proc frameCamera() =
   if buttonPressed(Key1): wideView()
   if buttonPressed(Key2):
+    dragging = false
     azimuth = 768
     elevation = 1020
     distance = 13100
     focus = Target(480, 550, 250)
   if buttonPressed(Key3):
+    dragging = false
     azimuth = -336
     elevation = 605
     distance = 11300
@@ -456,19 +512,9 @@ proc frameCamera() =
     if buttonDown(KeyDown): tilt = elevation - dt
     if turn >= -700 and turn <= 940: azimuth = turn
     if tilt >= 500 and tilt <= 1260: elevation = tilt
-  let wheel = mouseScrollMilli
-  if wheel >= -20000 and wheel <= 20000:
-    let zoom = distance - wheel * 3 / 4
-    if zoom < 9500: distance = 9500
-    elif zoom > 19500: distance = 19500
-    else: distance = zoom
-  let arm = distance * cs(elevation) / 1000
-  let x = focus.x
-  let y = focus.y
-  let z = focus.z
-  let pos = Vec3(x + arm * sn(azimuth) / 1000, y + distance * sn(elevation) / 1000, z + arm * cs(azimuth) / 1000)
-  camera.position = pos
-  camera.lookAt(x, y, z)
+  navigate()
+  applyView()
+  let pos = camera.position
   let eye = vec3(float64(pos.x) * 0.001, float64(pos.y) * 0.001, float64(pos.z) * 0.001)
   for i in 0 ..< Coal + 1:
     surfaces[i].uniforms.time = float64(elapsed) * 0.001

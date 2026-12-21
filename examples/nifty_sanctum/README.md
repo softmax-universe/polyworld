@@ -22,7 +22,8 @@ On Windows the executable is `tmp\polyworld_nifty.exe`. All assets are included.
 | 2 | Look down on the wet stone and steps |
 | 3 | Move closer to the well |
 | Arrow keys | Orbit and tilt around the current focus |
-| Mouse wheel | Zoom |
+| Hold middle mouse and drag | Pan across the courtyard |
+| Mouse wheel | Zoom at the cursor, including during a drag |
 | Space | Pause or resume the weather and light while inspecting the scene |
 | Escape | Exit |
 

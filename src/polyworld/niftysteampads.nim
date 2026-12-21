@@ -46,6 +46,10 @@ proc decodeSteamReport*(pad: var Gamepad, data: openArray[byte]): bool =
   map(3, GamepadY)
   map(5, GamepadR3)
   map(6, GamepadSelect)
+  # SDL_hidapi_steam_triton.c / TritonButtons. Both physical pad clicks
+  # share Paddy's touchpad button. Touch sensors alone are not clicks.
+  map(7, GamepadGripR)   # R4
+  map(8, GamepadGripR2)  # R5
   map(9, GamepadR1)
   map(10, GamepadDown)
   map(11, GamepadRight)
@@ -53,8 +57,12 @@ proc decodeSteamReport*(pad: var Gamepad, data: openArray[byte]): bool =
   map(13, GamepadUp)
   map(14, GamepadStart)
   map(15, GamepadL3)
+  map(17, GamepadGripL)  # L4
+  map(18, GamepadGripL2) # L5
   map(19, GamepadL1)
+  map(22, GamepadTouchpad)
   map(23, GamepadR2)
+  map(26, GamepadTouchpad)
   map(27, GamepadL2)
   template trigger(i: int, axis: GamepadAxis, button: GamepadButton) =
     let value = max(0'f, stick(i))

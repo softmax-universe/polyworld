@@ -14,6 +14,9 @@ import
   zippy/ziparchives,
   polyworld/[niftypack, niftyvm, niftyeffects, particleshaders]
 
+when defined(windows):
+  import polyworld/niftysteampads
+
 proc buildZipFromFiles(zipPath: string, files: openArray[(string, string)]) =
   let stage = zipPath & "_stage"
   removeDir(stage)
@@ -32,6 +35,22 @@ suite "Polyworld Nifty Engine":
   createDir(tmpDir)
   let walkerDir = if fileExists("tmp/nifty_walker/walker_art.zip"): "tmp/nifty_walker"
                   else: "build/nifty_walker"
+
+  when defined(windows):
+    test "Steam Controller rear buttons and pad clicks reach Paddy independently of touch":
+      for (bit, key) in [(7, GamepadGripR), (8, GamepadGripR2), (17, GamepadGripL),
+                         (18, GamepadGripL2), (22, GamepadTouchpad), (26, GamepadTouchpad)]:
+        var report: array[54, byte]
+        report[0] = 0x47
+        report[4] = 0x30 # Right stick and trackpad touch sensors
+        report[5] = 0x33 # Left stick, left trackpad and both grips touched
+        var pad: Gamepad
+        check pad.decodeSteamReport(report)
+        check pad.buttons == 0
+        report[2 + bit div 8] = report[2 + bit div 8] or (1'u8 shl (bit mod 8))
+        check pad.decodeSteamReport(report)
+        check pad.buttons == (1'u64 shl key.ord)
+        check pad.buttonPressed(key)
 
   test "Paddy reads sparse controller slots and frame edges across live reload":
     let game = tmpDir / "pads"

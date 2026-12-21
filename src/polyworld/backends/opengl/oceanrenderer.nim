@@ -1,6 +1,6 @@
 ## Poseidon's three-band ocean, native OpenGL 4.3 compute and HDR rendering.
 ## Adapted from owenyuwono/poseidon, MIT (examples/nifty_poseidon/LICENSE).
-import std/[math, tables]
+import std/math
 import pixie/fileformats/png, vmath, passapi, ocean/noise, niftyprograms
 import ../../[niftypack, oceans, niftygraph]
 
@@ -19,7 +19,11 @@ type
   OceanRenderer* = object
     shaders: GameShaders
     ocean: Ocean
-    spectrum, waves, water, sky, resolve: ShaderProgram
+    spectrum: OceanSpectrumPass
+    waves: OceanWavesPass
+    water: OceanWaterPass
+    sky: OceanSkyPass
+    resolve: OceanResolvePass
     vao, vertices, indices: GLuint
     buffers: array[4, GLuint]
     displacement, derivatives, detail: GLuint
@@ -34,7 +38,8 @@ proc active*(r: OceanRenderer): bool = r.ocean != nil
 
 proc close*(r: var OceanRenderer) =
   if not r.active: return
-  for p in [r.spectrum,r.waves,r.water,r.sky,r.resolve]: p.destroy()
+  for p in [r.spectrum.program, r.waves.program, r.water.program, r.sky.program,
+            r.resolve.program]: p.destroy()
   glDeleteVertexArrays(1,r.vao.addr)
   glDeleteBuffers(1,r.vertices.addr)
   glDeleteBuffers(1,r.indices.addr)
@@ -48,15 +53,6 @@ proc close*(r: var OceanRenderer) =
   glDeleteTextures(2,r.history[0].addr)
   glDeleteTextures(2,r.skies[0].addr)
   r = OceanRenderer()
-
-proc loc(p: ShaderProgram, name: string): GLint = p.uniforms.getOrDefault(name,-1)
-proc set(p: ShaderProgram, key: string, v: Vec2) = glUniform2f(p.loc(key),v.x,v.y)
-proc set(p: ShaderProgram, key: string, v: Vec3) = glUniform3f(p.loc(key),v.x,v.y,v.z)
-proc set(p: ShaderProgram, key: string, v: Vec4) = glUniform4f(p.loc(key),v.x,v.y,v.z,v.w)
-proc set(p: ShaderProgram, key: string, v: Mat4) =
-  glUniformMatrix4fv(p.loc(key),1,GL_FALSE,cast[ptr GLfloat](v.addr))
-proc set(p: ShaderProgram, key: string, v: float32) = glUniform1f(p.loc(key),v)
-proc set(p: ShaderProgram, key: string, v: bool) = glUniform1i(p.loc(key),v.GLint)
 
 proc textureAt(slot: int, target: GLenum, id: GLuint) =
   glActiveTexture((GL_TEXTURE0.uint32+slot.uint32).GLenum)
@@ -129,19 +125,26 @@ proc radialGrid(r: var OceanRenderer) =
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,(indices.len*4).GLsizeiptr,indices[0].addr,GL_STATIC_DRAW)
 
 proc linkShaders*(r: var OceanRenderer, next: GameShaders) =
-  let spectrum = r.spectrum
-  r.shaders.linkPasses(next, [
-    ("oceanWater", addr r.water), ("oceanSky", addr r.sky),
-    ("oceanResolve", addr r.resolve)], [
-    ("oceanSpectrum", addr r.spectrum), ("oceanWaves", addr r.waves)])
-  # Sampler slots belong to the engine's texture bindings, not gameplay.
-  for program in [r.water, r.sky, r.resolve, r.waves]:
-    glUseProgram(program.handle)
-    for unit, key in ["history", "displacement", "derivatives", "detailTex", "panorama", "hdr"]:
-      if program != r.waves or unit == 0:
-        glUniform1i(program.loc(key), unit.GLint)
+  let spectrum = r.spectrum.program
+  let waves = r.waves.program
+  r.shaders.linkPasses(next, [r.water.slot, r.sky.slot, r.resolve.slot,
+    r.spectrum.slot, r.waves.slot])
+  # Sampler units survive draws, but a relink resets them to zero.
+  template setWaterUnits(p: untyped) =
+    glUseProgram(p.handle)
+    p.uniforms.displacement = samplerUnit(1)
+    p.uniforms.derivatives = samplerUnit(2)
+    p.uniforms.detailTex = samplerUnit(3)
+    p.uniforms.panorama = samplerUnit(4)
+  setWaterUnits(r.water)
+  setWaterUnits(r.sky)
+  glUseProgram(r.resolve.handle)
+  r.resolve.uniforms.hdr = samplerUnit(5)
+  glUseProgram(r.waves.handle)
+  r.waves.uniforms.history = samplerUnit(0)
   glUseProgram(0)
-  if r.spectrum != spectrum: r.wind.x = -1
+  if r.spectrum.program != spectrum: r.wind.x = -1
+  if r.waves.program != waves: r.lastChop = -1
 
 proc prepare(r: var OceanRenderer, o: Ocean, pack: PackBundle) =
   var major,minor: GLint
@@ -208,7 +211,7 @@ proc simulate(r: var OceanRenderer) =
   if r.wind!=o.wind:
     r.wind=o.wind
     glUseProgram(r.spectrum.handle)
-    r.spectrum.set("wind",o.wind)
+    r.spectrum.uniforms.wind = o.wind
     glDispatchCompute(N div 16,N div 16,Layers)
     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT)
   r.lastChop=o.chop
@@ -216,21 +219,21 @@ proc simulate(r: var OceanRenderer) =
   let heading = degToRad(o.wind.y)
   let dir = vec2(cos(heading),sin(heading))
   glUseProgram(p.handle)
-  p.set("time",o.time.float32)
-  p.set("dt",o.dt)
-  p.set("chop",o.chop)
-  p.set("direction",dir)
-  p.set("drift",dir*o.wind.x*0.03'f32)
-  p.set("decay",o.foam.z)
-  p.set("spread",o.foam.w)
+  p.uniforms.time = o.time.float32
+  p.uniforms.dt = o.dt
+  p.uniforms.chop = o.chop
+  p.uniforms.direction = dir
+  p.uniforms.drift = dir*o.wind.x*0.03'f32
+  p.uniforms.decay = o.foam.z
+  p.uniforms.spread = o.foam.w
   textureAt(0,Target,r.history[r.parity])
   r.parity = 1-r.parity
   for i,id in [r.displacement,r.derivatives,r.history[r.parity]]:
     glBindImageTexture(i.GLuint,id,0,GL_TRUE,0,GL_WRITE_ONLY,if i==2: GL_R16F else: GL_RGBA16F)
-  p.set("vertical",false)
+  p.uniforms.vertical = false
   glDispatchCompute(N,Layers,1)
   glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT)
-  p.set("vertical",true)
+  p.uniforms.vertical = true
   glDispatchCompute(N,Layers,1)
   glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT or GL_TEXTURE_UPDATE_BARRIER_BIT or
     GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or GL_SHADER_STORAGE_BARRIER_BIT)
@@ -293,25 +296,25 @@ proc drawOcean*(r: var OceanRenderer, o: Ocean, pack: PackBundle, lens: CameraSt
   glBindVertexArray(r.vao)
   let p = r.water
   glUseProgram(p.handle)
-  p.set("eye",eye)
-  p.set("origin",origin)
-  p.set("vp",proj*view*translate(-eye))
-  p.set("sun",sun)
-  p.set("radiance",radiance)
-  p.set("golden",o.golden)
-  p.set("ambient",linear(if o.golden: 0xa3939b else: 0x5d86d5))
-  p.set("time",o.time.float32)
-  p.set("foam",o.foam)
-  p.set("bubbles",o.bubbles)
-  p.set("palette",o.palette)
-  p.set("detail",o.detail)
-  p.set("scatter",o.scatter)
+  p.uniforms.eye = eye
+  p.uniforms.origin = origin
+  p.uniforms.vp = proj*view*translate(-eye)
+  p.uniforms.sun = sun
+  p.uniforms.radiance = radiance
+  p.uniforms.golden = o.golden
+  p.uniforms.ambient = linear(if o.golden: 0xa3939b else: 0x5d86d5)
+  p.uniforms.time = o.time.float32
+  p.uniforms.foam = o.foam
+  p.uniforms.bubbles = o.bubbles
+  p.uniforms.palette = o.palette
+  p.uniforms.detail = o.detail
+  p.uniforms.scatter = o.scatter
   glDrawElements(GL_TRIANGLES,IndexCount,GL_UNSIGNED_INT,nil)
   glDepthFunc(GL_LEQUAL)
   glUseProgram(r.sky.handle)
-  r.sky.set("rayMatrix",inverse(proj*view))
-  r.sky.set("radiance",radiance)
-  r.sky.set("golden",o.golden)
+  r.sky.uniforms.rayMatrix = inverse(proj*view)
+  r.sky.uniforms.radiance = radiance
+  r.sky.uniforms.golden = o.golden
   glDrawArrays(GL_TRIANGLES,0,3)
   glDisable(GL_DEPTH_TEST)
   glBindFramebuffer(GL_FRAMEBUFFER,output)

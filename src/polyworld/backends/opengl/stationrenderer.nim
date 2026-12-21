@@ -18,7 +18,11 @@ type
   Drifters = object
     vao, seeds: GLuint
     count: GLsizei
-    program: ShaderProgram
+  SurfaceId = enum
+    txSunrise = "sunrise", txSummer = "summer", txTicket = "ticket", txEddies = "eddies",
+    txAsphalt = "asphalt_02", txScuffs = "scuffs", txErosion = "erosion",
+    txMoss = "concrete_moss", txRust = "rusty_metal_04", txLitter = "forest_floor",
+    txBank = "bank", txWaves = "waves"
   StationRenderer* = object
     shaders: GameShaders
     station: Station
@@ -26,8 +30,19 @@ type
     probes: array[2, GLuint]
     environments: array[2, GLuint]
     batches: array[3, seq[Batch]]
-    solid, sky, depth, film, temporal, blur, prefilter, water, occlusion: ShaderProgram
-    front: ShaderProgram
+    surfaces: array[SurfaceId, GLuint]
+    solid: StationWorldPass
+    sky: StationSkyPass
+    depth: StationDepthPass
+    film: StationFilmPass
+    temporal: StationTemporalPass
+    blur: StationBlurPass
+    prefilter: StationPrefilterPass
+    water: StationWaterPass
+    occlusion: StationOcclusionPass
+    front: StationCrossingPass
+    ticketPass: StationTicketPass
+    emberPass: StationEmbersPass
     tickets, embers: Drifters
     triangle: GLuint
     shadows, eras: array[2, Surface]
@@ -44,15 +59,14 @@ type
 proc active*(r: StationRenderer): bool = r.station != nil
 
 proc linkShaders*(r: var StationRenderer, next: GameShaders) =
-  let lighting = [r.solid, r.depth, r.sky, r.prefilter]
+  template lightingPrograms(): untyped =
+    [r.solid.program, r.depth.program, r.sky.program, r.prefilter.program]
+  let lighting = lightingPrograms()
   r.shaders.linkPasses(next, [
-    ("stationWorld", addr r.solid), ("stationDepth", addr r.depth),
-    ("stationSky", addr r.sky), ("stationFilm", addr r.film),
-    ("stationTemporal", addr r.temporal), ("stationBlur", addr r.blur),
-    ("stationPrefilter", addr r.prefilter), ("stationWater", addr r.water),
-    ("stationOcclusion", addr r.occlusion), ("stationCrossing", addr r.front),
-    ("stationTicket", addr r.tickets.program), ("stationEmbers", addr r.embers.program)])
-  if lighting != [r.solid, r.depth, r.sky, r.prefilter]:
+    r.solid.slot, r.depth.slot, r.sky.slot, r.film.slot, r.temporal.slot,
+    r.blur.slot, r.prefilter.slot, r.water.slot, r.occlusion.slot, r.front.slot,
+    r.ticketPass.slot, r.emberPass.slot])
+  if lighting != lightingPrograms():
     # selectLighting regenerates both the shadow maps and the filtered probes.
     glDeleteTextures(r.environments.len.GLsizei, r.environments[0].addr)
     r.environments = default(typeof(r.environments))
@@ -77,7 +91,6 @@ proc close*(r: var StationRenderer) =
   for d in [r.tickets, r.embers]:
     glDeleteVertexArrays(1, d.vao.addr)
     glDeleteBuffers(1, d.seeds.addr)
-    d.program.destroy()
   glDeleteVertexArrays(1, r.triangle.addr)
   r.hdr.destroy()
   r.flooded.destroy()
@@ -86,8 +99,9 @@ proc close*(r: var StationRenderer) =
   for t in r.eras.mitems: t.destroy()
   for t in r.history.mitems: t.destroy()
   for t in r.bloom.mitems: t.destroy()
-  for shader in [r.solid, r.sky, r.depth, r.film, r.temporal, r.blur, r.prefilter,
-                 r.water, r.occlusion, r.front]:
+  for shader in [r.solid.program, r.sky.program, r.depth.program, r.film.program,
+                 r.temporal.program, r.blur.program, r.prefilter.program, r.water.program,
+                 r.occlusion.program, r.front.program, r.ticketPass.program, r.emberPass.program]:
     shader.destroy()
   r = StationRenderer()
 
@@ -243,6 +257,8 @@ proc prepare(r: var StationRenderer, s: Station, pack: PackBundle) =
       raise newException(NiftyPackError, "Failed to upload station texture " & $i & " (" &
           t.format & ")")
   glPixelStorei(GL_UNPACK_ALIGNMENT, 4)
+  for id in SurfaceId:
+    r.surfaces[id] = r.textures[s.model.surfaces[$id]]
   glGenTextures(2, r.probes[0].addr)
   for i, name in ["daylight.bin", "afterlight.bin"]:
     const probeSize = 192*12*224*8
@@ -258,96 +274,77 @@ proc prepare(r: var StationRenderer, s: Station, pack: PackBundle) =
       r.batches[layer].add Batch(mesh: m, finish: finish)
       r.batches[layer][^1].upload(s, pack)
 
-proc loc(p: ShaderProgram, name: string): GLint = p.uniforms.getOrDefault(name, -1)
-proc set(p: ShaderProgram, name: string, v: bool) = glUniform1i(p.loc(name), v.GLint)
-proc set(p: ShaderProgram, name: string, v: int) = glUniform1i(p.loc(name), v.GLint)
-proc set(p: ShaderProgram, name: string, v: float32) = glUniform1f(p.loc(name), v)
-proc set(p: ShaderProgram, name: string, v: Vec3) = glUniform3f(p.loc(name), v.x, v.y, v.z)
-proc set(p: ShaderProgram, name: string, v: array[3, float32]) =
-  glUniform3fv(p.loc(name), 1, v[0].addr)
-proc set(p: ShaderProgram, name: string, v: Mat4) =
-  glUniformMatrix4fv(p.loc(name), 1, GL_FALSE, cast[ptr GLfloat](v.addr))
-
-proc sampler(p: ShaderProgram, name: string, slot: int, id: GLuint, target = GL_TEXTURE_2D) =
-  glActiveTexture((GL_TEXTURE0.uint32+slot.uint32).GLenum)
-  glBindSampler(slot.GLuint, 0)
-  glBindTexture(target, id)
-  p.set(name, slot)
-
-proc surface(r: StationRenderer, key: string): GLuint =
-  r.textures[r.station.model.surfaces[key]]
-
 proc layer(r: StationRenderer): int = int(r.mode == Summer)
 
-proc setTransit(r: StationRenderer, p: ShaderProgram) =
+proc setTransit(r: StationRenderer, p: NiftyPass) =
   let tr = r.station.transit
   let field = if r.mode == Night: tr.eclipse else: vec4(-1, 0, 0, 0)
-  glUniform4f(p.loc("transit"), field.x, field.y, field.z, field.w)
-  p.set("motionTime", tr.motion)
+  p.uniforms.transit = field
+  p.uniforms.motionTime = tr.motion
 
-proc common(r: StationRenderer, p: ShaderProgram, vp: Mat4, eye: Vec3) =
+proc common(r: StationRenderer, p: NiftyPass, vp: Mat4, eye: Vec3) =
   glUseProgram(p.handle)
-  p.set("vp", vp)
-  p.set("invVP", inverse(vp))
-  p.set("lightVP", r.lightVP)
-  p.set("eye", eye)
-  p.set("sun", r.sun)
-  p.set("mode", r.mode.ord)
+  when p isnot StationSkyPass: p.uniforms.vp = vp
+  p.uniforms.invVP = inverse(vp)
+  p.uniforms.lightVP = r.lightVP
+  p.uniforms.eye = eye
+  p.uniforms.sun = r.sun
+  p.uniforms.mode = r.mode.ord
   r.setTransit(p)
-  p.set("time", r.station.seconds)
-  p.sampler("panorama", 2, r.surface(if r.mode == Summer: "summer" else: "sunrise"))
-  p.sampler("sunDepth", 3, r.shadows[r.layer].depth)
+  p.uniforms.time = r.station.seconds
+  p.uniforms.panorama = sampler(2, r.surfaces[if r.mode == Summer: txSummer else: txSunrise])
+  p.uniforms.sunDepth = sampler(3, r.shadows[r.layer].depth)
 
-proc drift(r: StationRenderer, d: Drifters, vp: Mat4, eye: Vec3, paper: bool) =
-  let p = d.program
+proc drift(r: StationRenderer, d: Drifters, p: NiftyPass, vp: Mat4, eye: Vec3) =
+  const paper = p is StationTicketPass
   glUseProgram(p.handle)
   r.setTransit(p)
-  p.set("vp", vp)
-  p.set("eye", eye)
-  if paper:
-    p.sampler("ticket", 0, r.surface("ticket"))
+  p.uniforms.vp = vp
+  p.uniforms.eye = eye
+  when paper:
+    p.uniforms.ticket = sampler(0, r.surfaces[txTicket])
   else:
     glBlendFunc(GL_SRC_ALPHA, GL_ONE)
-    glUniform2f(p.loc("viewport"), r.hdr.size.x.float32, r.hdr.size.y.float32)
+    p.uniforms.viewport = vec2(r.hdr.size.x.float32, r.hdr.size.y.float32)
   glDisable(GL_CULL_FACE)
   glBindVertexArray(d.vao)
   glDrawArraysInstanced(GL_TRIANGLES, 0, if paper: 120 else: 6, d.count)
 
-proc geometry(r: StationRenderer, layer: int, depthOnly, transparent: bool) =
-  let p = if depthOnly: r.depth else: r.solid
+proc geometry(r: StationRenderer, layer: int, depthOnly: static bool, transparent: bool) =
+  let p = when depthOnly: r.depth else: r.solid
   for b in r.batches[layer]:
     if not b.visible: continue
     let m = b.mesh
     if m.blend != transparent: continue
-    p.set("modelMatrix", b.world)
+    p.uniforms.modelMatrix = b.world
     if m.twoSided: glDisable(GL_CULL_FACE)
     else: glEnable(GL_CULL_FACE)
     if m.bias != 0:
       glEnable(GL_POLYGON_OFFSET_FILL)
       glPolygonOffset(0, m.bias)
-    p.set("cutoff", m.alpha)
-    p.set("sway", m.sway or b.finish == 8)
-    if m.map >= 0: p.sampler("albedo", 0, r.textures[m.map])
-    if not depthOnly:
-      p.set("offset", vec3(b.world[3, 0], b.world[3, 1], b.world[3, 2]))
-      if m.normal >= 0: p.sampler("normalMap", 1, r.textures[m.normal])
-      p.set("strength", if m.normal >= 0: m.strength else: 0'f32)
-      p.set("textured", m.map >= 0)
-      p.set("tint", m.color)
-      p.set("emission", m.emission)
-      p.set("opacity", m.opacity)
-      p.set("metal", m.metal)
-      p.set("roughness", m.roughness)
-      p.set("ao", m.ao)
-      p.set("emissionMap", m.emissionMap)
-      p.set("litWindows", m.lightMap.isSome)
-      if m.lightMap.isSome: p.sampler("windowLight", 13, r.textures[m.lightMap.get])
-      p.set("hasOrm", m.ormMap.isSome)
-      if m.ormMap.isSome: p.sampler("orm", 14, r.textures[m.ormMap.get])
-      p.set("packedRoughness", m.packedRoughness)
-      p.set("paintGlow", m.paintGlow)
-      p.set("organic", m.organic)
-      p.set("finish", b.finish)
+    p.uniforms.cutoff = m.alpha
+    p.uniforms.sway = m.sway or b.finish == 8
+    if m.map >= 0: p.uniforms.albedo = sampler(0, r.textures[m.map])
+    when not depthOnly:
+      p.uniforms.offset = vec3(b.world[3, 0], b.world[3, 1], b.world[3, 2])
+      if m.normal >= 0: p.uniforms.normalMap = sampler(1, r.textures[m.normal])
+      p.uniforms.strength = if m.normal >= 0: m.strength else: 0'f32
+      p.uniforms.textured = m.map >= 0
+      p.uniforms.tint = vec3(m.color[0], m.color[1], m.color[2])
+      p.uniforms.emission = vec3(m.emission[0], m.emission[1], m.emission[2])
+      p.uniforms.opacity = m.opacity
+      p.uniforms.metal = m.metal
+      p.uniforms.roughness = m.roughness
+      p.uniforms.ao = m.ao
+      p.uniforms.emissionMap = m.emissionMap
+      p.uniforms.litWindows = m.lightMap.isSome
+      if m.lightMap.isSome: p.uniforms.windowLight = sampler(13, r.textures[m.lightMap.get])
+      p.uniforms.hasOrm = m.ormMap.isSome
+      if m.ormMap.isSome: p.uniforms.orm = sampler(14, r.textures[m.ormMap.get])
+      p.uniforms.packedRoughness = m.packedRoughness
+      p.uniforms.paintGlow = m.paintGlow
+      p.uniforms.organic = m.organic
+      p.uniforms.finish = b.finish
     glBindVertexArray(b.vao)
     glDrawElementsInstanced(GL_TRIANGLES, m.elements.GLsizei, GL_UNSIGNED_INT, nil,
         m.instances.GLsizei)
@@ -371,22 +368,25 @@ proc drawView(r: StationRenderer, target: Surface, layer: int, vp: Mat4,
               eye: Vec3) =
   target.begin()
   r.common(r.solid, vp, eye)
-  r.solid.set("nose", r.nose)
-  r.solid.sampler("probes", 4, r.probes[layer], GL_TEXTURE_3D)
+  r.solid.uniforms.nose = r.nose
+  r.solid.uniforms.probes = sampler(4, r.probes[layer])
   let env = r.environments[layer]
-  r.solid.sampler("environment", 12, env, GL_TEXTURE_CUBE_MAP)
-  r.solid.set("capturing", env == 0)
-  for index, key in ["asphalt_02", "scuffs", "erosion", "concrete_moss", "rusty_metal_04",
-      "forest_floor", "bank"]:
-    r.solid.sampler(["aggregate", "scuffs", "erosion", "moss", "rust", "litter", "bank"][index],
-        5+index, r.surface(key))
+  r.solid.uniforms.environment = sampler(12, env)
+  r.solid.uniforms.capturing = env == 0
+  r.solid.uniforms.aggregate = sampler(5, r.surfaces[txAsphalt])
+  r.solid.uniforms.scuffs = sampler(6, r.surfaces[txScuffs])
+  r.solid.uniforms.erosion = sampler(7, r.surfaces[txErosion])
+  r.solid.uniforms.moss = sampler(8, r.surfaces[txMoss])
+  r.solid.uniforms.rust = sampler(9, r.surfaces[txRust])
+  r.solid.uniforms.litter = sampler(10, r.surfaces[txLitter])
+  r.solid.uniforms.bank = sampler(11, r.surfaces[txBank])
   let train = layer == 0 and r.nose < 420
   r.geometry(layer, false, false)
   if train: r.geometry(2, false, false)
   let debris = r.mode == Night and r.station.transit.eclipse.x in 0.46'f32..13.69'f32
-  if debris: r.drift(r.tickets, vp, eye, true)
+  if debris: r.drift(r.tickets, r.ticketPass, vp, eye)
   r.common(r.sky, vp, eye)
-  r.sky.sampler("eddies", 15, r.surface("eddies"))
+  r.sky.uniforms.eddies = sampler(15, r.surfaces[txEddies])
   r.fullscreen()
   glUseProgram(r.solid.handle)
   glEnable(GL_BLEND)
@@ -395,7 +395,7 @@ proc drawView(r: StationRenderer, target: Surface, layer: int, vp: Mat4,
   r.geometry(layer, false, true)
   if train: r.geometry(2, false, true)
   if debris:
-    r.drift(r.embers, vp, eye, false)
+    r.drift(r.embers, r.emberPass, vp, eye)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
   glDepthMask(GL_TRUE)
   glDisable(GL_BLEND)
@@ -434,16 +434,16 @@ proc captureEnvironment(r: var StationRenderer, layer: int) =
   glGenerateMipmap(GL_TEXTURE_CUBE_MAP)
   glDisable(GL_DEPTH_TEST)
   glUseProgram(r.prefilter.handle)
-  r.prefilter.sampler("environment", 0, raw, GL_TEXTURE_CUBE_MAP)
+  r.prefilter.uniforms.environment = sampler(0, raw)
   glActiveTexture(GL_TEXTURE1)
   setupTexture(filtered, GL_LINEAR_MIPMAP_LINEAR, target = GL_TEXTURE_CUBE_MAP)
   glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, 5)
   for level in 0..5:
     let width = (256 shr level).GLsizei
     glViewport(0, 0, width, width)
-    r.prefilter.set("roughness", 1 - sqrt(1 - level.float32 / 5))
+    r.prefilter.uniforms.roughness = 1 - sqrt(1 - level.float32 / 5)
     for i, vp in directionsVP:
-      r.prefilter.set("invVP", inverse(vp))
+      r.prefilter.uniforms.invVP = inverse(vp)
       r.fullscreen()
       glCopyTexImage2D((GL_TEXTURE_CUBE_MAP_POSITIVE_X.uint32 + i.uint32).GLenum, level.GLint,
         GL_RGBA16F, 0, 0, width, width, 0)
@@ -462,7 +462,7 @@ proc selectLighting(r: var StationRenderer, mode: StationMode) =
     r.shadows[layer].resize(ivec2(8192, 4096), true)
     r.shadows[layer].begin()
     glUseProgram(r.depth.handle)
-    r.depth.set("vp", r.lightVP)
+    r.depth.uniforms.vp = r.lightVP
     # Three.js casts the backs of front-sided solids into the shadow map.
     glCullFace(GL_FRONT)
     r.geometry(layer, true, false)
@@ -492,8 +492,8 @@ proc renderEra(r: var StationRenderer, mode: StationMode, camera, projection: Ma
   glBindFramebuffer(GL_FRAMEBUFFER, r.contactShadows.fbo)
   glViewport(0, 0, halfSize.x, halfSize.y)
   glUseProgram(r.occlusion.handle)
-  glUniform2f(r.occlusion.loc("projScale"), 1/projection[0,0], 1/projection[1,1])
-  r.occlusion.sampler("depthMap", 0, r.hdr.depth)
+  r.occlusion.uniforms.projScale = vec2(1/projection[0,0], 1/projection[1,1])
+  r.occlusion.uniforms.depthMap = sampler(0, r.hdr.depth)
   r.fullscreen()
   glViewport(0, 0, size.x, size.y)
   if layer == 1:
@@ -501,15 +501,14 @@ proc renderEra(r: var StationRenderer, mode: StationMode, camera, projection: Ma
     r.flooded.resize(size, withDepth = false)
     glBindFramebuffer(GL_FRAMEBUFFER, r.flooded.fbo)
     r.common(r.water, camera, eye)
-    r.water.sampler("frame", 0, r.hdr.color)
-    r.water.sampler("depthMap", 1, r.hdr.depth)
-    r.water.sampler("environment", 4, r.environments[layer], GL_TEXTURE_CUBE_MAP)
-    r.water.sampler("erosion", 5, r.surface("erosion"))
-    r.water.sampler("waves", 6, r.surface("waves"))
-    r.water.sampler("bank", 7, r.surface("bank"))
-    r.water.sampler("occlusion", 8, r.contactShadows.color)
-    glUniform3fv(r.water.loc("steps"), s.footsteps.len.GLsizei,
-      cast[ptr GLfloat](s.footsteps[0].addr))
+    r.water.uniforms.frame = sampler(0, r.hdr.color)
+    r.water.uniforms.depthMap = sampler(1, r.hdr.depth)
+    r.water.uniforms.environment = sampler(4, r.environments[layer])
+    r.water.uniforms.erosion = sampler(5, r.surfaces[txErosion])
+    r.water.uniforms.waves = sampler(6, r.surfaces[txWaves])
+    r.water.uniforms.bank = sampler(7, r.surfaces[txBank])
+    r.water.uniforms.occlusion = sampler(8, r.contactShadows.color)
+    r.water.uniforms.steps = s.footsteps
     r.fullscreen()
   var radiance = if layer == 1: r.flooded.color else: r.hdr.color
   if not crossing:
@@ -519,13 +518,13 @@ proc renderEra(r: var StationRenderer, mode: StationMode, camera, projection: Ma
     glBindFramebuffer(GL_FRAMEBUFFER, r.history[index].fbo)
     let taa = r.temporal
     glUseProgram(taa.handle)
-    taa.set("invVP", inverse(vp))
-    taa.set("previousVP", r.previousVP)
-    taa.set("reset", r.sample == 0)
-    glUniform2f(taa.loc("jitter"), jitter.x, jitter.y)
-    taa.sampler("frame", 0, radiance)
-    taa.sampler("depthMap", 1, r.hdr.depth)
-    taa.sampler("history", 2, r.history[1-index].color)
+    taa.uniforms.invVP = inverse(vp)
+    taa.uniforms.previousVP = r.previousVP
+    taa.uniforms.reset = r.sample == 0
+    taa.uniforms.jitter = jitter
+    taa.uniforms.frame = sampler(0, radiance)
+    taa.uniforms.depthMap = sampler(1, r.hdr.depth)
+    taa.uniforms.history = sampler(2, r.history[1-index].color)
     r.fullscreen()
     r.previousVP = camera
     r.previousMode = r.mode
@@ -538,19 +537,22 @@ proc renderEra(r: var StationRenderer, mode: StationMode, camera, projection: Ma
       withDepth = false, format = GL_R11F_G11F_B10F)
     glBindFramebuffer(GL_FRAMEBUFFER, t.fbo)
     glViewport(0, 0, t.size.x, t.size.y)
-    r.blur.sampler("source", 0, source.color)
-    r.blur.set("first", i == 0)
+    r.blur.uniforms.source = sampler(0, source.color)
+    r.blur.uniforms.first = i == 0
     r.fullscreen()
     source = t
   glBindFramebuffer(GL_FRAMEBUFFER, output)
   glViewport(0, 0, size.x, size.y)
   r.common(r.film, camera, eye)
-  r.film.set("crossing", crossing)
-  r.film.sampler("frame", 0, radiance)
-  for i, t in r.bloom:
-    r.film.sampler(["blur0", "blur1", "blur2", "blur3", "blur4"][i], 8+i, t.color)
-  r.film.sampler("depthMap", 1, r.hdr.depth)
-  r.film.sampler("occlusion", 4, r.contactShadows.color)
+  r.film.uniforms.crossing = crossing
+  r.film.uniforms.frame = sampler(0, radiance)
+  r.film.uniforms.blur0 = sampler(8, r.bloom[0].color)
+  r.film.uniforms.blur1 = sampler(9, r.bloom[1].color)
+  r.film.uniforms.blur2 = sampler(10, r.bloom[2].color)
+  r.film.uniforms.blur3 = sampler(11, r.bloom[3].color)
+  r.film.uniforms.blur4 = sampler(12, r.bloom[4].color)
+  r.film.uniforms.depthMap = sampler(1, r.hdr.depth)
+  r.film.uniforms.occlusion = sampler(4, r.contactShadows.color)
   r.fullscreen()
 
 proc syncBatches(r: var StationRenderer, commands: openArray[DrawCommand]) =
@@ -619,9 +621,9 @@ proc drawStation*(r: var StationRenderer, s: Station, pack: PackBundle,
     r.renderEra(mode, camera, projection, eye, size, r.eras[i].fbo, true)
   glBindFramebuffer(GL_FRAMEBUFFER, output)
   glUseProgram(r.front.handle)
-  r.front.sampler("present", 0, r.eras[int(reverse)].color)
-  r.front.sampler("ruins", 1, r.eras[int(not reverse)].color)
-  r.front.sampler("erosion", 2, r.surface("erosion"))
-  r.front.set("time", s.seconds)
-  r.front.set("age", if reverse: 1-progress else: progress)
+  r.front.uniforms.present = sampler(0, r.eras[int(reverse)].color)
+  r.front.uniforms.ruins = sampler(1, r.eras[int(not reverse)].color)
+  r.front.uniforms.erosion = sampler(2, r.surfaces[txErosion])
+  r.front.uniforms.time = s.seconds
+  r.front.uniforms.age = if reverse: 1-progress else: progress
   r.fullscreen()

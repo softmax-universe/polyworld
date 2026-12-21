@@ -66,7 +66,7 @@ proc main() =
   let red = source[0 ..< start] & """
 shader oceanResolve:
   include fullscreen
-  proc fragment(color: var Vec4) =
+  proc fragment(hdr: Uniform[Sampler2DMS], color: var Vec4) =
     color = vec4(1.0, 0.0, 0.0, 1.0)
 
 """ & source[stop .. ^1]
@@ -86,6 +86,17 @@ shader oceanResolve:
   doAssert loaded.ok and loaded.reusedRuntime, loaded.error
   doAssert isRed()
   let active = vm.mainProgram
+  # The GPU removes unused fields. Check the Nifty declaration even when
+  # OpenGL reports no location, and keep the previous GPU and VM together.
+  let wrongType = edit(red.replace("hdr: Uniform[Sampler2DMS]", "hdr: Uniform[float32]"))
+  doAssert not wrongType.ok and "oceanResolve.hdr" in wrongType.error, wrongType.error
+  doAssert vm.mainProgram == active and isRed()
+  let missing = edit(red.replace("hdr: Uniform[Sampler2DMS], ", ""))
+  doAssert not missing.ok and "oceanResolve.hdr" in missing.error, missing.error
+  doAssert vm.mainProgram == active and isRed()
+  let extra = edit(red.replace("hdr: Uniform[Sampler2DMS]", "hdr: Uniform[Sampler2DMS], tint: Uniform[Vec3]"))
+  doAssert not extra.ok and "oceanResolve.tint" in extra.error, extra.error
+  doAssert vm.mainProgram == active and isRed()
   # Restore the resolve pass but break a later compute pass. The staged
   # replacement must be discarded, leaving the red pass live.
   let failed = edit(source.replace("shader oceanWaves:", "shader missingWaves:"))
@@ -101,7 +112,7 @@ shader oceanResolve:
     arguments.add name & ": var Vec4, "
     writes.add "    " & name & " = vec4(1.0)\n"
   let bad = source[0 ..< start] & "shader oceanResolve:\n  include fullscreen\n" &
-    "  proc fragment(" & arguments & ") =\n" & writes & source[stop .. ^1]
+    "  proc fragment(hdr: Uniform[Sampler2DMS], " & arguments & ") =\n" & writes & source[stop .. ^1]
   let rejected = edit(bad)
   doAssert not rejected.ok and "Nifty shader oceanResolve: OpenGL" in rejected.error, rejected.error
   doAssert vm.mainProgram == active and isRed()

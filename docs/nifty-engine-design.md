@@ -95,6 +95,45 @@ a dedicated shader module can reuse the live scene and CPU runtime. Changing
 lighting invalidates Tokyo's cached probes and shadow maps. Changing
 `oceanSpectrum` regenerates the initial wave spectrum.
 
+#### Typed uniforms
+
+Nifty records the declared name, element type, array length and image
+binding of each `Uniform[T]` before the graphics driver optimizes it.
+The [generator](../tools/generate_nifty_uniforms.nim) merges declarations
+shared across stages and orders each pass's fields by name. The Nim player
+build turns this small [interface](../src/polyworld/backends/opengl/niftybindings.nim)
+into typed setters with fixed numeric indices. For example, the wave
+compute pass declares `time: Uniform[float32]` and the renderer writes it
+after selecting the program.
+
+```nim
+glUseProgram(p.handle)
+p.uniforms.time = o.time.float32
+p.uniforms.vertical = false
+```
+
+The pass must be active for uploads. Each index maps to a device location
+resolved at link time. Inactive uniforms have location -1 and skip the
+upload. Sampler assignments choose the texture target from the declared
+type. Explicit compute image units remain part of the validated interface.
+Each reload stages the program and its new locations together. Invalid
+declarations or driver errors leave the previous pass set intact.
+
+Body changes and parameter reordering work with `--auto-reload`. Adding,
+removing or retyping uniforms changes the native interface. Update the
+renderer assignments, regenerate the bindings and rebuild the player.
+Run these commands from the Polyworld root.
+
+```sh
+nim r tools/generate_nifty_uniforms.nim
+nim c -d:release --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworld_nifty.nim
+```
+
+The generator accepts `--check` for a read-only comparison. Run
+`tests/test_nifty_uniforms.nim` for setter type checks and build
+`tests/test_nifty_station_gl.nim` with `-d:nimAllocStats` to check
+allocations in the uniform write loop.
+
 Use trusted games for these custom GPU passes. Nifty's CPU sandbox and
 instruction budget do not bound work submitted to the graphics driver.
 

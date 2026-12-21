@@ -1,8 +1,53 @@
 ## Render the actual Nifty game through a T-key cycle in a hidden GL window.
-import std/[os, json]
+import std/[os, json, strutils, tables]
 import opengl, pixie, vmath, windy
-import polyworld/[niftyvm, stations, renderer, viewers]
-import polyworld/backends/opengl/stationrenderer
+import polyworld/[niftypack, niftyvm, stations, renderer, viewers]
+import polyworld/backends/opengl/[niftyprograms, stationrenderer]
+from polyworld/backends/opengl/passapi import destroy
+from nifty/loader import compileShaders
+
+proc checkUniformSlots() =
+  # Keep the same interface, reorder its declarations and activate a uniform
+  # that was optimized out. Neither pass may consult the name table at draw time.
+  const source = """
+shader stationCrossing:
+  proc vertex() =
+    gl_Position = vec4(0, 0, 0, 1)
+  proc fragment(age: Uniform[float32], time: Uniform[float32],
+                present: Uniform[Sampler2D], ruins: Uniform[Sampler2D],
+                erosion: Uniform[Sampler2D], color: var Vec4) =
+    color = vec4(age)
+"""
+  let changed = source.replace("age: Uniform[float32], time: Uniform[float32]",
+    "time: Uniform[float32], age: Uniform[float32]").replace("vec4(age)", "vec4(age + time)")
+  var pass: StationCrossingPass
+  var active: GameShaders
+  defer:
+    glUseProgram(0)
+    pass.program.destroy()
+  for i, text in [source, changed]:
+    active.linkPasses(GameShaders(stages: compileShaders(text)), [pass.slot])
+    glUseProgram(pass.handle)
+    let age = glGetUniformLocation(pass.handle, "age")
+    let time = glGetUniformLocation(pass.handle, "time")
+    doAssert age >= 0 and (time >= 0) == (i == 1)
+    pass.program.uniforms.clear()
+    when defined(nimAllocStats):
+      let before = getAllocStats()
+    for j in 1..10_000:
+      pass.uniforms.age = j.float32
+      pass.uniforms.time = -j.float32
+    when defined(nimAllocStats):
+      let delta = getAllocStats() - before
+      doAssert delta == default(AllocStats), $delta
+      echo "20,000 uniform assignments ", delta
+    var value: GLfloat
+    glGetUniformfv(pass.handle, age, value.addr)
+    doAssert value == 10_000
+    if time >= 0:
+      glGetUniformfv(pass.handle, time, value.addr)
+      doAssert value == -10_000
+    doAssert glGetError() == GL_NO_ERROR
 
 proc main() =
   let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"])
@@ -12,6 +57,7 @@ proc main() =
   vm.graphics.viewport = size
   let window = newGameWindow("Station test", size, vsync = false, visible = false)
   defer: window.close()
+  checkUniformSlots()
   var target = newFrameTarget(size.x, size.y)
   var scene: StationRenderer
   defer:

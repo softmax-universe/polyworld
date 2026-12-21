@@ -139,6 +139,17 @@ keys to orbit. **Space** freezes time.
 ./tmp/polyworld_nifty examples/nifty_sanctum/game --auto-reload
 ```
 
+## Slipstream
+
+Follow a [low-poly scout](nifty_slipstream/README.md) as it banks and
+leaves a glowing wake. Press **2** to see the scout and cruiser with
+range rings, or **3** and **4** to inspect each hull. **C** switches to
+clay shading. **Space** pauses time. No art pack is required.
+
+```sh
+./tmp/polyworld_nifty examples/nifty_slipstream/game --auto-reload
+```
+
 ## Tokyo Subway and Poseidon
 
 These examples use the same player and scene API with specialized desktop

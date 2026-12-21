@@ -1,0 +1,279 @@
+import polyworld_scene
+import polyworld_materials
+import vmath
+
+# Build a single indexed mesh for each ship. Local -Z is the bow. The
+# shader gets the finish through the unused normal attribute and derives
+# the geometric normal from the actual triangle in the fragment stage.
+const Carbon = 0
+const Steel = 1
+const Paint = 2
+const Pearl = 3
+const Trim = 4
+const Glass = 5
+const Ice = 6
+const Amber = 7
+const Burner = 8
+const Grille = 9
+const Stripe = 10
+
+type Finish = 0 .. Stripe
+type Point = UniformVec3
+object Section =
+  z: float64
+  l: float64
+  r: float64
+  y: float64
+  h: float64
+  depth: float64
+var mesh: BufferGeometry
+var faces: 0 .. 16000
+var counting: bool
+var side: float64
+
+proc corner(i: int, p: Point, u: float64, v: float64, coat: Finish) =
+  mesh.setVertexPosition(i, vec3(p.x*side, p.y, p.z))
+  mesh.setNormal(i, vec3(float64(coat), 0.0, 0.0))
+  mesh.setUV(i, vec2(u, v))
+
+proc quad(coat: Finish, a: Point, b: Point, c: Point, d: Point) =
+  let i = faces * 4
+  let k = faces * 6
+  if faces < 16000: faces = faces + 1
+  corner(i, a, 0.0, 0.0, coat)
+  corner(i+1, b, 1.0, 0.0, coat)
+  corner(i+2, c, 1.0, 1.0, coat)
+  corner(i+3, d, 0.0, 1.0, coat)
+  var first = i+1
+  var last = i+3
+  if side < 0.0:
+    first = i+3
+    last = i+1
+  mesh.setIndex(k, i)
+  mesh.setIndex(k+1, first)
+  mesh.setIndex(k+2, i+2)
+  mesh.setIndex(k+3, i)
+  mesh.setIndex(k+4, i+2)
+  mesh.setIndex(k+5, last)
+
+# Six-sided transverse frame. Vary the heights of the two shoulders
+# independently to give each strip of armour its own rake.
+func frame(z: float64, l: float64, r: float64, y: float64, h: float64,
+           depth: float64): Section =
+  return Section(z,l,r,y,h,depth)
+
+func corners(s: Section): array[6, Point] =
+  var v: array[6, Point]
+  let bevel = (s.r-s.l)*0.135
+  v[0] = vec3(s.l+bevel, s.y, s.z)
+  v[1] = vec3(s.r-bevel, s.h, s.z)
+  v[2] = vec3(s.r, s.h-s.depth*0.37, s.z)
+  v[3] = vec3(s.r-bevel, s.h-s.depth, s.z)
+  v[4] = vec3(s.l+bevel, s.y-s.depth, s.z)
+  v[5] = vec3(s.l, s.y-s.depth*0.37, s.z)
+  return v
+
+proc span(coat: Finish, start: Section, stop: Section) =
+  if counting:
+    if faces <= 15994: faces = faces+6
+    return
+  let a = corners(start)
+  let b = corners(stop)
+  for i in 0 ..< 6:
+    let j = (i+1)%6
+    quad(coat, a[i], b[i], b[j], a[j])
+
+proc cap(coat: Finish, section: Section, front: bool) =
+  if counting:
+    if faces <= 15998: faces = faces+2
+    return
+  let s = corners(section)
+  if front:
+    quad(coat, s[0],s[1],s[2],s[5])
+    quad(coat, s[5],s[2],s[3],s[4])
+  else:
+    quad(coat, s[1],s[0],s[5],s[2])
+    quad(coat, s[2],s[5],s[4],s[3])
+
+proc plate(coat: Finish, a: Section, b: Section) =
+  cap(coat, a, true)
+  span(coat, a, b)
+  cap(coat, b, false)
+
+proc rail(coat: Finish, x: float64, y: float64, z: float64,
+          w: float64, h: float64, length: float64) =
+  plate(coat, frame(z,x-w,x+w,y,y,h), frame(z+length,x-w,x+w,y,y,h))
+
+func radial(c: Point, up: bool, a: int, r: float64, d: float64): Point =
+  let x = r*float64(cosMilli(a))*0.001
+  let y = r*float64(sinMilli(a))*0.001
+  if up: return vec3(c.x+x, c.y+d, c.z-y)
+  return vec3(c.x+x, c.y+y, c.z+d)
+
+# A pair of radius/axial distance samples can form a flare, a wall,
+# a recessed lip or a disc, around the dorsal axis or the drive axis.
+proc ring(c: Point, up: bool, coat: Finish, r: float64, z: float64,
+          radius: float64, endZ: float64) =
+  if counting:
+    if faces <= 15984: faces = faces+16
+    return
+  for i in 0 ..< 16:
+    let a = i*6283/16
+    let b = ((i+1)%16)*6283/16
+    quad(coat, radial(c,up,a,r,z), radial(c,up,b,r,z),
+         radial(c,up,b,radius,endZ), radial(c,up,a,radius,endZ))
+
+proc drive() =
+  let c = vec3(0.0,0.0,0.0)
+  ring(c,false,Carbon, 0.56,1.55, 0.58,2.48)
+  ring(c,false,Steel, 0.58,2.48, 0.48,2.59)
+  ring(c,false,Ice, 0.48,2.59, 0.48,2.65)
+  ring(c,false,Carbon, 0.48,2.65, 0.38,2.82)
+  ring(c,false,Steel, 0.41,2.78, 0.52,3.20)
+  ring(c,false,Trim, 0.52,3.20, 0.52,3.26)
+  ring(c,false,Carbon, 0.52,3.26, 0.46,3.36)
+  ring(c,false,Steel, 0.46,3.36, 0.39,3.36)
+  ring(c,false,Carbon, 0.39,3.36, 0.31,3.13)
+  ring(c,false,Burner, 0.31,3.13, 0.0,3.13)
+
+proc bridge() =
+  let c = vec3(0.0,0.0,0.18)
+  ring(c,true,Carbon, 0.64,0.48, 0.60,0.67)
+  ring(c,true,Steel, 0.60,0.67, 0.52,0.74)
+  ring(c,true,Trim, 0.52,0.74, 0.48,0.74)
+  ring(c,true,Carbon, 0.48,0.74, 0.45,0.695)
+  ring(c,true,Ice, 0.45,0.695, 0.41,0.695)
+  ring(c,true,Carbon, 0.41,0.695, 0.27,0.83)
+  ring(c,true,Steel, 0.27,0.83, 0.0,0.83)
+  plate(Glass,frame(-0.46,-0.09,0.09,0.69,0.69,0.13),
+              frame(0.25,-0.33,0.33,1.025,1.025,0.32))
+  plate(Paint,frame(0.25,-0.34,0.34,1.04,1.04,0.34),
+              frame(0.84,-0.21,0.21,0.70,0.70,0.23))
+  rail(Trim,0.0,0.92,0.37,0.055,0.16,0.50)
+
+proc keel() =
+  let tip = frame(-3.95,-0.14,0.14,0.145,0.145,0.25)
+  let prow = frame(-2.22,-0.66,0.66,0.32,0.32,0.68)
+  let waist = frame(0.47,-1.13,1.13,0.53,0.53,1.15)
+  let tail = frame(2.25,-0.82,0.82,0.29,0.29,0.74)
+  cap(Steel,tip,true)
+  span(Carbon,tip,prow)
+  span(Steel,prow,waist)
+  span(Carbon,waist,tail)
+  cap(Carbon,tail,false)
+  plate(Paint,frame(-3.98,-0.13,0.13,0.21,0.21,0.18),
+              frame(-3.57,-0.24,0.24,0.27,0.27,0.16))
+  plate(Amber,frame(-3.58,-0.24,0.24,0.278,0.278,0.16),
+              frame(-3.49,-0.26,0.26,0.29,0.29,0.16))
+  plate(Carbon,frame(-3.49,-0.11,0.11,0.29,0.29,0.18),
+               frame(-0.32,-0.23,0.23,0.66,0.66,0.26))
+  plate(Ice,frame(-3.47,-0.027,0.027,0.30,0.30,0.12),
+            frame(-0.56,-0.038,0.038,0.641,0.641,0.12))
+  plate(Paint,frame(0.77,-0.61,0.61,0.685,0.685,0.37),
+              frame(1.96,-0.36,0.36,0.61,0.61,0.30))
+  plate(Grille,frame(0.98,-0.23,0.23,0.681,0.681,0.08),
+               frame(1.84,-0.18,0.18,0.629,0.629,0.08))
+  drive()
+
+proc wing() =
+  # A bright split prow over a continuous, darker pressure hull.
+  plate(Paint,frame(-3.48,0.035,0.275,0.32,0.24,0.19),
+              frame(-1.35,0.065,0.91,0.625,0.36,0.33))
+  plate(Pearl,frame(-3.28,0.12,0.26,0.34,0.295,0.083),
+              frame(-1.71,0.285,0.744,0.545,0.395,0.105))
+  plate(Paint,frame(-1.29,0.095,0.91,0.63,0.35,0.36),
+              frame(-0.47,0.26,1.155,0.721,0.37,0.38))
+  plate(Steel,frame(-1.47,0.67,0.85,0.24,0.18,0.36),
+              frame(1.57,0.55,1.84,0.335,0.05,0.56))
+  plate(Stripe,frame(-0.67,0.91,1.15,0.39,0.29,0.215),
+               frame(0.84,1.03,1.89,0.35,0.13,0.29))
+  plate(Paint,frame(0.88,1.02,1.91,0.35,0.118,0.27),
+              frame(1.50,1.28,1.73,0.27,0.135,0.275))
+  rail(Steel,1.795,0.085,0.34,0.054,0.205,0.81)
+  rail(Amber,1.815,0.111,0.63,0.061,0.12,0.126)
+  # A floating shoulder with a slotted radiator on the inner edge.
+  plate(Paint,frame(-0.42,0.32,1.15,0.68,0.41,0.29),
+              frame(0.77,0.46,1.46,0.65,0.38,0.42))
+  plate(Pearl,frame(0.12,0.77,1.21,0.616,0.461,0.092),
+              frame(0.68,0.88,1.39,0.572,0.418,0.10))
+  plate(Grille,frame(0.80,0.46,0.95,0.60,0.50,0.18),
+               frame(1.73,0.44,0.87,0.49,0.43,0.19))
+  # Split nacelles sweep in again at the trailing edge.
+  plate(Carbon,frame(0.79,0.62,1.47,0.46,0.32,0.79),
+               frame(2.82,0.62,1.28,0.31,0.27,0.64))
+  plate(Pearl,frame(0.82,0.93,1.5,0.5,0.35,0.24),
+              frame(2.12,0.72,1.54,0.55,0.26,0.39))
+  plate(Paint,frame(2.155,0.7,1.53,0.54,0.25,0.4),
+              frame(3.14,0.76,1.25,0.33,0.23,0.41))
+  plate(Carbon,frame(2.79,0.75,1.28,0.24,0.11,0.47),
+               frame(3.42,0.84,1.065,0.16,0.04,0.29))
+  rail(Ice,0.635,0.34,1.95,0.046,0.14,0.57)
+  rail(Ice,0.978,0.13,3.29,0.11,0.17,0.075)
+  plate(Steel,frame(1.2,1.35,1.47,0.24,0.21,0.29),
+              frame(2.65,1.28,1.39,0.58,0.52,0.47))
+
+proc cruiser() =
+  # The capital ship has a broad, double chined shell and two lances
+  # cantilevered past the bow. The same machinery fits between them.
+  plate(Steel,frame(-3.34,0.1,0.66,0.2,0.14,0.39),
+              frame(0.92,0.19,2.21,0.39,0.10,0.72))
+  plate(Carbon,frame(0.9,0.19,2.21,0.39,0.10,0.72),
+               frame(3.12,0.39,1.47,0.26,0.05,0.53))
+  plate(Pearl,frame(-4.18,0.19,0.5,0.255,0.195,0.35),
+              frame(-1.54,0.13,1.36,0.55,0.33,0.38))
+  plate(Paint,frame(-1.51,0.12,1.38,0.575,0.33,0.42),
+              frame(-0.65,0.32,1.56,0.72,0.32,0.43))
+  plate(Pearl,frame(-0.61,0.28,1.56,0.73,0.33,0.39),
+              frame(0.69,0.54,2.02,0.69,0.22,0.32))
+  plate(Stripe,frame(-1.39,1.32,1.45,0.29,0.25,0.25),
+               frame(1.46,1.13,2.33,0.48,0.12,0.34))
+  plate(Paint,frame(1.50,1.11,2.32,0.484,0.12,0.349),
+              frame(2.77,1.2,1.91,0.29,0.04,0.39))
+  plate(Pearl,frame(0.73,0.49,1.54,0.69,0.44,0.38),
+              frame(2.26,0.55,1.47,0.53,0.38,0.42))
+  plate(Grille,frame(1.11,0.68,1.03,0.69,0.567,0.23),
+               frame(1.99,0.73,1.12,0.58,0.54,0.23))
+  rail(Steel,0.94,0.25,2.13,0.38,0.58,1.32)
+  rail(Carbon,0.94,0.12,3.41,0.29,0.35,0.12)
+  rail(Amber,0.94,0.054,3.52,0.21,0.21,0.041)
+  plate(Paint,frame(2.30,0.55,1.54,0.53,0.38,0.4),
+              frame(3.67,1.10,1.51,0.27,0.20,0.45))
+  rail(Amber,1.754,0.102,-0.46,0.05,0.13,0.24)
+  # Raised instrument fairings with paired sensors on each shoulder.
+  plate(Steel,frame(-1.18,0.72,1.23,0.65,0.57,0.29),
+              frame(-0.42,0.69,1.32,0.73,0.61,0.34))
+  rail(Carbon,0.945,0.645,-1.85,0.06,0.098,0.86)
+  rail(Carbon,1.087,0.625,-1.77,0.05,0.098,0.78)
+  plate(Paint,frame(-0.29,0.89,1.46,0.68,0.5,0.19),
+              frame(0.24,1.21,1.81,0.58,0.36,0.15))
+
+proc citadel() =
+  plate(Carbon,frame(-0.65,-0.3,0.3,0.72,0.72,0.34),
+               frame(1.37,-0.53,0.53,0.87,0.87,0.51))
+  plate(Glass,frame(-0.48,-0.35,0.35,0.76,0.76,0.17),
+              frame(0.21,-0.68,0.68,0.93,0.93,0.19))
+  plate(Pearl,frame(-0.31,-0.45,0.45,0.868,0.868,0.07),
+              frame(0.25,-0.72,0.72,1.02,1.02,0.12))
+  plate(Paint,frame(0.25,-0.72,0.72,1.02,1.02,0.32),
+              frame(1.28,-0.39,0.39,0.93,0.93,0.23))
+  rail(Trim,0.0,1.09,0.11,0.08,0.15,0.89)
+
+proc buildHull(heavy: bool) =
+  side = 1.0
+  keel()
+  if heavy: citadel()
+  else: bridge()
+  for i in 0 ..< 2:
+    if heavy: cruiser()
+    else: wing()
+    side = -1.0
+
+proc hull(heavy: bool): BufferGeometry =
+  counting = true
+  faces = 0
+  buildHull(heavy)
+  mesh = newBufferGeometry(faces*4, faces*6)
+  counting = false
+  faces = 0
+  buildHull(heavy)
+  return mesh

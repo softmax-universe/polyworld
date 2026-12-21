@@ -1,0 +1,262 @@
+shaderlib optics:
+  func hash(p: Vec2): float32 =
+    var v = fract(p.xyx*vec3(0.1031,0.1030,0.0973))
+    v = v + dot(v,v.yzx+33.33)
+    return fract((v.x+v.y)*v.z)
+
+  func noise(p: Vec2): float32 =
+    let i = floor(p)
+    let x = fract(p)
+    let f = x*x*(3.0-2.0*x)
+    return mix(mix(hash(i), hash(i+vec2(1,0)), f.x),
+               mix(hash(i+vec2(0,1)), hash(i+1.0), f.x),f.y)
+
+  func jetGlow(r: float32): Vec3 =
+    return vec3(0.018,0.26,0.54)*exp(-r*1.34) +
+           vec3(0.07,0.66,0.94)*exp(-r*4.2) + vec3(1.1,1.2,1.3)*exp(-r*r*24.0)
+
+shader alloy:
+  include optics
+
+  proc vertex(position: Vec3, normal: Vec3, uv: Vec2, modelViewMatrix: Uniform[Mat4],
+              modelMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
+              st: var Vec2, p: var Vec3, coat: var float32, eye: var Vec3, key: var Vec3) =
+    let view = modelViewMatrix * vec4(position,1.0)
+    gl_Position = projectionMatrix * view
+    st = uv
+    p = position
+    coat = normal.x
+    eye = transpose(mat3(modelViewMatrix)) * (-view.xyz)
+    key = normalize(transpose(mat3(modelMatrix)) * vec3(1.0,0.48,-0.24))
+
+  proc fragment(st: Vec2, p: Vec3, coat: float32, eye: Vec3, key: Vec3,
+                throttle: Uniform[float32], relief: Uniform[Sampler2D], heavy: Uniform[bool],
+                clay: Uniform[bool], color: var Vec4) =
+    let n = normalize(cross(dFdx(p),dFdy(p)))
+    let v = normalize(eye)
+    let l = normalize(key)
+    let ndl = max(dot(n,l),0.0)
+    let channel = (if heavy: vec2(0.0,1.0) else: vec2(1.0,0.0))
+    let texel = vec2(1.0/5.12,1.0/10.24)
+    # March towards a fixed world sun in the rotating hull's coordinates.
+    # Near samples catch contact shadows. Distant occluders get a wider penumbra.
+    var sun = 1.0
+    var contact = 0.0
+    for i in 0 ..< 24:
+      let k = float32(i)
+      let t = 0.027+k*(0.024+k*0.005)
+      let q = p + n*0.018 + l*t
+      let height = dot(texture(relief,q.xz*texel+0.5).rg,channel)*2.125 - 1.0
+      sun = min(sun, smoothstep(-0.036-t*0.035,0.014,q.y-height))
+    for i in 0 ..< 12:
+      let a = float32(i)*2.4
+      let r = 0.054+float32(i)*0.024
+      let offset = vec2(cos(a),sin(a))*r
+      let h = dot(texture(relief,(p.xz+offset)*texel+0.5).rg,channel)*2.125 - 1.0
+      let rise = dot(n,vec3(offset.x,h-p.y,offset.y))
+      contact = contact + smoothstep(0.0,r,rise)
+    let ao = 1.0-0.059*contact
+    let edgeUV = min(st,1.0-st)/max(fwidth(st),vec2(0.0001))
+    let edge = min(edgeUV.x,edgeUV.y)
+    let rim = pow(1.0-clamp(dot(n,v),0.0,1.0),3.0)
+    let mirror = reflect(-v,n)
+    let gloss = max(dot(mirror,l),0.0)
+    let kind = int(coat+0.5)
+    var paint = vec3(0.086,0.132,0.19)
+    var emission = vec3(0.0)
+    var spec = 0.55
+    if kind == 1:
+      paint = vec3(0.29,0.39,0.48)
+      spec = 1.2
+    if kind == 2 or kind == 10:
+      paint = (if heavy: vec3(0.69,0.735,0.8) else: vec3(0.126,0.49,0.58))
+    if kind == 3:
+      paint = (if heavy: vec3(0.88,0.891,0.873) else: vec3(0.61,0.84,0.87))
+    if kind == 4: paint = vec3(0.94,0.53,0.18)
+    if kind == 5:
+      paint = vec3(0.025,0.085,0.145)
+      spec = 2.35
+      emission = vec3(0.022,0.35,0.49)*smoothstep(0.36,0.91,mirror.y)
+    if kind == 6: emission = vec3(0.36,0.94,1.3)
+    if kind == 7: emission = vec3(1.3,0.56,0.12)
+    if kind == 8: emission = vec3(1.27,2.1,3.2)*throttle
+    if kind == 9:
+      let gill = fract(p.z*10.0)
+      paint = mix(vec3(0.032,0.062,0.099),vec3(0.305,0.437,0.55),smoothstep(0.5,0.8,gill))
+    if kind == 10:
+      let stripe = p.z-0.38*abs(p.x)
+      if abs(stripe+0.48) < 0.098 or abs(stripe+0.69) < 0.035:
+        paint = vec3(1.0,0.55,0.124)
+    # Fine panel lips, fasteners and a soft reflected strip along bevels.
+    if kind == 2 or kind == 3 or kind == 10:
+      let local = min(st,1.0-st)
+      let bolt = length((local-vec2(0.078,0.11))*vec2(1.3,0.78))
+      paint = paint * (0.48+0.52*smoothstep(0.012,0.026,bolt))
+      let seam = min(local.x,local.y)
+      paint = paint * (1.0 - 0.29*(1.0-smoothstep(0.002,0.014,abs(seam-0.054))))
+    let sparkle = pow(gloss,29.0)*0.24 + pow(gloss,170.0)*0.57
+    let sky = smoothstep(0.22,0.96,mirror.y)
+    let bevel = exp(-edge*1.74)
+    let environment = vec3(0.054,0.12,0.19)*(sky*0.23+rim+bevel*0.39)
+    let ambient = vec3(0.073,0.104,0.172) + vec3(0.038,0.055,0.088)*n.y
+    let diffuse = paint*(ambient + vec3(1.19,1.19,1.03)*ndl*sun)
+    let highlight = environment + vec3(1.0,0.94,0.86)*sun*(sparkle*spec+bevel*ndl*0.22)
+    let lamp = vec3(0.0,0.0,3.40)-p
+    let r = length(lamp-v*dot(lamp,v))
+    let burn = jetGlow(r*0.78)*smoothstep(-1.4,0.05,dot(lamp,v))*throttle
+    let bounce = vec3(0.0,0.31,0.58)*max(dot(n,normalize(lamp)),0.0)*throttle/(0.52+dot(lamp,lamp))
+    var light = (diffuse+highlight+bounce)*ao + burn + emission
+    if clay:
+      light = vec3(0.82,0.855,0.91) * ao * (0.42+0.21*n.y+0.41*sun*ndl+0.11*rim)
+    color = vec4(light,1.0)
+
+shader space:
+  include optics
+
+  proc vertex(position: Vec3, projectionMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
+              ray: var Vec3, eye: var Vec3, screen: var Vec2) =
+    screen = position.xy
+    let basis = transpose(mat3(viewMatrix))
+    ray = basis * vec3(screen.x/projectionMatrix[0][0],screen.y/projectionMatrix[1][1],-1.0)
+    eye = basis * (-viewMatrix[3].xyz)
+    gl_Position = vec4(screen,0.999,1.0)
+
+  func cloud(p: Vec2): float32 =
+    let a = vec2(1.61*p.x-1.25*p.y,1.25*p.x+1.61*p.y)
+    let b = vec2(1.78*a.x+1.4*a.y,1.78*a.y-1.4*a.x)
+    return 0.49*noise(p) + 0.26*noise(a) + 0.15*noise(b) + 0.07*noise(b*2.4) + 0.03*noise(a*11.2)
+
+  func stars(q: Vec2, size: float32): Vec3 =
+    let cell = floor(q)
+    let seed = hash(cell)
+    let offset = (vec2(hash(cell+27.3),hash(cell-13.2))-0.5)*0.83
+    let delta = fract(q)-0.5-offset
+    let d = length(delta)*size
+    let bright = pow(seed,12.0)
+    let core = exp(-d*d*3.0)
+    let halo = exp(-d*0.57)
+    let tint = mix(vec3(0.45,0.78,1.0),vec3(1.0,0.83,0.66),hash(cell+2.0))
+    return tint * bright * (core + halo*0.145)
+
+  # Tilt the narrow light shafts across two slowly drifting layers of dust.
+  func nebula(uv: Vec2, drift: Vec2, time: float32): Vec3 =
+    let p = uv + drift*0.002
+    let mist = cloud(p*1.66 + vec2(-0.23,0.08))
+    let w = vec2(p.x+p.y*0.76,p.y-p.x*0.76)
+    let fog = cloud(w*vec2(0.83,2.8) + 1.41*mist)
+    let veil = smoothstep(0.24,0.91,0.56*fog+0.44*mist)
+    let haze = vec3(0.012,0.043,0.082) + vec3(0.004,0.117,0.137)*veil
+    let beam = vec2(1.85,1.16) - uv
+    let streak = beam.y/max(beam.x+1.0,0.1)
+    let dust = cloud(vec2(streak*32.0+0.006*time,0.2))
+    let light = exp(-0.54*dot(beam,beam))*(0.13+0.19*dust+0.16*mist)
+    let edge = 1.0-0.27*smoothstep(0.68,2.4,length(uv))
+    let glow = (haze+vec3(0.89,0.67,0.41)*light)*edge
+    let far = stars(uv*23.0+drift*0.094,24.0)*0.57
+    let near = stars(uv*8.7+drift*0.22,36.0)*0.79
+    return glow + (far+near)*(0.36+0.65*veil)
+
+  # Accumulate the closest point, interpolated age and ignition level.
+  func segment(q: Vec2, a: Vec3, b: Vec3, age: float32, best: Vec3): Vec3 =
+    let d = b.xy-a.xy
+    let s = clamp(dot(q-a.xy,d)/max(0.00001,dot(d,d)),0.0,1.0)
+    let delta = q-mix(a.xy,b.xy,s)
+    let dist = dot(delta,delta)
+    if dist < best.x: return vec3(dist,(age+s)*0.125,mix(a.z,b.z,s))
+    return best
+
+  func smoke(q: Vec2, track: Vec3, time: float32): Vec3 =
+    let age = track.y
+    let t = time*4.7 - age*6.1
+    let gas = noise(vec2(t*2.56,0.55*time)+q*0.61)
+    let w = 0.174+age*0.29+0.12*gas
+    let core = exp(-track.x/(w*w*0.45))
+    let mist = exp(-track.x/(w*w*1.74))
+    let fade = (1.0-smoothstep(0.06,1.0,age))*track.z
+    return (vec3(0.14,0.51,0.68)*core + vec3(0.043,0.22,0.39)*mist) *
+           (0.24+0.31*gas)*fade*fade
+
+  func thrusters(p: Vec2, turn: float32, time: float32): Vec3 =
+    let q = vec2(abs(p.x)-1.83,p.y-0.68)
+    if q.x < 0.0 or q.x > 1.77 or abs(q.y)>1.28: return vec3(0.0)
+    let strength = max(0.0,turn*sign(p.x))
+    let r = abs(q.y-q.x*0.17)
+    let filaments = noise(vec2(r*38.0,q.x*3.4-time*16.0))
+    let spray = exp(-r/(0.04+0.22*q.x))*exp(-q.x*2.79)
+    return vec3(0.02,0.5,0.78)*strength*spray*(0.63+2.3*filaments)
+
+  # Keep the range circles in the flight plane. The mask covers the gaps
+  # in each arc while the broad glow remains continuous across the cuts.
+  func reticle(q: Vec2, target: bool, time: float32): Vec3 =
+    let radius = (if target: 6.74 else: 4.64)
+    let theta = atan2(q.y,q.x)
+    let angle = theta*0.15915494
+    let radiusGap = length(q)-radius
+    let d = abs(radiusGap)
+    let aa = max(fwidth(radiusGap),0.002)
+    let width = (if target: 0.052 else: 0.083)
+    let ink = 1.0-smoothstep(width-aa*0.58,width+aa*0.58,d)
+    let count = (if target: 28.0 else: 14.0)
+    let cut = smoothstep(0.022,0.049,abs(fract(angle*count+0.5)-0.5))
+    let arc = (if target: 1.0 else: smoothstep(-0.83,-0.82,q.y/max(0.01,length(q))))
+    let bloom = 0.55*exp(-4.6*d)+0.17*exp(-1.68*d)
+    let pulse = 0.92+0.08*sin(3.9*time)
+    let red = vec3(1.0,0.133,0.043)
+    let cyan = vec3(0.26,0.78,1.0)
+    let tint = (if target: red else: cyan)
+    let luminous = (tint*(ink*cut*0.97+bloom*pulse)+vec3(0.17,0.13,0.054)*ink*cut)*arc
+    let ticks = 1.0-smoothstep(0.041,0.116,abs(fract(angle*112.0+0.5)-0.5))
+    let ruler = ticks*(1.0-smoothstep(0.028,0.07,abs(radiusGap-0.255)))
+    var c = luminous+tint*ruler*arc*0.45
+    if not target and abs(theta)<0.74:
+      let d2 = abs(radiusGap-0.48)
+      let filled = smoothstep(0.009,0.033,abs(fract(angle*22.0)-0.5))
+      c = c+vec3(1.0,0.48,0.084)*(filled*(1.0-smoothstep(0.034,0.084,d2))+0.21*exp(-6.0*d2))
+    if target:
+      let pin = min(abs(q.x),abs(q.y))
+      let mark = (1.0-smoothstep(0.012,0.04,pin))*smoothstep(0.32,0.42,radiusGap)
+      let cutOff = 1.0-smoothstep(0.89,1.13,radiusGap)
+      c = c+vec3(0.48,0.77,0.82)*mark*cutOff
+    return c
+
+  proc fragment(ray: Vec3, eye: Vec3, screen: Vec2, time: Uniform[float32], projectionMatrix: Uniform[Mat4],
+                mode: Uniform[int], clay: Uniform[bool], turn: Uniform[float32], heading: Uniform[Vec2],
+                centers: Uniform[Vec4], drift: Uniform[Vec2],
+                p0: Uniform[Vec3], p1: Uniform[Vec3], p2: Uniform[Vec3], p3: Uniform[Vec3],
+                p4: Uniform[Vec3], p5: Uniform[Vec3], p6: Uniform[Vec3], p7: Uniform[Vec3],
+                p8: Uniform[Vec3], color: var Vec4) =
+    # Place the backdrop between the ships and the player's 160 m sky dome.
+    let clip = projectionMatrix*vec4(0.0,0.0,-135.0/length(ray),1.0)
+    gl_FragDepth = clip.z/clip.w*0.5+0.5
+    let uv = vec2(screen.x*projectionMatrix[1][1]/projectionMatrix[0][0],screen.y)
+    let hit = eye.xz - ray.xz*(eye.y/min(ray.y,-0.0001))
+    var field = nebula(uv,drift,time)
+    if mode == 1 and not clay:
+      let tail = vec3(p0.x,0.0,p0.y)-eye
+      let v = normalize(ray)
+      let center = length(tail-v*dot(tail,v))
+      let plane = vec2(dot(hit,vec2(heading.y,-heading.x)),dot(hit,heading))
+      let flicker = 1.0+0.035*sin(44.0*time)+0.029*sin(67.0*time)
+      let halo = jetGlow(center*0.78)*p0.z*flicker
+      let shift = vec2(noise(hit*0.94+time),noise(hit*1.12-time))-0.5
+      let q = hit+shift*min(0.36,center*0.069)
+      var track = vec3(999.0,0.0,0.0)
+      track = segment(q,p0,p1,0.0,track)
+      track = segment(q,p1,p2,1.0,track)
+      track = segment(q,p2,p3,2.0,track)
+      track = segment(q,p3,p4,3.0,track)
+      track = segment(q,p4,p5,4.0,track)
+      track = segment(q,p5,p6,5.0,track)
+      track = segment(q,p6,p7,6.0,track)
+      track = segment(q,p7,p8,7.0,track)
+      let axial = max(0.0,plane.y-3.36)
+      let width = 0.225*exp(-axial*1.05)+0.018
+      let cone = exp(-plane.x*plane.x/(width*width))*exp(-axial*2.57)*smoothstep(3.10,3.34,plane.y)
+      let fire = vec3(1.34,2.26,2.79)*cone*p0.z*flicker
+      field = field+smoke(q,track,time)+halo+fire+thrusters(plane,turn,time)
+    if mode == 2 and not clay:
+      field = field+reticle(hit-centers.xy,false,time)
+      field = field+reticle(hit-centers.zw,true,time)
+    if clay: field = vec3(0.075,0.094,0.144)+0.043*exp(-dot(uv,uv))
+    let grain = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(0.06711,0.005837))))-0.5
+    color = vec4(field+0.009*grain,1.0)

@@ -1,0 +1,215 @@
+import shipyard
+import polyworld_scene
+import polyworld_materials
+import vmath
+import windy
+
+const Relief = staticText("relief.png")
+const Flight = 1
+const Contact = 2
+const ScoutView = 3
+const CruiserView = 4
+const Period = 12000
+type Phase = 0 .. Period-1
+type Angle = -4000 .. 4000
+type Thrust = 0 .. 1000
+
+var scene: Scene
+var camera: PerspectiveCamera
+var sky: ShaderMaterial[SpaceUniforms]
+var blue: ShaderMaterial[AlloyUniforms]
+var white: ShaderMaterial[AlloyUniforms]
+var scout: Node
+var capital: Node
+var mode: 0 .. CruiserView
+var elapsed: 0 .. 3599999
+var viewTime: 0 .. 3599999
+var drift: UniformVec2
+var paused: bool
+var clay: bool
+var orbit: -6283 .. 6283
+var pitch: -450 .. 300
+var zoom: -5000 .. 12000
+
+func wave(a: int): -1000 .. 1000 =
+  let s = sinMilli(a)
+  if s >= -1000 and s <= 1000: return s
+  return 0
+
+func lerp(a: Angle, b: Angle, t: int): Angle =
+  if t <= 0: return a
+  if t >= 1000: return b
+  let f = t*t/1000*(3000-2*t)/1000
+  let value = a + (b-a)*f/1000
+  if value >= -4000 and value <= 4000: return value
+  return a
+
+# The nozzle swings out as the ship banks. Sample the same continuous
+# manoeuvre at earlier times, even on the very first frame or after a cut.
+func heading(t: Phase): Angle =
+  if t < 2100: return -580
+  if t < 3770: return lerp(-580,1040,(t-2100)*1000/1670)
+  if t < 4800: return 1040
+  if t < 7450: return lerp(1040,-2160,(t-4800)*1000/2650)
+  if t < 8750: return -2160
+  if t < 10900: return lerp(-2160,-580,(t-8750)*1000/2150)
+  return -580
+
+func engine(t: Phase): Thrust =
+  var v: Angle = 1000
+  if t >= 3100 and t < 4090: v = lerp(1000,32,t-3100)
+  if t >= 4090 and t < 4840: v = lerp(32,1000,(t-4090)*4/3)
+  if t >= 6970 and t < 7690: v = lerp(1000,0,(t-6970)*1000/720)
+  if t >= 7690 and t < 10020: v = 0
+  if t >= 10020: v = lerp(0,1000,(t-10020)*1000/1330)
+  if v >= 0 and v <= 1000: return v
+  return 0
+
+proc wake(t: Phase) =
+  var knots: array[9, UniformVec3]
+  var x = 0.0
+  var z = 0.0
+  for i in 0 ..< 9:
+    let then = (t+Period-i*155)%Period
+    let a = heading(then)
+    let dx = float64(wave(a))*0.001
+    let dz = float64(wave(a+1571))*0.001
+    let power = float64(engine(then))*0.001
+    let reach = 3.36 + float64(i)*0.49
+    knots[i] = vec3(x+dx*reach,z+dz*reach,power)
+    let step = 0.38 + power*0.51
+    x = x + dx*step
+    z = z + dz*step
+  sky.uniforms.p0 = knots[0]
+  sky.uniforms.p1 = knots[1]
+  sky.uniforms.p2 = knots[2]
+  sky.uniforms.p3 = knots[3]
+  sky.uniforms.p4 = knots[4]
+  sky.uniforms.p5 = knots[5]
+  sky.uniforms.p6 = knots[6]
+  sky.uniforms.p7 = knots[7]
+  sky.uniforms.p8 = knots[8]
+
+proc setup() =
+  scene = newScene()
+  camera = newPerspectiveCamera(32, 200, 160000)
+  scene.root.add(camera.node)
+  sky = newSpaceMaterial()
+  let background = newBufferGeometry(3,0)
+  background.setVertexPosition(0,vec3(-1.0,-1.0,0.0))
+  background.setVertexPosition(1,vec3(3.0,-1.0,0.0))
+  background.setVertexPosition(2,vec3(-1.0,3.0,0.0))
+  scene.root.add(newMesh(background,sky))
+  let heights = loadTexture(Relief)
+  blue = newAlloyMaterial()
+  white = newAlloyMaterial()
+  blue.uniforms.relief = heights
+  white.uniforms.relief = heights
+  white.uniforms.heavy = true
+  scout = newMesh(hull(false),blue)
+  capital = newMesh(hull(true),white)
+  capital.scale = Vec3(1430,1430,1430)
+  scene.root.add(scout)
+  scene.root.add(capital)
+  mode = Flight
+
+proc controls() =
+  if buttonPressed(KeySpace): paused = not paused
+  if buttonPressed(KeyC): clay = not clay
+  if buttonPressed(Key1) or buttonPressed(Key2) or buttonPressed(Key3) or buttonPressed(Key4):
+    if buttonPressed(Key1): mode = Flight
+    if buttonPressed(Key2): mode = Contact
+    if buttonPressed(Key3): mode = ScoutView
+    if buttonPressed(Key4): mode = CruiserView
+    viewTime = 0
+    orbit = 0
+    pitch = 0
+    zoom = 0
+  let dt = dtMilli
+  if dt >= 0 and dt <= 1000:
+    if not paused:
+      elapsed = (elapsed+dt)%3600000
+      viewTime = (viewTime+dt)%3600000
+      if mode == Flight:
+        let t = elapsed%Period
+        let yaw = heading(t)
+        let step = float64(dt)*(0.46+0.0013*float64(engine(t)))*0.000001
+        drift = vec2(drift.x-step*float64(wave(yaw)),drift.y+step*float64(wave(yaw+1571)))
+    if buttonDown(KeyLeft): orbit = (orbit+6283-dt)%6283
+    if buttonDown(KeyRight): orbit = (orbit+dt)%6283
+    let up = pitch+dt
+    let down = pitch-dt
+    if buttonDown(KeyUp) and up <= 300: pitch = up
+    if buttonDown(KeyDown) and down >= -450: pitch = down
+  let scroll = mouseScrollMilli
+  if scroll >= -12000 and scroll <= 12000:
+    let next = zoom-scroll*3/4
+    if next >= -5000 and next <= 12000: zoom = next
+
+proc animate() =
+  let t = elapsed%Period
+  let time = float64(elapsed)*0.001
+  var yaw: Angle = heading(t)
+  var power: Thrust = engine(t)
+  var turn = heading((t+120)%Period)-heading((t+Period-120)%Period)
+  var elevation = 978+pitch
+  var azimuth = orbit
+  var distance = 22400+zoom
+  var target: -200 .. 810 = 810
+  scout.position = Vec3(0,0,0)
+  scout.visible = mode != CruiserView
+  capital.visible = mode == Contact or mode == CruiserView
+  if mode == Contact:
+    scout.position = Vec3(4170,0,5190)
+    capital.position = Vec3(-4070,0,-4960)
+    sky.uniforms.centers = vec4(float64(scout.position.x)*0.001, float64(scout.position.z)*0.001,
+                                float64(capital.position.x)*0.001, float64(capital.position.z)*0.001)
+    capital.rotation = Vec3(0,-1320+wave(t*6283/Period)/7,-75)
+    yaw = 355+wave(t*6283/Period)/6
+    turn = 0
+    power = 0
+    distance = 40900+zoom
+    elevation = 938+pitch
+    target = 300
+  if mode == ScoutView or mode == CruiserView:
+    yaw = 0
+    turn = 0
+    power = 0
+    azimuth = (orbit+6940+viewTime/3)%6283
+    distance = 14300+zoom
+    if mode == CruiserView:
+      capital.position = Vec3(0,0,0)
+      capital.rotation = Vec3(0,0,0)
+      distance = 22000+zoom
+    elevation = 620+pitch
+    target = -200
+  if clay: power = 0
+  let viewport = viewportSize()
+  if viewport.x > 0 and viewport.x < viewport.y:
+    distance = distance*5/4
+    if viewport.x <= 32000 and viewport.y <= 32000 and viewport.x*4 < viewport.y*3:
+      distance = distance*4/3
+  let arm = distance*wave(elevation+1571)/1000
+  camera.position = Vec3(arm*wave(azimuth)/1000, distance*wave(elevation)/1000,
+                         arm*wave(azimuth+1571)/1000+target)
+  camera.lookAt(0,0,target)
+  scout.rotation = Vec3(0,yaw,-turn*3/5)
+  let force = float64(power)*0.001
+  sky.uniforms.time = time
+  sky.uniforms.drift = drift
+  sky.uniforms.mode = mode
+  sky.uniforms.clay = clay
+  sky.uniforms.turn = float64(turn)*0.003
+  sky.uniforms.heading = vec2(float64(wave(yaw))*0.001,float64(wave(yaw+1571))*0.001)
+  blue.uniforms.throttle = force
+  blue.uniforms.clay = clay
+  white.uniforms.clay = clay
+  if mode == Flight: wake(t)
+
+thread main() =
+  if setupFrame:
+    setup()
+  else:
+    controls()
+    animate()
+    scene.render(camera)

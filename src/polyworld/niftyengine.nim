@@ -884,7 +884,8 @@ proc runEngine*(options: EngineOptions) =
                 model,
                 cmd.matrixWorld,
                 clipIdx,
-                cmd.charAnimTime
+                cmd.charAnimTime,
+                cmd.charFromClip, cmd.charFromTime, cmd.charFromWeight
               )
         scene.sunDepthPass = false
 
@@ -976,7 +977,8 @@ proc runEngine*(options: EngineOptions) =
             model,
             cmd.matrixWorld,
             clipIdx,
-            cmd.charAnimTime
+            cmd.charAnimTime,
+            cmd.charFromClip, cmd.charFromTime, cmd.charFromWeight
           )
 
     scene.finishCharacters()

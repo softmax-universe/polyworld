@@ -50,6 +50,7 @@ must migrate to `node.position = Vec3(x, y, z)` and its equivalents.
 | Create box meshes | `newMesh(BoxGeometry(w, h, d), MeshToonMaterial(r, g, b))` copies the dimensions and RGB values into a mesh node. All boxes use the same native unit cube. |
 | Aim and project | Vertical field of view is in degrees, clipping distances in millimeters and aspect follows the viewport. Cameras look along local −Z with +Y up. `camera.lookAt(x, y, z)` takes a world position. Call `camera.useCamera()` before same-frame picking if moving the camera before `render`. |
 | Animate | `loadModel` loads an embedded GLB during setup. Resolve `hero.clip(name)` once and call `hero.sample(clip, time)` with instance time in milliseconds. Native skinning and the shadow pass receive the same world matrix. |
+| Blend poses | `hero.sampleBlend(source, sourceMs, target, targetMs, weight)` samples both clips on the same node. Weight goes from 0 (source) to 1000 (target). A single `sample` clears the blend. |
 
 Node handles are scoped to one VM. Assignment copies a handle. Live code
 edits retain handles. A reset or scene rebuild recreates them during setup.

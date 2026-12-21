@@ -59,6 +59,8 @@ type
       charYaw*: float32
       charClip*: int
       charAnimTime*: float32
+      charFromClip*: int
+      charFromTime*, charFromWeight*: float32
     of DrawModelCmd:
       modelAssetId*: int
       modelX*, modelY*, modelZ*: float32
@@ -471,6 +473,15 @@ func buttonPressed(button: int): bool =
     if n.kind == MeshNode and n.primitive.kind == DrawCharacterCmd:
       n.primitive.charClip = max(0, a[2].int)
       n.primitive.charAnimTime = max(0'f32, milli(a[3]))
+      n.primitive.charFromWeight = 0
+    0)
+  host.addFunction("sceneBlendFrom", 5, proc(a: openArray[int64]): int64 =
+    let n = g.node(a[0])
+    if a[1] != a[0]: raise newException(ValueError, "Animation belongs to another node")
+    if n.kind == MeshNode and n.primitive.kind == DrawCharacterCmd:
+      n.primitive.charFromClip = max(0, a[2].int)
+      n.primitive.charFromTime = max(0'f32, milli(a[3]))
+      n.primitive.charFromWeight = 1'f - clamp(milli(a[4]), 0'f, 1'f)
     0)
   host.addFunction("beginPanel", 5, proc(a: openArray[int64]): int64 =
     if g.panelActive: raise newException(ValueError, "Nested panels are unsupported")

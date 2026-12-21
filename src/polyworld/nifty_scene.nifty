@@ -167,5 +167,10 @@ func clip(node: Node, name: int): Clip =
 proc sample(node: Node, animation: Clip, time: int) =
   discard scenePose(node.token, animation.nodeToken, animation.index, time)
 
+proc sampleBlend(node: Node, source: Clip, sourceTime: int, target: Clip, targetTime: int, weight: int) =
+  # A weight of 0 shows the source, 1000 shows the target.
+  node.sample(target, targetTime)
+  discard sceneBlendFrom(node.token, source.nodeToken, source.index, sourceTime, weight)
+
 proc draw(root: Node) =
   discard sceneDraw(root.token)

@@ -77,4 +77,15 @@ block:
   f.player.update(10)
   doAssert f.player.current == 1 and f.root.pos.x == 30
 
+echo "Explicit two-clip samples repeat at the same time in both render passes"
+block:
+  let f = fixture()
+  for pass in 0..1:
+    f.player.seekBlend(0, 1, 2, 6, 0.25)
+    doAssert f.root.pos.x == 8
+    f.player.seekBlend(1, 0, 6, 2, 0)
+    doAssert f.root.pos.x == 26
+    f.player.seekBlend(1, 0, 6, 2, 1)
+    doAssert f.root.pos.x == 2
+
 echo "Animation playback control tests passed"

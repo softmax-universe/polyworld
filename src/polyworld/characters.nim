@@ -34,6 +34,7 @@ type
     mergedMeshes*: seq[Node]
     mergedMesh*: int
     bindBounds*: ToonBindBoundsCache
+    sampler: ClipPlayer
 
   CharacterScene* = ref object
     when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
@@ -390,9 +391,16 @@ proc drawPosedCharacter(
       scene.drawModel(attachment.root, attachment.socket.mat, tint)
 
 proc drawCharacter*(scene: CharacterScene, model: CharacterModel,
-    matrixWorld: Mat4, clip: int, animTime: float32) =
+    matrixWorld: Mat4, clip: int, animTime: float32,
+    fromClip = 0, fromTime = 0'f, fromWeight = 0'f) =
   ## Both character passes consume the same hierarchy transform.
-  model.setCharacterPose(clip, animTime)
+  if fromWeight > 0 and model.clips.len > 0:
+    model.prepareCharacterParts()
+    if model.sampler == nil: model.sampler = newClipPlayer(model.file.root)
+    model.sampler.seekBlend(fromClip mod model.clips.len, clip,
+      fromTime, animTime, 1 - fromWeight)
+  else:
+    model.setCharacterPose(clip, animTime)
   scene.drawModel(model.file.root, matrixWorld * model.baseTransform,
     color(1, 1, 1, 1), model.unlitParts)
 

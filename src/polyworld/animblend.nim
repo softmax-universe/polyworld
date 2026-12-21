@@ -125,6 +125,19 @@ proc pose*(player: ClipPlayer) =
     node.rot = slerp(a.rot, node.rot, w)
     node.scale = mix(a.scale, node.scale, w)
 
+proc seekBlend*(player: ClipPlayer, source, target: int,
+                sourceTime, targetTime, weight: float32) =
+  ## Sample an explicitly timed transition. The caller drives both clocks
+  ## and the weight, so repeating this for a shadow pass is deterministic.
+  player.previous = source
+  player.previousTime = sourceTime
+  player.current = target
+  player.currentTime = targetTime
+  player.outgoingFrozen = false
+  player.fadeDuration = 1
+  player.fadeTime = clamp(weight, 0'f, 1'f)
+  player.pose()
+
 proc seek*(player: ClipPlayer, time: float32) =
   ## Samples the selected clip immediately, ending any transition. One-shot
   ## seeks clamp at the final pose without chaining; looping seeks wrap.

@@ -303,7 +303,7 @@ proc checkWalker(vm: NiftyVm) =
         if sprint: input.down.incl KeyLeftShift
         vm.step(input)
       let distance = travel(start.targetX, start.targetZ)
-      let speed = if sprint: 27 else: 9
+      let speed = if sprint: 18 else: 9
       doAssert abs(distance - speed.float32 * 0.24) < 0.035
       doAssert motion(1) in 3.4'f32 .. 5.2'f32
 
@@ -339,7 +339,7 @@ proc checkWalker(vm: NiftyVm) =
   # turn around and climb out without changing modes.
   vm.step(FrameInput(pressed: {Key7}))
   var waded = false
-  for i in 0..<280:
+  for i in 0..<420:
     vm.step(FrameInput(dtMilli: 10, down: {KeyW, KeyLeftShift}))
     let bed = lib.textures[0].data[actor(2).int * Size + actor(0).int].r
     if bed > Sea: checkLand()
@@ -359,9 +359,9 @@ proc checkWalker(vm: NiftyVm) =
     var input = FrameInput(dtMilli: 50, down: {KeyW})
     if sprint: input.down.incl KeyLeftShift
     vm.step(input)
-    let distance = if sprint: 0.9 else: 0.3
+    let distance = if sprint: 0.6 else: 0.3
     doAssert abs(travel(x, z) - distance) < 0.003
-  for i in 0..<36:
+  for i in 0..<54:
     vm.step(FrameInput(dtMilli: 50, down: {KeyS, KeyLeftShift}))
   checkLand()
   doAssert actor(1) > Sea + 5 and get("pose", 1) == 0
@@ -369,7 +369,7 @@ proc checkWalker(vm: NiftyVm) =
   # Jump from the bank. Crossing the shoreline while airborne should
   # not start a stroke until the courier actually reaches the surface.
   vm.step(FrameInput(pressed: {Key7}))
-  for i in 0..<43:
+  for i in 0..<65:
     vm.step(FrameInput(dtMilli: 50, down: {KeyW, KeyLeftShift}))
   var overWater = false
   for i in 0..<32:
@@ -394,7 +394,7 @@ proc checkWalker(vm: NiftyVm) =
       vm.step(FrameInput(dtMilli: 50, down: {MouseRight}, mouseDeltaXMilli: -40000))
     var prev = actor(1).int
     var blocked = false
-    for i in 0..<21:
+    for i in 0..<32:
       let x = actor(0)
       let z = actor(2)
       vm.step(FrameInput(dtMilli: 60, down: {KeyW, KeyLeftShift}))
@@ -444,7 +444,10 @@ proc checkFlight(vm: NiftyVm) =
   doAssert vm.graph.captureRequest == EndCapture
   vm.step(FrameInput(pressed: {Key6}, timeMilli: 2500))
   doAssert vm.scene.camera.targetY > vm.scene.camera.eyeY and uniform("time") == 2.5
-  for i in 0..<60:
+  let startY = vm.scene.camera.eyeY
+  vm.step(FrameInput(dtMilli: 50, down: {KeySpace, KeyLeftShift}))
+  doAssert abs(vm.scene.camera.eyeY - startY - 3.4) < 0.001
+  for i in 0..<100:
     vm.step(FrameInput(dtMilli: 60, down: {KeySpace, KeyLeftShift}))
   doAssert vm.scene.camera.eyeY == 440
   for key in [Key2, Key3, Key5, Key4]:

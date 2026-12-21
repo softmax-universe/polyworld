@@ -22,7 +22,8 @@ push it farther to walk at full speed. You can use the keyboard and mouse
 at the same time. Holding **WASD** takes priority over the left stick.
 
 At full input, Rook moves 9 tiles per second on land and swims 6 tiles
-per second. Sprinting triples those speeds to 27 and 18 respectively.
+per second. Sprinting doubles those speeds to 18 and 12 respectively.
+The same boost takes free flight from 34 to 68 tiles per second.
 
 | Action | Controller | Keyboard and mouse |
 | --- | --- | --- |

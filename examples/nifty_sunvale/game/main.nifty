@@ -22,7 +22,7 @@ const FloatHeight = 23000
 const FarZoom = 13000
 const WalkSpeed = 9
 const SwimSpeed = 6
-const SprintFactor = 3
+const SprintFactor = 2
 
 type Distance = 0 .. 1280000
 type Unit = -1000 .. 1000
@@ -198,8 +198,8 @@ proc walk(dt: 0 .. 60, moveX: int, moveZ: int, sprint: bool, jump: bool) =
     airborne = true
     launchY = walker.y
     jumpTime = 0
-  # A 60 ms sprint can cross 1.62 tiles. Check the terrain at most
-  # 0.324 tiles apart and round cumulative travel only once per axis.
+  # Subdivide fast sprints at tile edges. Round cumulative travel
+  # only once per axis so small steps preserve analog input.
   for i in 0 ..< 5:
     let elapsed = i * 12
     let left = dt - elapsed
@@ -218,10 +218,10 @@ proc walk(dt: 0 .. 60, moveX: int, moveZ: int, sprint: bool, jump: bool) =
     else: facing = heading
     let distance = bound(sqrtMilli((mx * mx + mz * mz) * 1000) / 1000, 0, WalkSpeed * SprintFactor * 60)
     # Lengthen each cycle to keep the faster strides and strokes readable.
-    var stride: 3750 .. 10000 = 3750
-    if sprint: stride = 8100
+    var stride: 3750 .. 6700 = 3750
+    if sprint: stride = 5400
     if swim > 0:
-      if sprint: stride = 10000
+      if sprint: stride = 6700
       else: stride = 5100
     phase = bound((phase + distance * 6283 / stride) % 6283, 0, 6282)
     if sprint: gait = bound(gait + dt * 10, 0, 1500)
@@ -338,8 +338,8 @@ proc update(dt: 0 .. 60) =
     var lift: -1 .. 1 = 0
     if buttonDown(KeySpace) or buttonDown(KeyE) or gamepadDown(pad, GamepadR1): lift = 1
     if buttonDown(KeyQ) or gamepadDown(pad, GamepadL1): lift = -1
-    var speed: 34 .. 132 = 34
-    if sprint: speed = 132
+    var speed: 34 .. 34 * SprintFactor = 34
+    if sprint: speed = 34 * SprintFactor
     let step = dt * speed
     pilot.x = bound(pilot.x + (dx * forward + cs * side) * step / 1000000, 1000, 1279000)
     pilot.y = bound(pilot.y + (dy * forward + lift * 1000000) * step / 1000000, 26500, 440000)

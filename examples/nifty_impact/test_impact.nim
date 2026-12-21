@@ -1,5 +1,5 @@
 ## Run after pack_impact, from the Polyworld root.
-import std/[os, sets, strutils], gltf, vmath, paddy/common
+import std/[math, os, sets, strutils], gltf, vmath, paddy/common, tailoring
 from windy/common import Button, Key1, Key2, KeyD, KeyS, KeyJ, KeyP, KeySpace,
   KeyLeftShift, KeyU, KeyRight
 import polyworld/niftyvm
@@ -7,6 +7,54 @@ import polyworld/niftyvm
 const
   Source = "examples/nifty_impact/game"
   Packed = "tmp/nifty_impact"
+
+proc checkWaist(root: Node) =
+  # Inspect the exported mesh, including UV splits. The shorts must extend
+  # behind the shirt but stay below its flex zone. A common rigid attachment
+  # carries this clearance through every clip on the player.
+  var hemRing, elastic: seq[Vec2]
+  var top = 0'f
+  for n in root.walkNodes:
+    if n.mesh == nil or n.name notin ["VneckTshirt", "BoardShorts"]: continue
+    let jersey = n.name == "VneckTshirt"
+    for p in n.mesh.primitives:
+      var hipWeights: seq[float32]
+      for i, v in p.points:
+        let w = p.jointWeights[i]
+        doAssert abs(w.x+w.y+w.z+w.w-1) < 0.0001
+        doAssert abs(length(p.normals[i])-1) < 0.001
+        var hipWeight = 0'f
+        for k in 0..3:
+          if n.skin.joints[p.jointIds[i][k]].name == "J_Bip_C_Hips":
+            hipWeight += w[k]
+        hipWeights.add hipWeight
+        if (jersey and v.y > HipLock) or (not jersey and v.y < Hem): continue
+        doAssert hipWeight > 0.9999
+        if jersey:
+          if abs(v.y-Hem) < 0.0001: hemRing.add vec2(v.x,v.z)
+        else:
+          top = max(top, v.y)
+          elastic.add vec2(v.x,v.z)
+      if not jersey:
+        # A sudden switch between the hip and thigh inverted faces on
+        # the stock shorts even in the starting stance.
+        template verify(indices: untyped) =
+          for t in countup(0, indices.len-3, 3):
+            for k in 0..2:
+              let a = indices[t+k]
+              let b = indices[t+(k+1) mod 3]
+              doAssert abs(hipWeights[a]-hipWeights[b]) < 0.35
+        verify(p.indices16)
+        verify(p.indices32)
+  doAssert hemRing.len > 16 and elastic.len > 16
+  doAssert top in Hem+0.010'f .. HipLock
+  for i in 0..<64:
+    let angle = i.float32 * PI.float32 / 32
+    let axis = vec2(cos(angle),sin(angle))
+    var outer, inner = -1'f
+    for v in hemRing: outer = max(outer,dot(v,axis))
+    for v in elastic: inner = max(inner,dot(v,axis))
+    doAssert outer - inner > 0.002, "Waistband too close to jersey at " & $angle
 
 proc checkGame(interpreted: bool) =
   let vm =
@@ -17,6 +65,7 @@ proc checkGame(interpreted: bool) =
   var hair: HashSet[string]
   for asset in vm.assets:
     let root = asset.file.root
+    checkWaist(root)
     doAssert root.animations.len == 12
     doAssert root.animations[7].name == "Comet"
     doAssert root.animations[8].name == "Tumble"

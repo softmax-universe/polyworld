@@ -65,7 +65,9 @@ nim c -r --nimcache:tmp/cache_test_impact -o:tmp/test_impact examples/nifty_impa
 
 Run `./tmp/pack_impact --reuse` to refresh the lettering, stadium and zip
 after script edits. Rebuild the packer and run without `--reuse` to change
-the roster, kits or animations. The [tests](test_impact.nim) exercise the
+the roster, kits or animations. Press **1** or **2** to inspect the new kits.
+The [tests](test_impact.nim) check the exported waistband clearance and
+skin weights for all ten players. They also exercise the
 native source game, interpreted zip and isolated [contact scenarios](contacts.nifty).
 Both modes replay synthetic Paddy snapshots through the same
 [controls](game/controls.nifty) used during live play.
@@ -76,6 +78,10 @@ Both modes replay synthetic Paddy snapshots through the same
   using body weight, muscle, hip width, hair, eye and skin settings. The
   scene sets individual heights. [printshop.nim](printshop.nim) draws shirt
   numbers, trim, sock bands, boots, stadium boards and the scoreboard with Pixie.
+- [tailoring.nim](tailoring.nim) fits the jersey hem and the concealed elastic
+  to the same hip joint. It blends the shirt into the original spine weights
+  and the shorts into each thigh. The cuffs and leg bands are printed directly
+  on the fabric. Only the collar keeps raised trim.
 - [motion.nim](motion.nim) generates eleven action clips by converting
   absolute joint orientations to parent-local tracks. The generator's
   Quaternius sprint supplies locomotion. [league.nifty](game/league.nifty)

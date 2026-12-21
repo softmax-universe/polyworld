@@ -1,7 +1,7 @@
 ## Build the ten skinned players, stadium art and standalone Nifty cartridge.
 import std/[os, sequtils, strutils, tables], gltf, pixie, vmath, zippy/ziparchives
 import polyworld_anime/libraries
-import motion, printshop
+import motion, printshop, tailoring
 
 const
   Output = "tmp/nifty_impact"
@@ -66,6 +66,12 @@ proc compact(source: Primitive, name: string, kit: Image, trim: bool): Primitive
     (if source.indices16.len > 0: int(source.indices16[i]) else: int(source.indices32[i]))
   for t in countup(0, count-3, 3):
     if at(t) == at(t+1): continue
+    # The stock shorts' drawcord, piping and raised elastic penetrate the
+    # jersey. Keep only the fabric and print the football trim onto it.
+    if trim and name == "BoardShorts": continue
+    if trim and name == "VneckTshirt":
+      let v = source.points[at(t)]
+      if v.y < 1.14 or abs(v.x) > 0.12: continue # retain the V-neck binding
     # Separate charts so shirt numbers read correctly on both sides.
     let back = name == "VneckTshirt" and
       source.points[at(t)].z + source.points[at(t+1)].z + source.points[at(t+2)].z > -0.04
@@ -83,12 +89,9 @@ proc compact(source: Primitive, name: string, kit: Image, trim: bool): Primitive
         var uv = source.uvs[v]
         case name
         of "VneckTshirt":
-          let x = if back: p.x else: -p.x
-          uv = vec2(256 + 880*x, 16 + (1.35-p.y)*1000)
-          if trim: uv = vec2(10, 464)
+          uv = if trim: vec2(55, 464) else: jerseyUV(p, back)
         of "BoardShorts":
-          uv = vec2(512 + 1350*abs(p.x), 25+(1.04-p.y)*1000)
-          if trim: uv = vec2(589, 243)
+          uv = shortsUV(p)
         of "Wardrobe_hairsample_male_Shoes":
           uv = vec2(642 + p.z*815, 501-p.y*736)
         of "Body":
@@ -117,7 +120,10 @@ proc exportPlayer(lib: Library, index: int) =
       let mesh = Mesh(name: n.mesh.name)
       for i, p in n.mesh.primitives:
         let surface = compact(p, n.name, shirt, i > 0)
-        if surface.indices16.len > 0: mesh.primitives.add surface
+        if surface.indices16.len == 0: continue
+        if n.name in ["VneckTshirt", "BoardShorts"]:
+          surface.fitWaist(n.skin, n.name == "VneckTshirt", Squad[index][4].float32)
+        mesh.primitives.add surface
       n.mesh = mesh
   let path = Art / ($index & ".glb")
   writeGLB(root, path)

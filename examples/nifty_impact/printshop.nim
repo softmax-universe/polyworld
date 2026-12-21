@@ -21,13 +21,15 @@ proc blockInk(img: Image, x,y,w,h: int, hex: string, slant = 0) =
   p.closePath()
   img.fillPath(p, parseHex(hex))
 
-proc label(img: Image, s: string, x, y, size: int, hex = White, weight = 2) =
+proc label(img: Image, s: string, x, y, size: int, hex = White, weight = 2,
+           widthScale = 1'f) =
   let font = newFont(face)
   font.size = size.float32
   font.paint.color = parseHex(hex)
   let layout = font.typeset(s, vec2(1500,240), CenterAlign, MiddleAlign)
   var shear = mat3()
-  shear[1,0] = -0.145
+  shear[0,0] = widthScale
+  shear[1,0] = -0.145*widthScale
   for k in 0..weight:
     img.fillText(layout, translate(vec2(float32(x+k-weight div 2),y.float32)) * shear * translate(vec2(-750,-120)))
 
@@ -41,25 +43,36 @@ proc kit*(index: int, skin: string): Image =
     trim = if home: White else: "FFDD54"
   result = newImage(1024,512)
   result.fill(parseHex(primary))
+  # Continuous cuffs. Paint the two atlas edges in the same order, so
+  # changing from the front to the back number cannot interrupt a stripe.
   for side in [-1,1]:
-    let x = if side == 1: 364 else: 18
-    result.blockInk(x, 0, 130, 421, dark, 21*side)
-    result.blockInk(x+61, 0, 16, 419, accent, 42*side)
-    result.blockInk(x+84, 0, 8, 419, White, 42*side)
-  for j in 0..2:
-    result.blockInk(45, 53+j*13, 117, 6, trim)
-    result.blockInk(350, 53+j*13, 117, 6, trim)
+    template band(offset, width: int, dye: string) =
+      let x = if side == 1: 256+offset else: 256-offset-width
+      result.blockInk(x, 0, width, 420, dye)
+    band(147, 109, dark)
+    band(199, 6, accent)
+    band(210, 11, trim)
+    band(221, 18, primary)
+  result.blockInk(0, 389, 512, 31, dark)
+  result.blockInk(0, 395, 512, 5, accent)
   result.blockInk(0, 420, 512, 90, trim)
-  result.blockInk(146, 123, 31, 33, White, 4)
-  result.blockInk(151, 127, 20, 24, accent, 4)
-  result.blockInk(331, 126, 15, 16, White, 10)
-  result.blockInk(350, 126, 7, 16, accent, 10)
-  result.label($Numbers[index], 256, 244, 161, dark, 15)
-  result.label($Numbers[index], 256, 242, 161, White, 10)
-  result.blockInk(512, 0, 262, 512, bottom)
-  result.blockInk(690, 0, 68, 450, primary, 21)
-  result.blockInk(688, 0, 12, 450, accent, 17)
-  result.blockInk(513, 381, 241, 12, primary)
+  # Chest patches live above the number, safely inside the front chart.
+  result.blockInk(184, 118, 24, 25, White, 3)
+  result.blockInk(188, 122, 16, 17, accent, 3)
+  result.blockInk(305, 125, 10, 13, White, 7)
+  result.blockInk(319, 125, 6, 13, accent, 7)
+  # Condense two-digit numbers to keep both digits off the underarm join.
+  let scale = case Numbers[index]
+    of 11: 0.54'f
+    of 10: 0.61'f
+    else: 0.84'f
+  result.label($Numbers[index], 256, 247, 154, dark, 13, scale)
+  result.label($Numbers[index], 256, 245, 154, White, 9, scale)
+  result.blockInk(512, 0, 262, 420, bottom)
+  result.blockInk(682, 0, 92, 420, primary)
+  result.blockInk(672, 0, 10, 420, accent)
+  result.blockInk(512, 377, 262, 43, bottom)
+  result.blockInk(512, 383, 262, 9, primary)
   # Contrast soles and three diagonal flashes down each boot.
   result.blockInk(512, 426, 260, 86, Ink)
   result.blockInk(512, 483, 260, 16, trim)

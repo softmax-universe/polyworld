@@ -1,9 +1,11 @@
 import polyworld_scene
 import polyworld_materials
+import polyworld_terrain
 import masonry
 import fittings
 import plan
 import district
+import actors
 import vmath
 import windy
 
@@ -27,7 +29,7 @@ proc candles(x: Mm, y: Mm, z: Mm) =
 proc brazier(x: Mm) =
   let z = -1280
   # Keep the light centres in materials.nifty and bake_shadows.nim aligned.
-  slab(Stone, x, 99, z, 1130, 198, 1130, 0)
+  barrier(Stone, x, 99, z, 1130, 198, 1130, 0)
   slab(Trim, x, 234, z, 965, 92, 965, 0)
   slab(Stone, x, 498, z, 828, 444, 828, 0)
   slab(Brass, x, 704, z, 885, 38, 885, 0)
@@ -48,7 +50,7 @@ proc cistern() =
   let z = 1570
   profile(column, Stone, x, 0, z, 1560, 100)
   profile(column, Trim, x, 100, z, 1490, 74)
-  profile(column, Stone, x, 174, z, 1380, 342)
+  solid(column, Stone, x, 174, z, 1380, 342, 1380)
   profile(column, Brass, x, 461, z, 1405, 42)
   profile(column, Water, x, 511, z, 1350, 30)
   let cap = coping()
@@ -101,16 +103,16 @@ proc rose() =
 proc gate() =
   brazier(-920)
   brazier(4220)
-  detail(fanSteps(),Trim,1650,0,-3320,1000,1000,1000,0)
-  slab(Stone, 1650, 430, -3915, 4900, 900, 1180, 0)
+  paving(fanSteps(),Trim,1650,0,-3320,1000,1000,1000)
+  landing(Stone, 1650, 430, -3915, 4900, 900, 1180)
   for side in 0 ..< 2:
     let s = side * 2 - 1
     let x = 1650 + s * 2300
-    slab(Stone, x, 2880, -4190, 1540, 5760, 1550, 0)
+    barrier(Stone, x, 2880, -4190, 1540, 5760, 1550, 0)
     # Step the fill behind the outer ring to close the spandrels.
     for j in 0 ..< 5:
       slab(Stone, 1650 + s * (1760 - j * 135), 4540 + j * 223, -3900, 930, 286, 990, 0)
-    slab(Stone, x, 370, -3270, 1920, 740, 1130, 0)
+    barrier(Stone, x, 370, -3270, 1920, 740, 1130, 0)
     slab(Trim, x, 796, -3270, 1980, 108, 1180, 0)
     for j in 0 ..< 7:
       let u = x + s * (j * 198 - 642)
@@ -121,7 +123,7 @@ proc gate() =
     slab(Trim, x, 3330, -3520, 1550, 156, 1210, 0)
     for j in 0 ..< 3:
       let u = x + s * (1460 + j * 1550)
-      slab(Stone, u, 2180, -3920, 1560, 4360, 910, 0)
+      barrier(Stone, u, 2180, -3920, 1560, 4360, 910, 0)
       slab(Trim, u, 520, -3410, 1560, 230, 480, 0)
       for k in 0 ..< 2:
         profile(column, Trim, u + k * 1250 - 625, 610, -3370, 146, 2280)
@@ -150,7 +152,7 @@ proc gate() =
       let u = x + s * (197 + j * 215)
       profile(column, Trim, u, 3310, -3070, 82, 1105)
       profile(point, Stone, u, 4415, -3070, 111, 524)
-    slab(Stone, x, 462, -2100, 878, 904, 966, 0)
+    barrier(Stone, x, 462, -2100, 878, 904, 966, 0)
     slab(Trim, x, 967, -2190, 956, 116, 1010, 0)
   let entry = parent
   portcullis = group(0,0,0,0)
@@ -175,7 +177,7 @@ proc gate() =
 proc ruins() =
   for i in 0 ..< 9:
     let x = -9400 + i * 880
-    slab(Stone, x, 510, -3630, 868, 1180, 700, 0)
+    barrier(Stone, x, 510, -3630, 868, 1180, 700, 0)
     slab(Trim, x, 1160, -3620, 874, 169, 885, 0)
     if i % 3 == 1:
       slab(Stone, x, 2175, -3630, 462, 1910, 529, 0)
@@ -194,7 +196,7 @@ proc ruins() =
       x = 2300
       z = 4930
     if j == 2: x = 6200
-    slab(Stone, x, 143, z, 1490, 286, 1490, 0)
+    barrier(Stone, x, 143, z, 1490, 286, 1490, 0)
     slab(Trim, x, 345, z, 1300, 119, 1300, 0)
     profile(column, Stone, x, 399, z, 568, 217)
     profile(column, Trim, x, 611, z, 510, 95)
@@ -243,6 +245,7 @@ proc limb(x: Mm, y: Mm, z: Mm, u: Mm, v: Mm, w: Mm, r: Radius) =
   n.position = Vec3(x, y, z)
   n.rotation = Vec3(atan2Milli(c, b), 0, atan2Milli(-a, d))
   parent.add(n)
+  if r > 300: n.obstacle()
 
 proc bough(x: -8000 .. 0, y: 0 .. 6000, z: -4000 .. 1000,
            a: -7000 .. 7000, r: 15 .. 200) =
@@ -366,6 +369,8 @@ proc setup() =
   ruins()
   litter()
   buildDistrict(scene.root)
+  portcullis.visible = false
+  populate(scene)
 
 var azimuth: -700 .. 940
 var elevation: 0 .. 1260
@@ -381,6 +386,7 @@ var dragging: bool
 var anchor: IVec2
 
 proc wideView() =
+  freeLook = true
   dragging = false
   azimuth = 435
   elevation = 714
@@ -407,7 +413,10 @@ proc groundUnderPointer(): GroundPoint =
   let h = focus.y-lift
   let u = component(hit.x)
   let v = component(hit.z)
-  return GroundPoint(true,u+(component(p.x)-u)*h/y,v+(component(p.z)-v)*h/y)
+  let surface = terrainHeight(u,v,GroundLayer)
+  let depth = y-surface
+  if depth <= 0: return hit
+  return GroundPoint(true,u+(component(p.x)-u)*(h-surface)/depth,v+(component(p.z)-v)*(h-surface)/depth)
 
 func panLimit(value: int, lo: PanCoord, hi: PanCoord): PanCoord =
   if value < lo: return lo
@@ -415,7 +424,11 @@ func panLimit(value: int, lo: PanCoord, hi: PanCoord): PanCoord =
   return value
 
 proc navigate() =
+  if pointerOverUi() != 0:
+    dragging = false
+    return
   let middle = buttonDown(MouseMiddle)
+  if middle: freeLook = true
   if not middle: dragging = false
   let zoom = distance - component(mouseScrollMilli) * (distance+4000) / 24000
   var next: 9500 .. 94000 = 9500
@@ -453,6 +466,7 @@ proc navigate() =
 
 proc viewAt(x: MapCoord, z: MapCoord, yaw: -700 .. 940, tilt: 500 .. 1260,
             range: 9500 .. 94000, height: 0 .. 3000) =
+  freeLook = true
   dragging = false
   azimuth = yaw
   elevation = tilt
@@ -481,7 +495,23 @@ proc frameCamera() =
     if buttonDown(KeyDown): tilt = elevation - dt
     if turn >= -700 and turn <= 940: azimuth = turn
     if tilt >= 500 and tilt <= 1260: elevation = tilt
+  debugMenu()
   navigate()
+  applyView()
+  var step: 0 .. 100 = 100
+  if dt >= 0 and dt <= 100: step = dt
+  updateActors(camera,step)
+  let hero = units[0]
+  if findHero:
+    viewAt(panLimit(hero.pos.x,-30600,30600),panLimit(hero.pos.y,-29900,14200),435,865,14300,940)
+    freeLook = false
+  if follow and hero.moving and not freeLook and distance < 48000:
+    let x = focus.x + (hero.pos.x-focus.x)*step/155
+    let z = focus.z + (hero.pos.y-focus.z)*step/155
+    let y = focus.y + (hero.height+lift-focus.y)*step/155
+    focus.x = panLimit(x,-30600,30600)
+    focus.z = panLimit(z,-29900,14200)
+    if y >= -2000 and y <= 8000: focus.y = y
   applyView()
   # Cull whole branches outside the view, retaining the connecting span
   # while either end can be seen. The overview always shows all decks.
@@ -496,7 +526,7 @@ proc frameCamera() =
   for i in 0 ..< LinkCount:
     linkRoots[i].visible = active[links[i].a] or active[links[i].b]
   foreground.visible = active[Court]
-  portcullis.visible = focus.z > -3980
+  portcullis.visible = focus.z > -3980 and (hero.pos.y > -1180 or hero.pos.x < -1350 or hero.pos.x > 4700)
   let pos = camera.position
   let eye = vec3(float64(pos.x) * 0.001, float64(pos.y) * 0.001, float64(pos.z) * 0.001)
   for i in 0 ..< FinishCount:

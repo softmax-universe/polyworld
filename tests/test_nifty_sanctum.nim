@@ -2,9 +2,9 @@
 import std/math
 import vmath
 from windy/common import KeySpace, Key0, Key1, Key2, Key3, Key4, Key5,
-  Key6, Key7, Key8, Key9, KeyUp, KeyRight, MouseMiddle
-from polyworld/rtscameras import pickGroundPoint
-import polyworld/[niftyvm, niftypack, niftymaterials]
+  Key6, Key7, Key8, Key9, KeyUp, KeyRight, MouseMiddle, MouseLeft, KeyF1, KeyH
+from polyworld/rtscameras import pickGroundPoint, mouseRay
+import polyworld/[niftyvm, niftypack, niftymaterials, niftyterrain, pathing]
 
 proc sceneTime(lib: MaterialLibrary): float32 =
   let material = lib.instances[0]
@@ -24,7 +24,11 @@ proc checkNavigation(vm: NiftyVm) =
     pickGroundPoint(pointer, size.vec2, cam.projection * cam.view, height)
   var valid = true
   vm.graph.pickGround = proc(): GroundHit =
-    let p = underCursor()
+    let cam = vm.scene.camera.cameraMatrices(size)
+    let (o, ray) = mouseRay(vec2(vm.graph.pointerX.float32, vm.graph.pointerY.float32),
+      size.vec2, cam.projection * cam.view)
+    let hit = pickSurfacePoint(o, ray)
+    let p = if hit.hit: hit.position else: underCursor()
     (valid, round(p.x * 1000).int64, round(p.z * 1000).int64)
   defer: vm.graph.pickGround = nil
 
@@ -173,6 +177,109 @@ proc checkDistrict(vm: NiftyVm) =
   vm.step(FrameInput(pressed: {Key0}))
   doAssert vm.scene.camera == overview
 
+proc checkAgents(vm: NiftyVm) =
+  vm.terrain.activate()
+  let
+    layer = vm.terrain.geometry[0]
+    lib = vm.bundle.shaders.materials
+    mask = lib.textures[^1]
+  doAssert layer.width == 64 and layer.depth == 48
+  doAssert mask.width == layer.width and mask.height == layer.depth
+  var reachable = 0
+  for i, tile in layer.tiles:
+    let x = i mod layer.width
+    let z = i div layer.width
+    let open = isWalkable(0,x,z)
+    doAssert (mask.data[i].r > 0) == open
+    doAssert (mask.data[i].g > 0) == tile.exists
+    if open:
+      inc reachable
+      doAssert findTilePath(0,33,33,0,x,z).len > 0
+  proc walkable(x,z: int): bool =
+    worldWalkable(0, x + GridTiles div 2, z + GridTiles div 2)
+  doAssert reachable > 660
+  doAssert not walkable(-2,1) # well
+  doAssert not walkable(-1,-2) # brazier
+  doAssert not walkable(-5,-2) # tree
+  doAssert not walkable(12,-9) # void
+  doAssert walkable(1,-4) and groundHeight(1.5,-3.5) in 0.7'f32..1.0'f32
+  doAssert groundHeight(1.5,-8.5) > groundHeight(1.5,-5.5)
+
+  proc uniform(name: string): MaterialValue =
+    for i, f in lib.definitions[lib.instances[0].definition].fields:
+      if f.name == name: return lib.instances[0].values[i]
+    raiseAssert name
+
+  proc actors(): array[4, Vec3] =
+    var count = 0
+    for c in vm.scene.commands:
+      if c.kind == DrawCharacterCmd:
+        let p = vec3(c.charX,c.charY,c.charZ)
+        doAssert walkable(floor(p.x).int, floor(p.z).int)
+        doAssert abs(p.y-groundHeight(p.x,p.z)) < 0.002
+        doAssert c.charAssetId == (if count == 0: 0 else: 1)
+        result[count] = p
+        inc count
+    doAssert count == 4
+
+  var target: GroundHit = (true,1500,-3500)
+  var seen, toggle: bool
+  vm.graph.pickGround = proc(): GroundHit = target
+  vm.graph.control = proc(kind: PanelControl, label: string, current: bool): bool =
+    if label == "Polyworld terrain grid":
+      seen = true
+      if toggle: return not current
+    current
+  defer:
+    vm.graph.pickGround = nil
+    vm.graph.control = nil
+  vm.step(FrameInput(pressed: {Key1,KeyF1}))
+  doAssert seen and uniform("showGrid").integer == 1
+  let initial = actors()
+  toggle = true
+  vm.step(FrameInput(dtMilli: 50, pressed: {MouseLeft}, overUi: true))
+  doAssert uniform("showGrid").integer == 0 and actors()[0] == initial[0]
+  toggle = false
+  target = (true,-1690,1570)
+  vm.step(FrameInput(dtMilli: 50, pressed: {KeyF1, MouseLeft}))
+  doAssert actors()[0] == initial[0]
+  target = (true,1500,-3500)
+  vm.step(FrameInput(dtMilli: 50, pressed: {MouseLeft}, down: {MouseLeft}))
+  doAssert actors()[0].z < initial[0].z
+  target = (true,3500,1500)
+  for tick in 0..3:
+    vm.step(FrameInput(dtMilli: 50, down: {MouseLeft}))
+  doAssert actors()[0].x > initial[0].x
+  vm.step(FrameInput(pressed: {KeyH}))
+  doAssert abs(vm.scene.camera.targetX - actors()[0].x) < 0.01
+
+  # Drive both loops with the same agents that are drawn. Bound each leg
+  # so that losing the short bridge and going around the map also fails.
+  var farthest: array[4, float32]
+  var previous = actors()
+  for (x,z) in [(-2,-18),(-23,-17),(-18,3),(1,1),(20,4),(18,-21),(-2,-18),(1,1)]:
+    target = (true, x*1000+500,z*1000+500)
+    let goal = vec2(x.float32+0.5,z.float32+0.5)
+    var arrived = false
+    for tick in 0..<166:
+      var input = FrameInput(dtMilli:50)
+      if tick == 0: input.pressed = {MouseLeft}
+      vm.step(input)
+      let now = actors()
+      for i in 0..3:
+        farthest[i] = max(farthest[i],dist(now[i],initial[i]))
+        doAssert dist(now[i].xz, previous[i].xz) <= 0.235
+      for i in 1..3:
+        doAssert dist(now[i].xz,now[0].xz) >= 0.503
+      previous = now
+      if dist(now[0].xz,goal) < 0.01:
+        arrived = true
+        break
+    doAssert arrived, $goal & " stopped at " & $previous[0]
+  for travel in farthest: doAssert travel > 9
+  vm.step(FrameInput(dtMilli: 30))
+  doAssert uniform("destination").numbers[1] < -10
+
 proc exercise(interpreted: bool) =
   let vm = initNiftyVm("examples/nifty_sanctum/game", interpreted = interpreted)
   defer: vm.close()
@@ -182,11 +289,11 @@ proc exercise(interpreted: bool) =
     wide = vm.scene.camera
     count = vm.scene.commands.len
     start = lib.sceneTime()
-  doAssert lib.textures.len == 3 and lib.geometries.len > 0
+  doAssert lib.textures.len == 4 and lib.geometries.len > 0
   doAssert wide.configured and count > 0 and start > 0
   doAssert vm.uiWindows.len == 0 and vm.uiWidgets.len == 0
   for cmd in vm.scene.commands:
-    doAssert cmd.kind in {DrawBoxCmd, DrawBufferGeometryCmd}
+    doAssert cmd.kind in {DrawBoxCmd, DrawBufferGeometryCmd, DrawCharacterCmd}
   vm.step(FrameInput(dtMilli: 16, pressed: {KeySpace, Key2}))
   let overhead = vm.scene.camera
   doAssert lib.sceneTime() == start and overhead != wide
@@ -203,7 +310,8 @@ proc exercise(interpreted: bool) =
   doAssert vm.scene.commands.len == count and vm.bundle.shaders.materials == lib
   vm.checkDistrict()
   vm.checkNavigation()
+  vm.checkAgents()
 
 exercise(false)
 exercise(true)
-echo "Cinderwake Sanctum room outlines, curved stairs, animation and cameras passed"
+echo "Cinderwake Sanctum navigation grid, agents, curved stairs, animation and cameras passed"

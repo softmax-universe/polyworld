@@ -26,7 +26,7 @@ func byte(n: int): 0 .. 255 =
   return n
 
 proc pillar(x: int, z: int) =
-  detail(shaft, Trim, x,0,z, 1000,1000,1000,0)
+  solid(shaft, Trim, x,0,z, 1000,1000,1000)
   profile(column, Brass, x,570,z, 380,54)
   profile(column, Brass, x,3095,z, 392,64)
 
@@ -54,7 +54,7 @@ proc basket(x: Mm, z: Mm, pos: IVec2) =
     fires.fillRect(rect(fireCount,0,1,1),rgba(byte(u/1000),byte(y/1000),byte(v/1000),255))
     fires.fillRect(rect(fireCount,1,1,1),rgba(byte((u%1000)/5),byte((y%1000)/5),byte((v%1000)/5),255))
     fireCount = fireCount+1
-  profile(column, Trim, x,0,z, 475,193)
+  solid(column, Trim, x,0,z, 475,193,475)
   profile(taper, Stone, x,193,z, 362,606)
   profile(column, Brass, x,799,z, 299,88)
   profile(flare, Iron, x,887,z, 466,295)
@@ -78,7 +78,7 @@ proc balustrade(x: Mm, z: int, width: 0 .. 24000) =
   let count = 1 + width/3400
   for j in 0 ..< count:
     let u = (2*j+1-count)*width/(2*count)
-    detail(rail, Trim, x+u,0,z, width*1000/(3200*count),1000,1000,0)
+    solid(rail, Trim, x+u,0,z, width*1000/(3200*count),1000,1000)
 
 # Local +Z points into the room, whatever the direction of the wall.
 proc wall(id: RoomId, side: WallId) =
@@ -106,7 +106,7 @@ proc wall(id: RoomId, side: WallId) =
         var h: 620 .. 6600 = 1580
         if apse: h = 6600
         if low: h = 620
-        slab(Stone,u,h/2,0,length+90,h,660,0)
+        barrier(Stone,u,h/2,0,length+90,h,660,0)
         slab(Trim,u,h,0,length+90,186,785,0)
         slab(Trim,u,183,0,length+90,318,878,0)
         slab(Brass,u,345,432,length,44,42,0)
@@ -117,7 +117,7 @@ proc wall(id: RoomId, side: WallId) =
             slab(Fresco,tx,2900,353,1450,4400,128,0)
             arcade(tx,3820,491,1630,1560)
             for k in 0 ..< 2:
-              detail(shaft,Trim,tx+818*(k*2-1),0,419,520,1050,520,0)
+              solid(shaft,Trim,tx+818*(k*2-1),0,419,520,1050,520)
       else:
         balustrade(u,0,length)
         slab(Trim,u,-255,0,length+92,510,540,0)
@@ -136,7 +136,7 @@ proc wall(id: RoomId, side: WallId) =
       elif door == Passage or (r.kind == Interior and not low):
         pillar(x,0)
       else:
-        detail(shaft,Trim,x,0,0,880,395,880,0)
+        solid(shaft,Trim,x,0,0,880,395,880)
         profile(column,Brass,x,1447,0,434,82)
         profile(point,Iron,x,1529,0,278,719)
     if r.kind == Interior and not low: arcade(0,3655,0,4560,2120)
@@ -160,7 +160,7 @@ proc foundations(id: RoomId) =
     let z = w.p.y-r.z
     profile(column,Stone,x,-9250,z,423,9250)
     if r.kind == Interior:
-      detail(shaft,Trim,x,0,z,820,840,820,0)
+      solid(shaft,Trim,x,0,z,820,840,820)
     elif id != Orrery and i%2 == 0:
       pinnacle(x,z)
     else:
@@ -168,7 +168,7 @@ proc foundations(id: RoomId) =
       profile(point,Iron,x,1080,z,274,491)
   var finish: Finish = Floor
   if r.kind == Interior: finish = Covered
-  detail(deck,finish,0,0,0,1000,130,1000,0)
+  paving(deck,finish,0,0,0,1000,130,1000)
   detail(deck,Stone,0,-120,0,1000,r.y+9250,1000,0)
   detail(deck,Trim,0,-451,0,1012,197,1012,0)
 
@@ -225,7 +225,7 @@ proc buildLink(edge: Link) =
     let d = shift(b.p,b.right,-2100)
     mesh.face(i*2,vertex(left,y),vertex(right,y),vertex(c,y),vertex(d,y))
     mesh.face(i*2+1,vertex(left,y-1060),vertex(right,y-1060),vertex(right,y),vertex(left,y))
-  detail(mesh,StairStone,0,0,0,1000,1000,1000,0)
+  paving(mesh,StairStone,0,0,0,1000,1000,1000)
   let middle = lines[edge.treads+1]
   let mid = middle.p
   let y = base+rise/2
@@ -244,7 +244,7 @@ proc buildLink(edge: Link) =
       let h = heightAt(base,rise,k*2+2,edge.treads)
       let span = dist(p,q)
       if span > 0 and span < 7000:
-        slab(Stone,x,h-489,z,span+78,1340,463,angle)
+        barrier(Stone,x,h-489,z,span+78,1340,463,angle)
         slab(Trim,x,h+214,z,span+82,125,498,angle)
     if edge.kind != Gatehouse:
       let foot = shift(mid,middle.right,s*2160)
@@ -294,7 +294,7 @@ proc wheel(m: Finish, x: int, y: int, z: int, radius: int, tilt: int, yaw: int) 
 
 proc dais(x: Mm, z: Mm, r: Radius) =
   for j in 0 ..< 4:
-    profile(column,Trim,x,j*150,z,r-j*233,156)
+    paving(column,Trim,x,j*150,z,r-j*233,156,r-j*233)
   profile(column,Brass,x,603,z,r-688,47)
 
 proc crystal(x: Mm, y: Mm, z: Mm, r: Radius) =
@@ -311,8 +311,8 @@ proc crystal(x: Mm, y: Mm, z: Mm, r: Radius) =
 proc sanctuary() =
   slab(Carpet,0,15,830,2310,30,17090,0)
   for j in 0 ..< 4:
-    slab(Trim,0,j*157+92,-7470-j*238,6320-j*440,171,3200-j*440,0)
-  slab(Stone,0,1080,-7290,2370,906,1130,0)
+    landing(Trim,0,j*157+92,-7470-j*238,6320-j*440,171,3200-j*440)
+  barrier(Stone,0,1080,-7290,2370,906,1130,0)
   slab(Brass,0,1520,-7290,2660,113,1240,0)
   slab(Trim,0,1630,-7290,2710,122,1330,0)
   for i in 0 ..< 12:
@@ -342,7 +342,7 @@ proc sanctuary() =
     for j in 0 ..< 6:
       let z = 1440+(j%3)*1190+(j/3)*2080
       let v = z*(j/3*2-1)
-      slab(Wood,s*2410,443,v,1820,171,523,0)
+      barrier(Wood,s*2410,443,v,1820,171,523,0)
       slab(Wood,s*2410,721,v+202,1830,490,104,0)
       slab(Brass,s*2410,979,v+202,1860,54,124,0)
       for k in 0 ..< 2:
@@ -359,7 +359,7 @@ proc catacomb() =
     for j in 0 ..< 3:
       let x = (2720+1240*j)*s
       let z = 3910-j*172
-      slab(Stone,x,137,z,1220,274,3010,0)
+      barrier(Stone,x,137,z,1220,274,3010,0)
       slab(Trim,x,387,z,1040,248,2660,0)
       slab(Brass,x,533,z,1070,67,2710,0)
       slab(Stone,x,678,z,1120,228,2770,0)
@@ -367,14 +367,14 @@ proc catacomb() =
       slab(Brass,x,818,z-426,566,65,96,0)
     for j in 0 ..< 3:
       let x = (2640+j*920)*s
-      detail(shaft,Stone,x,0,-4100,948,670,948,0)
+      solid(shaft,Stone,x,0,-4100,948,670,948)
       profile(column,Brass,x,2450,-4100,480,56)
       profile(point,Iron,x,2500,-4100,420,930+j*322)
       crystal(x,1540,-3750,148)
     pillar(2510*s,-2270)
     pillar(2510*s,2000)
   dais(0,120,1830)
-  profile(taper,Iron,0,640,120,586,846)
+  solid(taper,Iron,0,640,120,586,846,586)
   profile(flare,Brass,0,1450,120,552,334)
   crystal(0,2310,120,353)
   wheel(Brass,0,2260,120,960,0,0)
@@ -388,13 +388,13 @@ proc garden() =
     let b = i/2*2-1
     let x = a*3070
     let z = b*3070
-    slab(Lagoon,x,32,z,3590,61,3590,0)
+    barrier(Lagoon,x,32,z,3590,61,3590,0)
     for j in 0 ..< 2:
       slab(Trim,x+(j*2-1)*1820,90,z,188,205,3830,0)
       slab(Trim,x,90,z+(j*2-1)*1820,3470,205,188,0)
     let u = a*4210
     let v = b*4210
-    profile(column,Stone,u,0,v,780,521)
+    solid(column,Stone,u,0,v,780,521,780)
     profile(column,Trim,u,500,v,819,137)
     profile(taper,Wood,u,630,v,184,2270)
     let height = 1840 + roll(850)
@@ -416,9 +416,9 @@ proc garden() =
     if i < 3: arcade(-3500+i*3500,3650,-5720,3500,1390)
   for i in 0 ..< 2:
     beacon((i*2-1)*1600,1780)
-    detail(shaft,Stone,-5550,0,1560-i*3090,1000,386+i*225,1000,0)
+    solid(shaft,Stone,-5550,0,1560-i*3090,1000,386+i*225,1000)
   dais(0,0,2180)
-  profile(column,Stone,0,630,0,547,905)
+  solid(column,Stone,0,630,0,547,905,547)
   profile(flare,Trim,0,1430,0,1270,505)
   profile(column,Lagoon,0,1938,0,1170,26)
   profile(taper,Iron,0,1950,0,248,1020)
@@ -433,7 +433,7 @@ proc observatory() =
   # The stair from the west and the gallery to the north meet on the dial.
   dais(0,0,3160)
   profile(column,Iron,0,640,0,2240,108)
-  profile(column,Trim,0,746,0,1140,203)
+  solid(column,Trim,0,746,0,1140,203,1140)
   profile(taper,Brass,0,947,0,690,1030)
   profile(flare,Iron,0,1965,0,871,312)
   wheel(Brass,0,50,0,4560,1571,0)
@@ -455,7 +455,7 @@ proc observatory() =
     if j == 2:
       x = -5740
       z = 1220
-    detail(shaft,Trim,x,0,z,1310,803,1310,0)
+    solid(shaft,Trim,x,0,z,1310,803,1310)
     profile(column,Brass,x,2930,z,761,120)
     profile(point,Iron,x,3050,z,676,1840)
     profile(point,Amber,x,4680,z,123,661)
@@ -469,7 +469,7 @@ proc bellTower() =
     for i in 0 ..< 2:
       let x = (i*2-1)*2130
       let z = 1640*s
-      detail(shaft,Trim,x,0,z,1390,1440,1390,0)
+      solid(shaft,Trim,x,0,z,1390,1440,1390)
       profile(column,Brass,x,4410,z,563,162)
       profile(column,Brass,x,855,z,531,149)
       profile(point,Iron,x,5260,z,694,1900)
@@ -482,7 +482,7 @@ proc bellTower() =
     beacon(s*3310,1960)
     beacon(s*3250,-3450)
     for k in 0 ..< 3:
-      slab(Wood,s*(2490+k*621),227,-5020,430,454,1080,0)
+      barrier(Wood,s*(2490+k*621),227,-5020,430,454,1080,0)
       slab(Brass,s*(2490+k*621),480,-5020,101,96,1110,0)
   slab(Wood,0,5100,0,4810,462,544,0)
   profile(column,Iron,0,4500,0,247,721)
@@ -490,7 +490,7 @@ proc bellTower() =
   profile(column,Iron,0,2260,0,1590,142)
   profile(column,Iron,0,3483,0,1020,66)
   profile(column,Iron,0,1570,0,117,1890)
-  profile(taper,Brass,0,1230,0,315,492)
+  solid(taper,Brass,0,1230,0,315,492,315)
   for i in 0 ..< 10:
     let x = sn(i*628)*1160/1000
     let z = cs(i*628)*1160/1000
@@ -532,7 +532,7 @@ proc buildDistrict(root: Node) =
       let z = -14520+j*2870
       let u = x+1520*s*(2*(j%2)-1)
       let h = 560+roll(2600)
-      detail(shaft,Stone,u,-4980,z,1540,h/3,1540,0)
+      solid(shaft,Stone,u,-4980,z,1540,h/3,1540)
       profile(point,Iron,u,-4990+h*122/100,z,827,1890)
       profile(column,Brass,u,-4990+h*122/100,z,871,118)
   for j in 0 ..< 14:
@@ -544,7 +544,7 @@ proc buildDistrict(root: Node) =
     profile(taper,Stone,u,-4160,z,1630,2130)
     profile(point,Iron,u,-2030,z,1220,h)
     if j%3 == 0:
-      detail(shaft,Trim,u+1880,-3550,z,1680,1100,1680,0)
+      solid(shaft,Trim,u+1880,-3550,z,1680,1100,1680)
       profile(point,Iron,u+1880,475,z,1030,3300)
   slab(Abyss,0,-8130,-9400,380000,260,380000,0)
   let map = loadTexture(DistrictPath)

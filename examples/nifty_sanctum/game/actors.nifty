@@ -1,0 +1,218 @@
+import host
+import polyworld_scene
+import polyworld_terrain
+import polyworld_materials
+import fittings
+import pixie
+import vmath
+import silky
+import windy
+
+const Vanguard = staticText("vanguard.glb")
+const Sentinel = staticText("sentinel.glb")
+const IdleName = staticText("Idle_Loop")
+const GuardName = staticText("Sword_Idle")
+const JogName = staticText("Jog_Fwd_Loop")
+const PanelTitle = staticText("Sanctum  /  Navigation")
+const GridTitle = staticText("Polyworld terrain grid")
+const PatrolTitle = staticText("Patrols")
+const FollowTitle = staticText("Follow knight")
+const HomeTitle = staticText("Find knight   [H]")
+const HeightTitle = staticText("Elevation (mm)")
+const AgentTitle = staticText("Terrain agents")
+const WalkLabel = staticText("Walkable (teal)")
+const BlockLabel = staticText("Blocked (red)")
+const BodyRadius = 252
+const Count = 4
+type ActorId = 0 .. Count-1
+
+object Actor =
+  model: Node
+  rest: Clip
+  run: Clip
+  pos: IVec2
+  goal: IVec2
+  start: IVec2
+  finish: IVec2
+  height: -32000 .. 32000
+  yaw: -3142 .. 3142
+  clock: 0 .. 3600000
+  moving: bool
+  stuck: 0 .. 2000
+
+var units: array[Count, Actor]
+var panelOpen: bool
+var mask: Image
+var walkCells: 0 .. 3072
+var blockCells: 0 .. 3072
+var grid: bool
+var patrols: bool
+var follow: bool
+var freeLook: bool
+var findHero: bool
+var steering: bool
+var cooldown: 0 .. 100
+
+proc spawn(scene: Scene, i: ActorId, a: IVec2, b: IVec2) =
+  var actor: Actor
+  if i == 0:
+    actor.model = loadModel(Vanguard,1840)
+    actor.rest = actor.model.clip(IdleName)
+    actor.yaw = -2640
+  else:
+    actor.model = loadModel(Sentinel,1570)
+    actor.rest = actor.model.clip(GuardName)
+    actor.moving = true
+  actor.run = actor.model.clip(JogName)
+  scene.root.add(actor.model)
+  actor.pos = a
+  actor.start = a
+  actor.finish = b
+  actor.goal = b
+  actor.height = terrainHeight(a.x,a.y,GroundLayer)
+  units[i] = actor
+
+proc populate(scene: Scene) =
+  let start = ivec2(1380,1690)
+  let ground = terrainNewLayer(-32,-32,64,48,GroundLayer)
+  scene.projectTerrain(ground,180,1650,790)
+  # Keep only cells connected to the spawn on this single ground layer.
+  discard terrainKeepRegion(ground,(start.x+32000)/1000,(start.y+32000)/1000)
+  discard terrainBake()
+  mask = newImage(64,48)
+  discard terrainMask(ground,mask.token)
+  let tiles = newTexture(mask)
+  for i in 0 ..< FinishCount:
+    surfaces[i].uniforms.traversal = tiles
+  grid = true
+  patrols = true
+  follow = true
+  discard navReset()
+  spawn(scene,0,start,start)
+  spawn(scene,1,ivec2(7550,5250),ivec2(20500,4400))
+  spawn(scene,2,ivec2(-16400,2430),ivec2(-5620,1560))
+  spawn(scene,3,ivec2(-2360,-17500),ivec2(18250,-20600))
+
+# Read the same mask as the overlay once when the inspector first opens.
+proc countCells() =
+  for z in 0 ..< 48:
+    for x in 0 ..< 64:
+      let color = pixiePixel(mask.token,x,z)
+      if color >= 16777216 and walkCells < 3072:
+        walkCells = walkCells+1
+      elif color >= 65536 and blockCells < 3072:
+        blockCells = blockCells+1
+
+proc debugMenu() =
+  findHero = buttonPressed(KeyH)
+  if buttonPressed(KeyF1): panelOpen = not panelOpen
+  if panelOpen:
+    if walkCells == 0: countCells()
+    if beginSubWindow(PanelTitle,panelOpen,20,20,278,329):
+      checkBox(GridTitle,grid)
+      checkBox(PatrolTitle,patrols)
+      let before = follow
+      checkBox(FollowTitle,follow)
+      if follow and not before: freeLook = false
+      if button(HomeTitle): findHero = true
+      separator()
+      numberLabel(WalkLabel,walkCells)
+      numberLabel(BlockLabel,blockCells)
+      numberLabel(HeightTitle,units[0].height)
+      numberLabel(AgentTitle,Count)
+    endSubWindow()
+  if findHero:
+    follow = true
+    freeLook = false
+
+proc command(camera: PerspectiveCamera, dt: 0 .. 100) =
+  if pointerOverUi() != 0 or buttonDown(MouseMiddle):
+    steering = false
+    return
+  let pressed = buttonPressed(MouseLeft)
+  if pressed: steering = true
+  elif not buttonDown(MouseLeft): steering = false
+  if not steering: return
+  if not pressed and cooldown > dt:
+    cooldown = cooldown-dt
+    return
+  cooldown = 75
+  camera.useCamera()
+  let hit = pointerOnGround()
+  if not hit.valid or hit.x < -32000 or hit.x >= 32000 or hit.z < -32000 or hit.z >= 16000: return
+  if terrainLayerAt(hit.x,hit.z) != GroundLayer: return
+  var goal = ivec2(hit.x,hit.z)
+  # Show the snapped destination when the actor's feet would clip a wall.
+  if terrainFootprint(goal.x,goal.y,BodyRadius,GroundLayer) == 0:
+    goal = ivec2((goal.x+32000)/1000*1000-31500,(goal.y+32000)/1000*1000-31500)
+  if not pressed and dist(goal,units[0].goal) < 125: return
+  freeLook = false
+  units[0].goal = goal
+  units[0].moving = true
+  units[0].stuck = 0
+
+proc advance(i: ActorId, dt: 0 .. 100) =
+  var a = units[i]
+  let prev = a.pos
+  let enabled = i == 0 or patrols
+  if a.moving and enabled and dt > 0:
+    var speed: 1600 .. 5000 = 1880
+    if i == 0: speed = 4670
+    let arrived = navMove(i,a.goal.x,a.goal.y,AutoLayer,speed*dt/1000) != 0
+    let next = agentPosition(i)
+    a.pos = ivec2(next.x,next.z)
+    if a.pos.x == prev.x and a.pos.y == prev.y:
+      if a.stuck <= 1900: a.stuck = a.stuck+dt
+    else:
+      a.stuck = 0
+    if arrived or a.stuck >= 1900:
+      a.stuck = 0
+      if i == 0: a.moving = false
+      elif a.goal.x == a.start.x and a.goal.y == a.start.y: a.goal = a.finish
+      else: a.goal = a.start
+  a.height = terrainHeight(a.pos.x,a.pos.y,GroundLayer)
+  let dx = a.pos.x-prev.x
+  let dz = a.pos.y-prev.y
+  if dx != 0 or dz != 0:
+    let yaw = atan2Milli(dx,dz)
+    if yaw >= -3142 and yaw <= 3142: a.yaw = yaw
+    a.clock = (a.clock + (if i == 0: dt*12/10 else: dt*8/10)) % 3600000
+    a.model.sample(a.run,a.clock)
+  else:
+    a.clock = (a.clock+dt) % 3600000
+    a.model.sample(a.rest,a.clock)
+  a.model.position = Vec3(a.pos.x,a.height,a.pos.y)
+  a.model.yaw = a.yaw
+  units[i] = a
+
+proc foot(i: ActorId): UniformVec3 =
+  let a = units[i]
+  return vec3(float64(a.pos.x)*0.001,float64(a.height)*0.001,float64(a.pos.y)*0.001)
+
+proc updateActors(camera: PerspectiveCamera, dt: 0 .. 100) =
+  command(camera,dt)
+  discard navBeginTick()
+  for i in 0 ..< Count:
+    let a = units[i]
+    var mobile = 0
+    if a.moving and (i == 0 or patrols): mobile = 1
+    discard navPlace(i,a.pos.x,a.pos.y,GroundLayer,BodyRadius,mobile)
+  for i in 0 ..< Count:
+    advance(i,dt)
+  let dest = units[0].goal
+  let hero = foot(0)
+  let east = foot(1)
+  let west = foot(2)
+  let north = foot(3)
+  var target = vec3(0.0,-50.0,0.0)
+  if units[0].moving:
+    target = vec3(float64(dest.x)*0.001,float64(terrainHeight(dest.x,dest.y,GroundLayer))*0.001,float64(dest.y)*0.001)
+  var overlay = 0
+  if panelOpen and grid: overlay = 1
+  for i in 0 ..< FinishCount:
+    surfaces[i].uniforms.showGrid = overlay
+    surfaces[i].uniforms.destination = target
+    surfaces[i].uniforms.knight = hero
+    surfaces[i].uniforms.eastGuard = east
+    surfaces[i].uniforms.westGuard = west
+    surfaces[i].uniforms.northGuard = north

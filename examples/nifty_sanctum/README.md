@@ -1,8 +1,13 @@
 # Cinderwake Sanctum
 
-A rainy cathedral district built around a firelit courtyard. Explore the two
-loops from the sunken crypt to the rooftop belfry. There is no HUD, player
-character or collision. The camera can cross the water between buildings.
+Guide a Vanguard Knight through a rainy cathedral district. Three sentinels
+patrol the two loops from the sunken crypt to the rooftop belfry. Left-click
+a destination or hold the button to steer. The patrols demonstrate movement
+and avoidance. There is no combat.
+
+Press **F1** to inspect the Polyworld terrain. Teal cells are walkable.
+Red cells are blocked or disconnected from the courtyard. You can toggle
+the grid, pause patrols and change camera follow while the panel is open.
 
 Press **0** for the full layout or **7** to see the sweeping stair from
 the court to the orrery. Middle-drag to follow the galleries and wheel
@@ -27,6 +32,9 @@ On Windows the executable is `tmp\polyworld_nifty.exe`. All assets are included.
 
 | Input | Action |
 | --- | --- |
+| Left mouse | Click to move or hold to steer toward the cursor |
+| F1 | Open or close the navigation inspector |
+| H | Find the knight and enable camera follow |
 | 0 | See the whole district |
 | 1 | Reset to the starting courtyard |
 | 2 | Look down on the wet stone and steps |
@@ -38,7 +46,7 @@ On Windows the executable is `tmp\polyworld_nifty.exe`. All assets are included.
 | 8 | Rooftop orrery |
 | 9 | Bell tower |
 | Arrow keys | Orbit and tilt around the current focus |
-| Hold middle mouse and drag | Pan across all levels |
+| Hold middle mouse and drag | Pan freely until the next movement order |
 | Mouse wheel | Zoom at the cursor, including during a drag |
 | Space | Pause or resume the weather and light while inspecting the scene |
 | Escape | Exit |
@@ -67,6 +75,28 @@ The camera tracks the floor inside each outline and blends heights between
 perimeters. The [district texture](game/district.png) records shelter,
 elevation and the room center for rain and lighting.
 
+### Navigation
+
+[actors.nifty](game/actors.nifty) projects the assembled scene onto one
+64 by 48 Polyworld ground layer at setup. Each one-metre cell casts a ray
+down against the world-space triangles of meshes tagged with
+`walkableFloor()`. Use `paving` for floor meshes and `landing` for boxes.
+These include the accessible roof terraces, stairs and platforms. Leave
+overhead structures untagged. Mark obstacles with `solid` or `barrier` to
+block their rotated footprints below head height. After editing geometry,
+reload the scene to rebuild the grid.
+
+The terrain joins neighboring hits within 790 mm and averages their shared
+corner heights. Stairs become ramps for movement. A single layer can carry
+only one floor at a given X/Z position. The engine removes isolated pockets
+before baking and snapshots Pathy's walkability for the material overlay.
+Camera culling leaves that topology intact.
+
+The knight and sentinels use the same `navPlace`, `navMove` and
+`agentPosition` calls as the RTS example. They share a 252 mm agent radius
+and sample `terrainHeight` for elevation. Selecting a preset or dragging
+the camera suspends tracking. The overview stays fixed during movement.
+
 [main.nifty](game/main.nifty) builds the original courtyard and controls the
 camera. [fittings.nifty](game/fittings.nifty) and [masonry.nifty](game/masonry.nifty)
 supply shared meshes and materials for arches, stepped piers, railings,
@@ -93,7 +123,9 @@ nim c -r --nimcache:tmp/cache_sanctum -o:tmp/bake_shadows examples/nifty_sanctum
 
 ## Check
 
-The first check runs without a window. The OpenGL check samples the paving,
+The first check runs both loops with patrols in the native VM and the
+interpreter. It compares the debug mask with the terrain and checks
+movement, input and camera controls. The OpenGL check samples the paving,
 entrance fan, curved stair and sheltered surfaces at two different times.
 
 ```sh
@@ -104,4 +136,11 @@ nim c -r --nimcache:tmp/cache_test_nifty_sanctum_gl -o:tmp/test_nifty_sanctum_gl
 
 The lighting study was inspired by [Dream Loop](https://github.com/achimala/dream-loop)
 and its [Drowned Cathedral demo](https://dream-loop-demo.anshu.dev/).
-The geometry, shader code and lighting texture are original to this example.
+The architecture, shader code and lighting texture are original to this example.
+
+The packaged [knight](game/vanguard.glb) and [sentinel](game/sentinel.glb)
+use the Vanguard Knight and Purple Creep presets from Gods of the Arena.
+Softmax's CharGen parts and the Quaternius Universal Animation Library clips
+are distributed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+With the sibling `polyworld_art` checkout available, rebuild them using
+`nim c -r --nimcache:tmp/cache_export_knight -o:tmp/export_cast examples/nifty_sanctum/export_cast.nim`.

@@ -131,12 +131,27 @@ shader sanctum:
     let size = 0.068 + 0.086 * hash(seed + 9.3)
     return (1.0 - smoothstep(0.0, 0.053, dx)) * (1.0 - smoothstep(0.0, size, dy)) * pow(hash(seed - 4.57), 4.0)
 
+  func contact(delta: Vec3): float32 =
+    let offset = delta.xz - vec2(0.08,0.07)
+    return exp(-dot(offset,offset)*6.7 - abs(delta.y)*3.0)
+
   proc fragment(p: Vec3, st: Vec2, origin: Vec3, screen: Vec3,
                 eye: Uniform[Vec3], center: Uniform[Vec2], time: Uniform[float32], kind: Uniform[int],
                 districtMap: Uniform[Sampler2D], lamps: Uniform[Sampler2D], fireCount: Uniform[int], glowCount: Uniform[int],
+                traversal: Uniform[Sampler2D], showGrid: Uniform[int], destination: Uniform[Vec3],
+                knight: Uniform[Vec3], eastGuard: Uniform[Vec3], westGuard: Uniform[Vec3], northGuard: Uniform[Vec3],
                 shadows: Uniform[Sampler2D], viewMatrix: Uniform[Mat4], color: var Vec4) =
     let v = normalize(eye - p)
     let face = normalize(cross(dFdx(p), dFdy(p)))
+    # Feather a sight line through high masonry when the knight passes
+    # behind an arch. The paving and the actor's contact shadow stay intact.
+    if p.y > knight.y + 0.28:
+      let toward = knight + vec3(0.0,0.93,0.0) - p
+      let behind = -dot(toward,v)
+      if behind > 0.25:
+        let distanceToRay = length(toward + v*behind)
+        let fade = smoothstep(0.92,1.74,distanceToRay)
+        if fade < hash(gl_FragCoord.xy): discardFragment()
     let q = p.xz + vec2(0.67, 1.2) * p.y
     let grit = noise(q * 83.7)
     let patina = stone(q * 3.1)
@@ -369,4 +384,24 @@ shader sanctum:
       shower(eye-p, eye, axis, 2.0, time, center)
     let haze = smoothstep(1.6,8.2,-p.y)
     let exposed = mix(sqrt(1.0 - exp(-radiance)),vec3(0.051,0.146,0.178),haze*0.68)
-    color = vec4(mix(exposed, vec3(0.76,0.86,1.0), sat(rain * 0.52 * outside)), 1.0)
+    var result = mix(exposed, vec3(0.76,0.86,1.0), sat(rain * 0.52 * outside))
+    if (masonry or kind == 12 or kind == 4) and face.y > 0.7:
+      let shadow = contact(p-knight) + contact(p-eastGuard) + contact(p-westGuard) + contact(p-northGuard)
+      result = result * (1.0 - sat(shadow)*0.78)
+      if showGrid == 1:
+        let cell = floor(p.xz) + 32.0
+        if cell.x >= 0.0 and cell.x < 64.0 and cell.y >= 0.0 and cell.y < 48.0:
+          let nav = texelFetch(traversal,ivec2(int(cell.x),int(cell.y)),0).rgb
+          let h = (nav.b * 255.0 - 128.0) * 0.125
+          if nav.g > 0.5 and abs(p.y-h) < 0.83:
+            let edge = abs(fract(p.xz)-0.5)
+            let stroke = smoothstep(0.475,0.498,max(edge.x,edge.y))
+            let ink = mix(vec3(1.0,0.23,0.12),vec3(0.14,0.86,0.77),nav.r)
+            result = mix(result,ink,0.19 + 0.56*stroke)
+      if abs(destination.y-p.y) < 0.55:
+        let d = abs(p.xz-destination.xz)
+        let radius = length(d)
+        let ring = 1.0 - smoothstep(0.012,0.033,abs(radius-0.32))
+        let tick = (1.0-smoothstep(0.0,0.041,min(d.x,d.y))) * smoothstep(0.22,0.30,radius) * (1.0-smoothstep(0.37,0.47,radius))
+        result = result + vec3(1.0,0.73,0.31) * (ring + tick + 0.45*exp(-radius*radius*21.0))
+    color = vec4(result, 1.0)

@@ -1,5 +1,6 @@
 import host
 import polyworld_scene
+import polyworld_terrain
 import polyworld_materials
 
 const Floor = 0
@@ -44,18 +45,28 @@ proc place(n: Node, x: int, y: int, z: int, yaw: int) =
   discard sceneAdd(parent.token,n.token)
 
 proc slab(m: Finish, x: int, y: int, z: int, w: int, h: int, d: int, yaw: int) =
-  let n = newMesh(BoxGeometry(w, h, d), surfaces[m])
+  let n = Node(materialBox(w,h,d,surfaces[m].uniforms.materialToken))
   n.place(x, y, z, yaw)
 
+proc barrier(m: Finish, x: int, y: int, z: int, w: int, h: int, d: int, yaw: int) =
+  let n = Node(materialBox(w,h,d,surfaces[m].uniforms.materialToken))
+  n.place(x,y,z,yaw)
+  n.obstacle()
+
+proc landing(m: Finish, x: int, y: int, z: int, w: int, h: int, d: int) =
+  let n = Node(materialBox(w,h,d,surfaces[m].uniforms.materialToken))
+  n.place(x,y,z,0)
+  n.walkableFloor()
+
 proc profile(g: BufferGeometry, m: Finish, x: int, y: int, z: int, r: int, h: int) =
-  let n = newMesh(g, surfaces[m])
-  n.scale = Vec3(r, h, r)
+  let n = Node(materialMesh(g.token,surfaces[m].uniforms.materialToken))
+  discard sceneScale(n.token,r, h, r)
   n.place(x, y, z, 0)
 
 proc arch(g: BufferGeometry, m: Finish, x: int, y: int, z: int, w: int, h: int, d: int) =
   for i in 0 ..< 2:
-    let n = newMesh(g, surfaces[m])
-    n.scale = Vec3(w, h, d)
+    let n = Node(materialMesh(g.token,surfaces[m].uniforms.materialToken))
+    discard sceneScale(n.token,w, h, d)
     n.place(x, y, z, i * 3142)
 
 proc roll(span: 1 .. 6283): 0 .. 6282 =
@@ -74,9 +85,21 @@ func cs(a: int): -1000 .. 1000 =
 
 
 proc detail(g: BufferGeometry, m: Finish, x: int, y: int, z: int, w: int, h: int, d: int, yaw: int) =
-  let n = newMesh(g, surfaces[m])
-  n.scale = Vec3(w,h,d)
+  let n = Node(materialMesh(g.token,surfaces[m].uniforms.materialToken))
+  discard sceneScale(n.token,w,h,d)
   n.place(x,y,z,yaw)
+
+proc paving(g: BufferGeometry, m: Finish, x: int, y: int, z: int, w: int, h: int, d: int) =
+  let n = Node(materialMesh(g.token,surfaces[m].uniforms.materialToken))
+  discard sceneScale(n.token,w,h,d)
+  n.place(x,y,z,0)
+  n.walkableFloor()
+
+proc solid(g: BufferGeometry, m: Finish, x: int, y: int, z: int, w: int, h: int, d: int) =
+  let n = Node(materialMesh(g.token,surfaces[m].uniforms.materialToken))
+  discard sceneScale(n.token,w,h,d)
+  n.place(x,y,z,0)
+  n.obstacle()
 
 proc group(x: int, y: int, z: int, yaw: int): Node =
   let n = newGroup()

@@ -156,10 +156,12 @@ level keeps its own score and weather until restart. No art pack is required.
 
 Explore a [rainy cathedral district](nifty_sanctum/README.md) with a crypt,
 flooded cloister, nave and two rooftops. A room graph generates arched
-galleries and stepped bridges around the firelit courtyard. Press **0** for
+galleries and stepped bridges around the firelit courtyard. Left-click to
+move the GotA knight or hold to steer. **F1** shows the terrain shared by
+the knight and three patrols. **H** finds the knight. Press **0** for
 the entire map, **1** to reset or **2–9** for close views. Drag with the
 middle mouse button to pan, scroll to zoom at the cursor and use the arrow
-keys to orbit. **Space** freezes time.
+keys to orbit. **Space** pauses the weather and lighting.
 
 ```sh
 ./tmp/polyworld_nifty examples/nifty_sanctum/game --auto-reload

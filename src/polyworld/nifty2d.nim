@@ -18,7 +18,7 @@ type
 
   Graphics2D* = ref object
     surfaces*: seq[ScriptSurface]
-    placements*: seq[tuple[index, x, y: int]]
+    placements*: seq[tuple[index, x, y, w, h: int, opacity: uint8]]
     pixelFrame*: tuple[token, zoom: int]
     viewport*: IVec2
     pixels: int
@@ -158,15 +158,23 @@ proc install2d*(g: Graphics2D, host: var Host, charge: proc(work: int64),
       raise newException(ValueError, "Pixie pixel outside image")
     let c = img[a[1].int, a[2].int].rgba
     (c.r.int64 shl 24) or (c.g.int64 shl 16) or (c.b.int64 shl 8) or c.a.int64)
+  proc present(i: int, x, y, w, h, opacity: int64) =
+    if w <= 0 or h <= 0 or opacity <= 0: return
+    if w > 32768 or h > 32768:
+      raise newException(ValueError, "Pixie placement exceeds 32768")
+    if g.viewport.x > 0 and g.viewport.y > 0 and
+        x > -w and x < g.viewport.x and y > -h and y < g.viewport.y:
+      if g.placements.len >= MaxPlacements:
+        raise newException(ValueError, "Pixie overlay limit reached")
+      g.placements.add((i, x.int, y.int, w.int, h.int, min(255, opacity).uint8))
+
   host.addFunction("pixiePresent", 3, proc(a: openArray[int64]): int64 =
     let i = g.index(a[0])
     let img = g.surfaces[i].image
-    if g.viewport.x > 0 and g.viewport.y > 0 and
-        a[1] > -img.width and a[1] < g.viewport.x and
-        a[2] > -img.height and a[2] < g.viewport.y:
-      if g.placements.len >= MaxPlacements:
-        raise newException(ValueError, "Pixie overlay limit reached")
-      g.placements.add((i, a[1].int, a[2].int))
+    present(i, a[1], a[2], img.width, img.height, 255)
+    0)
+  host.addFunction("pixiePresentScaled", 6, proc(a: openArray[int64]): int64 =
+    present(g.index(a[0]), a[1], a[2], a[3], a[4], a[5])
     0)
   host.addQuery("overlayWidth", 0, proc(a: openArray[int64]): int64 = g.viewport.x)
   host.addQuery("overlayHeight", 0, proc(a: openArray[int64]): int64 = g.viewport.y)

@@ -44,6 +44,9 @@ func viewportSize(): IVec2 =
 proc drawImage(image: Image, at: IVec2) =
   discard pixiePresent(image.token, at.x, at.y)
 
+proc drawScaled(image: Image, bounds: Rect, opacity: 0 .. 255) =
+  discard pixiePresentScaled(image.token, bounds.x, bounds.y, bounds.w, bounds.h, opacity)
+
 # Center a low-resolution game frame in place of the 3D world.
 proc presentPixels(image: Image, zoom: int) =
   discard pixieFrame(image.token, zoom)

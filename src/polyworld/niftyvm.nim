@@ -15,7 +15,7 @@ import
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects, niftyreload
 from windy/common import Button, KeyC, KeyQ, KeyE, MouseRight
 from pixie/fileformats/svg import parseSvg, newImage
-from vmath import mat4, vec2, vec3, translate, rotateY, `*`, `-`, `/`, x, y, z, w
+from vmath import mat4, Vec2, vec2, vec3, translate, rotateY, `*`, `-`, `/`, x, y, z, w
 import stations, oceans, niftymaterials, niftygeometry, niftyprojection
 export nifty2d, niftygraph, niftyvoice
 
@@ -511,24 +511,45 @@ proc buildMainHost(target: BindingTarget): Host =
       vm.station.spawn(milliToFloat(a[0]), milliToFloat(a[1]),
         milliToFloat(a[2]), milliToFloat(a[3]))
       0, workUnits = 500)
-    result.addFunction("sceneWalkStation", 2, proc(a: openArray[int64]): int64 =
+    proc updateStation(a: openArray[int64], walking: bool): int64 =
       if vm.inSetup or vm.station == nil or vm.walked or a[1] notin 0'i64..2:
-        raise newException(NiftyVmError, "Walk once per frame with a valid station mode")
+        raise newException(NiftyVmError, "Update once per frame with a valid station mode")
       vm.walked = true
       let
         s = vm.station
         i = vm.frameInput
-        movement = vec2((i.keyRight - i.keyLeft).float32, (i.keyUp - i.keyDown).float32)
-        mouse = vec2(milliToFloat(i.mouseDeltaXMilli), milliToFloat(i.mouseDeltaYMilli))
+        dt = milliToFloat(clamp(i.dtMilli, 0, 100))
       s.seconds = milliToFloat(i.timeMilli)
       s.mode = StationMode(a[1])
-      s.advance(milliToFloat(clamp(i.dtMilli, 0, 100)), movement, mouse,
-        i.keySprint != 0, KeyC in i.down)
+      if walking:
+        var
+          movement = vec2((i.keyRight - i.keyLeft).float32, (i.keyUp - i.keyDown).float32)
+          mouse = vec2(milliToFloat(i.mouseDeltaXMilli), milliToFloat(i.mouseDeltaYMilli))
+          turn: Vec2
+          run = i.keySprint != 0
+          low = KeyC in i.down
+        if a.len == 8:
+          if i.keyLeft == 0 and i.keyRight == 0 and i.keyUp == 0 and i.keyDown == 0:
+            movement = vec2(milliToFloat(clamp(a[2], -1000, 1000)), milliToFloat(clamp(a[3], -1000, 1000)))
+          turn = vec2(milliToFloat(clamp(a[4], -6000, 6000)), milliToFloat(clamp(a[5], -6000, 6000)))
+          # Steam can deliver the same right-stick motion as a mouse delta.
+          if turn != vec2(0): mouse = vec2(0)
+          run = run or a[6] != 0
+          low = low or a[7] != 0
+        s.advance(dt, movement, mouse, run, low, turn)
+      else:
+        s.idle(dt)
       let (eye, at, up) = s.lens()
       let size = vm.graphics.viewport
       let aspect = if size.y > 0: size.x.float32 / size.y.float32 else: 16'f32/9
       graph.poseCamera(a[0], eye, at - eye, up, stationFov(aspect))
-      0, workUnits = 2000)
+      0
+    result.addFunction("sceneWalkStation", 2, proc(a: openArray[int64]): int64 =
+      updateStation(a, true), workUnits = 2000)
+    result.addFunction("sceneWalkStationAnalog", 8, proc(a: openArray[int64]): int64 =
+      updateStation(a, true), workUnits = 2000)
+    result.addFunction("sceneIdleStation", 2, proc(a: openArray[int64]): int64 =
+      updateStation(a, false), workUnits = 2000)
     const OceanModule = staticRead("nifty_ocean.nifty")
     result.addModule("polyworld_ocean", OceanModule)
     template sea(id: int64): Ocean =

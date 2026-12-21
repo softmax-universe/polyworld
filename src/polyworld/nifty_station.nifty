@@ -35,5 +35,17 @@ proc firstPerson(x: int, z: int, yaw: int, pitch: int) =
 proc walkStation(camera: PerspectiveCamera, mode: 0 .. 2) =
   discard sceneWalkStation(camera.node.token, mode)
 
+proc idleStation(camera: PerspectiveCamera, mode: 0 .. 2) =
+  discard sceneIdleStation(camera.node.token, mode)
+
+# Side and forward in thousandths, rightward and downward turn rates in mrad/s.
+proc walkStationAnalog(camera: PerspectiveCamera, mode: 0 .. 2, side: int, forward: int,
+                       right: int, down: int, run: bool, low: bool) =
+  var sprint = 0
+  var crouch = 0
+  if run: sprint = 1
+  if low: crouch = 1
+  discard sceneWalkStationAnalog(camera.node.token, mode, side, forward, right, down, sprint, crouch)
+
 func trainPosition(): int =
   return sceneTrainPosition()

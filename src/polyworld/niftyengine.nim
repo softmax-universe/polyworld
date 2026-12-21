@@ -13,7 +13,7 @@ import
 import niftyterrain, pathing, quadterrain
 import niftyeffects, particles, clickmarks
 import niftyduplex
-import niftyhud
+import niftyhud, niftyoverlay
 when defined(windows):
   import niftysteampads
 const DesktopGL = not (defined(useDirectX) or defined(useVulkan) or defined(useMetal4) or defined(emscripten))
@@ -642,33 +642,8 @@ proc runEngine*(options: EngineOptions) =
     hud = design()
     hudZoom = 1'f32
   let sk = newHudUi(window, hud.hudSources(), hud.fitScale(window.size))
-  var imageTextures: seq[uint32]
-
-  proc releaseImageTextures() =
-    for texture in imageTextures:
-      if texture != 0: sk.deleteUiTexture(texture)
-    imageTextures.setLen(0)
-  defer: releaseImageTextures()
-
-  proc drawImageOverlay() =
-    let graphics = vm.graphics
-    imageTextures.setLen(graphics.surfaces.len)
-    proc drawSurface(i, x, y, zoom: int) =
-      let img = graphics.surfaces[i].image
-      if imageTextures[i] == 0:
-        imageTextures[i] = sk.allocateUiTexture(img.width, img.height, nearest = true)
-      if graphics.surfaces[i].dirty:
-        sk.uploadUiTextureRows(imageTextures[i], img, 0, img.height)
-        graphics.surfaces[i].dirty = false
-      let size = vec2(img.width.float32, img.height.float32)
-      sk.drawTexture(imageTextures[i], vec2(x.float32, y.float32), size * zoom.float32, size)
-    let (token, zoom) = graphics.pixelFrame
-    if token != 0:
-      let img = graphics.surfaceImage(token)
-      drawSurface(token - 1, (graphics.viewport.x - img.width * zoom) div 2,
-        (graphics.viewport.y - img.height * zoom) div 2, zoom)
-    for p in graphics.placements:
-      drawSurface(p.index, p.x, p.y, 1)
+  var overlay: ImageOverlay
+  defer: overlay.release(sk)
 
   proc bindSceneUi() =
     if vm.graph == nil: return
@@ -823,7 +798,7 @@ proc runEngine*(options: EngineOptions) =
     if res.ok:
       if not res.reusedRuntime:
         clearEffects()
-        releaseImageTextures()
+        overlay.release(sk)
         if hud != design():
           hud = design()
           sk.setAtlas(hud.hudSources().build(hud.fitScale(window.size, hudZoom)))
@@ -1049,7 +1024,7 @@ proc runEngine*(options: EngineOptions) =
   while not window.closeRequested:
     pollEvents()
     if window.mouseCaptured and (not window.focused or
-        (vm.station != nil and window.buttonPressed[KeyEscape])):
+        (vm.station != nil and window.buttonPressed[KeyEscape] and not vm.bundle.manifest.handlesEscape)):
       setMouseCapture(false)
     elif window.buttonPressed[KeyEscape] and not vm.bundle.manifest.handlesEscape:
       window.closeRequested = true
@@ -1210,7 +1185,7 @@ proc runEngine*(options: EngineOptions) =
                   characters wLabel & ": " & $vm.uiWidgets[widgetIdx].value
       finally:
         sk.endDsl()
-    drawImageOverlay()
+    overlay.draw(sk, vm.graphics)
     sk.finishUi()
 
     if statusPending:

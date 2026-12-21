@@ -203,14 +203,20 @@ proc advanceTransit(s: Station, dt: float32) =
   let rate = 1-ramp(t, 0.05, 1.12)+ramp(t, Collapse, Collapse+0.66)
   tr.railSeconds = (tr.railSeconds + dt*rate) mod 58'f32
 
-proc advance*(s: Station, dt: float32, axes, mouse: Vec2, fast, low: bool) =
+proc idle*(s: Station, dt: float32) =
+  ## Leave the train, water and crossings running while the player is in a menu.
+  s.fps.velocity = vec2(0)
+  s.advanceTransit(dt)
+
+proc advance*(s: Station, dt: float32, axes, mouse: Vec2, fast, low: bool,
+              turnRate = vec2(0)) =
   s.advanceTransit(dt)
   template f: untyped = s.fps
   template tr: untyped = s.transit
   # As in walk.ts, an idle viewer looks toward the eclipse. Any manual
   # input takes over from the current angle without snapping back.
   if tr.glance:
-    if s.mode != Night or axes != vec2(0) or mouse != vec2(0) or low:
+    if s.mode != Night or axes != vec2(0) or mouse != vec2(0) or turnRate != vec2(0) or low:
       tr.glance = false
       f.aim = f.yaw
       f.tilt = f.pitch
@@ -222,8 +228,8 @@ proc advance*(s: Station, dt: float32, axes, mouse: Vec2, fast, low: bool) =
       f.aim = tr.glanceFrom.x + arctan2(sin(arc),cos(arc))*u
       f.tilt = tr.glanceFrom.y + (0.251'f32-tr.glanceFrom.y)*u
       if t >= 1: tr.glance = false
-  f.aim -= mouse.x * 0.00192'f32
-  f.tilt = clamp(f.tilt - mouse.y*0.00192'f32, -1.45'f32, 1.45'f32)
+  f.aim -= mouse.x * 0.00192'f32 + turnRate.x * dt
+  f.tilt = clamp(f.tilt - mouse.y*0.00192'f32 - turnRate.y*dt, -1.45'f32, 1.45'f32)
   f.yaw += (f.aim-f.yaw)*(1-exp(-26*dt))
   f.pitch += (f.tilt-f.pitch)*(1-exp(-25*dt))
   f.crouch += (low.int.float32-f.crouch)*(1-exp(-10*dt))

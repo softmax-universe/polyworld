@@ -288,7 +288,10 @@ All per-frame inputs are read-only host data updated in O(1) before each tick:
 
 Scene games can set `"handlesEscape": true` in `game.json` to handle
 `buttonPressed(KeyEscape)` in the script. By default, Escape exits the
-desktop player. The window close button works in either mode.
+desktop player. The window close button works in either mode. To support
+a controller-accessible Quit action, scene scripts can call
+`discard requestWindowClose()` from `host`. The desktop player finishes
+the current frame before closing. Screenshot runs ignore this request.
 
 #### Controllers (`import paddy`)
 

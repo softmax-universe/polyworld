@@ -105,6 +105,7 @@ type
     buttons*, pressed*: set[Button]
     overUi*, captured*: bool
     captureRequest*: MouseCaptureRequest
+    closeRequested*: bool
     panel*: proc(title: string, x, y, w, h: int): int
     control*: proc(kind: PanelControl, label: string, current: bool): bool
     scrub*: proc(label: string, current, low, high: int): int
@@ -388,6 +389,9 @@ func buttonPressed(button: int): bool =
     int64(a[0] in 0'i64 .. ord(high(Button)).int64 and Button(a[0]) in g.pressed))
   host.addQuery("mouseCaptured", 0, proc(a: openArray[int64]): int64 = int64(g.captured))
   host.addQuery("pointerOverUi", 0, proc(a: openArray[int64]): int64 = int64(g.overUi))
+  host.addFunction("requestWindowClose", 0, proc(a: openArray[int64]): int64 =
+    g.closeRequested = true
+    0)
   host.addFunction("captureMouse", 0, proc(a: openArray[int64]): int64 =
     g.captureRequest = StartCapture
     0)

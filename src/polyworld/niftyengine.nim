@@ -1131,6 +1131,7 @@ proc runEngine*(options: EngineOptions) =
       vm.graph.pointerY = floor(sk.mousePos.y).int
     vm.step(input)
     if vm.graph != nil and not wantScreenshot:
+      if vm.graph.closeRequested: window.closeRequested = true
       case vm.graph.captureRequest
       of StartCapture: setMouseCapture(true)
       of EndCapture: setMouseCapture(false)

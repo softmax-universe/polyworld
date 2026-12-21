@@ -108,12 +108,66 @@ proc checkClouds(island: World, lib: MaterialLibrary) =
   doAssert occupied in (SkySize * SkySize div 20)..(SkySize * SkySize div 3)
   doAssert stepped > occupied div 10
 
+proc checkCrowns(island: World, lib: MaterialLibrary) =
+  # Overlapping and touching lobes share solid voxels. Even a one-block
+  # gap must remain empty when the lobes arrive in a different order.
+  var lobes = @[
+    Crown(bottom: 20, top: 25, palette: 1),
+    Crown(bottom: 30, top: 33, palette: 2),
+    Crown(bottom: 26, top: 31, palette: 3),
+    Crown(bottom: 18, top: 20, palette: 4),
+    Crown(bottom: 21, top: 23, palette: 5)]
+  mergeCrowns(lobes)
+  doAssert lobes == @[Crown(bottom: 26, top: 33, palette: 2),
+                      Crown(bottom: 18, top: 25, palette: 1)]
+  let
+    columns = lib.textures[0]
+    crowns = lib.textures[8]
+  doAssert crowns.width == 256 and crowns.data.len == island.crowns.len
+  var cursor, splits, triples = 0
+  for i, c in island.columns:
+    let p = columns.data[i]
+    doAssert p.r == c.ground and p.g == c.wood
+    if p.b < 128:
+      doAssert p.b == c.bottom and p.a == c.crown
+      continue
+    let
+      first = (p.b.int - 128) * 256 + p.a.int
+      count = crowns.data[first].a.int + 1
+    doAssert first == cursor and count in 2..3
+    var previous = 256
+    for j in 0..<count:
+      let
+        run = crowns.data[first + j]
+        baked = island.crowns[first + j]
+      doAssert [run.r, run.g, run.b, run.a] == [baked.bottom, baked.top, baked.palette, baked.more]
+      doAssert c.ground < run.r and run.r < run.g and run.g.int < previous
+      doAssert run.b > 0 and run.a.int == count - j - 1
+      if j == 0:
+        doAssert run.r == c.bottom and run.g == c.crown and run.b == island.surfaces[i].leaves
+      previous = run.r.int
+    cursor += count
+    inc splits
+    if count == 3: inc triples
+  doAssert splits > 0 and triples > 0
+  # These two trees on the limestone slope used to fill y=72..94.
+  let cliff = columns.data[997 * Size + 831]
+  doAssert cliff.b >= 128
+  let
+    start = (cliff.b.int - 128) * 256 + cliff.a.int
+    upper = crowns.data[start]
+    lower = crowns.data[start + 1]
+  doAssert upper.r == 95 and upper.g == 99 and upper.a == 1
+  doAssert lower.r == 68 and lower.g == 72 and lower.b != upper.b
+  echo "Separated crowns in ", splits, " columns, including ", triples, " with three layers"
+
 proc checkIsland(vm: NiftyVm) =
   let
     island = generate()
     lib = vm.bundle.shaders.materials
     stride = Size div Tile
-  doAssert lib.textures.len == 8
+  doAssert lib.textures.len == 9
+  checkCrowns(island, lib)
   checkClouds(island, lib)
   checkCover(island, lib)
   checkDistantTerrain(island, lib)
@@ -127,14 +181,12 @@ proc checkIsland(vm: NiftyVm) =
   var river, trees, summits, longShadows = 0
   for i, c in island.columns:
     let
-      pixel = columns.data[i]
       look = surface.data[i]
       s = island.surfaces[i]
       x = i mod Size
       z = i div Size
       tile = bounds.data[z div Tile * stride + x div Tile]
     # Byte-exact lookup matters even for a completely transparent texel.
-    doAssert [pixel.r, pixel.g, pixel.b, pixel.a] == [c.ground, c.wood, c.bottom, c.crown]
     doAssert [look.r, look.g, look.b, look.a] == [s.soil, s.leaves, s.day, s.dusk]
     doAssert tile.r >= max(c.ground, max(c.wood, c.crown))
     doAssert tile.g >= tile.r and tile.b >= tile.g

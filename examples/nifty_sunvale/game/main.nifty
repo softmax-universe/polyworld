@@ -10,6 +10,7 @@ const Models = staticText("models.png")
 const FarColumns = staticText("far_columns.png")
 const FarSurface = staticText("far_surface.png")
 const Clouds = staticText("clouds.png")
+const Crowns = staticText("crowns.png")
 
 type Distance = 0 .. 1280000
 type Unit = -1000 .. 1000
@@ -110,6 +111,7 @@ thread main() =
     valley.uniforms.farColumns = loadTexture(FarColumns)
     valley.uniforms.farSurface = loadTexture(FarSurface)
     valley.uniforms.cloudMap = loadTexture(Clouds)
+    valley.uniforms.crowns = loadTexture(Crowns)
     let screen = newBufferGeometry(3, 0)
     screen.setVertexPosition(0, vec3(-1.0, -1.0, 0.0))
     screen.setVertexPosition(1, vec3(3.0, -1.0, 0.0))

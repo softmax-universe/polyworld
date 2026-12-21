@@ -34,22 +34,58 @@ shader valley:
     let center = floor(cell / 8.0) * 8.0 + 4.0
     return smoothstep(376.0, 528.0, length(vec3(center, h) - origin.xzy))
 
-  func column(cell: Vec2, lod: float32): Vec4 =
+  func fetchRun(i: int): Vec4 =
+    return floor(texelFetch(crowns, ivec2(i % 256, i / 256), 0) * 255.0 + 0.5)
+
+  func single(c: Vec4, y: float32): Mat2x4 =
+    let below = if y >= c.a: c.a else: 0.0
+    let above = if y < c.b: c.b else: 0.0
+    return mat2x4(c, vec4(0.0, c.a, below, above))
+
+  # The first vector holds ground, wood and the leaf interval. The
+  # second gives the palette override, highest crown and nearest leaf
+  # surfaces below and above y. A ray in a gap can hit either tree.
+  func column(cell: Vec2, lod: float32, y: float32): Mat2x4 =
     let index = ivec2(clamp(cell, vec2(0.0), vec2(1279.0)))
     var fine = vec4(0.0)
-    if lod < 1.0:
-      fine = texelFetch(columns, index, 0) * 255.0
-    if lod <= 0.0: return floor(fine + 0.5)
-    var coarse = texelFetch(farColumns, index / 8, 0) * 255.0
-    if lod >= 1.0: return floor(coarse + 0.5)
-    # Grow or shrink an absent interval from the ground, never from y=0.
-    if fine.a < 0.5: fine.ba = vec2(fine.r)
-    if coarse.a < 0.5: coarse.ba = vec2(coarse.r)
+    if lod < 1.0: fine = floor(texelFetch(columns, index, 0) * 255.0 + 0.5)
+    let split = fine.b >= 128.0
+    if lod <= 0.0 and not split: return single(fine, y)
+    var coarse = vec4(0.0)
+    if lod > 0.0: coarse = floor(texelFetch(farColumns, index / 8, 0) * 255.0 + 0.5)
+    if lod >= 1.0: return single(coarse, y)
+    if fine.b == 0.0: fine.ba = vec2(fine.r)
+    if coarse.a == 0.0: coarse.ba = vec2(coarse.r)
     if fine.g > 0.0: coarse.g = coarse.r
-    return mix(floor(fine + 0.5), floor(coarse + 0.5), lod)
+    var c = mix(fine, coarse, lod)
+    if not split:
+      if c.b >= c.a: c.ba = vec2(0.0)
+      return single(c, y)
 
-  func terrainAt(cell: Vec2): Vec4 =
-    return column(cell, lodAt(cell, tileInfo(cell).a))
+    # The bake checks for at most three runs. Unroll the reads here
+    # to keep a variable-length loop out of the ray traversal.
+    let first = int(fine.b - 128.0) * 256 + int(fine.a)
+    let a = fetchRun(first)
+    let b = fetchRun(first + 1)
+    let high = mix(a.xy, coarse.ba, lod)
+    # Lower runs shrink towards the coarse base, keeping the gaps open.
+    let mid = mix(b.xy, vec2(coarse.b), lod)
+    if y >= high.x:
+      let below = if y >= high.y: high.y else: mid.y
+      return mat2x4(vec4(c.rg, high), vec4(a.z, high.y, below, 0.0))
+    var low = vec3(0.0)
+    if b.w > 0.0:
+      low = fetchRun(first + 2).xyz
+      low.xy = mix(low.xy, vec2(coarse.b), lod)
+    if y >= mid.x:
+      let below = if y >= mid.y: mid.y else: low.y
+      return mat2x4(vec4(c.rg, mid), vec4(b.z, high.y, below, high.x))
+    let above = if y < low.x: low.x else: mid.x
+    let below = if y >= low.y: low.y else: 0.0
+    return mat2x4(vec4(c.rg, low.xy), vec4(low.z, high.y, below, above))
+
+  func terrainAt(p: Vec3): Vec4 =
+    return column(p.xz, lodAt(p.xz, tileInfo(p.xz).a), p.y)[0]
 
   func shadowAt(uv: Vec2, lod: float32): Vec2 =
     if lod <= 0.0: return textureLod(surface, uv, 0.0).ba * 255.0
@@ -76,8 +112,8 @@ shader valley:
   func occupied(c: Vec4, y: float32): bool =
     return y < max(c.r, c.g) or (y >= c.b and y < c.a)
 
-  # A horizontal DDA visits one column at a time. Intersect the two
-  # occupied vertical spans analytically, including canopy undersides.
+  # A horizontal DDA visits one column at a time. Intersect each
+  # occupied interval analytically, including canopy undersides.
   # Return distance and outward face normal, or a negative distance.
   func trace(eye: Vec3, ray: Vec3, limit: float32): Vec4 =
     let inv = mix(vec3(-1.0), vec3(1.0), step(vec3(0.0), ray)) / max(abs(ray), vec3(0.000001))
@@ -86,7 +122,7 @@ shader valley:
     var cell = floor(eye.xz * 8.0) * 0.125
     var dist = 0.0
     var n = vec3(0.0)
-    var inside = occupied(terrainAt(cell), eye.y)
+    var inside = occupied(terrainAt(eye), eye.y)
     let fall = min(0.0, ray.y) / max(0.000001, max(abs(ray.x), abs(ray.z)))
     for i in 0 ..< 4096:
       if dist >= limit or min(cell.x,cell.y) < 0.0 or max(cell.x,cell.y) >= 1280.0: break
@@ -95,13 +131,16 @@ shader valley:
       if y > 233.0 and ray.y >= 0.0: break
       var span = 1.0
       var c = vec4(0.0)
+      var leaves = vec2(0.0)
       # Allow one extra block above the height bounds for ground cover.
       if y + fall * 128.0 > heights.b + 1.0: span = 128.0
       elif y + fall * 32.0 > heights.g + 1.0: span = 32.0
       elif y + fall * 8.0 > heights.r + 1.0: span = 8.0
       else:
         let lod = lodAt(cell, heights.a)
-        c = column(cell, lod)
+        let layers = column(cell, lod, y)
+        c = layers[0]
+        leaves = layers[1].zw
         if lod >= 1.0: span = 8.0
         elif y >= c.r and y + fall < c.r + 1.0 and detailFade(cell, c.r) > 0.0:
           let model = modelAt(cell)
@@ -118,12 +157,11 @@ shader valley:
         if not solid: inside = false
         if solid and not inside: return vec4(dist, n)
         if ray.y < 0.0:
-          var top = max(c.r, c.g)
-          if y >= c.a: top = max(top, c.a)
+          let top = max(max(c.r, c.g), leaves.x)
           let t = (top - eye.y) * inv.y
           if t >= dist and t < exit and t < limit: return vec4(t, 0.0, 1.0, 0.0)
-        elif ray.y > 0.0 and y < c.b:
-          let t = (c.b - eye.y) * inv.y
+        elif ray.y > 0.0 and leaves.y > y:
+          let t = (leaves.y - eye.y) * inv.y
           if t >= dist and t < exit and t < limit: return vec4(t, 0.0, -1.0, 0.0)
       else:
         inside = false
@@ -246,7 +284,7 @@ shader valley:
 
   func contact(cell: Vec3, offset: Vec3, distance: float32): float32 =
     let neighbor = cell + offset
-    if not occupied(terrainAt(neighbor.xz), neighbor.y): return 0.0
+    if not occupied(terrainAt(neighbor), neighbor.y): return 0.0
     return 1.0 - smoothstep(0.0, 0.88, distance)
 
   func occlusion(p: Vec3, n: Vec3, voxel: Vec3, scale: float32): float32 =
@@ -294,9 +332,11 @@ shader valley:
     let lod = lodAt(inside.xz, tileInfo(inside.xz).a)
     let scale = if lod >= 1.0: 8.0 else: 1.0
     let voxel = floor(inside / scale) * scale
-    let c = column(voxel.xz, lod)
+    let layers = column(voxel.xz, lod, inside.y)
+    let c = layers[0]
     var data = vec2(0.0)
     if lod < 1.0: data = texelFetch(surface, ivec2(voxel.xz), 0).rg * 255.0
+    if layers[1].x > 0.0: data.g = layers[1].x
     if lod > 0.0:
       let far = texelFetch(farSurface, ivec2(voxel.xz) / 8, 0).rg * 255.0
       if far.r > 15.0 and data.r > 15.0: data.r = mix(data.r, far.r, lod)
@@ -346,7 +386,7 @@ shader valley:
     let direct = key * open * (lambert * 0.54 + top * mix(0.265, 0.49, dusk) + 0.09)
     var light = albedo * (skyLight + direct)
     if not small and not leaf and not wood and soil < 2.5: light = light + vec3(0.17, 0.075, 0.0) * (1.0 - dusk)
-    if not leaf and c.a > c.b and c.a > p.y: light = light * 0.71
+    if not leaf and layers[1].y > p.y: light = light * 0.71
     if leaf: light = light + vec3(0.15, 0.19, 0.025) * (1.0 - 0.74 * dusk) * open * (0.35 + 0.65 * top)
     let bounce = mix(vec3(0.015, 0.025, 0.058), vec3(0.034, 0.022, 0.102), dusk)
     if not small:
@@ -358,7 +398,7 @@ shader valley:
   func river(p: Vec3, ray: Vec3): Vec3 =
     let cell = clamp(p.xz, vec2(0.0), vec2(1279.0))
     let lod = lodAt(cell, tileInfo(cell).a)
-    let depth = 24.3 - column(cell, lod).r
+    let depth = 24.3 - column(cell, lod, p.y)[0].r
     let ripples = noise(p.xz * vec2(0.38, 1.8) + vec2(time * 0.54, time * 0.71)) - 0.5
     let n = normalize(vec3(ripples * 0.08, 1.0, ripples * 0.056))
     let mirrored = reflect(ray, n)
@@ -399,8 +439,8 @@ shader valley:
                 surface: Uniform[Sampler2D], bounds: Uniform[Sampler2D],
                 models: Uniform[Sampler2D], cover: Uniform[Sampler2D],
                 farColumns: Uniform[Sampler2D], farSurface: Uniform[Sampler2D],
-                cloudMap: Uniform[Sampler2D], dusk: Uniform[float32],
-                time: Uniform[float32], color: var Vec4) =
+                cloudMap: Uniform[Sampler2D], crowns: Uniform[Sampler2D],
+                dusk: Uniform[float32], time: Uniform[float32], color: var Vec4) =
     # The terrain is ray cast inside the fragment stage, so hardware
     # multisampling alone won't catch the silhouettes of distant blocks.
     let dx = dFdx(direction)

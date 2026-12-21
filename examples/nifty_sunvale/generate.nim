@@ -1,5 +1,5 @@
 ## Bake the static Sunvale island into byte-exact column and lighting textures.
-import std/[math, random]
+import std/[algorithm, math, random]
 when isMainModule:
   import std/os
   from pixie/fileformats/png import encodePng
@@ -27,7 +27,11 @@ type
     height*, tint*, contact*, shadow*: uint8
   Cloud* = object
     bottom*, top*, distance*: uint8
+  Crown* = object
+    bottom*, top*, palette*, more*: uint8
   World* = object
+    crowns*: seq[Crown]
+    splits: seq[tuple[index, first: int]]
     clouds*: seq[Cloud]
     cover*: seq[Cover]
     models*: seq[Sprout]
@@ -103,7 +107,7 @@ func land(x, z: float): tuple[ground, soil: uint8] =
   elif path < 3.6 + rough * 0.9: soil = 2
   (h.uint8, soil.uint8)
 
-proc tree(world: var World, rng: var Rand, x, z: int) =
+proc tree(world: var World, branches: var seq[seq[Crown]], rng: var Rand, x, z: int) =
   # Connected lobes with open space below them. A column can contain
   # a trunk, a canopy, or both. The trunk never replaces the ground.
   let
@@ -144,10 +148,49 @@ proc tree(world: var World, rng: var Rand, x, z: int) =
           lo = max(c.ground.int + 1, cy - height)
           hi = cy + height
         if hi <= lo: continue
-        if c.bottom == 0 or lo < c.bottom.int: c.bottom = lo.uint8
-        if hi > c.crown.int:
-          c.crown = hi.uint8
-          world.surfaces[i].leaves = color
+        branches[i].add Crown(bottom: lo.uint8, top: hi.uint8, palette: color)
+
+proc mergeCrowns*(lobes: var seq[Crown]) =
+  # Work down from the treetops. Only intervals sharing a face or
+  # overlapping in Y can become one solid run of leaves.
+  if lobes.len < 2: return
+  lobes.sort(proc(a, b: Crown): int = cmp(b.top, a.top))
+  var last = 0
+  for j in 1..<lobes.len:
+    if lobes[j].top >= lobes[last].bottom:
+      lobes[last].bottom = min(lobes[last].bottom, lobes[j].bottom)
+    else:
+      inc last
+      lobes[last] = lobes[j]
+  lobes.setLen(last + 1)
+
+proc finishTrees(world: var World, branches: var seq[seq[Crown]]) =
+  for i, lobes in branches.mpairs:
+    if lobes.len == 0: continue
+    mergeCrowns(lobes)
+    # Keep the highest run inline for shadow sweeps, LOD and tile bounds.
+    let high = lobes[0]
+    doAssert high.bottom < 128
+    world.columns[i].bottom = high.bottom
+    world.columns[i].crown = high.top
+    world.surfaces[i].leaves = high.palette
+    if lobes.len > 1:
+      doAssert lobes.len <= 3, "More than three leaf runs at column " & $i
+      doAssert world.crowns.len < 32768, "Crown index exceeds 15 bits"
+      world.splits.add (i, world.crowns.len)
+      for j, lobe in lobes:
+        var run = lobe
+        run.more = uint8(lobes.len - j - 1)
+        world.crowns.add run
+  world.crowns.setLen(max(1, (world.crowns.len + 255) div 256) * 256)
+
+proc packedColumns*(world: World): seq[Column] =
+  # Tree heights fit in seven bits. Tag only split columns with the
+  # high bit and use the other 15 bits to address the first run.
+  result = world.columns
+  for (i, first) in world.splits:
+    result[i].bottom = uint8(128 + first div 256)
+    result[i].crown = uint8(first mod 256)
 
 func peak(c: Column): uint8 = max(c.ground, max(c.wood, c.crown))
 
@@ -396,6 +439,7 @@ proc generate*(): World =
       let i = z * Size + x
       (result.columns[i].ground, result.surfaces[i].soil) = land(x.float, z.float)
   var rng = initRand(Seed)
+  var branches = newSeq[seq[Crown]](Size * Size)
   for z in countup(24, Size - 40, 13):
     for x in countup(24, Size - 40, 13):
       let
@@ -405,11 +449,12 @@ proc generate*(): World =
         c = result.columns[i]
         grove = noise(u.float + 136, v.float, 57)
       if result.surfaces[i].soil < 16 or c.ground < Sea + 4 or c.ground > 97 or
-          c.bottom != 0 or rng.rand(1.0) > 0.33 + grove * 0.56: continue
+          branches[i].len > 0 or rng.rand(1.0) > 0.33 + grove * 0.56: continue
       var flat = true
       for off in [-3, 3, -3 * Size, 3 * Size]:
         if abs(result.columns[i + off].ground.int - c.ground.int) > 2: flat = false
-      if flat: result.tree(rng, u, v)
+      if flat: result.tree(branches, rng, u, v)
+  result.finishTrees(branches)
   result.scatter()
   result.makeModels()
   bakeSun(result.columns, result.surfaces, 1)
@@ -439,7 +484,8 @@ when isMainModule:
   proc save[T](name: string, data: seq[T], width: int) =
     writeFile(Game / name, encodePng(width, data.len div width, sizeof(T), data[0].addr, data.len * sizeof(T)))
   let world = generate()
-  save("columns.png", world.columns, Size)
+  save("columns.png", world.packedColumns(), Size)
+  save("crowns.png", world.crowns, 256)
   save("surface.png", world.surfaces, Size)
   save("bounds.png", world.bounds, Size div Tile)
   save("cover.png", world.cover, Plots)

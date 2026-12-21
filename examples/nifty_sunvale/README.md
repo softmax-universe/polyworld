@@ -37,7 +37,9 @@ can pass through the trees. There is no editing or player simulation.
 [generate.nim](generate.nim) creates a fixed 1,280 × 1,280 island. It warps
 mountain ridges, cuts a winding river through the hills and rounds the
 elevation to whole blocks. Each grove samples the local grade before
-planting trees with overlapping ellipsoidal crowns.
+planting trees with overlapping ellipsoidal crowns. Lobes that touch or
+intersect share a run of leaf blocks. Where a high branch passes above
+a lower tree, each crown keeps its own height range and colour.
 
 Grass grows on open meadow tiles, rocks favor banks and ledges, and bushes
 prefer the edges of groves. Each 5 × 5 plot has at most one detail. A spacing
@@ -59,6 +61,14 @@ Keep the RGB values even when alpha is zero.
 | `cover.png` | Plot X offset | Plot Z offset | Model number | Ground height |
 | `models.png` | Height in eighths | Tint | Contact shade | Cast shadow |
 | `clouds.png` | Cloud base | Cloud top | Distance to nearest occupied column | Unused |
+| `crowns.png` | Leaf base | Leaf top | Leaf palette | Remaining runs |
+
+Columns with more than one leaf run use the high bit of blue in
+`columns.png`. The remaining seven bits and the alpha byte form an index
+into `crowns.png`, with alpha as the low byte. Runs are stored from the
+highest branch down. The renderer handles up to three separate runs per
+column. The generator checks this limit when baking a new map. Ordinary
+columns need no extra texture fetch.
 
 After changing the seed or terrain formulas, regenerate the maps together
 and restart the example.
@@ -72,9 +82,10 @@ nim c -r --nimcache:tmp/cache_sunvale_gen --out:tmp/generate_sunvale examples/ni
 [main.nifty](game/main.nifty) creates a perspective camera and submits one
 full-screen triangle. [The shader](game/materials.nifty) traces rays across
 the XZ grid, skipping whole tiles when the ray stays above their highest
-block. Within a column it intersects ground and wood, then the separate
-canopy interval. This leaves open space under the branches. The first face
-hit gives the normal for lighting. Neighbouring blocks darken the corners.
+block. Within a column it intersects ground and wood and checks the nearest
+leaf surfaces above and below the ray. This preserves the open space under
+and between the branches. The first face hit gives the normal for lighting.
+Neighbouring blocks darken the corners.
 
 At 376 blocks from the camera, the terrain begins blending toward a
 160 × 160 grid. Each coarse tile averages the original 64 columns, uses
@@ -99,9 +110,9 @@ cloud passing over the sun also dims its glint.
 ## Check
 
 The test regenerates the island and checks the packed data, grass spacing,
-model footprints, tile bounds, coarse shoreline and cloud heights. It checks
-empty sky distances across the grid seams and exercises the camera, wind
-clock and light switch in both VM backends.
+model footprints, canopy gaps, tile bounds, coarse shoreline and cloud
+heights. It checks empty sky distances across the grid seams and exercises
+the camera, wind clock and light switch in both VM backends.
 
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_sunvale --out:tmp/test_nifty_sunvale tests/test_nifty_sunvale.nim

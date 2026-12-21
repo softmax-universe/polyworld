@@ -1,0 +1,24 @@
+shader boulevard:
+  proc vertex(position: Vec3, p: var Vec2) =
+    p = position.xy
+    gl_Position = vec4(p, 0.999, 1.0)
+
+  proc fragment(p: Vec2, crossing: Uniform[Sampler2D], time: Uniform[float32], aspect: Uniform[float32], color: var Vec4) =
+    # The longer portrait lens frames a smaller, more defocused patch of street.
+    let portrait = 1.0 - step(1.766, time)
+    let dolly = smoothstep(1.766, 2.6, time)
+    let zoom = mix(0.81 + 0.14 * dolly, 0.62 + time * 0.11, portrait)
+    let crop = vec2(min(1.0, aspect * 0.5625), min(1.0, 1.77778 / aspect))
+    let uv = (p * vec2(0.5, -0.5)) * crop * zoom + vec2(0.49 + 0.008 * time, 0.52)
+    let noise = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.005837))))
+    let radius = vec2(0.5625, 1.0) * (0.005 + 0.014 * portrait)
+    var street = vec3(0.0)
+    for i in 0 ..< 24:
+      let phase = float32(i) + noise
+      let a = phase * 2.399963
+      let d = sqrt(phase / 24.0) * radius * vec2(cos(a), sin(a))
+      street = street + texture(crossing, uv + d).rgb
+    let vignette = 1.0 - 0.25 * dot(p, p)
+    let glow = 0.18 * exp(-3.4 * length(p - vec2(0.83, 0.88)))
+    let scene = (street / 24.0) * vec3(0.89, 0.88, 0.91) * vignette
+    color = vec4(scene + vec3(0.024, 0.018, 0.045) + vec3(1.0, 0.66, 0.33) * glow, 1.0)

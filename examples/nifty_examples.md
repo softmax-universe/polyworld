@@ -101,6 +101,17 @@ switch textures and **Space** to pause rotation.
 ./tmp/polyworld_nifty examples/nifty_geometry/game --auto-reload
 ```
 
+## Ember | First Light
+
+Watch [Ember's four-second sword flourish](nifty_sword/README.md). The
+camera pulls back as her eyes open, then cuts to an airborne sword turn.
+Press **F5** to replay. [Pack the character](nifty_sword/README.md#pack-locally)
+once from the sibling Polyworld Anime checkout.
+
+```sh
+./tmp/polyworld_nifty tmp/nifty_sword/sword.zip
+```
+
 ## Breakline
 
 [Surf moving waves](nifty_breakline/README.md) with the arrow keys.

@@ -4,13 +4,14 @@ Build the runner from the Polyworld repository root. These examples run offline
 once the art packs are ready. Start with Walker, RTS and Voxel.
 Walker uses the astronaut pack from the adjacent Polyworld art checkout.
 
-The games create a retained scene during `setupFrame`, update properties
+Most games create a retained scene during `setupFrame`, update properties
 on its existing handles and submit it with `scene.render(camera)`. Build the
 runner with the Nifty revision in `nimby.lock` for properties and calls
 such as `scene.root.add(camera.node)`.
 Walker shows vector assignment and scaling, RTS updates groups of meshes,
 Voxel attaches and detaches blocks, Tokyo moves one axis of the train group,
-and Poseidon updates typed ocean settings.
+and Poseidon updates typed ocean settings. Heartleaf loads sprite sheets
+in setup and presents a pixel canvas each frame.
 
 Gameplay compiles to native AMD64 or ARM64 code by default. To debug a game
 in the interpreter, append `--interpreted` to its launch command. Hot reload
@@ -30,6 +31,18 @@ See the [scene API](../docs/nifty-engine-design.md) and [Walker controls](nifty_
 On Windows, use `tmp\polyworld_nifty.exe`. If needed, copy
 `..\openal\deps\win64\soft_oal.dll` into `tmp`. F5 starts a fresh round
 or yard. Escape closes the window. Each session starts with the original layout.
+
+## Heartleaf
+
+[Take a walk through the original 2D village](nifty_heartleaf/README.md).
+Press **E** to talk to Yura, then follow the path northwest through the
+gate to Sasha's cottage. Use **WASD** or the arrows to walk, **Shift** to
+run and **E** to harvest or pass through a round door. While talking,
+press **G** to share food. The pixel art is included.
+
+```sh
+./tmp/polyworld_nifty examples/nifty_heartleaf/game --auto-reload
+```
 
 ## RTS
 

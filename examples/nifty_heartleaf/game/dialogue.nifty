@@ -1,0 +1,66 @@
+import village
+
+# Portrait and house numbers follow the original nine seats.
+const Ivan = staticText("Ivan")
+const Anton = staticText("Anton")
+const Yura = staticText("Yura")
+const Sasha = staticText("Sasha")
+const Maxim = staticText("Maxim")
+const Nikita = staticText("Nikita")
+const Vova = staticText("Vova")
+const Dima = staticText("Dima")
+const Egor = staticText("Egor")
+
+func nameOf(id: Person): int =
+  if id == 1: return Anton
+  if id == 2: return Yura
+  if id == 3: return Sasha
+  if id == 4: return Maxim
+  if id == 5: return Nikita
+  if id == 6: return Vova
+  if id == 7: return Dima
+  if id == 8: return Egor
+  return Ivan
+
+const AntonHello = staticText("Shh. Hear that humming in the hedge?")
+const AntonTip = staticText("My bees! They follow the clover to the well.")
+const YuraHello = staticText("Morning, Ivan! Seen my new mushroom hat?")
+const YuraTip = staticText("Pick a sprout by a gold mark. Bring one to tea!")
+const SashaHello = staticText("Come in! Mind the loaf cooling on the bench.")
+const SashaTip = staticText("My round door sticks. Step on the mat to leave.")
+const MaximHello = staticText("I keep losing my green door in the grass.")
+const MaximTip = staticText("Follow the sunflowers. I planted them in a row.")
+const NikitaHello = staticText("Does this stew need a pinch more pepper?")
+const NikitaTip = staticText("I trade soup for stories. Yura has the best ones.")
+const VovaHello = staticText("That big oak was once the size of my thumb.")
+const VovaTip = staticText("Slip behind its leaves for a quiet walk.")
+const DimaHello = staticText("Penny for the well, Ivan? Make a wish.")
+const DimaTip = staticText("I wished for rain. Now I carry a spare hat.")
+const EgorHello = staticText("I set a place for you. The kettle just sang.")
+const EgorTip = staticText("Your house is west of mine, past the little hive.")
+const Shared = staticText("For me? I'll put it in the pot. Stay for supper!")
+const Friend = staticText("Ivan! There's always a place for you at my table.")
+const AllFriends = staticText("All eight of us for supper? I'll fetch more chairs!")
+
+func words(id: Person, part: int, known: bool, count: int): int =
+  if part == 2:
+    if count == 8: return AllFriends
+    return Shared
+  if part == 1:
+    if id == 1: return AntonTip
+    if id == 2: return YuraTip
+    if id == 3: return SashaTip
+    if id == 4: return MaximTip
+    if id == 5: return NikitaTip
+    if id == 6: return VovaTip
+    if id == 7: return DimaTip
+    return EgorTip
+  if known: return Friend
+  if id == 1: return AntonHello
+  if id == 2: return YuraHello
+  if id == 3: return SashaHello
+  if id == 4: return MaximHello
+  if id == 5: return NikitaHello
+  if id == 6: return VovaHello
+  if id == 7: return DimaHello
+  return EgorHello

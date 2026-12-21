@@ -1,0 +1,185 @@
+import host
+import pixie
+import bumpy
+import vmath
+import village
+import dialogue
+import sprites
+
+const Paper = staticText("art/chatbanner.png")
+const Faces = staticText("art/gnome_faces.png")
+const Tiny = staticText("art/tiny5.png")
+const Village = staticText("Heartleaf")
+const House = staticText("'s cottage")
+const Keys = staticText("WASD")
+const Shift = staticText("Shift")
+const UseKey = staticText("E")
+const GiftKey = staticText("G")
+const EndKey = staticText("Q")
+const Move = staticText("Walk")
+const Run = staticText("Run")
+const Talk = staticText("Talk to ")
+const Pick = staticText("Harvest")
+const Enter = staticText("Visit ")
+const Leave = staticText("Go outside")
+const More = staticText("Tell me more")
+const Give = staticText("Share food")
+const Bye = staticText("Goodbye")
+const Total = staticText(" of 8")
+const Goods = staticText("Food")
+const Home = staticText("Go home")
+
+var banner: Image
+var portraits: Image
+var font: Image
+var keycap: Image
+var heart: Image
+var advances: array[95, 1 .. 11]
+
+proc loadHud() =
+  banner = loadImage(Paper)
+  portraits = loadImage(Faces)
+  font = loadImage(Tiny)
+  keycap = newImage(48, 12)
+  let edge = rgba(63, 37, 25, 255)
+  keycap.fillRect(rect(0, 1, 48, 10), edge)
+  keycap.fillRect(rect(1, 0, 46, 12), edge)
+  keycap.fillRect(rect(1, 1, 46, 9), rgba(105, 59, 35, 255))
+  keycap.fillRect(rect(2, 1, 44, 1), rgba(148, 86, 42, 255))
+  heart = newImage(11, 10)
+  let red = rgba(198, 53, 35, 255)
+  for i in 0 ..< 2:
+    heart.fillRect(rect(1 + 5 * i, 0, 4, 2), edge)
+  heart.fillRect(rect(0, 1, 11, 4), edge)
+  for i in 0 ..< 5:
+    heart.fillRect(rect(i + 1, i + 5, 9 - 2 * i, 1), edge)
+  for i in 0 ..< 5:
+    heart.fillRect(rect(i + 1, i + 3, 9 - 2 * i, 2), red)
+  heart.fillRect(rect(1, 2, 9, 2), red)
+  heart.fillRect(rect(2, 1, 2, 1), red)
+  heart.fillRect(rect(7, 1, 2, 1), red)
+  heart.fillRect(rect(2, 2, 2, 1), rgba(255, 213, 141, 255))
+  for i in 0 ..< 95:
+    let width = font.getPixel(ivec2(i * 10, 12)).packed % 256
+    if width > 0 and width <= 11: advances[i] = width
+
+proc letter(code: int, x: int, y: int, ink: int): 0 .. 11 =
+  if code >= 32 and code <= 126:
+    let offset = code - 32
+    let advance = advances[offset]
+    if advance > 1:
+      canvas.blitRegion(font, rect(offset * 10, component(ink), advance - 1, 6), ivec2(x, y))
+    return advance
+  return 0
+
+proc label(text: int, x: int, y: int): Component =
+  var pen = component(x)
+  for i in 0 ..< textLength(text):
+    pen = component(pen + letter(textByte(text, i), pen, y, 0))
+  return pen
+
+proc widthOf(text: int): 0 .. 320 =
+  var span: Component = 0
+  for i in 0 ..< textLength(text):
+    let code = textByte(text, i)
+    if code >= 32 and code <= 126:
+      span = component(span + advances[code - 32])
+  if span >= 0 and span <= 320: return span
+  return 320
+
+proc key(keyText: int, x: Component, y: Component): Component =
+  let width = widthOf(keyText) + 6
+  if width > 48: return x
+  canvas.blitRegion(keycap, rect(0, 0, width - 3, 12), ivec2(x, y - 3))
+  canvas.blitRegion(keycap, rect(45, 0, 3, 12), ivec2(x + width - 3, y - 3))
+  var pen = component(x + 3)
+  for i in 0 ..< textLength(keyText):
+    pen = component(pen + letter(textByte(keyText, i), pen, y, 6))
+  return component(x + width + 4)
+
+proc number(value: 0 .. 99, x: int, y: int): Component =
+  var pen = component(x)
+  if value >= 10: pen = component(pen + letter(48 + value / 10, x, y, 0))
+  return component(pen + letter(48 + value % 10, pen, y, 0))
+
+# Reuse the four corners of the conversation parchment for small signs.
+proc sign(x: Component, y: Component, w: int) =
+  let wide = component(limit(w, 32, 320) - 16)
+  canvas.blitRegion(banner, rect(0, 139, wide, 11), ivec2(x, y))
+  canvas.blitRegion(banner, rect(304, 139, 16, 11), ivec2(x + wide, y))
+  canvas.blitRegion(banner, rect(0, 189, wide, 11), ivec2(x, y + 11))
+  canvas.blitRegion(banner, rect(304, 189, 16, 11), ivec2(x + wide, y + 11))
+
+proc location() =
+  let x = left + 4
+  let y = top + 5
+  if room == Outside:
+    sign(x, y, widthOf(Village) + 24)
+    discard label(Village, x + 12, y + 7)
+  elif room > 0:
+    let owner = nameOf(room - 1)
+    sign(x, y, widthOf(owner) + widthOf(House) + 24)
+    discard label(House, label(owner, x + 12, y + 7) - 1, y + 7)
+  let right = 512 - left - 4
+  let span = widthOf(Total) + widthOf(Goods) + 72
+  let start = right - span
+  sign(start, y, span)
+  canvas.blitRegion(heart, rect(0, 0, 11, 10), ivec2(start + 11, y + 5))
+  let after = number(friends, start + 26, y + 7)
+  let g = label(Goods, label(Total, after, y + 7) + 10, y + 7)
+  discard number(held, g + 4, y + 7)
+
+proc prompt() =
+  var action: int = Run
+  var actionKey: int = UseKey
+  var suffix: int = -1
+  if door != 0:
+    if room != Outside: action = Leave
+    elif door == 1: action = Home
+    else:
+      action = Enter
+      suffix = nameOf(door - 1)
+  elif nearby != 0:
+    action = Talk
+    suffix = nameOf(nearby)
+  elif crop > 0:
+    action = Pick
+  else:
+    actionKey = Shift
+  var width = component(widthOf(actionKey) + widthOf(action) + 34)
+  if suffix >= 0: width = component(width + widthOf(suffix))
+  if room == Outside: width = component(width + widthOf(Keys) + widthOf(Move) + 23)
+  let x = component(CenterX - width / 2)
+  let y = 320 - top - 28
+  sign(x, y, width)
+  var pen = component(x + 12)
+  if room == Outside:
+    pen = component(label(Move, key(Keys, pen, y + 7), y + 7) + 13)
+  pen = label(action, key(actionKey, pen, y + 7), y + 7)
+  if suffix >= 0: discard label(suffix, pen, y + 7)
+
+proc chat() =
+  let x = CenterX - 160
+  let y = 320 - top - 65
+  let tx = x + 65
+  canvas.blitRegion(banner, rect(0, 139, 320, 61), ivec2(x, y))
+  canvas.blitRegion(portraits, rect(speaker % 3 * 54, speaker / 3 * 54, 54, 54),
+    ivec2(x + 7, y + 3))
+  let known = folk[speaker].friend
+  let endName = label(nameOf(speaker), tx, y + 10)
+  if known: canvas.blitRegion(heart, rect(0, 0, 11, 10), ivec2(endName + 4, y + 8))
+  discard label(words(speaker, page, known, friends), tx, y + 24)
+  let line = y + 42
+  let start = key(UseKey, tx, line)
+  if page == 0:
+    let next = label(More, start, line)
+    if held > 0 and not known:
+      discard label(Give, key(GiftKey, component(next + 14), line), line)
+    discard label(Bye, key(EndKey, x + 290 - widthOf(Bye), line), line)
+  else:
+    discard label(Bye, start, line)
+
+proc drawHud() =
+  location()
+  if speaker != 0: chat()
+  else: prompt()

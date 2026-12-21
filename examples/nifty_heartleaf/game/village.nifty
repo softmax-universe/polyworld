@@ -1,0 +1,216 @@
+import host
+import windy
+import pixie
+import vmath
+import bumpy
+import landmarks
+
+const Paths = staticText("art/map_walkable.png")
+const Floor = staticText("art/home_map_walkable.png")
+const South = 0
+const North = 1
+const East = 2
+const West = 3
+const Outside = 0
+
+type Person = 0 .. 8
+type Room = 0 .. 9
+type Face = 0 .. 3
+type Plot = 0 .. Plots - 1
+
+object Gnome =
+  feet: IVec2
+  face: Face
+  room: Room
+  home: IVec2
+  pace: 0 .. 40
+  friend: bool
+  walking: bool
+
+var paths: Image
+var floorMask: Image
+var folk: array[9, Gnome]
+var doorstep: IVec2
+var picked: array[Plots, bool]
+var basket: array[Plots, 0 .. 23]
+var held: 0 .. Plots
+var friends: 0 .. 8
+var room: Room
+var door: Room
+var nearby: Person
+var crop: 0 .. Plots
+var speaker: Person
+var page: 0 .. 2
+var time: 0 .. 59999
+var stride: 0 .. 999
+var harvest: 0 .. 1000
+
+func limit(n: int, lo: Component, hi: Component): Component =
+  if n < lo: return lo
+  if n > hi: return hi
+  return n
+
+proc resident(i: Person, x: int, y: int, pace: 0 .. 40) =
+  folk[i].home = ivec2(x, y)
+  folk[i].feet = ivec2(x, y)
+  folk[i].pace = pace
+  if pace == 0: folk[i].room = i + 1
+
+proc startVillage() =
+  placeLandmarks()
+  paths = loadImage(Paths)
+  floorMask = loadImage(Floor)
+  folk[0].feet = ivec2(244, 250)
+  resident(1, 165, 580, 22)
+  resident(2, 209, 235, 9)
+  resident(3, 154, 105, 0)
+  resident(4, 360, 207, 32)
+  resident(5, 108, 109, 0)
+  resident(6, 495, 450, 39)
+  resident(7, 351, 558, 32)
+  resident(8, 115, 139, 0)
+
+# The original game permits a step when the center of the feet hits
+# nontransparent ink on the hidden Aseprite walk layer.
+proc walkable(p: IVec2): bool =
+  if p.x < 0 or p.y < 0: return false
+  if room == Outside:
+    if p.x >= 748 or p.y >= 941: return false
+    return paths.getPixel(p).packed % 256 != 0
+  if p.x >= 251 or p.y >= 247: return false
+  return floorMask.getPixel(p).packed % 256 != 0
+
+proc walk(dt: 0 .. 100) =
+  var dx: -1 .. 1
+  var dy: -1 .. 1
+  if buttonDown(KeyLeft) or buttonDown(KeyA): dx = -1
+  if buttonDown(KeyRight) or buttonDown(KeyD): dx = 1
+  if buttonDown(KeyUp) or buttonDown(KeyW): dy = -1
+  if buttonDown(KeyDown) or buttonDown(KeyS): dy = 1
+  folk[0].walking = false
+  if dx == 0 and dy == 0:
+    stride = 0
+    return
+  if dx < 0: folk[0].face = West
+  elif dx > 0: folk[0].face = East
+  elif dy < 0: folk[0].face = North
+  else: folk[0].face = South
+  var speed: 0 .. 140 = 82
+  if buttonDown(KeyLeftShift) or buttonDown(KeyRightShift): speed = 136
+  if dx != 0 and dy != 0: speed = speed * 7 / 10
+  let distance = stride + dt * speed
+  stride = distance % 1000
+  let origin = folk[0].feet
+  var p = origin
+  # Substep each axis, even at a low frame rate, so a diagonal slides
+  # along the garden rails without tunneling across them.
+  for step in 0 ..< 14:
+    if step < distance / 1000:
+      let horizontal = ivec2(p.x + dx, p.y)
+      if dx != 0 and walkable(horizontal): p = horizontal
+      let vertical = ivec2(p.x, p.y + dy)
+      if dy != 0 and walkable(vertical): p = vertical
+  folk[0].feet = p
+  folk[0].walking = p.x != origin.x or p.y != origin.y
+
+proc stroll() =
+  for i in 1 ..< 9:
+    let n = folk[i]
+    if n.room == room and n.pace > 0:
+      let phase = (time + i * 1500) % 6000
+      var offset: int = 0
+      folk[i].face = South
+      if phase < 1500:
+        offset = n.pace * phase / 1500
+        folk[i].face = East
+      elif phase < 3000:
+        offset = n.pace
+      elif phase < 4500:
+        offset = n.pace * (4500 - phase) / 1500
+        folk[i].face = West
+      folk[i].walking = phase < 1500 or (phase >= 3000 and phase < 4500)
+      folk[i].feet = ivec2(n.home.x + offset, n.home.y)
+
+proc findAction() =
+  let p = folk[0].feet
+  door = 0
+  nearby = 0
+  crop = 0
+  if room == Outside:
+    for i in 0 ..< 9:
+      if doors[i].contains(p): door = i + 1
+  elif wayOut.contains(p):
+    door = room
+  var best: int = 41
+  for i in 1 ..< 9:
+    if folk[i].room == room:
+      let gap = p.dist(folk[i].feet)
+      if gap < best:
+        best = gap
+        nearby = i
+  if room == Outside:
+    best = 41
+    for i in 0 ..< Plots:
+      if not picked[i]:
+        let gap = p.dist(gardens[i])
+        if gap < best:
+          best = gap
+          crop = i + 1
+
+proc crossDoor() =
+  if room == Outside:
+    room = door
+    doorstep = folk[0].feet
+    folk[0].feet = ivec2(125, 71)
+  else:
+    room = Outside
+    folk[0].feet = doorstep
+  folk[0].face = South
+  folk[0].walking = false
+  stride = 0
+  harvest = 0
+  findAction()
+
+func produce(i: Plot): 0 .. 23 =
+  return (i * 7 + 1) % 24
+
+proc updateVillage(dt: 0 .. 100) =
+  let act = buttonPressed(KeyE) or buttonPressed(KeySpace)
+  if speaker != 0:
+    if page == 0 and buttonPressed(KeyG) and held > 0 and not folk[speaker].friend:
+      held = held - 1
+      folk[speaker].friend = true
+      if friends < 8: friends = friends + 1
+      page = 2
+    elif buttonPressed(KeyQ) or (act and page != 0):
+      speaker = 0
+    elif act:
+      page = 1
+    return
+  time = (time + dt) % 60000
+  if harvest > dt: harvest = harvest - dt
+  else: harvest = 0
+  walk(dt)
+  stroll()
+  findAction()
+  if act:
+    if door != 0:
+      crossDoor()
+    elif nearby != 0:
+      speaker = nearby
+      harvest = 0
+      page = 0
+      folk[0].walking = false
+      folk[speaker].walking = false
+      if folk[0].feet.x < folk[speaker].feet.x:
+        folk[0].face = East
+        folk[speaker].face = West
+      else:
+        folk[0].face = West
+        folk[speaker].face = East
+    elif crop > 0 and held < Plots:
+      picked[crop - 1] = true
+      basket[held] = produce(crop - 1)
+      held = held + 1
+      harvest = 1000
+      findAction()

@@ -1,0 +1,67 @@
+# Imported from map.resource and home_map.resource by export_art.nim.
+import vmath
+import bumpy
+
+const Plots = 39
+const Stacks = 5
+
+var doors: array[9, Rect]
+var gardens: array[Plots, IVec2]
+var chimneys: array[Stacks, IVec2]
+var wayOut: Rect
+
+proc placeLandmarks() =
+  wayOut = rect(110, 50, 31, 24)
+  doors[0] = rect(222, 799, 31, 24)
+  doors[1] = rect(88, 536, 31, 24)
+  doors[2] = rect(127, 337, 31, 24)
+  doors[3] = rect(170, 169, 31, 24)
+  doors[4] = rect(361, 129, 31, 24)
+  doors[5] = rect(557, 195, 31, 24)
+  doors[6] = rect(579, 358, 31, 24)
+  doors[7] = rect(582, 566, 31, 24)
+  doors[8] = rect(487, 770, 31, 24)
+  gardens[0] = ivec2(592, 232)
+  gardens[1] = ivec2(527, 202)
+  gardens[2] = ivec2(234, 847)
+  gardens[3] = ivec2(289, 806)
+  gardens[4] = ivec2(447, 814)
+  gardens[5] = ivec2(280, 651)
+  gardens[6] = ivec2(517, 819)
+  gardens[7] = ivec2(545, 559)
+  gardens[8] = ivec2(605, 401)
+  gardens[9] = ivec2(590, 901)
+  gardens[10] = ivec2(309, 905)
+  gardens[11] = ivec2(87, 749)
+  gardens[12] = ivec2(74, 715)
+  gardens[13] = ivec2(42, 377)
+  gardens[14] = ivec2(101, 408)
+  gardens[15] = ivec2(69, 392)
+  gardens[16] = ivec2(272, 92)
+  gardens[17] = ivec2(490, 118)
+  gardens[18] = ivec2(418, 230)
+  gardens[19] = ivec2(527, 496)
+  gardens[20] = ivec2(671, 840)
+  gardens[21] = ivec2(711, 373)
+  gardens[22] = ivec2(543, 368)
+  gardens[23] = ivec2(428, 498)
+  gardens[24] = ivec2(465, 455)
+  gardens[25] = ivec2(454, 392)
+  gardens[26] = ivec2(388, 511)
+  gardens[27] = ivec2(313, 500)
+  gardens[28] = ivec2(268, 455)
+  gardens[29] = ivec2(263, 408)
+  gardens[30] = ivec2(629, 594)
+  gardens[31] = ivec2(138, 529)
+  gardens[32] = ivec2(196, 353)
+  gardens[33] = ivec2(234, 188)
+  gardens[34] = ivec2(105, 579)
+  gardens[35] = ivec2(127, 372)
+  gardens[36] = ivec2(158, 198)
+  gardens[37] = ivec2(418, 145)
+  gardens[38] = ivec2(409, 173)
+  chimneys[0] = ivec2(230, 680)
+  chimneys[1] = ivec2(569, 724)
+  chimneys[2] = ivec2(308, 47)
+  chimneys[3] = ivec2(88, 251)
+  chimneys[4] = ivec2(625, 113)

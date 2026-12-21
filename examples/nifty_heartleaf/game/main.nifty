@@ -1,0 +1,25 @@
+import host
+import village
+import pixie
+import sprites
+import hud
+
+thread main() =
+  if setupFrame:
+    startVillage()
+    loadVillage()
+    loadHud()
+  else:
+    let dt = dtMilli
+    if dt >= 0 and dt <= 100: updateVillage(dt)
+    drawVillage()
+    drawHud()
+    canvas.presentPixels(zoom)
+    discard setHudNumber(0, folk[0].feet.x)
+    discard setHudNumber(1, folk[0].feet.y)
+    discard setHudNumber(2, room)
+    discard setHudNumber(3, speaker)
+    discard setHudNumber(4, page)
+    discard setHudNumber(5, held)
+    discard setHudNumber(6, friends)
+    discard setHudNumber(7, door)

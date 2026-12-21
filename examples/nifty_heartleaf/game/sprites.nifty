@@ -1,0 +1,166 @@
+import host
+import pixie
+import vmath
+import bumpy
+import landmarks
+import village
+
+const Ground = staticText("art/map_bottom.png")
+const Canopy = staticText("art/map_overhang.png")
+const RoomArt = staticText("art/home_map_bottom.png")
+const Furniture = staticText("art/home_map_overhang.png")
+const Gnomes = staticText("art/gnomes.png")
+const Food = staticText("art/food.png")
+
+const CenterX = 256
+const CenterY = 160
+var canvas: Image
+var ground: Image
+var canopy: Image
+var interior: Image
+var furniture: Image
+var gnomes: Image
+var food: Image
+var shadow: Image
+var pointer: Image
+var puff: Image
+var bubble: Image
+var zoom: 1 .. 32
+var left: 0 .. 255
+var top: 0 .. 159
+var camera: IVec2
+
+proc loadVillage() =
+  canvas = newImage(512, 320)
+  ground = loadImage(Ground)
+  canopy = loadImage(Canopy)
+  interior = loadImage(RoomArt)
+  furniture = loadImage(Furniture)
+  gnomes = loadImage(Gnomes)
+  food = loadImage(Food)
+  shadow = newImage(20, 6)
+  shadow.fillRect(rect(2, 0, 16, 6), rgba(48, 24, 17, 90))
+  shadow.fillRect(rect(0, 1, 20, 4), rgba(40, 18, 13, 78))
+  puff = newImage(9, 8)
+  puff.fillRect(rect(2, 0, 5, 8), rgba(255, 242, 203, 52))
+  puff.fillRect(rect(0, 2, 9, 4), rgba(255, 248, 225, 60))
+  pointer = newImage(11, 7)
+  let ink = rgba(69, 37, 24, 255)
+  for row in 0 ..< 6:
+    pointer.fillRect(rect(row, row, 11 - 2 * row, 1), ink)
+  for row in 0 ..< 4:
+    pointer.fillRect(rect(row + 2, row + 1, 7 - 2 * row, 1), rgba(255, 200, 63, 255))
+  pointer.fillRect(rect(2, 1, 7, 1), rgba(255, 244, 185, 255))
+  bubble = newImage(17, 13)
+  let paper = rgba(255, 242, 196, 255)
+  bubble.fillRect(rect(1, 0, 15, 10), ink)
+  bubble.fillRect(rect(0, 1, 17, 8), ink)
+  bubble.fillRect(rect(5, 9, 4, 3), ink)
+  bubble.fillRect(rect(4, 11, 2, 2), ink)
+  bubble.fillRect(rect(2, 1, 13, 8), paper)
+  bubble.fillRect(rect(1, 2, 15, 6), paper)
+  bubble.fillRect(rect(6, 9, 2, 2), paper)
+  for i in 0 ..< 3:
+    bubble.fillRect(rect(3 + i * 4, 4, 2, 2), ink)
+
+proc frameView() =
+  # Pick a whole number of display pixels per texel. Crop the spare
+  # canvas symmetrically and keep HUD anchors inside the visible area.
+  let view = viewportSize()
+  let w = limit(view.x, 1, 16384)
+  let h = limit(view.y, 1, 10240)
+  var z: int = (w + 200) / 400
+  if z * 180 > h: z = h / 180
+  if z * 320 > w: z = w / 320
+  if z * 512 < w: z = (w + 511) / 512
+  if z * 320 < h: z = (h + 319) / 320
+  if z < 1: z = 1
+  if z > 32: z = 32
+  zoom = z
+  let x = limit(CenterX - w / (2 * zoom), 0, 255)
+  let y = limit(CenterY - h / (2 * zoom), 0, 159)
+  if x >= 0 and x <= 255: left = x
+  if y >= 0 and y <= 159: top = y
+
+proc exteriorOffset(p: IVec2): IVec2 =
+  # Keep the group above the conversation parchment in short windows.
+  var focus: Component = CenterY + 32
+  if speaker != 0 and room == Outside:
+    focus = limit(320 - top - 79 - folk[speaker].feet.y + p.y, CenterY - 25, CenterY + 32)
+    if focus > 320 - top - 79: focus = 320 - top - 79
+  return ivec2(limit(CenterX - p.x, 512 - 748 - left, left),
+    limit(focus - p.y, 320 - 941 - top, top))
+
+proc drawGround() =
+  let p = folk[0].feet
+  canvas.fill(rgba(27, 28, 25, 255))
+  if room == Outside:
+    camera = exteriorOffset(p)
+    canvas.blit(ground, camera)
+    for i in 0 ..< Stacks:
+      let chimney = chimneys[i].add(camera)
+      for j in 0 ..< 3:
+        let age = (time + i * 440 + j * 1000) % 3000
+        canvas.blitRegion(puff, rect(0, 0, 9, 8), ivec2(chimney.x - 4 + age / 240, chimney.y - 6 - age / 85))
+  else:
+    let street = exteriorOffset(doorstep)
+    canvas.blit(ground, street)
+    canvas.blit(canopy, street)
+    canvas.fillRect(rect(0, 0, 512, 320), rgba(24, 15, 22, 216))
+    var y: int = CenterY - 123
+    if top > 36:
+      y = limit(CenterY + 16 - p.y, 320 - 247 - top, top)
+    if speaker != 0:
+      let maxY = 320 - top - 74
+      if y + p.y > maxY: y = maxY - p.y
+      if y + folk[speaker].feet.y > maxY: y = maxY - folk[speaker].feet.y
+    camera = ivec2(CenterX - 125, y)
+    canvas.blit(interior, camera)
+
+proc drawGnome(i: Person) =
+  let n = folk[i]
+  let pos = n.feet.add(camera)
+  var hop: int = 0
+  if n.walking and time % 280 < 140: hop = 2
+  let frame = i * 4 + n.face
+  canvas.blitRegion(shadow, rect(0, 0, 20, 6), ivec2(pos.x - 10, pos.y - 3))
+  canvas.blitRegion(gnomes, rect(frame % 8 * 32, frame / 8 * 32, 32, 32),
+    ivec2(pos.x - 16, pos.y - 26 - hop))
+
+proc drawVillage() =
+  frameView()
+  drawGround()
+  # Paint from back to front by foot position, then restore the parts
+  # of the trees, lamp posts and furniture that hang over the path.
+  var order: array[9, Person]
+  for i in 0 ..< 9:
+    order[i] = i
+    for j in 0 ..< i:
+      if folk[order[i]].feet.y < folk[order[j]].feet.y:
+        let swap = order[i]
+        order[i] = order[j]
+        order[j] = swap
+  for i in 0 ..< 9:
+    let id = order[i]
+    if id == 0 or folk[id].room == room: drawGnome(id)
+  if room == Outside:
+    canvas.blit(canopy, camera)
+    for i in 0 ..< Plots:
+      if speaker == 0 and not picked[i] and gardens[i].dist(folk[0].feet) <= 108:
+        let pos = gardens[i].add(camera)
+        canvas.blitRegion(food, rect(236, 228, 8, 21), ivec2(pos.x - 4, pos.y - 23))
+  else:
+    canvas.blit(furniture, camera)
+  if speaker == 0:
+    let bob = (time / 500) % 2
+    let p = folk[0].feet.add(camera)
+    if harvest > 0 and held > 0:
+      let item = basket[held - 1]
+      canvas.blitRegion(food, rect(item % 8 * 32, item / 8 * 32, 32, 32),
+        ivec2(p.x - 16, p.y - 56 - (1000 - harvest) / 100))
+    else:
+      canvas.blitRegion(pointer, rect(0, 0, 11, 7), ivec2(p.x - 5, p.y - 34 - bob))
+    for i in 1 ..< 9:
+      if folk[i].room == room and not folk[i].friend:
+        let npc = folk[i].feet.add(camera)
+        canvas.blitRegion(bubble, rect(0, 0, 17, 13), ivec2(npc.x - 8, npc.y - 42 - bob))

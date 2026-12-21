@@ -5,7 +5,7 @@ import windy
 import pixie
 
 # Row zero is Continue. The other rows are the actual mission IDs.
-type MenuRow = 0 .. NightDrift
+type MenuRow = 0 .. FreeFlight
 var menuOpen: bool
 var launched: bool
 var selected: MenuRow
@@ -31,7 +31,7 @@ proc openMenu() =
   if mouseCaptured() != 0: discard releaseMouse()
 
 # Match the post shader's 360-high grid and the slope of each button.
-proc hitRow(mouse: V): -1 .. NightDrift =
+proc hitRow(mouse: V): -1 .. FreeFlight =
   let size = viewportSize()
   let w = bound(size.x)
   let h = bound(size.y)
@@ -41,13 +41,13 @@ proc hitRow(mouse: V): -1 .. NightDrift =
   if w*360 < h*520:
     x = (mouse.x*100-w*6)*520/(w*100)
     y = 180+(mouse.y*2-h)*260/w
-  if canContinue() and y >= 117 and y < 146:
-    let slant = x+(y-117)/4
+  if canContinue() and y >= 111 and y < 137:
+    let slant = x+(y-111)/4
     if slant >= 0 and slant < 216: return 0
-  for i in 0 ..< 3:
-    let dy = y-172-i*47
+  for i in 0 ..< FreeFlight:
+    let dy = y-155-i*43
     let slant = x+dy/4
-    if dy >= 0 and dy < 41 and slant >= 0 and slant < 216: return i+1
+    if dy >= 0 and dy < 38 and slant >= 0 and slant < 216: return i+1
   return -1
 
 proc enterFlight(slot: int, byPad: bool) =
@@ -108,15 +108,15 @@ proc navigate(slot: int): bool =
     var first = 1
     if canContinue(): first = 0
     if down:
-      if selected < NightDrift: selected = selected+1
+      if selected < FreeFlight: selected = selected+1
       else: selected = first
     elif selected > first: selected = selected-1
-    else: selected = NightDrift
+    else: selected = FreeFlight
   elif hit >= 0 and (click or (moved and not stickLatch)):
     selected = hit
 
   let byPad = menuPressed or acceptPad
-  let demo = buttonPressed(KeyT) and previewMission() != NightDrift
+  let demo = buttonPressed(KeyT) and previewMission() < NightDrift
   if byPad or buttonPressed(KeyEnter) or (click and hit >= 0) or demo:
     if selected == 0:
       enterFlight(slot,byPad)

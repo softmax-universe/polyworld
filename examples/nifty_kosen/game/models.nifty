@@ -1,3 +1,4 @@
+import terrain
 import polyworld_scene
 import polyworld_materials
 import vmath
@@ -225,12 +226,9 @@ proc build(kind: Model) =
   if kind == Kite: interceptor()
   if kind == Wasp: sting()
   if kind == Island:
-    peak(0.0,0.0,91.0,54.0)
-    peak(69.0,22.0,48.0,36.0)
-    peak(-58.0,-12.0,54.0,47.0)
-    peak(12.0,45.0,42.0,19.0)
-    peak(119.0,-14.0,24.0,18.0)
-    peak(-107.0,28.0,26.0,11.0)
+    for i in 0 ..< Hills:
+      let hill = hillShape(i)
+      peak(float64(hill.x),float64(hill.z),float64(hill.radius),float64(hill.height))
   if kind == Beacon:
     course(Slate,0.0,0.0,11.0,11.0,0.0,1.0,14.0,0.61,0,0)
     course(Red,0.0,0.0,7.0,7.0,14.0,1.0,19.0,1.0,0,0)

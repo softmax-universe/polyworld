@@ -23,12 +23,22 @@ proc field(vm: NiftyVm, name: string, sky = false): MaterialValue =
 proc stats(vm: NiftyVm): array[4, float32] = vm.field("stats").numbers
 proc weapons(vm: NiftyVm): array[4, float32] = vm.field("weapon").numbers
 proc kills(vm: NiftyVm): int = vm.field("battle").numbers[1].int
+proc instruments(vm: NiftyVm): array[4, float32] = vm.field("flightData").numbers
+proc stall(vm: NiftyVm): bool = vm.field("stalled").integer != 0
+proc forwardY(vm: NiftyVm): float32 = vm.field("bore").numbers[1]-vm.stats[1]
+proc forwardX(vm: NiftyVm): float32 = vm.field("bore").numbers[0]
 proc menuRow(vm: NiftyVm): int = vm.field("menuState").numbers[0].int
 proc mission(vm: NiftyVm): int = vm.field("mission").integer.int
 
 proc beginFlight(vm: NiftyVm) =
   vm.step(FrameInput(dtMilli: 16, pressed: {KeyEnter}))
   doAssert vm.field("menuState").numbers[0] == -1
+
+proc practice(vm: NiftyVm) =
+  vm.step(FrameInput(dtMilli: 10, pressed: {KeyUp}))
+  doAssert vm.menuRow == 4
+  vm.beginFlight()
+  doAssert vm.mission == 4
 
 proc checkFlight(interpreted: bool) =
   let vm = initNiftyVm(Game, interpreted = interpreted)
@@ -45,12 +55,14 @@ proc checkFlight(interpreted: bool) =
   doAssert vm.field("hostile1").numbers[3] == 3
   vm.step(FrameInput(dtMilli: 400, down: {KeyD, KeyW}))
   let cruise = vm.stats[0]
-  doAssert vm.scene.camera.direction.x > initial.direction.x and cruise > 290
+  doAssert vm.scene.camera.direction.x > initial.direction.x and cruise > 241 and cruise < 250
+  doAssert vm.instruments[0] == 67
   doAssert vm.stats[1] == 112 and vm.scene.camera != initial
   vm.step(FrameInput(dtMilli: 600, down: {KeyLeftShift}))
-  doAssert vm.stats[0] > 430 and vm.stats[1] == 112
+  let fast = vm.stats[0]
+  doAssert fast > 340 and vm.stats[1] == 112 and vm.field("boost").integer == 1
   vm.step(FrameInput(dtMilli: 600))
-  doAssert vm.stats[0] == cruise
+  doAssert vm.stats[0] > cruise and vm.stats[0] < fast and vm.instruments[0] == 67
   let
     before = vm.scene.camera
     drift = vm.field("drift", true)
@@ -63,10 +75,10 @@ proc checkFlight(interpreted: bool) =
   doAssert vm.scene.camera != before and vm.scene.postDivisor == 1
   doAssert vm.field("palette", true).integer == 2
   vm.step(FrameInput(pressed: {KeyP,KeyG,KeyC,Key1}, dtMilli: 700, down: {KeyA,KeyS}))
-  doAssert vm.stats[0] < 210 and vm.stats[1] == 112
-  doAssert vm.scene.camera.direction.x < -0.2
+  doAssert vm.instruments[0] == 46 and vm.stats[0] < fast and vm.stats[1] == 112
+  doAssert vm.scene.camera.direction.x < -0.03
   vm.step(FrameInput(dtMilli: 400, down: {KeyZ, KeyRight, KeyUp}))
-  doAssert vm.stats[0] < 140 and vm.stats[1] > 115, $vm.stats
+  doAssert vm.stats[0] < 230 and vm.stats[1] > 112 and vm.scene.camera.up.x > 0.2, $vm.stats
   vm.step(FrameInput(dtMilli: 400, down: {KeyLeft, KeyDown}))
   doAssert vm.scene.postDivisor == 2 and vm.field("hud").integer == 1
   doAssert vm.field("palette", true).integer == 0
@@ -98,7 +110,7 @@ proc checkMouse(interpreted: bool) =
   doAssert vm.field("hostile2").numbers[3] == 3
   doAssert vm.field("gun").numbers[0] > 40
   vm.step(FrameInput(dtMilli: 200, captured: true, down: {MouseLeft}))
-  doAssert vm.scene.camera.direction.x > 0.1
+  doAssert vm.forwardX > 0.5 and vm.forwardX < 5
   vm.step(FrameInput(dtMilli: 10, captured: true, mouseDeltaXMilli: -210000))
   doAssert vm.field("gun").numbers[0] < vm.field("bore").numbers[0]
   vm.step(FrameInput(dtMilli: 500, captured: true, pressed: {KeyF}))
@@ -113,26 +125,24 @@ proc checkMouse(interpreted: bool) =
   doAssert vm.field("gun") == vm.field("bore")
 
 proc checkLoop(interpreted: bool) =
-  let vm = stickVm(interpreted)
+  let vm = initNiftyVm(Game, interpreted = interpreted)
   defer: vm.close()
+  vm.graphics.viewport = ivec2(1280,720)
+  vm.practice()
+  vm.graph.pointerX = 640
   vm.graph.pointerY = 50
-  for step in 1..349:
+  var vertical, inverted, diving, level: bool
+  for step in 1..530:
     let before = vm.scene.camera
-    vm.step(FrameInput(dtMilli: 10))
+    vm.step(FrameInput(dtMilli: 20))
     let cam = vm.scene.camera
     doAssert dot(before.direction, cam.direction) > 0.998
     doAssert dot(before.up, cam.up) > 0.998
-    if step == 87:
-      # Centre at vertical and keep climbing well past the old ceiling.
-      vm.graph.pointerY = 287
-      for i in 0..<2:
-        vm.step(FrameInput(dtMilli: 1000, down: {KeyLeftShift}))
-      doAssert vm.field("bore").numbers[1] > vm.stats[1]+174
-      doAssert vm.stats[1] > 340
-      vm.graph.pointerY = 50
-    if step == 175: doAssert cam.up.y < -0.98 and cam.direction.z > 0.98
-    if step == 262: doAssert cam.direction.y < -0.98
-  doAssert vm.scene.camera.up.y > 0.98 and vm.scene.camera.direction.z < -0.98
+    if vm.forwardY > 174: vertical = true
+    if vertical and cam.up.y < -0.98 and cam.direction.z > 0.98: inverted = true
+    if inverted and cam.direction.y < -0.98: diving = true
+    if diving and cam.up.y > 0.98 and cam.direction.z < -0.98: level = true
+  doAssert level and vm.field("status").integer == 0
 
 proc checkRoll(interpreted: bool) =
   let vm = stickVm(interpreted)
@@ -154,20 +164,19 @@ proc checkRoll(interpreted: bool) =
   # A leftward mouse roll works while flying straight up. Releasing the
   # stick preserves the heading, and yaw still works at the top of a loop.
   vm.graph.pointerY = 50
-  vm.step(FrameInput(dtMilli: 870))
-  let atVertical = vm.stats[1]
+  for i in 0..<25: vm.step(FrameInput(dtMilli: 100, down: {KeyLeftShift}))
   vm.graph.pointerY = 287
   vm.graph.pointerX = 620
+  vm.step(FrameInput(dtMilli: 700))
+  let atVertical = vm.stats[1]
   vm.step(FrameInput(dtMilli: 440, pressed: {MouseMiddle}))
   doAssert vm.field("drift",true).numbers[0] < -11.9
   doAssert vm.scene.camera.direction.y > 0.98
   vm.step(FrameInput(dtMilli: 440))
   doAssert vm.field("drift",true).numbers[0] == 0
-  # A vertical 0.88 s roll at 67 m/s should gain 58.96 m.
-  doAssert abs(vm.stats[1]-atVertical-58.96) < 0.2, $vm.stats
-  vm.graph.pointerX = 880
-  vm.step(FrameInput(dtMilli: 250))
-  doAssert vm.field("bore").numbers[0] > 60
+  doAssert vm.stats[1] > atVertical+65
+  vm.step(FrameInput(dtMilli: 450, down: {KeyD}))
+  doAssert vm.forwardX > 10
 
 func mask(key: GamepadButton): uint64 =
   1'u64 shl key.ord
@@ -186,34 +195,32 @@ proc checkPadRelease(interpreted: bool) =
   # to center. A late pointer event must not become a new turn command.
   pad.axes[GamepadLStickX.ord] = -1
   vm.step(FrameInput(dtMilli: 320, gamepads: @[pad]))
-  let left = vm.field("bore").numbers[0]
-  doAssert left < -80
+  doAssert vm.scene.camera.up.x < -0.15 and abs(vm.forwardX) < 1
   pad.axes[GamepadLStickX.ord] = 0
   vm.graph.pointerX = 200
   vm.graph.pointerY = 60
   vm.step(FrameInput(dtMilli: 4, gamepads: @[pad]))
   doAssert vm.field("gun") == vm.field("bore"), "pointer event took over on stick release"
   vm.step(FrameInput(dtMilli: 500, gamepads: @[pad]))
-  doAssert vm.field("bore").numbers[0] == left
+  doAssert vm.scene.camera.up.x < -0.35 and abs(vm.forwardX) < 8
   # Captured relative input must not leak into an upward pad release either.
   pad.axes[GamepadLStickY.ord] = up
   vm.step(FrameInput(dtMilli: 300, gamepads: @[pad], captured: true))
   let pitched = vm.field("bore").numbers[1]-vm.stats[1]
-  doAssert pitched > 80
+  doAssert pitched > 10 and pitched < 30
   pad.axes[GamepadLStickY.ord] = 0
   for i in 0..<30:
     vm.step(FrameInput(dtMilli: 20, gamepads: @[pad], captured: true,
       mouseDeltaXMilli: -8000, mouseDeltaYMilli: -16000))
     doAssert vm.field("gun") == vm.field("bore")
     doAssert vm.field("inputMode").integer == 1
-  doAssert abs(vm.field("bore").numbers[1]-vm.stats[1]) < 0.01
-  doAssert abs(vm.field("bore").numbers[0]-left) < 0.3
+  doAssert vm.forwardY > pitched and vm.forwardY < pitched+20
   # A full left turn must also ignore drift on the released Y axis.
   pad.axes[GamepadLStickX.ord] = -1
   pad.axes[GamepadLStickY.ord] = up*0.13
   let altitude = vm.stats[1]
   vm.step(FrameInput(dtMilli: 250, gamepads: @[pad]))
-  doAssert vm.stats[1] == altitude
+  doAssert vm.stats[1] > altitude and vm.forwardY < pitched+20
   pad.axes[GamepadLStickX.ord] = 0
   vm.step(FrameInput(dtMilli: 10, gamepads: @[pad]))
   doAssert vm.field("gun") == vm.field("bore")
@@ -233,14 +240,13 @@ proc checkMixedSteering(interpreted: bool) =
   pad.axes[GamepadLStickX.ord] = -1
   vm.graph.pointerX = 910
   vm.step(FrameInput(dtMilli: 320, gamepads: @[pad]))
-  let left = vm.field("bore").numbers[0]
-  doAssert vm.field("inputMode").integer == 1 and left < 0
+  doAssert vm.field("inputMode").integer == 1 and vm.field("gun") == vm.field("bore")
   pad.axes[GamepadLStickX.ord] = 0
   for i in 1..10:
     vm.graph.pointerX = 910 + i * 8
     vm.step(FrameInput(dtMilli: 50, gamepads: @[pad]))
     doAssert vm.field("gun") == vm.field("bore")
-    doAssert vm.field("bore").numbers[0] == left
+    doAssert vm.field("inputMode").integer == 1
   # An isolated warp, a click and slow drift must not take over. A burst
   # of deliberate movement should work with the controller still connected.
   vm.graph.pointerX = 400
@@ -263,12 +269,11 @@ proc checkMixedSteering(interpreted: bool) =
   vm.step(FrameInput(dtMilli: 250, gamepads: @[pad]))
   doAssert vm.field("inputMode").integer == 1
   # A simultaneous disconnect and pointer event used to latch a turn.
-  let heading = vm.field("bore").numbers[0]
   for i in 0..<16:
     vm.graph.pointerX = if i mod 2 == 0: 810 else: 390
     vm.step(FrameInput(dtMilli: 30, down: {KeyRight}))
     doAssert vm.field("gun") == vm.field("bore")
-    doAssert vm.field("bore").numbers[0] == heading
+    doAssert vm.field("inputMode").integer == 3
 
 proc checkController(interpreted: bool) =
   let vm = stickVm(interpreted)
@@ -285,68 +290,24 @@ proc checkController(interpreted: bool) =
   tick(220)
   doAssert vm.field("gun").numbers[0] > 5 and vm.stats[0] == 241.2'f
   doAssert vm.field("hasPad").integer == 1
-  # Outside the hardware dead zone even a small deflection commands a
-  # small turn. It does not pass through the mouse's aim-only zone.
-  pad.axes[GamepadLStickX.ord] = -0.23
-  pad.axes[GamepadLStickY.ord] = 0
-  tick(150)
-  doAssert vm.field("gun").numbers[0] < -5 and vm.field("bore").numbers[0] < -2
-  pad.axes[GamepadLStickX.ord] = 1
-  tick(320)
-  doAssert vm.field("bore").numbers[0] > 85
-  pad.axes[GamepadLStickX.ord] = 0
-  tick(10)
-  doAssert vm.field("gun") == vm.field("bore")
-  let heading = vm.field("bore").numbers[0]
-  tick(220)
-  doAssert vm.field("bore").numbers[0] == heading
-  doAssert abs(vm.field("engineR").numbers[1]-vm.field("engineL").numbers[1]) < 0.01
-  pad.axes[GamepadLStickY.ord] = up
-  tick(350)
-  doAssert vm.stats[1] > 118 and vm.field("bore").numbers[1] > vm.stats[1]+100
-  # Spring back from a climb despite slight drift in the released stick.
-  pad.axes[GamepadLStickY.ord] = 0.135
-  tick(100)
-  let rising = vm.field("bore").numbers[1]-vm.stats[1]
-  doAssert vm.field("gun") == vm.field("bore") and rising > 40 and rising < 100
-  tick(500)
-  let altitude = vm.stats[1]
-  doAssert abs(vm.field("bore").numbers[1]-altitude) < 0.01
-  doAssert abs(vm.field("bore").numbers[0]-heading) < 0.3
-  tick(200)
-  doAssert vm.stats[1] == altitude
-  # Disconnect mid-dive, then retake control with the mouse.
-  pad.axes[GamepadLStickY.ord] = -up
-  tick(200)
-  doAssert vm.field("bore").numbers[1] < vm.stats[1]-40
-  vm.step(FrameInput(dtMilli: 500))
-  doAssert vm.field("gun") == vm.field("bore")
-  doAssert abs(vm.field("bore").numbers[1]-vm.stats[1]) < 0.01
-  doAssert vm.field("hasPad").integer == 0
-  vm.graph.pointerX = 610
-  vm.step(FrameInput(dtMilli: 10))
-  doAssert vm.field("gun") == vm.field("bore")
-  for x in [700, 610, 700, 610]:
-    vm.graph.pointerX = x
-    vm.step(FrameInput(dtMilli: 20))
-  doAssert vm.field("gun").numbers[0] < heading-5
-
-  # The right stick provides proportional rudder and throttle.
-  pad = Gamepad(id: 5)
+  # The right stick yaws without banking, even on a sparse DirectInput slot.
   pad.axes[GamepadRStickX.ord] = -0.6
   pad.axes[GamepadRStickY.ord] = up*0.56
   tick(400)
-  doAssert vm.field("bore").numbers[0] < heading-15
-  doAssert abs(vm.stats[0]-270) < 0.1
+  doAssert vm.forwardX < -3 and vm.forwardX > -10
+  doAssert vm.scene.camera.up.y > 0.98
+  doAssert vm.instruments[0] == 61 and vm.stats[0] > 241.2
   pad = Gamepad(id: 5, buttons: mask(GamepadA))
   tick(700)
-  doAssert vm.stats[0] >= 431 and vm.field("boost").integer == 1
+  doAssert vm.stats[0] > 340 and vm.field("boost").integer == 1
+  doAssert vm.instruments[0] == 61
   pad.buttons = mask(GamepadB)
-  tick(1000)
-  doAssert vm.stats[0] < 185 and vm.field("boost").integer == 0
+  tick(700)
+  doAssert vm.stats[0] < 245 and vm.field("boost").integer == 0
+  doAssert vm.instruments[0] == 61
   pad.buttons = mask(GamepadDown)
   tick(400)
-  doAssert vm.stats[0] < 220
+  doAssert vm.instruments[0] == 49
   pad = Gamepad(id: 5, pressed: mask(GamepadStart))
   let before = vm.stats
   tick(20)
@@ -360,7 +321,7 @@ proc checkController(interpreted: bool) =
   doAssert vm.field("status").integer == 0 and vm.stats == before
   pad.pressed = 0
   tick(200)
-  doAssert vm.stats[0] > before[0]
+  doAssert vm.instruments[0] == 55
 
 proc checkEscape(interpreted: bool) =
   let vm = stickVm(interpreted)
@@ -386,8 +347,7 @@ when defined(windows):
     packet[11] = 0x70 # right
     doAssert pad.decodeSteamReport(packet)
     vm.step(FrameInput(dtMilli: 300, gamepads: @[pad]))
-    let right = vm.field("bore").numbers[0]
-    doAssert right > 50 and vm.field("inputMode").integer == 1
+    doAssert vm.scene.camera.up.x > 0.08 and vm.field("inputMode").integer == 1
     # Residual offsets like those reported by the resting receiver.
     packet[11] = 2
     packet[13] = 3
@@ -397,17 +357,17 @@ when defined(windows):
     vm.graph.pointerX = 1030
     vm.step(FrameInput(dtMilli: 400, gamepads: @[pad]))
     doAssert vm.field("gun") == vm.field("bore")
-    doAssert vm.field("bore").numbers[0] == right
+    doAssert vm.scene.camera.up.x > 0.2 and abs(vm.forwardX) < 6
     packet[0] = 0x47
     packet[13] = 0x70 # up
     doAssert pad.decodeSteamReport(packet)
     vm.step(FrameInput(dtMilli: 300, gamepads: @[pad]))
-    doAssert vm.stats[1] > 115
+    doAssert vm.forwardY > 8
     packet[13] = 3
     doAssert pad.decodeSteamReport(packet)
     vm.step(FrameInput(dtMilli: 500, gamepads: @[pad]))
     doAssert vm.field("gun") == vm.field("bore")
-    doAssert abs(vm.field("bore").numbers[1]-vm.stats[1]) < 0.01
+    doAssert vm.forwardY > 10 and vm.stats[1] > 113
     # A short tap between frames survives queue draining.
     packet[2] = 1
     packet[3] = 0x40
@@ -425,16 +385,23 @@ proc checkPadRecovery(interpreted: bool) =
   var pad = Gamepad(id: 5)
   const up = when defined(macosx): 1'f else: -1'f
   pad.axes[GamepadLStickY.ord] = up
-  # Keep full authority while held, even through vertical.
-  for i in 0..<2:
-    vm.step(FrameInput(dtMilli: 870, gamepads: @[pad]))
-  doAssert vm.scene.camera.up.y < -0.98
+  # Pitch eases in. Releasing the stick eases the rate to zero and holds
+  # the new attitude rather than commanding level flight.
+  for i in 0..<5:
+    vm.step(FrameInput(dtMilli: 100, gamepads: @[pad]))
+  doAssert vm.forwardY > 30 and vm.forwardY < 45
+  pad.axes[GamepadLStickY.ord] = up*0.135
+  vm.step(FrameInput(dtMilli: 650, gamepads: @[pad]))
+  let pitch = vm.forwardY
+  doAssert pitch > 40 and pitch < 56 and vm.field("gun") == vm.field("bore")
+  vm.step(FrameInput(dtMilli: 500, gamepads: @[pad]))
+  doAssert abs(vm.forwardY-pitch) < 0.4
+  pad.axes[GamepadLStickY.ord] = -up
+  vm.step(FrameInput(dtMilli: 350, gamepads: @[pad]))
+  doAssert vm.forwardY < pitch-15
+  vm.step(FrameInput(dtMilli: 600))
+  doAssert vm.field("gun") == vm.field("bore") and vm.field("hasPad").integer == 0
   pad.axes[GamepadLStickY.ord] = 0
-  for i in 0..<50:
-    let prev = vm.scene.camera
-    vm.step(FrameInput(dtMilli: 20, gamepads: @[pad]))
-    doAssert dot(prev.up,vm.scene.camera.up) > 0.99
-  doAssert vm.scene.camera.up.y > 0.98 and vm.scene.camera.direction.z > 0.98
   # Explicit handoff enables mouse flight with a neutral pad connected.
   vm.step(FrameInput(dtMilli: 10, gamepads: @[pad], pressed: {KeyM}))
   doAssert vm.field("inputMode").integer == 2
@@ -442,7 +409,7 @@ proc checkPadRecovery(interpreted: bool) =
   vm.step(FrameInput(dtMilli: 300, gamepads: @[pad]))
   vm.graph.pointerY = 287
   vm.step(FrameInput(dtMilli: 650, gamepads: @[pad]))
-  doAssert vm.field("bore").numbers[1] > vm.stats[1]+80
+  doAssert vm.forwardY > 24 and vm.field("inputMode").integer == 2
 
 proc checkPadCombat(interpreted: bool) =
   let vm = stickVm(interpreted)
@@ -590,6 +557,8 @@ proc checkMenu(interpreted: bool) =
   vm.step(FrameInput(dtMilli: 300, pressed: {KeyEscape}, captured: true))
   doAssert vm.menuRow == 0 and vm.field("menuState").numbers[1] == 1
   vm.step(FrameInput(dtMilli: 300, pressed: {KeyUp}))
+  doAssert vm.menuRow == 4 and vm.field("palette", true).integer == 1
+  vm.step(FrameInput(dtMilli: 300, pressed: {KeyUp}))
   doAssert vm.menuRow == 3 and vm.field("palette", true).integer == 2
   vm.step(FrameInput(dtMilli: 300, pressed: {KeyEscape}))
   doAssert vm.menuRow == -1 and vm.mission == 2
@@ -642,7 +611,7 @@ proc checkMenu(interpreted: bool) =
   vm.step(FrameInput(dtMilli: 20, pressed: {MouseLeft}))
   doAssert vm.menuRow == -1 and vm.mission == 3
   vm.step(FrameInput(dtMilli: 30, pressed: {KeyEscape}))
-  vm.graph.pointerY = 470
+  vm.graph.pointerY = 445
   vm.step(FrameInput(dtMilli: 20, pressed: {MouseLeft}))
   doAssert vm.menuRow == -1 and vm.mission == 2
   vm.step(FrameInput(dtMilli: 100, pressed: {KeyT}))
@@ -654,8 +623,103 @@ proc checkMenu(interpreted: bool) =
   doAssert vm.mission == 2 and vm.stats[1] == 324 and vm.kills == 0
   doAssert vm.bundle.shaders.materials == library and library.geometries.len == count
 
+proc checkFreeFlight(interpreted: bool) =
+  let vm = initNiftyVm(Game, interpreted = interpreted)
+  defer: vm.close()
+  vm.graphics.viewport = ivec2(1280,720)
+  vm.practice()
+  template flyFor(ms: int, buttons: untyped) =
+    block:
+      var remaining = ms
+      while remaining > 0:
+        let dt = min(remaining,100)
+        vm.step(FrameInput(dtMilli: dt.int64, down: buttons))
+        remaining -= dt
+  template restart() =
+    vm.step(FrameInput(dtMilli: 20, pressed: {KeyEscape}))
+    vm.practice()
+  for i in 0..<60:
+    flyFor(500, {})
+    doAssert vm.stats[1] == 340 and vm.stats[2] == 10 and vm.kills == 0
+    for enemy in 0..<4: doAssert vm.field("hostile" & $enemy).numbers[3] == 0
+  doAssert vm.instruments[0] == 55 and vm.instruments[1] == 100
+  # The same low-speed stall can be flown out of, or left to hit the sea.
+  flyFor(2850, {KeyS})
+  doAssert not vm.stall and vm.instruments[2] < 1.34
+  flyFor(750, {KeyS})
+  doAssert vm.instruments[0] == 0 and vm.stall and vm.stats[0] < 126
+  doAssert vm.stats[1] < 338 and vm.forwardY < -20
+  doAssert vm.field("attitude").numbers[3] < -5
+  vm.step(FrameInput(dtMilli: 20, pressed: {KeyEscape}))
+  let saved = vm.stats
+  flyFor(600, {KeyW, KeyLeftShift})
+  vm.step(FrameInput(dtMilli: 20, pressed: {KeyEscape}))
+  doAssert vm.stats == saved and vm.stall and vm.instruments[0] == 0
+  flyFor(850, {KeyW, KeyUp, KeyLeftShift})
+  flyFor(2000, {KeyW})
+  doAssert not vm.stall and vm.instruments[2] > 1.5 and vm.stats[1] > 270
+  doAssert vm.field("status").integer == 0
+  restart()
+  flyFor(1500, {KeyDown})
+  flyFor(6000, {})
+  doAssert vm.stats[2] == 0 and vm.instruments[3] == 1 and vm.stats[1] < 10
+  vm.beginFlight()
+  doAssert vm.mission == 4 and vm.stats[1] == 340 and not vm.stall
+  # A shallow glide intersects the island, with water still well below.
+  flyFor(620, {KeyDown})
+  flyFor(13000, {})
+  doAssert vm.stats[2] == 0 and vm.instruments[3] == 2 and vm.stats[1] > 25
+  vm.beginFlight()
+  doAssert vm.instruments[3] == 0 and vm.stats[2] == 10
+  # A sustained vertical climb eventually loses lift even under boost.
+  flyFor(2520, {KeyUp,KeyLeftShift})
+  var lastAir = vm.instruments[1]
+  for i in 0..<1000:
+    flyFor(100, {KeyLeftShift})
+    doAssert vm.instruments[1] <= lastAir
+    lastAir = vm.instruments[1]
+    if vm.stall: break
+  doAssert vm.stall and lastAir < 15 and vm.stats[1] > 10500 and vm.stats[0] > 300
+  doAssert vm.instruments[0] == 55 and vm.field("boost").integer == 1
+  let ceiling = vm.stats[1]
+  flyFor(11000, {KeyLeftShift})
+  doAssert not vm.stall and vm.stats[1] < ceiling and vm.instruments[1] > lastAir
+
+proc checkBank(interpreted: bool) =
+  let vm = initNiftyVm(Game, interpreted = interpreted)
+  defer: vm.close()
+  vm.graphics.viewport = ivec2(1280,720)
+  vm.practice()
+  var pad = Gamepad(id: 0)
+  const up = when defined(windows) or defined(macosx): 1'f else: -1'f
+  template tick(ms: int) =
+    vm.step(FrameInput(dtMilli: ms.int64, gamepads: @[pad]))
+  pad.axes[GamepadLStickX.ord] = 1
+  tick(100)
+  doAssert abs(vm.scene.camera.up.x) < 0.03
+  tick(300)
+  doAssert vm.scene.camera.up.x > 0.2 and abs(vm.forwardX) < 2
+  pad.axes[GamepadLStickX.ord] = 0
+  tick(600)
+  doAssert vm.scene.camera.up.x > 0.5 and vm.field("gun") == vm.field("bore")
+  doAssert vm.field("attitude").numbers[0] < -0.45
+  let banked = vm.scene.camera.up.x
+  tick(400)
+  doAssert abs(vm.scene.camera.up.x-banked) < 0.03
+  let heading = vm.forwardX
+  pad.axes[GamepadLStickY.ord] = up
+  tick(500)
+  doAssert vm.forwardX > heading+15 and vm.forwardY > 10
+  # A partial right-stick input trims power without deflecting the rudder.
+  pad.axes[GamepadLStickY.ord] = 0
+  pad.axes[GamepadRStickY.ord] = up*0.24
+  tick(500)
+  doAssert vm.instruments[0] > 56 and vm.instruments[0] < 58
+
 for interpreted in [false, true]:
   checkMenu(interpreted)
+  checkFreeFlight(interpreted)
+  checkBank(interpreted)
   checkFlight(interpreted)
   checkMouse(interpreted)
   checkLoop(interpreted)
@@ -671,4 +735,4 @@ for interpreted in [false, true]:
   for mouseRetry in [false, true]:
     checkMission(interpreted, false, mouseRetry)
     checkMission(interpreted, true, mouseRetry)
-echo "Kosen Strike menus, mission types, flight controls, tricks, weapons and retries passed"
+echo "Kosen Strike menus, controls, stalls, recovery, impacts, tricks, weapons and retries passed"

@@ -42,8 +42,19 @@ const WaveText = staticText("WAVE")
 const MenuText = staticText("ESC MENU")
 const BackText = staticText("B MENU")
 
+const PracticeText = staticText("OPEN SKY   NO HOSTILES")
+const ThrottleText = staticText("THR")
+const BoostText = staticText("BOOST")
+const AirText = staticText("AIR")
+const LiftText = staticText("LOW LIFT")
+const StallText = staticText("STALL")
+const RecoveryText = staticText("LOWER NOSE   ADD POWER")
+const SeaText = staticText("SEA IMPACT")
+const LandText = staticText("LAND IMPACT")
+const DescendText = staticText("DESCEND TO DENSER AIR")
+
 # Bake whole captions below the individual glyphs for the display shader.
-proc caption(dst: Image, font: Image, line: 1 .. 16, text: int) =
+proc caption(dst: Image, font: Image, line: 1 .. 26, text: int) =
   for i in 0 ..< textLength(text):
     let code = textByte(text,i)
     if i < 36 and code >= 65 and code <= 90:
@@ -87,7 +98,7 @@ proc makeAtlas(): Texture =
   glyph(img,33,17,17,10,4,10,17,17)
   glyph(img,34,17,17,10,4,4,4,4)
   glyph(img,35,31,1,2,4,8,16,31)
-  let atlas = newImage(216,136)
+  let atlas = newImage(216,216)
   atlas.blit(img,ivec2(0,0))
   caption(atlas,img,1,KosenText)
   caption(atlas,img,2,StrikeText)
@@ -105,4 +116,14 @@ proc makeAtlas(): Texture =
   caption(atlas,img,14,WaveText)
   caption(atlas,img,15,MenuText)
   caption(atlas,img,16,BackText)
+  caption(atlas,img,17,PracticeText)
+  caption(atlas,img,18,ThrottleText)
+  caption(atlas,img,19,BoostText)
+  caption(atlas,img,20,AirText)
+  caption(atlas,img,21,LiftText)
+  caption(atlas,img,22,StallText)
+  caption(atlas,img,23,RecoveryText)
+  caption(atlas,img,24,SeaText)
+  caption(atlas,img,25,LandText)
+  caption(atlas,img,26,DescendText)
   return newTexture(atlas)

@@ -1,0 +1,43 @@
+# Shared terrain data. Centres use world millimetres, hill dimensions use
+# unscaled model metres, and the island scale is in thousandths.
+const Isles = 40
+const Hills = 6
+const Period = 3600000
+type Isle = 0 .. Isles-1
+type HillIndex = 0 .. Hills-1
+type Location = -1800000 .. 1800000
+object Hill =
+  x: -120 .. 120
+  z: -50 .. 50
+  radius: 1 .. 100
+  height: 1 .. 60
+
+func landX(i: Isle, practice: bool): Location =
+  if i == 0: return -168000
+  if i == 1: return 264000
+  if i == 2: return -431000
+  if i == 3: return 227000
+  if practice and i == 4: return 0
+  return (i*1177313+i*i*3231)%Period-1800000
+
+func landZ(i: Isle, practice: bool): Location =
+  if i == 0: return -255000
+  if i == 1: return -331000
+  if i == 2: return -613000
+  if i == 3: return -704000
+  if practice and i == 4: return -880000
+  return (i*498341+i*i*938)%Period-1800000
+
+func landScale(i: Isle): 460 .. 999 =
+  return 460+(i*379+420)%540
+
+func landRotation(i: Isle): 0 .. 40000 =
+  return i*933
+
+func hillShape(i: HillIndex): Hill =
+  if i == 0: return Hill(0,0,91,54)
+  if i == 1: return Hill(69,22,48,36)
+  if i == 2: return Hill(-58,-12,54,47)
+  if i == 3: return Hill(12,45,42,19)
+  if i == 4: return Hill(119,-14,24,18)
+  return Hill(-107,28,26,11)

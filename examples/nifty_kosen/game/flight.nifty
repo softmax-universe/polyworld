@@ -1,4 +1,5 @@
 import host
+import terrain
 import windy
 import paddy
 import pixie
@@ -16,9 +17,9 @@ const Stages = 3
 const SunsetRun = 1
 const CloudBreak = 2
 const NightDrift = 3
-type Mission = SunsetRun .. NightDrift
+const FreeFlight = 4
+type Mission = SunsetRun .. FreeFlight
 const Reload = 3400
-const Period = 3600000
 type Scalar = -12000000 .. 12000000
 type Angle = -3142 .. 3142
 type Timer = 0 .. 30000
@@ -62,19 +63,30 @@ var squad: array[Rivals,Fighter]
 var ammo: array[Arsenal,Shot]
 var bursts: array[Rivals,Blast]
 var drift: V
-var speed: 0 .. 120000
-var throttle: 36200 .. 92000
-# The pilot's unbanked reference frame travels with the nose, including
-# through vertical. Lean and the barrel roll animate around this frame.
+# Centimetres for the broader, 36 km repeating cloud layer seen from above.
+var cloudDrift: V
+# Airspeed and world velocity in mm/s. Control rates are microradians
+# per 10 ms step, throttle and density are in thousandths.
+var speed: 0 .. 200000
+var throttle: 0 .. 1000
+var throttleTrim: -999 .. 999
+var density: 0 .. 1000
+var liftMargin: 0 .. 2000
+var stalled: bool
+var impact: 0 .. 2
+var velocity: V
+var rates: V
+# The wings and nose form an aircraft-local frame, including when inverted.
 var nose: V
 var wing: V
 var frameRoll: Angle
-var lean: Angle
+var cameraLag: Angle
 var rollSide: Stick
 var rollTime: 0 .. 880
 var rollOffset: V
 # A mouse has a persistent virtual stick. A pad only has this frame's axes.
 var mouseAim: V
+var mouseBank: bool
 var padAxes: V
 var padSteering: bool
 var padNotice: Timer
@@ -84,7 +96,6 @@ var mouseTravel: Scalar
 var pointer: V
 var windowSize: V
 var captured: bool
-var piloting: bool
 var ticks: Clock
 var stage: 0 .. Stages
 var tally: 0 .. 999999
@@ -201,9 +212,13 @@ proc samplePaths() =
 proc ended(): bool =
   return player.hp == 0 or victory
 
+func lighting(sortie: Mission): 0 .. 2 =
+  if sortie == FreeFlight: return 1
+  return sortie-1
+
 proc spawn(i: 0 .. Rivals-1, fresh: bool) =
   var f: Fighter
-  if mission == NightDrift:
+  if mission >= NightDrift:
     squad[i] = f
     return
   f.hp = 3+stage
@@ -251,8 +266,10 @@ proc start(sortie: Mission) =
   var fresh: Fighter
   fresh.p = v(0,112000,0)
   if mission == CloudBreak: fresh.p.y = 324000
+  if mission == FreeFlight: fresh.p.y = 340000
   player = fresh
   drift = v(0,0,0)
+  cloudDrift = v(0,0,0)
   ticks = 0
   stage = 0
   kills = 0
@@ -260,9 +277,9 @@ proc start(sortie: Mission) =
   victory = false
   paused = false
   assisted = false
-  piloting = false
   padSteering = false
   mouseAim = v(0,0,0)
+  mouseBank = false
   padAxes = v(0,0,0)
   padNotice = 0
   mouseGuard = 0
@@ -287,13 +304,19 @@ proc start(sortie: Mission) =
   for i in 0 ..< Traces: paths[i].count = 0
   nose = v(0,0,-1000000)
   wing = v(1000000,0,0)
-  lean = -485
-  player.bank = lean
-  throttle = 67000
+  cameraLag = 0
+  throttle = 550
+  throttleTrim = 0
   speed = 67000
+  velocity = v(0,0,-speed)
+  rates = v(0,0,0)
+  density = 1000
+  liftMargin = 2000
+  stalled = false
+  impact = 0
   lock = 1
   closest = 1
-  if mission == NightDrift:
+  if mission >= NightDrift:
     lock = Rivals
     closest = Rivals
   for i in 0 ..< Rivals: bursts[i].age = 2000
@@ -316,44 +339,33 @@ proc rebuildAxes() =
   let east = v(cosine(player.yaw)*1000,0,sine(player.yaw)*1000)
   wing = add(scaled(east,cosine(frameRoll)),scaled(crossAxis(east,nose),sine(frameRoll)))
 
-func settle(angle: Angle, limit: 1 .. 500): Angle =
-  # Fast recovery at large angles, easing out over the final few degrees.
-  var step = angle/8
-  if step < 0: step = -step
-  if step >= limit: return approach(angle,0,limit)
-  return approach(angle,0,step+1)
-
 func microStep(a: V, amount: Scalar): V =
   return v(a.x*amount/1000000,a.y*amount/1000000,a.z*amount/1000000)
 
-proc steer(yawStep: Scalar, pitchStep: Scalar) =
+proc steer(yawStep: Scalar, pitchStep: Scalar, rollStep: Scalar) =
   # Rotate about local up and right. Only the final pose needs Euler
   # angles, so changing heading at the top of a loop never flips the view.
   let up = crossAxis(wing,nose)
   let turn = microStep(wing,yawStep)
   let climb = microStep(up,pitchStep)
   nose = unit(add(nose,add(turn,climb)),1000000)
-  wing = unit(crossAxis(nose,up),1000000)
+  let tilted = sub(up,microStep(wing,rollStep))
+  wing = unit(crossAxis(nose,tilted),1000000)
   if length(v(nose.x,0,nose.z)) > 100:
     player.yaw = heading(nose)
   player.pitch = elevation(nose)
   let east = v(cosine(player.yaw)*1000,0,sine(player.yaw)*1000)
   let vertical = crossAxis(east,nose)
   frameRoll = wrap(bound(atan2Milli(dot(wing,vertical),dot(wing,east))))
-  # Ease residual tilt away during ordinary upright turns. Preserve
-  # inverted flight and avoid any levelling near the poles.
-  if frameRoll > -1400 and frameRoll < 1400 and player.pitch > -1170 and player.pitch < 1170:
-    frameRoll = approach(frameRoll,0,11)
-    wing = add(scaled(east,cosine(frameRoll)),scaled(vertical,sine(frameRoll)))
 
 proc cockpit(): Fighter =
   var f = player
-  f.bank = wrap(frameRoll+lean/5)
+  f.bank = wrap(frameRoll-cameraLag)
   return f
 
 proc chaseDistance(): Scalar =
   let size = viewportSize()
-  var distance = 26700+(speed-67000)/12
+  var distance = 26700+(speed-67000)/21
   if size.x > 0 and size.x <= 32000 and size.y > size.x and size.y <= 32000:
     distance = bound(distance*size.y/size.x)
     if distance > 55000: distance = 55000
@@ -366,7 +378,7 @@ proc chaseEye(): V =
   return sub(socket(cockpit(),0,bound(height),distance),scaled(rollOffset,350))
 
 proc sightOffset(): V =
-  if padSteering: return padAxes
+  if padSteering: return v(0,0,0)
   return mouseAim
 
 proc sightPoint(): V =
@@ -395,7 +407,7 @@ proc barrelRoll(): V =
       axis.bank = frameRoll
       axis.p = v(0,0,0)
       rollOffset = socket(axis,rollSide*6*(1000-cosine(phase)),6*sine(phase),0)
-  player.bank = wrap(frameRoll+lean+spin)
+  player.bank = wrap(frameRoll+spin)
   return sub(rollOffset,last)
 
 func mouseMotion(aim: V): V =
@@ -405,63 +417,201 @@ func mouseMotion(aim: V): V =
     return unit(aim,bound((radius-160)*(radius+300)/1092))
   return v(0,0,0)
 
-proc fly(rudder: Axis, climb: Stick, power: Axis, slow: bool) =
-  let setting = throttle+power*400/1000
-  if setting > 92000: throttle = 92000
-  elif setting < 36200: throttle = 36200
+# First-order response with an exact stop at zero. Keep fractional turns
+# in microradians so light stick pressure still gives a smooth roll.
+func ease(a: Scalar, target: Scalar, frames: 1 .. 500): Scalar =
+  let gap = target-a
+  if gap > 0: return bound(a+(gap+frames-1)/frames)
+  if gap < 0: return bound(a+(gap-frames+1)/frames)
+  return target
+
+func magnitude(n: Scalar): Scalar =
+  if n < 0: return -n
+  return n
+
+func curve(axis: Scalar): Scalar =
+  return bound(axis*(550+45*magnitude(axis)/100)/1000)
+
+proc engine(power: Axis, slow: bool) =
+  # Carry sub-percent movements so light pressure trims the throttle.
+  let adjustment = throttleTrim+power*3
+  let setting = throttle+adjustment/1000
+  throttleTrim = adjustment%1000
+  if setting > 1000:
+    throttle = 1000
+    throttleTrim = 0
+  elif setting < 0:
+    throttle = 0
+    throttleTrim = 0
   else: throttle = setting
-  var goal: 36200 .. 120000 = throttle
-  if boost: goal = 120000
-  if slow: goal = 36200
-  if speed+700 < goal: speed = speed+700
-  elif speed-700 > goal: speed = speed-700
-  else: speed = goal
-  var bank: Angle = 0
+
+  # A compressed atmosphere for the archipelago. Dynamic pressure falls
+  # with density and with the square of airspeed. There is no altitude clamp.
+  let h = player.p.y/1000
+  density = 1000
+  if h > 400: density = (13200-h)*1000/(12800+(h-400)/3)
+  var target: Scalar = 12000+throttle*100
+  if boost: target = 165000
+  if slow: target = 10000
+  target = target*(720+280*density/1000)/1000
+  var acceleration = (target-speed)/240
+  if boost and not slow: acceleration = (target-speed)/170
+  if slow: acceleration = (target-speed)/115
+  # Gravity trades speed for altitude. A hard pull also costs energy.
+  let next = speed+acceleration-nose.y*98/1000000-magnitude(rates.y)/260
+  if next < 0: speed = 0
+  elif next > 200000: speed = 200000
+  else: speed = next
+  let pressure = density*speed*speed/(35000*35000)
+  var load = 1000
+  if rates.y > 0: load = 1000+rates.y/24
+  if rates.y < 0: load = 1000-rates.y/24
+  let margin = pressure*1000/load
+  if margin > 2000: liftMargin = 2000
+  else: liftMargin = margin
+  # Hysteresis keeps the controls from chattering at the stall boundary.
+  if liftMargin < 1000:
+    stalled = true
+    assisted = false
+  elif liftMargin > 1240: stalled = false
+
+proc controls(rudder: Axis, climb: Stick, aileron: Stick) =
+  var pitch = curve(padAxes.y)
+  var roll = curve(padAxes.x)
+  var yaw = curve(rudder)
+  if padSteering: mouseBank = false
+  else:
+    # Preserve the mouse's fine gun aiming zone. Beyond it the virtual
+    # stick requests a bank angle, with a little rudder to follow the sight.
+    let motion = mouseMotion(mouseAim)
+    pitch = motion.y
+    roll = 0
+    if motion.x != 0: mouseBank = true
+    if mouseBank:
+      let error = wrap(bound(frameRoll+motion.x))
+      roll = bound(error*2)
+      if roll > 1000: roll = 1000
+      if roll < -1000: roll = -1000
+      yaw = bound(yaw+motion.x*3/4)
+      if motion.x == 0 and magnitude(error) < 8 and magnitude(rates.z) < 180:
+        mouseBank = false
+  if climb != 0: pitch = climb*1000
+  if aileron != 0:
+    mouseBank = false
+    roll = aileron*1000
+  var authority = 1000
+  if liftMargin < 1600: authority = 400+liftMargin*3/8
+  if stalled: authority = 190
+  # Local pitch, roll and rudder. The controls spring to zero rate while
+  # the airframe keeps its attitude. Gravity bends a banked flight path.
+  let up = crossAxis(wing,nose)
+  let gravity = 98100000/(speed+18000)
+  var yawGoal = yaw*28*authority/10000-wing.y*gravity/1000000
+  var pitchGoal = pitch*64*authority/10000
+  let rollGoal = -roll*18*authority/1000
+  if stalled:
+    pitchGoal = pitchGoal-up.y*6400/1000000
+    yawGoal = yawGoal-wing.y*3400/1000000
+    if nose.y > 910000:
+      if up.y < 0: pitchGoal = pitchGoal+3600
+      else: pitchGoal = pitchGoal-3600
+  else:
+    # Trim out part of the sink in shallow banks. Pull to tighten a turn.
+    pitchGoal = pitchGoal+wing.y*wing.y/1000000*gravity*65/100000000
+  var yawTime = 21
+  var pitchTime = 18
+  var rollTimeConstant = 15
+  if yaw == 0: yawTime = 12
+  if pitch == 0: pitchTime = 12
+  if roll == 0: rollTimeConstant = 9
+  rates.x = ease(rates.x,bound(yawGoal),yawTime)
+  rates.y = ease(rates.y,bound(pitchGoal),pitchTime)
+  rates.z = ease(rates.z,bound(rollGoal),rollTimeConstant)
+  steer(rates.x,rates.y,rates.z)
+  cameraLag = wrap(ease(cameraLag,bound(rates.z/70),14))
+
+# Transform the contact point into the same scaled and rotated model used
+# by the scene. Approximate the nine-sided rock rings by nested ellipses.
+func hitsLand(p: V, i: Isle, dx: Scalar, dz: Scalar): bool =
+  let scale = landScale(i)
+  let a = landRotation(i)
+  let x = ((dx+p.x)*cosine(a)-(dz+p.z)*sine(a))/scale
+  let z = ((dx+p.x)*sine(a)+(dz+p.z)*cosine(a))/scale
+  let y = p.y*1000/scale
+  if i%3 == 0 and y <= 82410 and x*x+z*z <= 4200*4200: return true
+  for j in 0 ..< Hills:
+    let hill = hillShape(j)
+    let level = y/hill.height
+    if level <= 1110:
+      let u = x-hill.x*1000
+      let w = (z-hill.z*1000)*100/76
+      var width = 1000-level*260/420
+      if level > 420: width = 740-(level-420)*250/460
+      if level > 880: width = 490-(level-880)*70/120
+      if level > 1000: width = 420-(level-1000)*420/110
+      let r = hill.radius*width
+      if u*u+w*w <= r*r: return true
+  return false
+
+proc contact(): 0 .. 2 =
+  if player.p.y > 94000: return 0
+  let noseTip = socket(player,0,0,-9400)
+  let left = socket(player,-8360,-360,4200)
+  let right = socket(player,8360,-360,4200)
+  let belly = add(player.p,v(0,-920,0))
+  let tail = socket(player,0,0,5100)
+  let practice = mission == FreeFlight
+  for i in 0 ..< Isles:
+    let x = wrapped(bound(drift.x-landX(i,practice)))
+    if x >= -170000 and x <= 170000:
+      let z = wrapped(bound(drift.z-landZ(i,practice)))
+      if z >= -170000 and z <= 170000:
+        if hitsLand(belly,i,x,z) or hitsLand(noseTip,i,x,z) or
+           hitsLand(left,i,x,z) or hitsLand(right,i,x,z) or hitsLand(tail,i,x,z): return 2
+  if belly.y <= 0 or noseTip.y <= 0 or left.y <= 0 or right.y <= 0 or tail.y <= 0: return 1
+  return 0
+
+proc fly(rudder: Axis, climb: Stick, aileron: Stick, power: Axis, slow: bool) =
+  engine(power,slow)
   if assisted and closest < Rivals:
     let rel = sub(squad[closest].p,player.p)
     let a = approach(player.yaw,heading(rel),14)
-    bank = wrap(-wrap(a-player.yaw)*66)
+    cameraLag = approach(cameraLag,wrap(wrap(a-player.yaw)*12),12)
     player.yaw = a
     var pitch = approach(0,elevation(rel),500)
     if player.p.y < 83000 and pitch < 0: pitch = approach(0,pitch,190)
     if player.p.y < 73500 and pitch < 0: pitch = 0
     player.pitch = approach(player.pitch,pitch,18)
     frameRoll = 0
+    rates = v(0,0,0)
     rebuildAxes()
   else:
-    # Stick travel commands angular velocity directly, including zero.
-    var motion = padAxes
-    if not padSteering: motion = mouseMotion(mouseAim)
-    let rate = 22-speed/15000
-    var lift = motion.y*18
-    if climb != 0: lift = climb*18000
-    if padSteering and motion.x == 0 and lift == 0 and rudder == 0:
-      # The sprung stick returns the jet to straight, level flight along
-      # its new heading. Keep the camera and local steering axes in sync.
-      player.pitch = settle(player.pitch,22)
-      frameRoll = settle(frameRoll,40)
-      rebuildAxes()
-    else:
-      steer(bound(motion.x*rate+rudder*9800/1000),bound(lift))
-    bank = wrap(bound(-motion.x*11/10-rudder*210/1000))
-    if not piloting and ticks < 1040 and stage == 1 and kills == 0:
-      bank = wrap(-485+ticks*485/1040)
-    # Terrain recovery only near the islands. Leave enough clearance
-    # for a boosted pull-out from a vertical dive.
-    let pullout = (1000-cosine(player.pitch))*speed/3000
-    if (player.pitch < 0 and player.p.y < 72000+pullout) or
-       (player.pitch > 0 and player.p.y > 9000000-pullout):
-      player.pitch = approach(player.pitch,0,46)
-      nose = scaled(forward(player.yaw,player.pitch),1000000)
-  if padSteering and bank == 0: lean = approach(lean,0,55)
-  else: lean = approach(lean,bank,35)
+    controls(rudder,climb,aileron)
+
+  # Inertia lets the nose lead the actual flight path. Lost lift adds a
+  # downward component even with the nose high during a stall.
   let dodge = barrelRoll()
-  player.delta = add(scaled(forward(player.yaw,player.pitch),speed/100),dodge)
+  let goal = microStep(nose,speed)
+  var sink = 0
+  if stalled: sink = 18500
+  velocity.x = ease(velocity.x,goal.x,23)
+  velocity.z = ease(velocity.z,goal.z,23)
+  velocity.y = ease(velocity.y,bound(goal.y-sink),23)
+  if assisted: velocity = goal
+  player.delta = add(v(velocity.x/100,velocity.y/100,velocity.z/100),dodge)
   player.p.y = bound(player.p.y+player.delta.y)
   drift.x = wrapped(bound(drift.x+player.delta.x))
   drift.z = wrapped(bound(drift.z+player.delta.z))
+  cloudDrift.x = wrapped(bound(cloudDrift.x+player.delta.x/10))
+  cloudDrift.z = wrapped(bound(cloudDrift.z+player.delta.z/10))
   player.flash = decay(player.flash)
   kick = decay(kick)
+  impact = contact()
+  if impact != 0:
+    player.hp = 0
+    player.flash = 410
+    bursts[0] = Blast(player.p,140)
+    boost = false
 
 proc launch(slot: Slot, origin: V, yaw: Angle, pitch: Angle, life: Timer, seek: Id) =
   ammo[slot] = Shot(origin,yaw,pitch,life,seek)
@@ -665,10 +815,6 @@ proc readMouse(mouse: V, viewport: V, active: bool, reset: bool) =
     if shooting: discard captureMouse()
   if length(mouseAim) > 1000: mouseAim = unit(mouseAim,1000)
 
-func magnitude(n: Scalar): Scalar =
-  if n < 0: return -n
-  return n
-
 proc mouseTakeover(mouse: V, viewport: V, active: bool): bool =
   # Count deliberate travel in a short burst. One cursor warp, capture
   # transition, window resize or slow drift cannot steal the controls.
@@ -731,7 +877,6 @@ proc readStick(slot: int, resetMouse: bool) =
       readMouse(mouse,viewport,active,resetMouse or buttonPressed(KeyM))
     if deflected or mouseAim.x != 0 or mouseAim.y != 0:
       assisted = false
-      piloting = true
   pointer = mouse
   windowSize = viewport
   captured = active
@@ -745,10 +890,11 @@ proc advance(dt: 0 .. 1000, slot: int) =
   var turn = analog(gamepadAxis(slot,GamepadRStickX))
   var power = -analog(gamepadAxis(slot,GamepadRStickY))
   var climb: Stick = 0
+  var aileron: Stick = 0
   # Desktop layouts can mirror the sticks onto arrow keys.
   if not padSteering:
-    if buttonDown(KeyLeft): turn = -1000
-    if buttonDown(KeyRight): turn = 1000
+    if buttonDown(KeyLeft): aileron = -1
+    if buttonDown(KeyRight): aileron = 1
     if buttonDown(KeyUp): climb = 1
     if buttonDown(KeyDown): climb = -1
   if buttonDown(KeyA) or gamepadDown(slot,GamepadLeft): turn = -1000
@@ -764,16 +910,15 @@ proc advance(dt: 0 .. 1000, slot: int) =
     if buttonPressed(KeyE) or gamepadPressed(slot,GamepadR1): rollSide = 1
   if not gamepadDown(slot,GamepadA) or gamepadPressed(slot,GamepadA): launchButtonHeld = false
   boost = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift) or (gamepadDown(slot,GamepadA) and not launchButtonHeld)
-  let brake = buttonDown(KeyZ) or gamepadDown(slot,GamepadB)
+  let brake = not boost and (buttonDown(KeyZ) or gamepadDown(slot,GamepadB))
   # Keep a held retry click out of the Gatling trigger until the next click.
   if not buttonDown(MouseLeft) or buttonPressed(MouseLeft): retryClickHeld = false
   let mouseFire = not padSteering and buttonDown(MouseLeft) and not retryClickHeld
   let mouseRocket = not padSteering and buttonDown(MouseRight)
   let gun = trigger(slot,GamepadRTrigger,GamepadR2) or gamepadDown(slot,GamepadX)
   let rocket = trigger(slot,GamepadLTrigger,GamepadL2) or gamepadDown(slot,GamepadY)
-  if turn != 0 or climb != 0 or rollSide != 0:
+  if turn != 0 or climb != 0 or aileron != 0 or rollSide != 0:
     assisted = false
-    piloting = true
   if gun or gamepadPressed(slot,GamepadX) or buttonPressed(KeySpace) or (not padSteering and buttonPressed(MouseLeft)): gunTap = true
   if rocket or gamepadPressed(slot,GamepadY) or buttonPressed(KeyX) or (not padSteering and buttonPressed(MouseRight)): railTap = true
   let steps = (residual+dt)/10
@@ -783,7 +928,8 @@ proc advance(dt: 0 .. 1000, slot: int) =
       ticks = (ticks+10)%Period
       padNotice = decay(padNotice)
       mouseWindow = decay(mouseWindow)
-      fly(turn,climb,power,brake)
+      fly(turn,climb,aileron,power,brake)
+      if impact != 0: return
       let shift = v(player.delta.x,0,player.delta.z)
       foes(shift)
       projectiles(shift)

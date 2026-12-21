@@ -1,4 +1,5 @@
 import models
+import terrain
 import lettering
 import flight
 import menu
@@ -9,7 +10,6 @@ import windy
 import paddy
 import pixie
 
-const Isles = 40
 const Banks = 56
 
 object Plane =
@@ -75,9 +75,9 @@ proc atmosphere() =
   for i in 0 ..< Isles:
     let n = newMesh(island,paint)
     scene.root.add(n)
-    let scale = 460+(i*379+420)%540
+    let scale = landScale(i)
     n.scale = Vec3(scale,scale,scale)
-    n.rotation = Vec3(0,i*933,0)
+    n.rotation = Vec3(0,landRotation(i),0)
     peaks[i] = n
     if i%3 == 0:
       let tower = newMesh(beacon,paint)
@@ -97,29 +97,18 @@ proc landscape() =
   var wind = ticks*2
   if menuOpen:
     weather = previewMission()
-    if selected != 0: theme = weather-1
+    if selected != 0: theme = lighting(weather)
     time = menuTime
     offset = v(-sine(time/7)*55,0,0)
     wind = sine(time/4)*27
   sky.uniforms.palette = theme
   paint.uniforms.palette = theme
   sky.uniforms.drift = vec2(float64(offset.x)*0.001,float64(offset.z)*0.001)
+  sky.uniforms.cloudDrift = vec2(float64(cloudDrift.x)*0.01,float64(cloudDrift.z)*0.01)
   sky.uniforms.clock = float64(time)*0.001
   for i in 0 ..< Isles:
-    var x = (i*1177313+i*i*3231)%Period-1800000
-    var z = (i*498341+i*i*938)%Period-1800000
-    if i == 0:
-      x = -168000
-      z = -255000
-    if i == 1:
-      x = 264000
-      z = -331000
-    if i == 2:
-      x = -431000
-      z = -613000
-    if i == 3:
-      x = 227000
-      z = -704000
+    let x = landX(i,weather == FreeFlight)
+    let z = landZ(i,weather == FreeFlight)
     peaks[i].position = Vec3(wrapped(bound(x-offset.x)),0,wrapped(bound(z-offset.z)))
   for i in 0 ..< Banks:
     var x = (i*493897+i*i*2363)%Period-1800000
@@ -151,6 +140,10 @@ proc landscape() =
         z = -506000-(i/2)*381000
         h = 165000+i*31000
         shape = Vec3(1310,5120,1500)
+    elif weather == FreeFlight:
+      h = 680000+(i*35641)%480000
+      if i%4 == 0: h = 214000
+      shape = Vec3(scale*5/4,scale,scale)
     elif weather == NightDrift:
       # Thin moonlit streamers sit above the water, below the stars.
       h = 182000+(i*35641)%144000
@@ -247,7 +240,7 @@ proc drawEffects() =
         # The exhaust starts along the engine axis. Limit its length so the
         # camera never passes through a ribbon during a tight turn.
         let side = i*2-1
-        let bend = lean*2
+        let bend = cameraLag*5
         m.uniforms.a = metres(socket(player,side*1960,20,11100))
         m.uniforms.b = metres(socket(player,side*1960+bend/3,20,17300))
         m.uniforms.c = metres(socket(player,side*1960+bend,20,22500))
@@ -310,7 +303,7 @@ proc showcase() =
   jet.pitch = wrap(135+sine(t/3)*41/1000)
   jet.bank = wrap(574+cosine(t/3)*120/1000)
   pose(hero,jet)
-  if selected != 0: hero.coat.uniforms.palette = previewMission()-1
+  if selected != 0: hero.coat.uniforms.palette = lighting(previewMission())
   hero.coat.uniforms.power = 0.63
   boom.position = Vec3(0,119000,0)
   boom.rotation = Vec3(0,0,0)
@@ -359,7 +352,7 @@ proc follow() =
     boom.position = mm(player.p)
     camera.position = Vec3(dx,9350+dy,18100)
   camera.rotation = Vec3(tilt,0,0)
-  hero.coat.uniforms.power = float64(speed)*0.000012+float64(sine(ticks*55))*0.00019
+  hero.coat.uniforms.power = float64(speed)*0.000009+float64(sine(ticks*55))*0.00019
 
 proc marker(i: 0 .. Rivals-1): UniformVec4 =
   let f = squad[i]
@@ -397,6 +390,14 @@ proc instruments() =
   finish.uniforms.boost = boost
   finish.uniforms.clock = float64(ticks)*0.001
   finish.uniforms.mission = mission
+  finish.uniforms.flightData = vec4(float64(throttle)*0.1,float64(density)*0.1,
+                                    float64(liftMargin)*0.001,float64(impact))
+  finish.uniforms.stalled = stalled
+  # World up projected onto the aircraft axes, plus climb rate in m/s.
+  let horizontal = float64(cosine(player.pitch))*0.001
+  finish.uniforms.attitude = vec4(horizontal*float64(sine(player.bank))*0.001,
+                                  horizontal*float64(cosine(player.bank))*0.001,
+                                  float64(sine(player.pitch))*0.001,float64(velocity.y)*0.001)
   var row = -1
   var resume = 0
   if menuOpen:
@@ -414,12 +415,12 @@ thread main() =
       let pauseToggle = buttonPressed(KeyP)
       if leaving:
         if selected != 0:
-          palette = mission-1
+          palette = lighting(mission)
           cinematic = false
           hidden = false
       else:
         if pauseToggle and not ended(): paused = not paused
-        if buttonPressed(KeyT) and mission != NightDrift: assisted = not assisted
+        if buttonPressed(KeyT) and mission < NightDrift: assisted = not assisted
         if buttonPressed(KeyH): hidden = not hidden
         if buttonPressed(KeyC): cinematic = not cinematic
         if buttonPressed(KeyG): resolution = (resolution+1)%3

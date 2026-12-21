@@ -91,12 +91,40 @@ shader horizon:
       ocean = ocean+vec3(0.76,0.1,0.51)*streak+vec3(0.14,0.76,1.37)*path*(spark+0.18)
     return mix(ocean,haze(d,palette),smoothstep(330.0,2480.0,dist))
 
-  proc fragment(ray: Vec3, eye: Vec3, drift: Uniform[Vec2], palette: Uniform[int], clock: Uniform[float32], color: var Vec4) =
+  func banks(p: Vec2, count: float32): float32 =
+    let tile = floor(p*count)
+    let f = fract(p*count)
+    let w = f*f*(3.0-2.0*f)
+    let a = hash(mod(tile,count))
+    let b = hash(mod(tile+vec2(1,0),count))
+    let c = hash(mod(tile+vec2(0,1),count))
+    let d = hash(mod(tile+vec2(1,1),count))
+    return mix(mix(a,b,w.x),mix(c,d,w.x),w.y)
+
+  proc fragment(ray: Vec3, eye: Vec3, drift: Uniform[Vec2], cloudDrift: Uniform[Vec2],
+                palette: Uniform[int], clock: Uniform[float32], color: var Vec4) =
     let d = normalize(ray)
     var col = sky(d,palette)
+    let altitude = smoothstep(950.0,10800.0,eye.y)
     if d.y < -0.001:
       let dist = -eye.y/d.y
       col = sea(d,eye.xz+d.xz*dist+drift,dist,clock,palette)
+      # Above the mesh cloud layer, use a distant deck of sunlit banks.
+      if eye.y > 950.0:
+        let q = (eye.xz+d.xz*((950.0-eye.y)/d.y)+cloudDrift-vec2(clock*2.0,0.0))/36000.0
+        let body = banks(q,9.0)*0.46+banks(q,18.0)*0.26
+        let cloud = body+banks(q,37.0)*0.16+banks(q,76.0)*0.08+banks(q,155.0)*0.04
+        let water = mix(vec3(0.026,0.084,0.33),haze(d,palette),0.12+0.25*body)
+        let light = floor(smoothstep(0.51,0.71,cloud)*4.0)*0.25
+        let top = mix(vec3(0.37,0.51,0.82),vec3(0.97,0.99,1.0),light)
+        var far = mix(water,top,step(0.53,cloud))
+        if palette == 2: far = far*vec3(0.51,0.34,0.79)
+        col = mix(col,far,smoothstep(950.0,3200.0,eye.y)*smoothstep(0.04,0.64,-d.y))
+    elif altitude > 0.0:
+      let star = hash(floor(d.xy*236.0+d.z*18.0))
+      let deep = vec3(0.012,0.014,0.09)+vec3(0.13,0.27,0.64)*exp(-6.0*d.y)
+      let space = deep+step(0.9986,star)*vec3(0.83,0.92,1.0)
+      col = mix(col,space,altitude*smoothstep(0.0,0.39,d.y)*smoothstep(0.1,0.23,length(d-sunlight())))
     color = vec4(col,1.0)
 
 shader enamel:
@@ -322,8 +350,13 @@ shader display:
     if p.y < 0.0 or p.y >= 7.0 or p.x < 0.0 or p.x >= 216.0: return false
     return texelFetch(font,ivec2(p.x,line*8.0+p.y),0).a > 0.5
 
+  func percent(p: Vec2): bool =
+    if p.x < 0.0 or p.y < 0.0 or p.x > 5.0 or p.y > 6.0: return false
+    return abs(p.x+floor(p.y*0.8)-5.0) < 0.6 or (p.x < 2.0 and p.y < 2.0) or (p.x > 3.0 and p.y > 4.0)
+
   func readouts(src: Vec3, font: Sampler2D, pixel: Vec2, canvas: Vec2,
-                stats: Vec4, weapon: Vec4, battle: Vec4, demo: bool, boost: bool, mission: int): Vec3 =
+                stats: Vec4, weapon: Vec4, battle: Vec4, demo: bool, boost: bool, mission: int,
+                data: Vec4, stalled: bool, attitude: Vec4): Vec3 =
     let dark = vec3(0.042,0.031,0.132)
     let white = vec3(0.99,0.99,1.0)
     let coral = vec3(1.0,0.17,0.18)
@@ -348,7 +381,7 @@ shader display:
       if label(font,title-vec2(35,0),vec4(28,29,27,18)) or label(font,title-vec2(59,0),vec4(20,14,-1,-1)): col = gold
       if slash > 102.0 and mod(slash,3.0) < 2.0: col = coral
     let wave = p-vec2(18,36)
-    if mission == 3:
+    if mission >= 3:
       if caption(font,wave-vec2(0,1),10.0): col = dark
       if caption(font,wave,10.0): col = white
     else:
@@ -359,8 +392,42 @@ shader display:
     # Score and optional demo annunciator.
     let score = p-vec2(w-89.0,15.0)
     let numeral = vec2(score.x+floor(score.y*0.25),score.y)*0.5
-    if digits(font,numeral-vec2(0.0,1.0),stats.w,6.0): col = dark
-    if digits(font,numeral,stats.w,6.0): col = white
+    if mission < 3:
+      if digits(font,numeral-vec2(0.0,1.0),stats.w,6.0): col = dark
+      if digits(font,numeral,stats.w,6.0): col = white
+    # Relative air density, independent of throttle and true airspeed.
+    let air = p-vec2(w-71.0,(if mission < 3: 51.0 else: 19.0))
+    if air.y >= -4.0 and air.y < 11.0 and air.x+floor(air.y*0.27) >= -5.0 and air.x < 55.0:
+      col = mix(src,dark,0.81)
+      if caption(font,air,20.0): col = white
+      let places = (if data.y < 9.5: 1.0 else: (if data.y < 99.5: 2.0 else: 3.0))
+      if digits(font,air-vec2(41.0-places*6.0,0),data.y,places) or percent(air-vec2(43,0)):
+        col = (if data.y < 25.0: gold else: mint)
+    # The throttle stays where the pilot left it during a boost.
+    let throttle = p-vec2(18.0,h-66.0)
+    let tx = throttle.x+floor(throttle.y*0.27)
+    if throttle.y >= 0.0 and throttle.y < 21.0 and tx >= 4.0 and tx < 102.0:
+      col = mix(src,dark,0.88)
+      let t = throttle-vec2(8,4)
+      if caption(font,t,18.0): col = white
+      if boost and caption(font,t-vec2(24,0),19.0): col = gold
+      let shown = (if data.x < 9.5: 1.0 else: (if data.x < 99.5: 2.0 else: 3.0))
+      if digits(font,t-vec2(79.0-shown*6.0,0),data.x,shown) or percent(t-vec2(81,0)): col = (if boost: gold else: mint)
+      if throttle.y >= 14.0 and throttle.y < 18.0 and tx >= 9.0 and tx < 98.0 and mod(tx-9.0,9.0) < 8.0:
+        col = (if tx-9.0 < data.x*0.89: mint else: vec3(0.24,0.22,0.37))
+        if boost: col = (if tx-9.0 < data.x*0.89: gold else: vec3(0.78,0.28,0.057))
+    if (data.z < 1.34 or stalled) and stats.z > 0.0:
+      let warn = p-vec2(floor(w*0.5),66.0)
+      if abs(warn.x+floor(warn.y*0.26)) < 56.0 and abs(warn.y) < 11.0:
+        col = (if stalled: coral else: gold)
+        if stalled:
+          if caption(font,(warn+vec2(29,7))*0.5,22.0): col = white
+        elif caption(font,(warn+vec2(47,7))*0.5,21.0): col = dark
+      if stalled and warn.y >= 12.0 and warn.y < 26.0 and abs(warn.x) < 71.0:
+        col = mix(col,dark,0.91)
+        if data.y < 25.0:
+          if caption(font,warn+vec2(62,-15),26.0): col = white
+        elif caption(font,warn+vec2(65,-15),23.0): col = white
     if demo and label(font,score-vec2(46,21),vec4(13,14,22,24)): col = gold
     # Side tapes with boxed speed and altitude.
     let left = p.x < w*0.5
@@ -373,12 +440,41 @@ shader display:
       if y >= -17.0 and y < 9.0:
         col = mix(src,dark,0.72)
         let m = vec2((if left: x-18.0 else: 53.0-x),y)
-        if value >= 999.5:
+        if value >= 9999.5:
+          if digits(font,vec2(m.x-2.0,y+3.0)/1.09,value,5.0): col = white
+        elif value >= 999.5:
           if digits(font,vec2(m.x-4.0,y+3.0)/1.24,value,4.0): col = white
         elif digits(font,vec2(m.x-5.0,y+3.0)/1.5,value,3.0): col = white
         if left and label(font,m-vec2(8,-13),vec4(28,25,13,-1)): col = (if boost: gold else: mint)
         if not left and label(font,m-vec2(8,-13),vec4(10,21,29,-1)): col = mint
       if x > 50.0 and abs(y) < 54.0-x: col = white
+    # A signed climb rate under ALT shows the lag between attitude and motion.
+    if not left and x >= 18.0 and x < 49.0 and y >= 11.0 and y < 24.0:
+      col = mix(src,dark,0.79)
+      let rate = vec2(45.0-x,y-14.0)
+      let signMark = abs(rate-vec2(2,3))
+      if digits(font,rate-vec2(7,0),abs(attitude.w),3.0) or
+         (abs(attitude.w) >= 0.5 and signMark.y == 0.0 and signMark.x <= 2.0) or
+         (attitude.w >= 0.5 and signMark.x == 0.0 and signMark.y <= 2.0):
+        col = (if attitude.w < -0.5: gold else: mint)
+    # Keep a horizon visible even in cloud or at the top of a loop.
+    let dial = p-vec2(floor(w*0.5),h-37.0)
+    let ring = length(dial)
+    if w >= 302.0 and ring < 23.0:
+      col = dark
+      let side = abs(dial.x)
+      if ring < 19.0:
+        let normal = vec2(attitude.x,-attitude.y)
+        let line = dot(normal,dial)+attitude.z*31.0
+        let across = abs(dot(vec2(normal.y,-normal.x),dial))
+        col = (if line >= 0.0: vec3(0.067,0.424,0.79) else: vec3(0.48,0.176,0.23))
+        if abs(line) < 0.7: col = white
+        if abs(abs(line)-8.0) < 0.55 and across < 5.0: col = white
+        if side < 14.0 and side >= 5.0 and abs(dial.y) < 2.0: col = dark
+        if side < 13.0 and side >= 6.0 and dial.y == 0.0: col = gold
+        if ring < 3.0: col = (if ring < 1.6: gold else: dark)
+      elif abs(ring-20.0) < 0.55: col = mint
+      if dial.y < -16.0 and side < -dial.y-16.0: col = gold
     # Slanted hull segments and four individually charging launch rails.
     let bot = p-vec2(18.0,h-42.0)
     let bx = bot.x+floor(bot.y*0.27)
@@ -449,16 +545,16 @@ shader display:
     if p.x < 250.0 and p.y < 139.0:
       col = logotype(col,font,p-vec2(0,(if resume: 23.0 else: 38.0)))
     if p.x > -32.0 and p.x < 236.0:
-      let heading = p-vec2(1,157)
+      let heading = p-vec2(1,143)
       if heading.y >= 2.0 and heading.y < 4.0 and heading.x >= 90.0 and heading.x < 214.0:
         col = mix(col,pale,0.66)
       if caption(font,heading-vec2(0,1),4.0): col = ink
       if caption(font,heading,4.0): col = pale
-      for i in 0 ..< 4:
+      for i in 0 ..< 5:
         let row = float32(i)
         let isBack = i == 0
-        let h = (if isBack: 29.0 else: 41.0)
-        let y = p.y-(if isBack: 117.0 else: 172.0+(row-1.0)*47.0)
+        let h = (if isBack: 26.0 else: 38.0)
+        let y = p.y-(if isBack: 111.0 else: 155.0+(row-1.0)*43.0)
         let x = p.x+floor(y*0.25)
         let hot = row == state.x
         let dy = abs(y-floor(h*0.5))
@@ -476,16 +572,16 @@ shader display:
               if abs(x+dy-195.0) < 2.0 and dy < 7.0: col = mainInk
               if isBack:
                 if x > 14.0 and x < 27.0-dy*1.5: col = mainInk
-                if caption(font,vec2(x-37.0,y-7.0)*0.5,3.0): col = mainInk
-                if mission != 3:
+                if caption(font,vec2(x-37.0,y-6.0)*0.5,3.0): col = mainInk
+                if mission < 3:
                   if caption(font,vec2(x-140.0,y-11.0),14.0) or digits(font,vec2(x-169.0,y-11.0),wave,2.0): col = detail
               else:
                 if x < 35.0 and x >= 4.0: col = mix(col,ink,(if hot: 0.16 else: 0.63))
-                if digits(font,vec2(x-10.0,y-15.0)/1.5,row,2.0): col = detail
-                if caption(font,vec2(x-44.0,y-6.0)*0.5,row+4.0): col = mainInk
-                if caption(font,vec2(x-44.0,y-26.0),row+7.0): col = detail
+                if digits(font,vec2(x-10.0,y-13.0)/1.5,row,2.0): col = detail
+                if caption(font,vec2(x-44.0,y-5.0)*0.5,(if i == 4: 10.0 else: row+4.0)): col = mainInk
+                if caption(font,vec2(x-44.0,y-24.0),(if i == 4: 17.0 else: row+7.0)): col = detail
           if hot and x < -5.0 and x > -17.0+floor(sin(state.z*5.0)*2.0) and dy*1.4 < -x-4.0: col = gold
-      let hint = p-vec2(0,326)
+      let hint = p-vec2(0,336)
       if hint.y >= 0.0 and hint.y < 7.0:
         if abs(hint.x-4.0) <= hint.y*0.69 or abs(hint.x-16.0) <= (6.0-hint.y)*0.69: col = gold
       if caption(font,hint-vec2(26,0),11.0): col = pale
@@ -508,6 +604,7 @@ shader display:
                 engineL: Uniform[Vec3], engineR: Uniform[Vec3], muzzle: Uniform[Vec3],
                 status: Uniform[int], demo: Uniform[bool], hud: Uniform[bool], hasPad: Uniform[bool],
                 inputMode: Uniform[int], boost: Uniform[bool], clock: Uniform[float32],
+                flightData: Uniform[Vec4], stalled: Uniform[bool], attitude: Uniform[Vec4],
                 menuState: Uniform[Vec4], mission: Uniform[int], color: var Vec4) =
     let size = vec2(textureSize(sceneColor,0))
     var col = texelFetch(sceneColor,ivec2(st*size),0).rgb
@@ -573,7 +670,7 @@ shader display:
         col = mix(col,dark,0.87)
       if (r > 12.0 and r < 22.0 and crosshair < 0.72) or (ring < 0.75 and crosshair < 7.0): col = white
       if r < 1.35: col = ink
-      col = readouts(col,atlas,pixel,canvas,stats,weapon,battle,demo,boost,mission)
+      col = readouts(col,atlas,pixel,canvas,stats,weapon,battle,demo,boost,mission,flightData,stalled,attitude)
       # Identify the active steering device beside the wave counter.
       if inputMode != 0 and not demo:
         let pad = floor(pixel)-vec2(18,50)
@@ -601,6 +698,9 @@ shader display:
         if status == 1:
           if label(atlas,word-vec2(9,0),vec4(25,10,30,28)) or label(atlas,word-vec2(33,0),vec4(14,13,-1,-1)): col = white
           if not hasPad and (label(atlas,p+vec2(18,-6),vec4(25,-1,25,21)) or label(atlas,p-vec2(6,6),vec4(10,34,-1,-1))): col = amber
+        elif status == 2 and flightData.w > 0.0:
+          let width = (if flightData.w == 1.0: 59.0 else: 65.0)
+          if caption(atlas,(q+vec2(width,13))*0.5,23.0+flightData.w): col = white
         elif status == 2:
           if label(atlas,word,vec4(28,17,24,29)) or label(atlas,end,vec4(13,24,32,23)): col = white
         elif status == 3:

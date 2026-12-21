@@ -7,9 +7,13 @@ shader boulevard:
     # The longer portrait lens frames a smaller, more defocused patch of street.
     let portrait = 1.0 - smoothstep(1.49, 2.09, time)
     let dolly = smoothstep(1.766, 2.6, time)
-    let zoom = mix(0.81 + 0.14 * dolly, 0.62 + time * 0.11, portrait)
+    let travel = smoothstep(4.0, 5.55, time)
+    let returnPan = smoothstep(6.75, 7.85, time)
+    let flip = smoothstep(6.4, 6.88, time) - smoothstep(7.07, 7.6, time)
+    let zoom = mix(0.81 + 0.14 * dolly, 0.62 + time * 0.11, portrait) - 0.09 * travel
     let crop = vec2(min(1.0, aspect * 0.5625), min(1.0, 1.77778 / aspect))
-    let uv = (p * vec2(0.5, -0.5)) * crop * zoom + vec2(0.49 + 0.008 * time, 0.52)
+    let x = 0.49 + 0.008 * min(time, 4.0) + 0.039 * travel - 0.034 * returnPan
+    let uv = (p * vec2(0.5, -0.5)) * crop * zoom + vec2(x, 0.52 - 0.038 * flip)
     let noise = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.005837))))
     let radius = vec2(0.5625, 1.0) * (0.005 + 0.014 * portrait)
     var street = vec3(0.0)

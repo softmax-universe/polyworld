@@ -15,7 +15,7 @@ var draw: Clip
 var street: ShaderMaterial[BoulevardUniforms]
 var flash: Image
 var spark: Image
-var elapsed: 0 .. 4000
+var elapsed: 0 .. 8400
 
 proc backdrop(): Node =
   let triangle = newBufferGeometry(3, 0)
@@ -26,7 +26,7 @@ proc backdrop(): Node =
   street.uniforms.crossing = loadTexture(Crossing)
   return newMesh(triangle, street)
 
-func ease(t: 0 .. 4000, start: 0 .. 4000, duration: 1 .. 4000): 0 .. 1000 =
+func ease(t: 0 .. 8400, start: 0 .. 8400, duration: 1 .. 8400): 0 .. 1000 =
   if t <= start: return 0
   if t >= start + duration: return 1000
   let u = (t - start) * 1000 / duration
@@ -37,7 +37,7 @@ func ease(t: 0 .. 4000, start: 0 .. 4000, duration: 1 .. 4000): 0 .. 1000 =
   if amount > 1000: return 1000
   return amount
 
-proc frameShot(t: 0 .. 4000) =
+proc frameShot(t: 0 .. 8400) =
   let wide = ease(t, 1490, 600)
   let turn = ease(t, 2340, 800)
   let pan = ease(t, 3260, 620)
@@ -45,7 +45,21 @@ proc frameShot(t: 0 .. 4000) =
   let x = 9 - pull / 62 - wide * 105 / 1000 + turn * 195 / 1000 - pan * 1090 / 1000
   let y = 1516 + pull / 90 - t / 50 - wide * 93 / 1000 - turn * 480 / 1000 - pan * 190 / 1000
   let z = 397 + pull * 31 / 100 + t / 12 + wide * (1830 + t / 4) / 1000 + turn * 1290 / 1000 - pan * 740 / 1000
-  camera.position = Vec3(x, y, z)
+  if t <= 4000:
+    camera.position = Vec3(x, y, z)
+  else:
+    # Truck with the cartwheel, leave space for the kick and rise with the tuck.
+    let wheel = ease(t, 4000, 1440)
+    let kick = ease(t, 5200, 1060)
+    let tuck = ease(t, 6750, 1050)
+    let air = ease(t, 6360, 400) - ease(t, 7070, 510)
+    let overhead = ease(t, 7510, 330) - ease(t, 7930, 360)
+    let lift = ease(t, 4000, 500)
+    let land = ease(t, 7600, 730)
+    let cx = -1005 + wheel * 2680 / 1000 + kick * 610 / 1000 - tuck * 990 / 1000 + land * 160 / 1000
+    let cy = 683 + lift * 340 / 1000 - kick * 136 / 1000 + air * 490 / 1000 + overhead * 280 / 1000 - land * 76 / 1000
+    let cz = 4394 + lift * 1240 / 1000 - wheel * 320 / 1000 + kick * 110 / 1000 + air * 1460 / 1000 + overhead * 1310 / 1000 - land * 790 / 1000
+    camera.position = Vec3(cx, cy, cz)
 
   # Preserve the tip of the sword when the desktop narrows the window.
   let size = viewportSize()
@@ -58,7 +72,7 @@ proc frameShot(t: 0 .. 4000) =
         if p.z > 0 and p.z <= 10000:
           camera.position = Vec3(p.x, p.y, p.z + p.z * extra / 1000 * wide / 1000)
 
-proc glint(t: 0 .. 4000) =
+proc glint(t: 0 .. 8400) =
   let size = viewportSize()
   if t < 1766:
     for i in 0 ..< 17:
@@ -98,7 +112,7 @@ thread main() =
     glint(t)
     let dt = dtMilli
     if dt > 0:
-      if dt >= 4000 - t:
-        elapsed = 4000
+      if dt >= 8400 - t:
+        elapsed = 8400
       else:
         elapsed = t + dt

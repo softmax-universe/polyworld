@@ -43,7 +43,7 @@ proc checkCut(root, sword, trail, chest, rightFoot, leftFoot: Node) =
   var previous, previousStep, earlier: Vec3
   var facing, plantedRight, plantedLeft: Vec3
   var yaw = 0'f
-  for frame in 150 .. 240:
+  for frame in 150 .. 504:
     let ms = frame * 1000 div 60
     root.animTime = ms.float32 / 1000
     root.updateAnimation(0)
@@ -60,27 +60,33 @@ proc checkCut(root, sword, trail, chest, rightFoot, leftFoot: Node) =
         let joint = joints[mesh.jointIds[i][k]]
         point += (joint * mesh.points[i]) * mesh.jointWeights[i][k]
       trail.mat * point
-    # Accumulate signed rotation through the turn, including the wrap at pi.
-    let next = normalize(vec3(chest.mat[2, 0], 0, chest.mat[2, 2]))
-    if frame > 150:
-      let delta = arctan2(cross(facing, next).y, dot(facing, next))
-      doAssert abs(delta) < 0.4
-      yaw += delta
-    facing = next
-    if ms == 3700:
+    # Only measure yaw in the upright spin. Forward is vertical mid-flip.
+    if ms <= 4000:
+      let next = normalize(vec3(chest.mat[2, 0], 0, chest.mat[2, 2]))
+      if frame > 150:
+        let delta = arctan2(cross(facing, next).y, dot(facing, next))
+        doAssert abs(delta) < 0.4
+        yaw += delta
+      facing = next
+    else:
+      doAssert tip.y > 0.05
+      doAssert min(rightFoot.mat.pos.y, leftFoot.mat.pos.y) > 0.04
+    if ms in [3700, 8000]:
       plantedRight = rightFoot.mat.pos
       plantedLeft = leftFoot.mat.pos
-    if ms > 3700:
+    if ms in 3701 .. 4000 or ms > 8000:
       doAssert length(rightFoot.mat.pos - plantedRight) < 0.002
       doAssert length(leftFoot.mat.pos - plantedLeft) < 0.002
-    if ms in 3450 .. 3800:
+    let shining = ms in 3430 .. 3810 or ms in 4530 .. 5020 or
+      ms in 5530 .. 5910 or ms in 6620 .. 7380 or ms in 7850 .. 8260
+    if shining:
       doAssert length(crest(0) - tip) < 0.006
     if ms == 3500: earlier = tip
     if ms == 3600:
       # A tenth of a second of actual blade travel, including wrist roll.
       doAssert length(crest(20) - earlier) < 0.002
       doAssert length(crest(20) - tip) > 1
-    if ms < 3430 or ms >= 3810:
+    if not shining:
       doAssert length(crest(0) - crest(ridge.high)) < 0.001
     # Catch single-frame jumps and sudden reversals at 60 Hz.
     if frame > 150: doAssert length(step) < 0.50
@@ -95,13 +101,20 @@ proc checkTake(vm: NiftyVm) =
   let root = vm.assets[0].file.root
   doAssert root.animations.len == 1
   doAssert root.animations[0].name == "Draw"
-  doAssert root.animations[0].duration == 4
-  var face, hand, sword, chest, trail: Node
+  doAssert root.animations[0].duration == 8.4'f
+  # A one-sample twist of the free wrist is easy to miss at display rate.
+  for channel in root.animations[0].channels:
+    if channel.path != AnimRotation: continue
+    for i in 1 ..< channel.times.len:
+      if channel.times[i] > 4:
+        doAssert abs(dot(channel.valuesQuat[i-1], channel.valuesQuat[i])) > 0.98
+  var face, hand, palm, sword, chest, trail: Node
   var rightHip, rightKnee, rightFoot, leftHip, leftKnee, leftFoot: Node
   for n in root.walkNodes:
     case n.name
     of "Face": face = n
     of "J_Bip_R_Hand": hand = n
+    of "J_Bip_L_Hand": palm = n
     of "J_Bip_C_UpperChest": chest = n
     of "J_Bip_R_UpperLeg": rightHip = n
     of "J_Bip_R_LowerLeg": rightKnee = n
@@ -114,7 +127,7 @@ proc checkTake(vm: NiftyVm) =
     else: discard
   doAssert face != nil and chest != nil and hand != nil and sword != nil
   doAssert sword in hand.nodes and trail != nil
-  for joint in [rightHip, rightKnee, rightFoot, leftHip, leftKnee, leftFoot]:
+  for joint in [palm, rightHip, rightKnee, rightFoot, leftHip, leftKnee, leftFoot]:
     doAssert joint != nil
   let
     blink = face.mesh.targetNames.find("EYE_Close")
@@ -123,7 +136,8 @@ proc checkTake(vm: NiftyVm) =
   root.activeClips = @[0]
   vm.graphics.viewport = ivec2(1280, 720)
   let marks = [0, 300, 400, 1000, 1490, 1600, 1700, 1750, 1766, 1800,
-               1850, 1900, 2000, 2030, 2090, 2380, 2950, 3032, 3033, 3340, 3500, 3600, 3700, 3733, 3800, 3850, 3900, 3940, 4000, 5000]
+               1850, 1900, 2000, 2030, 2090, 2380, 2950, 3032, 3033, 3340, 3500, 3600, 3700, 3733, 3800, 3850, 3900, 3940, 4000,
+               4700, 4800, 4950, 5550, 5900, 6420, 6900, 7100, 7450, 7900, 8100, 8400, 9400]
   var previousZ: float32
   for i, t in marks:
     let dt = if i < marks.high: marks[i+1] - t else: 16
@@ -131,12 +145,12 @@ proc checkTake(vm: NiftyVm) =
     doAssert vm.scene.commands.len == 2 and vm.uiWindows.len == 0
     let actor = vm.scene.commands[1]
     doAssert actor.kind == DrawCharacterCmd
-    doAssert abs(actor.charAnimTime - min(t, 4000).float32 / 1000) < 0.0001
+    doAssert abs(actor.charAnimTime - min(t, 8400).float32 / 1000) < 0.0001
     root.animTime = actor.charAnimTime
     root.updateAnimation(0)
     root.updateTransforms()
     let blade = (sword.mat * vec3(0, 1, 0)) - sword.mat.pos
-    if t >= 3700:
+    if t in 3700 .. 4000:
       # The lead knee flexes into the lunge while both boots stay grounded.
       doAssert rightFoot.mat.pos.x < rightHip.mat.pos.x - 0.2
       doAssert rightFoot.mat.pos.y < rightKnee.mat.pos.y
@@ -172,11 +186,22 @@ proc checkTake(vm: NiftyVm) =
     of 3500: doAssert blade.x > 0.8 and rightFoot.mat.pos.y > 0.25
     of 3600: doAssert blade.z > 0.7
     of 3940: doAssert vm.graphics.placements.len == 0
-    of 4000, 5000:
+    of 4000:
       doAssert vm.graphics.placements.len == 0
       doAssert blade.x < -0.6 and blade.y < -0.1
       doAssert rightHip.mat.pos.y < 0.61
       doAssert face.morphWeights[blink] in 0.1'f .. 0.2'f
+    of 4800:
+      doAssert chest.mat[1, 1] < -0.8 and palm.mat.pos.y < 0.08
+      doAssert rightFoot.mat.pos.y > 1.45 and hand.mat.pos.y > 0.50
+    of 5900:
+      doAssert leftFoot.mat.pos.y > 1.1 and rightFoot.mat.pos.y < 0.15
+    of 7100:
+      doAssert chest.mat[1, 1] < -0.5
+      doAssert min(leftFoot.mat.pos.y, rightFoot.mat.pos.y) > 1.7
+    of 8400, 9400:
+      doAssert blade.x > 0.5 and blade.y < 0
+      doAssert leftFoot.mat.pos.x - rightFoot.mat.pos.x > 0.80
     else: discard
   checkDraw(root, sword, hand, chest)
   checkCut(root, sword, trail, chest, rightFoot, leftFoot)

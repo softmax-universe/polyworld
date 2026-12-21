@@ -1,9 +1,10 @@
-## Author the four-second take on the canonical Polyworld Anime rig.
+## Author the sword routine on the canonical Polyworld Anime rig.
 ## Positions and IK goals are in metres, angles in degrees, times in ms.
 import std/[math, tables], gltf, vmath
 import take
 
 const
+  DurationMs* = 8400
   CutStep* = 5
   GripTime = 1850
   BlendStart = 2230
@@ -300,6 +301,139 @@ proc spin(rig: Rig, translation: AnimationChannel, take: Take, ms: int) =
   rig.plant("L_", vec3(-0.09, 0.11, 0.08), vec3(0.35, 0, 1), ease(ms, 3490, 3630))
   rig.plant("R_", vec3(-1.00, 0.11, 0.46), vec3(-0.75, 0, 0.72), ease(ms, 3490, 3650))
 
+type Moves = object
+  wheel, kick, tuck, slash: Take
+
+func oriented(take: Take, frame, yaw: float32, origin: Vec3): Pose =
+  let turn = rotateY(rad(yaw))
+  result = take.sample(frame)
+  result.root = origin + (turn * result.root) * 0.90
+  for q in result.rotation.mitems:
+    q = normalize(quat(turn * mat4(q)))
+
+func crossfade(a, b: Pose, weight: float32): Pose =
+  result.root = mix(a.root, b.root, weight)
+  for i, q in result.rotation.mpairs:
+    q = slerp(a.rotation[i], b.rotation[i], weight)
+  # The forearm turns past a half revolution between takes. Blend elbow
+  # and wrist bends in parent space to keep both on a continuous arc.
+  for i in Bones.find("L_LowerArm") .. Bones.find("L_Hand"):
+    let
+      fromLocal = transpose(mat4(a.rotation[i-1])) * mat4(a.rotation[i])
+      toLocal = transpose(mat4(b.rotation[i-1])) * mat4(b.rotation[i])
+      local = slerp(normalize(quat(fromLocal)), normalize(quat(toLocal)), weight)
+    result.rotation[i] = normalize(quat(mat4(result.rotation[i-1]) * mat4(local)))
+
+func stunt(moves: Moves, start: Pose, ms: int): Pose =
+  # Blend only around the steps between tricks. Each inversion plays
+  # straight through so the shoulders, hips and legs rotate together.
+  if ms < 5490:
+    let f = curve(ms, [
+      k(4000, 10, 0, 0), k(4330, 15, 0, 0), k(4510, 21, 0, 0),
+      k(4760, 30, 0, 0), k(4940, 36, 0, 0), k(5090, 42, 0, 0),
+      k(5320, 51, 0, 0), k(5490, 56, 0, 0)]).x
+    result = moves.wheel.oriented(f, 78, vec3(-1.15, 0.045, 0.04))
+    if ms < 4350:
+      result = crossfade(start, result, ease(ms, 4000, 4350))
+  if ms > 5280 and ms < 6400:
+    let
+      f = curve(ms, [
+        k(5280, 20, 0, 0), k(5560, 23, 0, 0), k(5780, 31, 0, 0),
+        k(5920, 36, 0, 0), k(6060, 41, 0, 0), k(6240, 47, 0, 0),
+        k(6400, 50, 0, 0)]).x
+      kick = moves.kick.oriented(f, 52, vec3(0.91, 0.044, 0.22))
+    result = if ms >= 5490: kick else: crossfade(result, kick, ease(ms, 5280, 5490))
+  if ms > 6100 and ms < 7790:
+    let f = curve(ms, [
+      k(6100, 8, 0, 0), k(6440, 17, 0, 0), k(6650, 24, 0, 0),
+      k(6770, 28, 0, 0), k(6920, 32, 0, 0), k(7160, 37, 0, 0),
+      k(7330, 42, 0, 0), k(7510, 49, 0, 0), k(7790, 59, 0, 0)]).x
+    var tuck = moves.tuck.oriented(f, 61, vec3(2.28, 0.03, 0.82))
+    let air = ease(ms, 6640, 6970) * (1 - ease(ms, 7080, 7350))
+    tuck.root.y += 0.24*air
+    result = if ms >= 6400: tuck else: crossfade(result, tuck, ease(ms, 6100, 6400))
+  if ms > 7480:
+    let f = curve(ms, [
+      k(7480, 17, 0, 0), k(7790, 26, 0, 0), k(7910, 32, 0, 0),
+      k(8060, 40, 0, 0), k(8240, 46, 0, 0), k(8400, 48, 0, 0)]).x
+    var slash = moves.slash.oriented(f, -14, vec3(1.34, 0.04, 0.19))
+    slash.root.y -= ease(ms, 7920, 8280)*0.105
+    let focus = rotateY(rad(-18*ease(ms, 7960, 8290))) * rotateX(rad(-10))
+    const head = Bones.find("C_Head")
+    slash.rotation[head] = normalize(quat(focus * mat4(slash.rotation[head])))
+    result = if ms >= 7790: slash else: crossfade(result, slash, ease(ms, 7480, 7790))
+
+  # Keep the katana clear of the support hand and the tucked knees.
+  # The sword arm moves in the turning chest's frame. The grip rolls
+  # around the forearm to lead the cut, with the blade on the thumb side.
+  let
+    chest = mat4(result.rotation[Bones.find("C_UpperChest")])
+    swing = curve(ms, [
+      k(4000, 5, 20, 28), k(4310, -24, 26, 22),
+      k(4650, -20, 18, 43), k(4840, 9, 19, 44),
+      k(5000, 65, 40, 42), k(5150, 68, 43, 48),
+      k(5520, 22, 43, 44), k(5830, -19, 24, -8),
+      k(6090, 18, 45, 14), k(6420, -27, 18, 20),
+      k(6710, 4, 17, -12), k(7030, -13, 24, 5),
+      k(7460, 0, 30, 28), k(7760, 8, 42, -4),
+      k(7930, 0, 32, -27), k(8110, 52, 30, 18), k(8400, 67, 24, 12)])
+    grip = curve(ms, [
+      k(4000, -52, -20, 28), k(4320, -45, 16, 4),
+      k(4760, -54, 8, 12), k(4950, -42, -46, 6), k(5150, -58, 25, 9),
+      k(5540, -22, -64, 0), k(5880, -58, -17, 18),
+      k(6290, -34, -43, 0), k(6790, -66, 13, 12),
+      k(7110, -43, -35, -15), k(7460, -61, -18, 0),
+      k(7830, -23, -75, 0), k(8000, -45, -58, 5),
+      k(8150, -60, 24, 18), k(8400, -58, 24, 13)])
+    upper = chest * rotateY(rad(swing.x)) * rotateZ(rad(swing.z))
+    lower = chest * rotateY(rad(swing.x+swing.y)) * rotateZ(rad(swing.z-8))
+    hand = lower * rotateX(rad(grip.y)) * rotateY(rad(grip.x)) * rotateZ(rad(grip.z))
+    weight = ease(ms, 4000, 4310)
+  for i, rotation in [upper, lower, hand]:
+    let index = Bones.find("R_UpperArm") + i
+    result.rotation[index] = slerp(start.rotation[index], normalize(quat(rotation)), weight)
+
+proc acrobatics(rig: Rig, translation: AnimationChannel) =
+  let
+    moves = Moves(wheel: loadTake("wheel"), kick: loadTake("kick"),
+      tuck: loadTake("tuck"), slash: loadTake("slash"))
+    hips = rig["C_Hips"]
+  var start = Pose(root: hips.node.mat.pos)
+  for i, name in Bones:
+    start.rotation[i] = normalize(quat(axes(rig[name].node.mat) * transpose(axes(rig[name].rest))))
+  for ms in countup(4000 + CutStep, DurationMs, CutStep):
+    let pose = moves.stunt(start, ms)
+    hips.node.pos = inverse(hips.parent.mat) * pose.root
+    translation.times.add ms.float32 / 1000
+    translation.valuesVec3.add hips.node.pos
+    for i, name in Bones:
+      let bone = rig[name]
+      bone.rotateTo(mat4(pose.rotation[i]) * axes(bone.rest), ms)
+
+    # Match the street contacts after scaling from SOMA to Ember.
+    # Rise through the opening foot change and the landing after the tuck.
+    var delta = vec3(0, 0.054*ease(ms, 4000, 4180)*(1 - ease(ms, 4180, 4320)) +
+      0.034*ease(ms, 6080, 6270)*(1 - ease(ms, 6380, 6520)) +
+      0.039*ease(ms, 7420, 7620)*(1 - ease(ms, 7780, 7920)), 0)
+    if ms in 4600 .. 5010:
+      let grip = ease(ms, 4600, 4740) * (1 - ease(ms, 4900, 5010))
+      delta = (vec3(0.51, 0.052, 0.43) - rig["L_Hand"].node.mat.pos) * grip
+    if ms in 5380 .. 6230:
+      let stand = ease(ms, 5380, 5590) * (1 - ease(ms, 6070, 6230))
+      delta += (vec3(2.02, 0.11, 0.51) - rig["R_Foot"].node.mat.pos) * stand
+    hips.node.pos = inverse(hips.parent.mat) * (pose.root + delta)
+    translation.valuesVec3[^1] = hips.node.pos
+    hips.node.updateTransforms(hips.parent.mat)
+    if ms in 5270 .. 5540:
+      # Fold the free leg instead of sliding the toe across the pavement.
+      let
+        step = ease(ms, 5270, 5390) * (1 - ease(ms, 5390, 5540))
+        goal = rig["L_Foot"].node.mat.pos + vec3(0, 0.25, 0)
+      rig.plant("L_", goal, vec3(1, 0, 0), step*0.75)
+    let settle = ease(ms, 7710, 7980)
+    rig.plant("L_", vec3(1.65, 0.11, 0.25), vec3(0.74, 0, 0.85), settle)
+    rig.plant("R_", vec3(0.75, 0.11, 0.33), vec3(-0.5, 0, 0.8), settle)
+
 proc attachAtGrip(root, sword, chest, hand: Node, times: seq[float32]) =
   # The katana is a child of the hand. Before contact, cancel the motion
   # of the reaching arm so it rests against the back. Derive the socket
@@ -332,7 +466,7 @@ proc attachAtGrip(root, sword, chest, hand: Node, times: seq[float32]) =
   root.updateTransforms()
 
 proc animate*(root, sword: Node) =
-  let clip = AnimationClip(name: "Draw", duration: 4)
+  let clip = AnimationClip(name: "Draw", duration: DurationMs.float32 / 1000)
   root.animations = @[clip]
   var rig: Rig
   for parent in root.walkNodes:
@@ -369,6 +503,8 @@ proc animate*(root, sword: Node) =
   for ms in countup(1400, 4000, CutStep):
     if ms <= BlendEnd: rig.draw(translation, ms)
     if ms >= BlendStart: rig.spin(translation, take, ms)
+
+  rig.acrobatics(translation)
 
   # Turn the palm towards the handle in forearm space. Solving the grip
   # before contact would flip the wrist as the arm passes the blade axis.

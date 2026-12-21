@@ -138,8 +138,8 @@ switch textures and **Space** to pause rotation.
 
 ## Ember | First Light
 
-Watch [Ember's four-second sword flourish](nifty_sword/README.md). The
-camera pulls back as her eyes open, then cuts to an airborne sword turn.
+Watch [Ember's 8.4-second sword routine](nifty_sword/README.md). She draws
+her katana, spins, cartwheels and backflips into a finishing cut.
 Press **F5** to replay. [Pack the character](nifty_sword/README.md#pack-locally)
 once from the sibling Polyworld Anime checkout.
 

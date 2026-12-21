@@ -1,9 +1,9 @@
 # Ember | First Light
 
-A four-second, silent sword flourish. Ember opens her eyes, draws the blade
-over her shoulder, spins through a backhand cut and sinks into a low lunge.
-Playback begins on the first frame. **F5** replays the shot and **Escape**
-exits.
+Ember draws her katana, turns through a backhand cut and sinks into a low
+lunge. She follows with a one-handed cartwheel, a high kick, a tucked
+backflip and a diagonal cut. The silent 8.4-second clip plays on load and
+holds the last pose. **F5** replays it and **Escape** exits.
 
 ## Run
 
@@ -45,20 +45,23 @@ to `tmp/nifty_sword/katana.glb`. The character and game packages stay under
   from a [Kimodo motion take](spin.txt). The [katana](katana.nim) rests
   against Ember's back until she grips it at 1.85 seconds. As she steps
   through the turn, the forearm guides the blade and her free arm opens
-  for balance. Two-bone inverse kinematics plants the boots as she settles.
+  for balance. After the lunge at 4 seconds, the animation blends the
+  next four takes at the steps between moves. The left palm anchors
+  the cartwheel and the right boot supports the kick. Two-bone inverse
+  kinematics plants the boots as she settles into the final stance.
   [shadows.nim](shadows.nim) bakes the boot shadows into the same clip.
 - [expressions.nim](expressions.nim) keys Ember's eyelids and mouth corners
   as her smile settles into a focused look. The skeleton and facial motion
-  share one four-second glTF clip.
+  share one glTF clip.
 - [trail.nim](trail.nim) samples the posed katana every five milliseconds
-  during the cut. It bakes a translucent strip into the same clip. The
+  during each stroke. One translucent strip collapses between cuts. The
   bright edge follows the tip and fades over the last 160 ms of its path.
   Repack after editing the motion, blade geometry or trail.
 - [main.nifty](game/main.nifty) samples that clip, moves the camera, and
   draws the sparks and flash. [materials.nifty](game/materials.nifty)
   controls the background crop and defocus. The empty crossing is original
   artwork made with OpenAI image generation.
-- The timing and framing follow the opening of the
+- The first four seconds follow the opening of the
   [reference clip](https://x.com/Machinedelusion/status/2134455492038598775).
   No frames, models or audio from the clip are packaged.
 
@@ -70,19 +73,28 @@ nim c -r --nimcache:tmp/cache_test_sword -o:tmp/test_sword examples/nifty_sword/
 
 ## Regenerate the motion (optional)
 
-Packing and playback use the checked-in take and require no neural network.
+Packing and playback use the checked-in takes and require no neural network.
 [generate_take.py](generate_take.py) uses the same PyTorch, Kimodo SOMA RP
 v1.2 and Qwen adapter setup as [Impact Soccer](../nifty_impact/README.md#optional-motion-generation).
 From the repository root with that environment active, run
 
 ```sh
-python examples/nifty_sword/generate_take.py --seeds 28
+python examples/nifty_sword/generate_take.py --batch spin --seeds 28 37
+python examples/nifty_sword/generate_take.py --batch aerial --seeds 47 99
 ```
 
-The selected take was `tmp/nifty_sword/candidates/spin28_0.txt` from the
-first prompt, generated on CPU in float32. Keep the full batch and prompt
-order to reproduce the noise. [take.nim](take.nim) reads all 72 frames
-at 30 Hz in Impact's 22-joint format. The turn, step and weight shift
-come from this take. The packer retimes the stroke, adjusts the grip and
-gaze, and widens the landing for Ember's proportions. Review those contacts
-and the trail timing before substituting a different take.
+The script writes candidates under `tmp/nifty_sword/candidates`. These are
+the takes selected from the CPU float32 runs.
+
+| Move | Candidate | Packer input |
+| --- | --- | --- |
+| Opening turn | `spin28_0.txt` | [spin.txt](spin.txt) |
+| Cartwheel | `aerial47_1.txt` | [wheel.txt](wheel.txt) |
+| High kick | `aerial47_3.txt` | [kick.txt](kick.txt) |
+| Backflip | `aerial99_0.txt` | [tuck.txt](tuck.txt) |
+| Finishing cut | `spin37_1.txt` | [slash.txt](slash.txt) |
+
+Keep each prompt batch intact to reproduce the noise. [take.nim](take.nim)
+reads 72 frames at 30 Hz per take in Impact's 22-joint format. The packer
+retimes each move and adjusts the sword arm, gaze and contacts for Ember's
+proportions. Check the blade clearance and trail timing when replacing a take.

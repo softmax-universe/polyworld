@@ -4,11 +4,11 @@ import std/math, gltf, pixie, vmath
 import katana, motion
 
 const
-  Start = 3430
-  Finish = 3810
+  Strokes = [(3430, 3810), (4530, 5020), (5530, 5910), (6620, 7380), (7850, 8260)]
   Segments = 32
   Rows = 10
-  Frames = (Finish - Start) div CutStep
+
+type Path = seq[array[2, Vec3]]
 
 proc streak(): Image =
   # Distance behind the live edge runs across the texture. The bright
@@ -34,19 +34,23 @@ proc streak(): Image =
 
 proc addTrail*(root, sword: Node) =
   let clip = root.animations[0]
-  var path: array[Frames + 1, array[2, Vec3]]
-  for i in 0 .. Frames:
-    # Sample after IK, wrist smoothing and grip offsets have been applied.
-    clip.applyClipAt((Start + i * CutStep).float32 / 1000)
-    root.updateTransforms()
-    let
-      local = inverse(root.mat) * sword.mat
-      inner = local * bladeCenter(0.26)
-      tip = local * bladeCenter(1)
-    path[i] = [inner, inner + (tip - inner) / 0.8]
+  # Reuse a single strip. Between cuts both endpoints have zero history,
+  # so the strip stays collapsed while moving to the next stroke.
+  var paths: array[Strokes.len, Path]
+  for index, stroke in Strokes:
+    let (start, finish) = stroke
+    for ms in countup(start, finish, CutStep):
+      clip.applyClipAt(ms.float32 / 1000)
+      root.updateTransforms()
+      let
+        local = inverse(root.mat) * sword.mat
+        inner = local * bladeCenter(0.26)
+        tip = local * bladeCenter(1)
+      paths[index].add [inner, inner + (tip - inner) / 0.8]
   for channel in clip.channels:
     channel.target.rot = channel.target.baseRot
     channel.target.pos = channel.target.basePos
+    if channel.path == AnimScale: channel.target.scale = channel.target.baseScale
 
   let
     skin = Skin(name: "Blade history")
@@ -67,18 +71,20 @@ proc addTrail*(root, sword: Node) =
         # The player fits the camera to the first posed mesh bounds.
         # Park all vertices together inside the torso before the stroke.
         track = AnimationChannel(target: joint, path: AnimTranslation,
-          interpolation: aiLinear, times: @[(Start - CutStep).float32 / 1000],
+          interpolation: aiLinear, times: @[(Strokes[0][0] - CutStep).float32 / 1000],
           valuesVec3: @[joint.pos])
-      for frame in 0 .. Frames:
-        # Close the strip onto the live edge as the wrist comes to rest.
-        let
-          remaining = clamp((Frames - frame).float32 / 21, 0'f, 1'f)
-          delay = u * min(frame, Segments).float32 * remaining * remaining * (3 - 2 * remaining)
-          sample = max(0'f, frame.float32 - delay)
-          a = sample.int
-        track.times.add (Start + frame * CutStep).float32 / 1000
-        track.valuesVec3.add mix(path[a][j], path[min(a + 1, Frames)][j],
-          sample - a.float32)
+      for stroke, path in paths:
+        let start = Strokes[stroke][0]
+        for frame in 0 .. path.high:
+          # Close the strip onto the live edge as the wrist comes to rest.
+          let
+            remaining = clamp((path.high - frame).float32 / 21, 0'f, 1'f)
+            delay = u * min(frame, Segments).float32 * remaining * remaining * (3 - 2 * remaining)
+            sample = max(0'f, frame.float32 - delay)
+            a = sample.int
+          track.times.add (start + frame * CutStep).float32 / 1000
+          track.valuesVec3.add mix(path[a][j], path[min(a + 1, path.high)][j],
+            sample - a.float32)
       clip.channels.add track
       ribbon.nodes.add joint
       skin.joints.add joint

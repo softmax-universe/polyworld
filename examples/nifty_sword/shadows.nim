@@ -1,5 +1,6 @@
 ## Soft contact shadows follow the retargeted boots on the street plane.
 import gltf, pixie, std/math, vmath
+import motion
 
 proc addShadows*(root: Node) =
   let
@@ -30,7 +31,7 @@ proc addShadows*(root: Node) =
         scale: vec3(1), rot: quat(0, 0, 0, 1))
       pos = AnimationChannel(target: shadow, path: AnimTranslation, interpolation: aiLinear)
       size = AnimationChannel(target: shadow, path: AnimScale, interpolation: aiLinear)
-    for ms in countup(2600, 4000, 10):
+    for ms in countup(2600, DurationMs, 10):
       let time = ms.float32 / 1000
       clip.applyClipAt(time)
       root.updateTransforms()

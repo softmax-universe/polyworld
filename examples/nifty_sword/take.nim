@@ -14,8 +14,8 @@ type
     rotation*: array[Bones.len, Quat]
   Take* = seq[Pose]
 
-proc loadTake*(): Take =
-  for line in lines(currentSourcePath().parentDir / "spin.txt"):
+proc loadTake*(name = "spin"): Take =
+  for line in lines(currentSourcePath().parentDir / (name & ".txt")):
     let fields = line.splitWhitespace
     doAssert fields.len == 4 + Bones.len * 4
     doAssert parseInt(fields[0]) == result.len

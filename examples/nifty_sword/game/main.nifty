@@ -39,7 +39,7 @@ proc frameShot(t: 0 .. 4000) =
     camera.position = Vec3(-119 + dt / 48, 1425 - pull / 25 - dt / 38, 2070 + pull * 16 / 10)
   else:
     let dt = t - 3033
-    camera.position = Vec3(0, 1290 - dt / 3, 4310 - dt / 5)
+    camera.position = Vec3(0, 1290 - dt / 7, 4310 - dt / 5)
 
   # Preserve the tip of the sword when the desktop narrows the window.
   let size = viewportSize()

@@ -79,6 +79,68 @@ proc reach(upper, lower, tip: Bone, offset, pole: Vec3, yaw: Mat4,
   lower.rotateTo(yaw * endRotation * axes(lower.rest), ms)
   yaw * endRotation
 
+proc legs(rig: Rig, yaw: float32, ms: int) =
+  if ms < 3033:
+    # Keep the feet set through the draw.
+    let
+      right = curve(ms, [
+        k(0, -0.04, -0.82, 0.02), k(1765, -0.04, -0.82, 0.02),
+        k(1766, -0.135, -0.805, 0.03), k(2550, -0.146, -0.795, 0.06),
+        k(3032, -0.115, -0.79, 0.04)])
+      left = curve(ms, [
+        k(0, 0.04, -0.82, -0.02), k(1765, 0.04, -0.82, -0.02),
+        k(1766, 0.14, -0.81, -0.05), k(2550, 0.155, -0.795, -0.02),
+        k(3032, 0.19, -0.795, -0.04)])
+    for i, side in ["R_", "L_"]:
+      let
+        foot = rig[side & "Foot"]
+        sign = if i == 0: -1'f else: 1'f
+      discard reach(rig[side & "UpperLeg"], rig[side & "LowerLeg"], foot,
+        [right, left][i], vec3(sign * 0.24, 0, 1), rotateY(rad(yaw)), ms)
+      foot.orient(vec3(yaw + sign * 10, 0, sign * 3), ms)
+    return
+
+  # Airborne, rotate each knee as a hinge. An ankle target crossing the
+  # knee pole on the backswing would reverse the bend. Key thigh pitch,
+  # knee flexion and ankle extension in one continuous plane per leg.
+  let
+    right = curve(ms, [
+      k(3033, -56, 123, 19), k(3133, -32, 55, 18),
+      k(3200, -16, 26, 16), k(3266, -53, 114, 19),
+      k(3333, -52, 73, 24), k(3400, -37, 42, 50),
+      k(3466, -25, 36, 48), k(3566, -30, 61, 31),
+      k(3616, -31, 68, 31), k(3666, 62, 112, 38),
+      k(3700, 86, 130, 44), k(3733, 97, 124, 51),
+      k(3833, 99, 123, 52), k(4000, 88, 135, 50)])
+    left = curve(ms, [
+      k(3033, -28, 125, 16), k(3133, -3, 119, 19),
+      k(3200, 9, 98, 21), k(3266, -35, 135, 16),
+      k(3333, -38, 135, 17), k(3400, -56, 128, 29),
+      k(3466, -85, 109, 2), k(3533, -97, 105, 6),
+      k(3600, -108, 116, 10), k(3625, -103, 104, 23),
+      k(3666, -14, 19, 25), k(3700, -29, 11, 22),
+      k(3733, -39, 24, 20), k(3833, -43, 32, 18),
+      k(3900, -51, 49, 21), k(4000, -46, 45, 21)])
+    # World yaw of the two knees and the inward angle of the right toe.
+    # Lead with the left knee, then fold the right heel behind the hip.
+    direction = curve(ms, [
+      k(3033, 32, 30, 0), k(3200, -18, 4, 0), k(3300, -72, -60, 0),
+      k(3400, -110, -86, 0), k(3500, -123, -102, 0),
+      k(3600, -137, -113, 0), k(3633, -180, -131, 0),
+      k(3666, -268, -254, 0), k(3700, -302, -273, 9),
+      k(3800, -315, -286, 17), k(4000, -312, -280, 16)])
+  for i, side in ["R_", "L_"]:
+    let
+      angles = [right, left][i]
+      plane = rotateY(rad(direction[i]))
+      thigh = plane * rotateX(rad(angles.x))
+      shin = thigh * rotateX(rad(angles.y))
+      toeIn = if i == 0: direction.z else: 0'f
+      boot = shin * rotateX(rad(angles.z)) * rotateY(rad(toeIn))
+    for (name, rotation) in {"UpperLeg": thigh, "LowerLeg": shin, "Foot": boot}.items:
+      let bone = rig[side & name]
+      bone.rotateTo(rotation * axes(bone.rest), ms)
+
 proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
   # Hard cuts at 1.766 and 3.033 seconds. The angles stay unwrapped to
   # carry the momentum through the full airborne rotation.
@@ -90,24 +152,24 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       k(2520, 0.02, -0.036, 0), k(2840, -0.02, -0.02, 0),
       k(3032, -0.025, -0.04, 0),
       k(3033, -0.13, 0.22, 0), k(3170, -0.035, 0.06, 0.03),
-      k(3240, 0, 0.005, 0.04), k(3420, 0, 0.16, 0),
-      k(3550, -0.068, 0.21, 0), k(3680, -0.17, 0.105, 0.05),
+      k(3240, 0, 0.005, 0.04), k(3420, 0, 0.005, 0),
+      k(3550, -0.040, 0.044, 0), k(3680, -0.14, 0.095, 0.05),
       k(3810, -0.20, 0.056, 0.08), k(4000, -0.17, 0.015, 0.1)])
     pelvis = curve(ms, [
       k(0, -3, 0, 0), k(1765, -3, 0, 0), k(1766, 12, 3, -7),
       k(2330, 8, 0, -4), k(2800, -8, -3, 5), k(3032, -5, 0, 4),
       k(3033, 38, 28, -9), k(3200, -6, 18, 0), k(3360, -94, 4, -12),
-      k(3520, -142, -7, -8), k(3620, -195, -2, -4),
-      k(3710, -267, 32, 7), k(3850, -287, 52, 4), k(4000, -295, 44, 2)])
+      k(3520, -132, -7, -8), k(3620, -157, -2, -4), k(3666, -259, 25, 3),
+      k(3710, -278, 42, 7), k(3850, -287, 55, 4), k(4000, -295, 50, 2)])
     chest = curve(ms, [
       k(0, -4, 0, 0), k(1765, 4, -2, -1), k(1766, 22, 2, -13),
       k(2060, 18, 4, -12), k(2280, 6, 1, -7), k(2480, 4, -2, -5),
       k(2740, -15, -4, 6), k(3032, -9, 1, 5),
       k(3033, 43, 62, -12), k(3170, 7, 55, -9),
       k(3280, -53, 40, -12), k(3380, -111, 7, -8),
-      k(3490, -145, -9, 8), k(3600, -176, 6, 16),
-      k(3670, -244, 32, 19), k(3740, -297, 68, -11),
-      k(3860, -292, 74, -11), k(4000, -281, 64, -6)])
+      k(3490, -145, -9, 8), k(3600, -176, 8, 16),
+      k(3666, -289, 36, 15), k(3733, -297, 78, -11),
+      k(3860, -292, 80, -11), k(4000, -285, 76, -6)])
     head = curve(ms, [
       k(0, -1, 6, 1), k(225, -1, 5, 1), k(520, 0, 0, 0),
       k(1130, 1, -2, -1), k(1765, -3, 0, -3),
@@ -115,9 +177,9 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       k(2500, -6, 0, 0), k(2750, -19, 5, 7), k(3032, -5, 3, 6),
       k(3033, 12, 42, -11), k(3190, -3, 39, 6),
       k(3300, -46, 22, 4), k(3440, -88, 2, 5),
-      k(3530, -108, 9, 2), k(3630, -209, 17, -4),
-      k(3710, -311, 28, -22), k(3830, -317, 37, -30),
-      k(4000, -302, 28, -23)])
+      k(3530, -108, 9, 2), k(3600, -196, 17, -4),
+      k(3666, -340, 36, -14), k(3733, -317, 43, -30),
+      k(3830, -315, 44, -30), k(4000, -308, 38, -26)])
 
   hips.node.pos = inverse(hips.parent.mat) * (hips.rest.pos + lift)
   rootTrack.times.add ms.float32 / 1000
@@ -129,35 +191,7 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
   rig["C_Neck"].orient(mix(chest, head, 0.45'f), ms)
   rig["C_Head"].orient(head, ms)
 
-  # Ankle targets relative to the leg sockets, in the pelvis yaw frame.
-  let
-    right = curve(ms, [
-      k(0, -0.04, -0.82, 0.02), k(1765, -0.04, -0.82, 0.02),
-      k(1766, -0.135, -0.805, 0.03), k(2550, -0.146, -0.795, 0.06),
-      k(3032, -0.115, -0.79, 0.04), k(3033, -0.045, -0.407, -0.08),
-      k(3190, -0.025, -0.82, 0.03), k(3260, -0.035, -0.69, -0.10),
-      k(3390, -0.10, -0.41, -0.33), k(3550, -0.06, -0.785, -0.22),
-      k(3670, -0.18, -0.32, -0.61), k(3800, -0.21, 0.28, -0.39),
-      k(4000, -0.15, 0.22, -0.36)])
-    left = curve(ms, [
-      k(0, 0.04, -0.82, -0.02), k(1765, 0.04, -0.82, -0.02),
-      k(1766, 0.14, -0.81, -0.05), k(2550, 0.155, -0.795, -0.02),
-      k(3032, 0.19, -0.795, -0.04), k(3033, 0.055, -0.45, -0.25),
-      k(3210, 0.08, -0.35, -0.48), k(3310, 0.02, -0.56, -0.26),
-      k(3390, 0.08, -0.76, 0.02), k(3520, 0.12, -0.41, 0.36),
-      k(3620, 0.20, -0.41, 0.32), k(3720, 0.09, -0.79, 0.15),
-      k(3880, 0.055, -0.78, 0.24), k(4000, 0.05, -0.80, 0.22)])
-    toes = curve(ms, [
-      k(3032, 0, 0, 0), k(3033, 62, 60, 0), k(3220, 12, 66, 0),
-      k(3380, 61, 34, 0), k(3530, 30, 7, 0), k(3680, 88, 22, 0),
-      k(3790, 148, 26, 0), k(4000, 139, 17, 0)])
-  for i, side in ["R_", "L_"]:
-    let
-      foot = rig[side & "Foot"]
-      sign = if i == 0: -1'f else: 1'f
-    discard reach(rig[side & "UpperLeg"], rig[side & "LowerLeg"], foot,
-      if i == 0: right else: left, vec3(sign*0.24, 0, 1), rotateY(rad(pelvis.x)), ms)
-    foot.orient(vec3(pelvis.x + sign * 10, toes[i], sign * 3), ms)
+  rig.legs(pelvis.x, ms)
 
   # The wrist travels from behind the shoulder to screen left. At the cut
   # draw it back for the lunge, then bring the blade through to camera.
@@ -171,8 +205,9 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       k(3032, 0.038, -0.261, 0.34),
       k(3033, -0.353, -0.053, -0.182), k(3180, -0.33, 0.179, -0.26),
       k(3330, -0.128, 0.09, -0.383), k(3500, -0.335, 0.024, -0.256),
-      k(3610, -0.423, -0.012, -0.155), k(3690, -0.307, 0.19, 0.119),
-      k(3760, -0.31, -0.075, -0.076), k(4000, -0.37, -0.041, -0.137)])
+      k(3610, -0.423, -0.012, -0.155), k(3666, -0.307, 0.28, 0.015),
+      k(3700, -0.225, 0.10, -0.402), k(3733, -0.32, 0.024, 0.12),
+      k(3833, -0.35, 0.036, 0.116), k(4000, -0.37, 0.057, 0.04)])
     freeArm = curve(ms, [
       k(0, 0.106, -0.445, 0.02), k(1765, 0.11, -0.444, 0.03),
       k(1766, 0.093, -0.445, -0.01), k(2350, 0.094, -0.443, 0.045),
@@ -207,9 +242,9 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       k(2700, 73, 53, 0), k(2850, 102, 36, 14), k(3032, 78, 16, 3),
       k(3033, 219, -10, -20), k(3210, 193, -27, 5),
       k(3330, 190, 27, 5), k(3410, 190, 80, 8),
-      k(3540, 188, 50, 10), k(3630, 192, 45, 5),
-      k(3710, 258, 58, -8), k(3770, 317, 12, -12),
-      k(3890, 311, 5, -5), k(4000, 303, 16, -2)])
+      k(3540, 188, 50, 10), k(3630, 166, 45, 5),
+      k(3666, 170, 12, -3), k(3700, 248, 58, -8), k(3733, 311, 12, -12),
+      k(3890, 311, 7, -5), k(4000, 306, 20, -2)])
     grip = rotateZ(rad(blade.x)) * rotateY(-rad(blade.y)) * rotateX(rad(blade.z))
     axis = grip * vec3(1, 0, 0)
     arm = forearm * vec3(-1, 0, 0)

@@ -41,10 +41,13 @@ to `tmp/nifty_sword/katana.glb`. The character and game packages stay under
 ## How it works
 
 - [motion.nim](motion.nim) keys the hips, spine, head and limb targets in
-  three shots. Two-bone inverse kinematics places the elbows and knees.
-  The hand drives the [curved sword](katana.nim) through the whole take.
-- [blink.nim](blink.nim) exports Ember's own Blink morph and animated weights.
-  The skeleton and facial motion share one four-second glTF clip.
+  three shots. Two-bone inverse kinematics places the elbows and planted
+  feet. During the spin each knee bends around a single hinge, letting
+  the trailing heel fold up behind the hip. The hand drives the
+  [curved sword](katana.nim) through the whole take.
+- [expressions.nim](expressions.nim) keys Ember's eyelids and mouth corners
+  as her smile settles into a focused look. The skeleton and facial motion
+  share one four-second glTF clip.
 - [main.nifty](game/main.nifty) samples that clip, moves the camera, and
   draws the sparks, flash and final arc. [materials.nifty](game/materials.nifty)
   controls the background crop and defocus. The empty crossing is original

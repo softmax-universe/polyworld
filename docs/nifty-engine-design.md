@@ -201,7 +201,7 @@ type. Explicit compute image units remain part of the validated interface.
 Each reload stages the program and its new locations together. Invalid
 declarations or driver errors leave the previous pass set intact.
 
-Body changes and parameter reordering work with `--auto-reload`. Adding,
+Body changes and parameter reordering reload automatically. Adding,
 removing or retyping uniforms changes the native interface. Update the
 renderer assignments, regenerate the bindings and rebuild the player.
 Run these commands from the Polyworld root.
@@ -501,9 +501,14 @@ walker_art.zip          # mounted read-only via `--art-pack`
 
 ## 7. AI Hot Code Reloading Protocol
 
-**R** applies edits. **F5** resets the game. Pass `--auto-reload` to check for
-edits every 200 ms. For multi-file edits, use the signal file instead and
-trigger one reload when all files are ready.
+During interactive play the engine checks the game and mounted art packs
+for changes every 200 ms. Save a file in a source directory or replace a ZIP
+to reload while keeping compatible state. **R** forces a reload and **F5**
+resets the game. Screenshot and benchmark runs skip file watching.
+
+Use `--no-auto-reload` to apply a batch of edits with one manual reload.
+The explicit `--auto-reload` flag still works. Both modes use the same
+gameplay backend, which defaults to native code.
 
 Each game owns a Nifty `HotProgram` backed by the pack's validated virtual
 scripts. Nifty checks changed definitions and their dependents and reuses
@@ -513,12 +518,14 @@ and effects. A comment-only edit recompiles zero definitions.
 
 Edits to the setup branch, its helpers, static text, persistent layouts,
 assets or the module structure can require a separate runtime. The engine
-runs setup there, preserves compatible scalar values on **R**, and switches
-only after success. A reset always runs setup from scratch. Repacking a ZIP
-with embedded art is treated as an asset change. Compilation or setup errors
-leave the previous game running.
+runs setup there and switches only after success. Automatic reloads and **R**
+preserve compatible scalar values. **F5** always runs setup from scratch.
+Repacking a ZIP with embedded art counts as an asset change. Compilation
+or setup errors leave the previous game running.
 
-1. Launch with `--pid-file`, `--reload-signal` and `--status-file`.
+1. For manual control, launch with `--no-auto-reload`, `--pid-file`,
+   `--reload-signal` and `--status-file`. Keep these files outside the game
+   and art directories.
 2. Edit the game directory or replace the game ZIP.
 3. Write `reload`, `reset` or `status` to the signal file. On POSIX, SIGUSR1
    reloads and SIGUSR2 resets.

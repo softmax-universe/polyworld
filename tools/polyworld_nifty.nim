@@ -18,7 +18,8 @@ proc printUsage() =
   echo "  --pid-file <path>          Write engine PID here so external tools can send SIGUSR1/SIGUSR2"
   echo "  --reload-signal <path>     Watch for a trigger file (write 'reload' or 'reset' to reload)"
   echo "  --status-file <path>       Write structured JSON reload status after startup & each reload"
-  echo "  --auto-reload              Also auto-reload when files change on disk"
+  echo "  --auto-reload              Watch game and art packs for changes (default)"
+  echo "  --no-auto-reload           Reload only on manual requests (R, F5 or signals)"
   echo "  --windowSize <WxH>         Window size (default 1280x720)"
   echo "  --vsync <true|false>       Enable/disable vsync (default true)"
   echo "  --screenshot <out.png>     Render N frames, save screenshot, and exit"
@@ -48,6 +49,8 @@ proc parseCli(args: seq[string]): EngineOptions =
       result.interpreted = true
     of "--auto-reload":
       result.autoReload = true
+    of "--no-auto-reload":
+      result.autoReload = false
     of "--pid-file":
       inc i
       if i >= args.len: raise newException(ValueError, "--pid-file requires a path")

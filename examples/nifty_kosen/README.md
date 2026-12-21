@@ -11,7 +11,7 @@ and effects are generated locally. No art pack is needed.
 
 ```sh
 nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworld_nifty.nim
-./tmp/polyworld_nifty examples/nifty_kosen/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_kosen/game
 ```
 
 On Windows the executable is `tmp\polyworld_nifty.exe`.
@@ -122,7 +122,7 @@ For other receivers or a custom Steam Input layout, use a Steam shortcut.
 
 1. [Add the player as a non-Steam game](https://help.steampowered.com/en/faqs/view/4B8B-9697-2338-40EC).
    Select `tmp\polyworld_nifty.exe`, set **Start In** to the repository
-   root, and use `examples/nifty_kosen/game --auto-reload` as launch options.
+   root, and use `examples/nifty_kosen/game` as the launch option.
 2. Enable Steam Input for that shortcut and choose a **Gamepad** layout
    with both sticks mapped to joystick axes. For the first test, leave
    gyro and trackpad mouse bindings off.
@@ -140,8 +140,7 @@ three resolutions. At 1280 × 720 the default scene is 640 × 360. The
 [HDR world pass](../../docs/nifty-engine-design.md#post-processing).
 It uses separate filtered samples for glow, then adds the sight, target
 markers and a [bitmap font](game/lettering.nifty) at display resolution.
-With auto-reload enabled, edits to the shader bodies appear in the paused
-view.
+Edits to the shader bodies appear automatically in the paused view.
 
 - [Models](game/models.nifty) builds mirrored wings, chamfered hull sections,
   polygonal clouds, islands and beacons. The normal attribute holds the

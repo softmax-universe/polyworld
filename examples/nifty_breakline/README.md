@@ -62,8 +62,8 @@ nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworl
 ```
 
 On Windows, run `tmp\polyworld_nifty.exe examples\nifty_breakline\game`.
-Add `--auto-reload` for live shader edits or `--interpreted` to run gameplay
-in the interpreter.
+Shader edits reload automatically. Add `--interpreted` to run gameplay in
+the interpreter.
 
 ## Controls
 

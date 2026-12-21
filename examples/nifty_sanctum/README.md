@@ -31,7 +31,7 @@ build the standard Nifty runner and launch the game directory.
 
 ```sh
 nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworld_nifty.nim
-./tmp/polyworld_nifty examples/nifty_sanctum/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_sanctum/game
 ```
 
 On Windows the executable is `tmp\polyworld_nifty.exe`. All assets are included.

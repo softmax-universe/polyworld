@@ -15,8 +15,12 @@ in setup and presents a pixel canvas each frame.
 
 Gameplay compiles to native AMD64 or ARM64 code by default. To debug a game
 in the interpreter, append `--interpreted` to its launch command. Hot reload
-and benchmarks use the same mode. Press **R** after editing a script, or add
-`--auto-reload` to watch for changes. **F5** starts over from setup.
+and benchmarks use the same mode.
+
+Interactive games reload automatically when you save changes to the game
+or a mounted art pack. If you launch a ZIP, replace that ZIP to reload it.
+Use `--no-auto-reload` for manual control. **R** reloads while preserving
+compatible state and **F5** starts over from setup.
 
 ```sh
 nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworld_nifty.nim
@@ -42,7 +46,7 @@ to walk northwest through the gate to Sasha's cottage. **Shift** runs and
 OpenAI key. The pixel art is included.
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_heartleaf/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_heartleaf/game
 ```
 
 ## RTS
@@ -118,7 +122,7 @@ assignments directly in Nifty. Press **Space** to pause and edit
 [`materials.nifty`](nifty_materials/game/materials.nifty) to try a live shader change.
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_materials/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_materials/game
 ```
 
 ## Enamel Knot
@@ -128,7 +132,7 @@ indexed mesh in Nifty and wraps a Pixie print around it. Press **C** to
 switch textures and **Space** to pause rotation.
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_geometry/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_geometry/game
 ```
 
 ## Ember | First Light
@@ -169,7 +173,7 @@ on the controller or **C** on the keyboard switches cameras. Each biome
 keeps its own score, time and weather until restart. No art pack is required.
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_breakline/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_breakline/game
 ```
 
 ## Cinderwake Sanctum
@@ -186,7 +190,7 @@ middle mouse button to pan, scroll to zoom at the cursor and use the arrow
 keys to orbit. **Space** pauses the weather and lighting.
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_sanctum/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_sanctum/game
 ```
 
 ## Slipstream
@@ -208,7 +212,7 @@ or **Esc** for the menu. **5** starts practice. **1–4** open the demos.
 No art pack is required.
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_slipstream/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_slipstream/game
 ```
 
 ## Kōsen Strike
@@ -227,7 +231,7 @@ Keys **1–3** switch between sunset, daylight and night. Rebuild the desktop
 OpenGL player for the HDR post-process pass. No art pack is needed.
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_kosen/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_kosen/game
 ```
 
 ## Tokyo Subway and Poseidon
@@ -239,7 +243,7 @@ includes both skies and requires OpenGL 4.3 compute shaders.
 
 The [Tokyo shaders](nifty_tokyo/game/shaders.nifty) and
 [Poseidon shaders](nifty_poseidon/game/shaders.nifty) compile with the
-game. Add `--auto-reload` to either command to try shader edits live.
+game. Save a shader to try edits live.
 Keep the pass names and resource bindings intact. If you change the
 [uniform interface](../docs/nifty-engine-design.md#typed-uniforms), regenerate
 the native bindings and rebuild the player. Run these custom GPU

@@ -139,6 +139,7 @@ type
     bundle*: PackBundle
     compiler: GameCompiler
     assetStamp: string
+    statusFilePath: string
     setupInputs: Table[string, seq[string]]
     lastReload*: ReloadResult
     assets*: seq[AssetRecord]
@@ -878,12 +879,13 @@ proc loadGame(gameZipPath: string, artPackPaths: openArray[string], limits: Limi
     raise
 
 proc initNiftyVm*(gameZipPath: string, artPackPaths: openArray[string] = [],
-    limits = defaultVmLimits(), interpreted = false): NiftyVm =
+    limits = defaultVmLimits(), interpreted = false, statusFilePath = ""): NiftyVm =
   let t0 = getMonoTime()
   let bundle = openPackBundle(gameZipPath, artPackPaths)
   try:
     result = loadGame(gameZipPath, artPackPaths, limits, interpreted, bundle,
-      bundle.prepareScripts(limits), nil, bundle.gameZip.assetFingerprint(artPackPaths))
+      bundle.prepareScripts(limits), nil, bundle.gameZip.assetFingerprint(artPackPaths, statusFilePath))
+    result.statusFilePath = statusFilePath
     result.compileMillis = float64(inNanoseconds(getMonoTime() - t0)) / 1_000_000.0
   except CatchableError:
     bundle.close()
@@ -915,7 +917,7 @@ proc reload*(vm: NiftyVm, preserveState = true,
   try:
     next = openPackBundle(vm.gamePath)
     let graph = next.prepareScripts(vm.limits, vm.bundle)
-    let stamp = next.gameZip.assetFingerprint(vm.artPackPaths)
+    let stamp = next.gameZip.assetFingerprint(vm.artPackPaths, vm.statusFilePath)
     var compiler: GameCompiler
     if vm.compiler != nil and sameProject(vm.bundle, next):
       compiler = vm.compiler

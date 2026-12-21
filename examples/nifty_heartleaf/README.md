@@ -12,7 +12,7 @@ root. The game folder includes the art. Walking, harvesting and gifting work off
 
 ```sh
 nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworld_nifty.nim
-./tmp/polyworld_nifty examples/nifty_heartleaf/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_heartleaf/game
 ```
 
 | Input | Action |

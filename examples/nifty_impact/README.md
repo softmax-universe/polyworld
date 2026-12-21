@@ -13,7 +13,7 @@ source with live reload.
 
 ```sh
 ./tmp/polyworld_nifty tmp/nifty_impact/impact.zip
-./tmp/polyworld_nifty examples/nifty_impact/game --art-pack tmp/nifty_impact/art --auto-reload
+./tmp/polyworld_nifty examples/nifty_impact/game --art-pack tmp/nifty_impact/art
 ```
 
 Connect your controller before starting or press **F6** to rescan. Click the

@@ -67,14 +67,14 @@ nim c --nimcache:tmp/cache_engine_tests -o:tmp/test_nifty_engine tests/test_nift
 
 ## AI Hot Code Reloading
 
-The player accepts a ZIP or a game directory. Edit `updateCamera` and press
-**R** to try a live change while keeping the current scene. The
+The player accepts a ZIP or a game directory. Save an edit to `updateCamera`
+in the game directory to try a live change while keeping the current scene. The
 [reload status](../../docs/nifty-engine-design.md#7-ai-hot-code-reloading-protocol)
 shows how many functions were reused. For automated edits use a signal file.
 
 ```sh
 # Launch against the editable game directory with PID, signal, and status files
-./tmp/polyworld_nifty examples/nifty_walker/game \
+./tmp/polyworld_nifty examples/nifty_walker/game --no-auto-reload \
   --art-pack tmp/nifty_walker/walker_art.zip \
   --pid-file tmp/nifty_walker/engine.pid \
   --reload-signal tmp/nifty_walker/reload.signal \

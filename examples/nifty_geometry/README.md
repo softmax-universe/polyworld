@@ -3,7 +3,7 @@
 Run this from the Polyworld root with the desktop OpenGL player.
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_geometry/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_geometry/game
 ```
 
 Press **C** to switch between jade and coral. **Space** pauses rotation.

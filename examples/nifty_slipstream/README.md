@@ -6,7 +6,7 @@ desktop OpenGL player and builds the ships in Nifty without an art pack.
 From the Polyworld root, [build the player](../nifty_examples.md) and run
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_slipstream/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_slipstream/game
 ```
 
 ## Flight deck

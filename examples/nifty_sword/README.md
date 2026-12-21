@@ -17,7 +17,7 @@ To work directly on the camera, playback or street shader, mount
 the generated art directory and run the source version.
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_sword/game --art-pack tmp/nifty_sword/sword_art --auto-reload
+./tmp/polyworld_nifty examples/nifty_sword/game --art-pack tmp/nifty_sword/sword_art
 ```
 
 ## Pack locally

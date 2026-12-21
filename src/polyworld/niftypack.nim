@@ -321,16 +321,18 @@ proc listAssetFiles*(bundle: PackBundle): seq[string] =
       result.add(pack.name & ":" & path)
   result.sort()
 
-proc fingerprintPath(path: string, lines: var seq[string], assetsOnly = false) =
+proc fingerprintPath(path: string, lines: var seq[string], ignoredFile = "", assetsOnly = false) =
   if dirExists(path):
+    let ignored = if ignoredFile.len > 0: relativePath(ignoredFile, path) else: ""
     var files: seq[string]
-    for fullPath in walkDirRec(path, yieldFilter = {pcFile}):
-      let rel = relativePath(fullPath, path).replace('\\', '/')
+    for rel in walkDirRec(path, relative = true):
       if assetsOnly and (rel.endsWith(".nifty") or rel == "game.json"):
         continue
-      if rel.startsWith(".") or rel.endsWith("/.DS_Store") or rel == ".DS_Store":
+      if rel.startsWith(".") or rel.endsWith(DirSep & ".DS_Store"):
         continue
-      files.add(fullPath)
+      if ignored.len > 0 and cmpPaths(rel, ignored) == 0:
+        continue
+      files.add(path / rel)
     files.sort()
     for f in files:
       try:
@@ -347,26 +349,28 @@ proc fingerprintPath(path: string, lines: var seq[string], assetsOnly = false) =
   else:
     lines.add(path & "|missing")
 
-proc sourceFingerprint*(gamePath: string, artPackPaths: openArray[string] = []): string =
+proc sourceFingerprint*(gamePath: string, artPackPaths: openArray[string] = [],
+    ignoredFile = ""): string =
   ## Computes a deterministic size+mtime fingerprint of the game source (zip or
   ## directory) and all mounted art packs to detect live edits for hot reload.
   var lines: seq[string]
-  fingerprintPath(gamePath, lines)
+  fingerprintPath(gamePath, lines, ignoredFile)
   for packPath in artPackPaths:
-    fingerprintPath(packPath, lines)
+    fingerprintPath(packPath, lines, ignoredFile)
   lines.join("\n")
 
-proc assetFingerprint*(game: MountedZip, artPackPaths: openArray[string]): string =
+proc assetFingerprint*(game: MountedZip, artPackPaths: openArray[string],
+    ignoredFile = ""): string =
   ## Script-only ZIPs can be replaced without invalidating the scene. For
   ## archives with embedded art, conservatively treat a repack as an art edit.
   var lines: seq[string]
   if game.isDir:
-    fingerprintPath(game.sourcePath, lines, assetsOnly = true)
+    fingerprintPath(game.sourcePath, lines, ignoredFile, assetsOnly = true)
   else:
     for path in game.entries.keys:
       if path != "game.json" and not path.endsWith(".nifty"):
         fingerprintPath(game.sourcePath, lines)
         break
   for path in artPackPaths:
-    fingerprintPath(path, lines)
+    fingerprintPath(path, lines, ignoredFile)
   lines.join("\n")

@@ -3,7 +3,7 @@
 From the Polyworld root, run the game with native Nifty and live shader edits.
 
 ```sh
-./tmp/polyworld_nifty examples/nifty_materials/game --auto-reload
+./tmp/polyworld_nifty examples/nifty_materials/game
 ```
 
 Press **Space** to freeze or resume the contours. The three boxes share one

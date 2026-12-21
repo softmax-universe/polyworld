@@ -68,7 +68,7 @@ type
     pidFile*: string
     reloadSignalPath*: string
     statusFilePath*: string
-    autoReload*: bool
+    autoReload*: bool = true
 
   GpuAsset = object
     kind: PackAssetKind
@@ -477,7 +477,17 @@ proc runEngine*(options: EngineOptions) =
       except CatchableError:
         discard
 
-  let vm = initNiftyVm(options.gameZipPath, options.artPackPaths, interpreted = options.interpreted)
+  let wantScreenshot = options.screenshotPath.len > 0
+  let watchSources = options.autoReload and not wantScreenshot
+  proc fingerprint(): string =
+    if watchSources:
+      # A status report in a mounted directory must not trigger another reload.
+      result = sourceFingerprint(options.gameZipPath, options.artPackPaths, options.statusFilePath)
+
+  # Snapshot before loading so edits saved during compilation are seen next poll.
+  var lastFingerprint = fingerprint()
+  let vm = initNiftyVm(options.gameZipPath, options.artPackPaths,
+    interpreted = options.interpreted, statusFilePath = options.statusFilePath)
   defer:
     vm.close()
 
@@ -495,7 +505,6 @@ proc runEngine*(options: EngineOptions) =
   writeStatusJson(options.statusFilePath, vm, ok = true, errorMsg = "",
     preservedGlobals = 0, pid = pid)
 
-  let wantScreenshot = options.screenshotPath.len > 0
   let duplex = if not wantScreenshot: newDuplexPlayer() else: nil
   defer: duplex.close()
   if wantScreenshot:
@@ -769,7 +778,6 @@ proc runEngine*(options: EngineOptions) =
     renderedFrames = 0
     lastTitleUpdate = getMonoTime()
     lastAutoCheck = getMonoTime()
-    lastFingerprint = sourceFingerprint(options.gameZipPath, options.artPackPaths)
     statusPending = true
     lastPreserved = 0
     smoothMicros = 0.0
@@ -798,7 +806,11 @@ proc runEngine*(options: EngineOptions) =
       oceanRenderer.close()
     materials.linkMaterials(vm.bundle.shaders)
 
-  proc performReload(preserveState: bool, reason: string) =
+  proc performReload(preserveState: bool, reason: string, onlyIfChanged = false) =
+    let current = fingerprint()
+    if onlyIfChanged and current == lastFingerprint:
+      return
+    lastFingerprint = current
     duplex.close()
     vm.voice.resetVoice()
     proc tryShaders(shaders: GameShaders) =
@@ -809,8 +821,6 @@ proc runEngine*(options: EngineOptions) =
     let res = vm.reload(preserveState = preserveState, linkShaders = tryShaders)
     lastPreserved = res.preservedGlobals
     statusPending = true
-    if options.autoReload:
-      lastFingerprint = sourceFingerprint(options.gameZipPath, options.artPackPaths)
     if res.ok:
       if not res.reusedRuntime:
         clearEffects()
@@ -1038,7 +1048,7 @@ proc runEngine*(options: EngineOptions) =
       break
 
     let now = getMonoTime()
-    # Check explicit reload signals (POSIX SIGUSR1/SIGUSR2, signal file, R/F5, or optional --auto-reload).
+    # Explicit reloads and resets take priority over automatic checks.
     if not wantScreenshot:
       if window.buttonPressed[KeyF6]: discoverPads()
       if gSigReloadReset.exchange(false):
@@ -1056,11 +1066,9 @@ proc runEngine*(options: EngineOptions) =
             statusPending = true
           else:
             performReload(preserveState = sig.preserveState, reason = "signal-file")
-        elif options.autoReload and inMilliseconds(now - lastAutoCheck) >= 200:
+        elif watchSources and inMilliseconds(now - lastAutoCheck) >= 200:
           lastAutoCheck = now
-          let fp = sourceFingerprint(options.gameZipPath, options.artPackPaths)
-          if fp != lastFingerprint:
-            performReload(preserveState = true, reason = "auto")
+          performReload(preserveState = true, reason = "auto", onlyIfChanged = true)
 
     let rawDtMilli = int64(inNanoseconds(now - lastTime) div 1_000_000)
     lastTime = now

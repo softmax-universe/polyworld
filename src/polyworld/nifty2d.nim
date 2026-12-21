@@ -27,6 +27,9 @@ proc index(g: Graphics2D, token: int64): int =
     raise newException(ValueError, "Unknown Pixie image")
   token.int - 1
 
+proc surfaceImage*(g: Graphics2D, token: int64): Image =
+  g.surfaces[g.index(token)].image
+
 proc point(a: openArray[int64], i: int): Vec2 =
   vec2(a[i].float32, a[i + 1].float32)
 

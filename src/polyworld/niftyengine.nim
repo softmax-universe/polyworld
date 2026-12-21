@@ -796,6 +796,8 @@ proc runEngine*(options: EngineOptions) =
   proc drawWorld(dtMilli: int64) =
     let pass = vm.scene.commands.worldPass
     when DesktopGL:
+      # Release stale material resources even when a reload switches world passes.
+      materials.linkMaterials(vm.bundle.shaders)
       if vm.station == nil: stationRenderer.close()
       if vm.ocean == nil: oceanRenderer.close()
     case pass
@@ -816,11 +818,6 @@ proc runEngine*(options: EngineOptions) =
       else:
         raise newException(NiftyVmError, "Ocean rendering requires desktop OpenGL 4.3")
     of StandardPass: discard
-    when DesktopGL:
-      materials.linkMaterials(vm.bundle.shaders)
-      if vm.bundle.shaders.materials != nil:
-        let prim = unitCube.mesh.primitives[0]
-        materials.uploadBox(prim.points, prim.normals, prim.uvs, prim.indices16)
     let (eye, view, projection) = cameraMatrices(vm.scene.camera, window.size)
     var drawLayers = false
     for cmd in vm.scene.commands:
@@ -900,9 +897,12 @@ proc runEngine*(options: EngineOptions) =
         )
         scene.toon.transform = cmd.matrixWorld * scale(vec3(size, 1.0'f32, size))
         scene.toon.draw(gridGround)
-      of DrawBoxCmd:
-        if cmd.boxMaterial != 0:
+      of DrawBoxCmd, DrawBufferGeometryCmd:
+        if cmd.kind == DrawBufferGeometryCmd or cmd.boxMaterial != 0:
           when DesktopGL:
+            if cmd.kind == DrawBoxCmd and not materials.hasBox:
+              let prim = unitCube.mesh.primitives[0]
+              materials.uploadBox(prim.points, prim.normals, prim.uvs, prim.indices16)
             materials.drawMaterial(cmd, view, projection)
             continue
           else:

@@ -1,0 +1,49 @@
+import host
+import materials
+import pixie
+import polyworld_scene
+
+object UniformVec2 =
+  x: float64
+  y: float64
+object UniformVec3 =
+  x: float64
+  y: float64
+  z: float64
+object UniformVec4 =
+  x: float64
+  y: float64
+  z: float64
+  w: float64
+
+func vec2(x: float64, y: float64): UniformVec2 =
+  return UniformVec2(x, y)
+func vec3(x: float64, y: float64, z: float64): UniformVec3 =
+  return UniformVec3(x, y, z)
+func vec4(x: float64, y: float64, z: float64, w: float64): UniformVec4 =
+  return UniformVec4(x, y, z, w)
+
+object Texture =
+  token: int
+
+proc newTexture(image: Image): Texture =
+  return Texture(materialImage(image.token))
+
+proc loadTexture(path: int): Texture =
+  return Texture(materialLoadTexture(path))
+
+# Local coordinates are in shader units. Zero indices selects a triangle list.
+proc newBufferGeometry(vertexCount: int, indexCount: int): BufferGeometry =
+  return BufferGeometry(materialGeometry(vertexCount, indexCount))
+
+proc setVertexPosition(geometry: BufferGeometry, index: int, position: UniformVec3) =
+  discard materialPosition(geometry.token, index, position.x, position.y, position.z)
+
+proc setNormal(geometry: BufferGeometry, index: int, normal: UniformVec3) =
+  discard materialNormal(geometry.token, index, normal.x, normal.y, normal.z)
+
+proc setUV(geometry: BufferGeometry, index: int, uv: UniformVec2) =
+  discard materialUV(geometry.token, index, uv.x, uv.y)
+
+proc setIndex(geometry: BufferGeometry, index: int, vertex: int) =
+  discard materialIndex(geometry.token, index, vertex)

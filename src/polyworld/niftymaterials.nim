@@ -1,6 +1,8 @@
 ## Per-game typed material interfaces. Only Nifty declarations produce slots.
 import std/[algorithm, math, strutils, tables]
 import nifty/[glsltypes, loader, scripting]
+from pixie import Image
+from vmath import Vec2, Vec3
 
 const
   MaterialPath* = "materials.nifty"
@@ -22,7 +24,17 @@ type
   MaterialInstance* = ref object
     definition*: int
     values*: seq[MaterialValue]
+  MeshVertex* = object
+    position*, normal*: Vec3
+    uv*: Vec2
+  BufferGeometry* = ref object
+    vertices*: seq[MeshVertex]
+    indices*: seq[uint32]
+    sealed*: bool
   MaterialLibrary* = ref object
+    geometries*: seq[BufferGeometry]
+    textures*: seq[Image]
+    vertexCount*, indexCount*, pixelCount*: int
     definitions*: seq[MaterialDef]
     instances*: seq[MaterialInstance]
 
@@ -39,7 +51,7 @@ proc definitions(stages: openArray[ShaderSource]): seq[MaterialDef] =
         continue
       if u.name == "materialToken":
         raise newException(ScriptError, "Reserved ShaderMaterial handle field " & u.name)
-      if u.kind notin {gInt, gBool, gFloat, gVec2, gVec3, gVec4} or u.arrayLen != 0:
+      if u.kind notin {gInt, gBool, gFloat, gVec2, gVec3, gVec4, gSampler2D} or u.arrayLen != 0:
         raise newException(ScriptError, "Unsupported ShaderMaterial uniform " & stage.name & "." & u.name)
       if u notin result[^1].fields:
         if result[^1].fields.len >= MaxFields:
@@ -61,31 +73,7 @@ proc materialLibrary*(stages: openArray[ShaderSource]): MaterialLibrary =
 proc sameLayout*(a, b: MaterialLibrary): bool =
   a == b or (a != nil and b != nil and a.definitions == b.definitions)
 
-const MaterialPrelude = """
-import host
-import materials
-import polyworld_scene
-
-object UniformVec2 =
-  x: float64
-  y: float64
-object UniformVec3 =
-  x: float64
-  y: float64
-  z: float64
-object UniformVec4 =
-  x: float64
-  y: float64
-  z: float64
-  w: float64
-
-func vec2(x: float64, y: float64): UniformVec2 =
-  return UniformVec2(x, y)
-func vec3(x: float64, y: float64, z: float64): UniformVec3 =
-  return UniformVec3(x, y, z)
-func vec4(x: float64, y: float64, z: float64, w: float64): UniformVec4 =
-  return UniformVec4(x, y, z, w)
-"""
+const MaterialPrelude = staticRead("nifty_materials.nifty")
 
 proc addMaterialBindings*(scripts: var OrderedTable[string, string], limits: Limits,
     previousSource = "", previousApi = "") =
@@ -120,6 +108,9 @@ proc addMaterialBindings*(scripts: var OrderedTable[string, string], limits: Lim
       let args = "(u.materialToken, " & shader & ", " & $i & ", "
       var valueType, call: string
       case u.kind
+      of gSampler2D:
+        valueType = "Texture"
+        call = "materialTexture" & args & "v.token)"
       of gBool:
         valueType = "bool"
         call = "materialBool" & args & "v)"
@@ -161,6 +152,20 @@ proc write(lib: MaterialLibrary, token, shader, slot: int64, kind: GType, v: Mat
     raise newException(ScriptError, "Invalid ShaderMaterial uniform or type")
   item.values[slot] = v
 
+proc checkTextures*(lib: MaterialLibrary) =
+  ## Reject a broken setup before a reload can replace the live scene.
+  if lib == nil: return
+  for m in lib.instances:
+    let d = addr lib.definitions[m.definition]
+    for i, field in d.fields:
+      if field.kind == gSampler2D and m.values[i].integer == 0:
+        raise newException(ScriptError, "Missing texture for " & d.name & "." & field.name)
+
+proc checkedFloat*(x: float64): float32 =
+  if classify(x) in {fcInf, fcNegInf, fcNan} or abs(x) > 3.4028234663852886e38:
+    raise newException(ScriptError, "Material value outside finite float32")
+  x.float32
+
 proc addSetter(host: var Host, library: proc(): MaterialLibrary, kind: GType) =
   var params = @[IntValue, IntValue, IntValue]
   let suffix = case kind
@@ -181,13 +186,16 @@ proc addSetter(host: var Host, library: proc(): MaterialLibrary, kind: GType) =
       of gBool: v.integer = a[3].asBool.int32
       else:
         for i in 0 ..< kind.width:
-          let x = a[3+i].asFloat
-          if classify(x) in {fcInf, fcNegInf, fcNan} or abs(x) > 3.4028234663852886e38:
-            raise newException(ScriptError, "Uniform outside finite float32")
-          v.numbers[i] = x.float32
+          v.numbers[i] = checkedFloat(a[3+i].asFloat)
       library().write(a[0].asInt, a[1].asInt, a[2].asInt, kind, v)
       value(0))
 
 proc installMaterials*(host: var Host, library: proc(): MaterialLibrary) =
+  host.addFunction("materialTexture", 4, proc(a: openArray[int64]): int64 =
+    let lib = library()
+    if lib == nil or a[3] < 1 or a[3] > lib.textures.len:
+      raise newException(ScriptError, "Invalid Texture handle")
+    lib.write(a[0], a[1], a[2], gSampler2D, MaterialValue(integer: a[3].int32))
+    0)
   for kind in [gInt, gBool, gFloat, gVec2, gVec3, gVec4]:
     host.addSetter(library, kind)

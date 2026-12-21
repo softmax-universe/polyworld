@@ -48,20 +48,23 @@ need to read in your simulation. The generated properties are write-only.
 | `Uniform[float32]` | `ink.uniforms.time = float64(timeMilli) / 1000.0` |
 | `Uniform[int]` | `ink.uniforms.bands = 5` |
 | `Uniform[bool]` | `ink.uniforms.lit = true` |
+| `Uniform[Sampler2D]` | `ink.uniforms.pattern = newTexture(image)` or `loadTexture(Tile)` |
 | `Uniform[Vec2]`, `Uniform[Vec3]`, `Uniform[Vec4]` | `vec2`, `vec3`, `vec4` with floating-point components |
 
 The host checks that floats are finite and fit in float32 and that integers
-fit in a signed 32-bit value. User uniforms default to zero. The engine
+fit in a signed 32-bit value. Numeric uniforms default to zero. Assign each
+sampler a texture before setup ends. The engine
 fills these optional `Uniform[Mat4]` values for each draw.
 
 - `modelMatrix` includes the node hierarchy and box dimensions.
 - `viewMatrix` and `projectionMatrix` come from the active camera.
 - `modelViewMatrix` and `modelViewProjectionMatrix` combine those matrices.
 
-The current path handles opaque `BoxGeometry` in the desktop OpenGL player,
-with `position: Vec3`, `normal: Vec3` and `uv: Vec2` vertex inputs. Shadows
-use the original box geometry. Gameplay-assigned samplers, arrays, custom
-matrices and compute passes are outside this interface. Use trusted shaders.
+The desktop OpenGL player draws opaque `BoxGeometry` and `BufferGeometry`
+with `position: Vec3`, `normal: Vec3` and `uv: Vec2` vertex inputs. See
+[Enamel Knot](../nifty_geometry/README.md) for custom triangles and textures.
+Boxes cast shadows using the original cube. Custom buffers skip that pass.
+Arrays, custom matrices and compute passes are outside this interface. Use trusted shaders.
 CPU work budgets do not limit graphics driver execution.
 
 Shader-body edits retain the scene and material values. A uniform layout

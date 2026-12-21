@@ -83,11 +83,19 @@ currently require desktop OpenGL.
 
 ### Game shaders
 
-For a game-defined box material, import `polyworld_materials` alongside
+For game-defined materials, import `polyworld_materials` alongside
 `polyworld_scene`. The player generates typed Nifty setters from
 `materials.nifty` when loading the game. The [Contour Lights example](../examples/nifty_materials/README.md)
 shows how to animate, share and reload a `ShaderMaterial`. An interface
 change reruns game setup without a player build.
+
+[Enamel Knot](../examples/nifty_geometry/README.md) builds indexed and
+sequential triangles with `BufferGeometry`. It snapshots Pixie drawings
+as textures. Games can also load PNGs from their packs. Each
+`Uniform[Sampler2D]` generates a property accepting a `Texture`. The
+renderer shares buffers and images across meshes and retains them on
+shader-only reloads. The desktop OpenGL path resolves attribute and
+sampler names once and uses numeric slots on subsequent frames.
 
 #### Specialized world passes
 

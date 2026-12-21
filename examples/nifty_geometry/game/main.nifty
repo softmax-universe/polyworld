@@ -1,0 +1,125 @@
+import polyworld_scene
+import polyworld_materials
+import pixie
+import bumpy
+import vmath
+import windy
+
+const Rings = 144
+const Sides = 24
+const Stride = Sides + 1
+
+var scene: Scene
+var camera: PerspectiveCamera
+var knot: Node
+var enamel: ShaderMaterial[EnamelUniforms]
+var jade: Texture
+var coral: Texture
+var warm: bool
+var paused: bool
+var elapsed: 0 .. 62831
+
+# Snapshot two prints from a single drawing surface. The seams meet at the
+# edges of the image, so the shader can repeat the tile around the tube.
+proc printTile(canvas: Image, glaze: ColorRGBA, inlay: ColorRGBA): Texture =
+  let gold = rgba(235, 166, 69, 255)
+  let ivory = rgba(255, 233, 183, 255)
+  let dark = rgba(10, 26, 41, 255)
+  fill(canvas, glaze)
+  fillRect(canvas, rect(0, 0, 128, 12), dark)
+  fillRect(canvas, rect(0, 116, 128, 12), dark)
+  fillRect(canvas, rect(0, 2, 128, 5), gold)
+  fillRect(canvas, rect(0, 121, 128, 5), gold)
+  fillRect(canvas, rect(0, 15, 128, 2), ivory)
+  fillRect(canvas, rect(0, 111, 128, 2), ivory)
+  for i in 0 ..< 2:
+    let x = i * 128
+    fillCircle(canvas, circle(ivec2(x, 64), 34), gold)
+    fillCircle(canvas, circle(ivec2(x, 64), 30), dark)
+    fillCircle(canvas, circle(ivec2(x, 64), 23), inlay)
+    fillCircle(canvas, circle(ivec2(x, 64), 13), gold)
+    fillCircle(canvas, circle(ivec2(x, 64), 8), ivory)
+    strokeLine(canvas, ivec2(x, 57), ivec2(64, 15), 4, gold)
+    strokeLine(canvas, ivec2(x, 71), ivec2(64, 113), 4, gold)
+  fillCircle(canvas, circle(ivec2(64, 64), 27), dark)
+  fillCircle(canvas, circle(ivec2(64, 64), 24), gold)
+  fillCircle(canvas, circle(ivec2(64, 64), 20), inlay)
+  fillCircle(canvas, circle(ivec2(64, 64), 11), ivory)
+  return newTexture(canvas)
+
+func unit(n: int): -1000 .. 1000 =
+  if n < -1000: return -1000
+  if n > 1000: return 1000
+  return n
+
+# Follow a (2,3) torus knot. Its surface normal and the perpendicular
+# direction in the tangent plane give a continuous frame at each ring.
+proc trefoil(): BufferGeometry =
+  let geo = newBufferGeometry((Rings + 1) * Stride, Rings * Sides * 6)
+  for i in 0 ..< Rings + 1:
+    let t = (i % Rings) * 6283 / Rings
+    let x = float64(sinMilli(2 * t)) / 1000.0
+    let y = float64(cosMilli(2 * t)) / 1000.0
+    let c = unit(cosMilli(3 * t))
+    let z = float64(sinMilli(3 * t)) / 1000.0
+    let radial = float64(c) / 1000.0
+    let r = 1.82 + 0.98 * radial
+    let speed = 3640 + 1960 * c / 1000
+    let magnitude = float64(sqrtMilli((speed * speed + 2940 * 2940) / 1000)) / 1000.0
+    let a = 2.0 * r / magnitude
+    let b = 2.94 / magnitude
+    for j in 0 ..< Sides + 1:
+      let angle = (j % Sides) * 6283 / Sides
+      let u = float64(cosMilli(angle)) / 1000.0
+      let v = float64(sinMilli(angle)) / 1000.0
+      let nx = x * (radial * u - a * z * v) - y * b * v
+      let ny = y * (radial * u - a * z * v) + x * b * v
+      let nz = z * u + radial * a * v
+      let vertex = i * Stride + j
+      setVertexPosition(geo, vertex, vec3(x * r + nx * 0.46, y * r + ny * 0.46, z * 0.98 + nz * 0.46))
+      setNormal(geo, vertex, vec3(nx, ny, nz))
+      setUV(geo, vertex, vec2(float64(i) / float64(Rings), float64(j) / float64(Sides)))
+      if i < Rings and j < Sides:
+        let k = (i * Sides + j) * 6
+        setIndex(geo, k, vertex)
+        setIndex(geo, k + 1, vertex + 1)
+        setIndex(geo, k + 2, vertex + Stride)
+        setIndex(geo, k + 3, vertex + 1)
+        setIndex(geo, k + 4, vertex + Stride + 1)
+        setIndex(geo, k + 5, vertex + Stride)
+  return geo
+
+proc backdrop(): Node =
+  let geo = newBufferGeometry(3, 0)
+  setVertexPosition(geo, 0, vec3(-1.0, -1.0, 0.0))
+  setVertexPosition(geo, 1, vec3(3.0, -1.0, 0.0))
+  setVertexPosition(geo, 2, vec3(-1.0, 3.0, 0.0))
+  return newMesh(geo, newStudioMaterial())
+
+thread main() =
+  if setupFrame:
+    scene = newScene()
+    camera = newPerspectiveCamera(36, 100, 100000)
+    camera.position = Vec3(0, 190, 11600)
+    add(scene.root, backdrop())
+    let canvas = newImage(128, 128)
+    jade = printTile(canvas, rgba(12, 148, 153, 255), rgba(9, 63, 91, 255))
+    coral = printTile(canvas, rgba(218, 54, 30, 255), rgba(111, 18, 42, 255))
+    enamel = newEnamelMaterial()
+    enamel.uniforms.pattern = jade
+    knot = newMesh(trefoil(), enamel)
+    add(scene.root, knot)
+  else:
+    if buttonPressed(KeySpace):
+      paused = not paused
+    if buttonPressed(KeyC):
+      warm = not warm
+    if warm:
+      enamel.uniforms.pattern = coral
+    else:
+      enamel.uniforms.pattern = jade
+    let dt = dtMilli
+    if not paused and dt >= 0 and dt <= 1000:
+      elapsed = (elapsed + dt) % 62832
+    knot.rotation = Vec3(unit(sinMilli(elapsed / 2)) / 3, unit(cosMilli(elapsed / 2)) / 4, elapsed / 10)
+    render(scene, camera)

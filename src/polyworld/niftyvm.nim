@@ -15,7 +15,7 @@ import
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects, niftyreload
 from windy/common import Button, KeyC, KeyQ, KeyE, MouseRight
 from vmath import mat4, vec2, vec3, translate, rotateY, `*`, `-`, `/`, x, y, z, w
-import stations, oceans, niftymaterials
+import stations, oceans, niftymaterials, niftygeometry
 export nifty2d, niftygraph
 
 const
@@ -401,6 +401,13 @@ proc buildMainHost(target: BindingTarget): Host =
     let graph = vm.graph
     graph.installGraph(result, proc(work: int64) = vm.mainRuntime.chargeWork(work))
     result.installMaterials(proc(): MaterialLibrary = vm.bundle.shaders.materials)
+    proc setupLibrary(): MaterialLibrary =
+      if not vm.inSetup or vm.bundle.shaders.materials == nil:
+        raise newException(NiftyVmError, "Build material resources during scene setup")
+      vm.bundle.shaders.materials
+    result.installGeometry(graph, vm.graphics, setupLibrary,
+      proc(work: int64) = vm.mainRuntime.chargeWork(work),
+      proc(path: string): string = vm.bundle.readAssetBytes(path))
     result.addFunction("materialNew", 1, proc(a: openArray[int64]): int64 =
       if not vm.inSetup: raise newException(NiftyVmError, "Create ShaderMaterial during setup")
       vm.bundle.shaders.materials.create(a[0]), workUnits = 100)
@@ -812,6 +819,7 @@ proc loadGame(gameZipPath: string, artPackPaths: openArray[string], limits: Limi
       result.inSetup = true
       result.mainRuntime.setData("setupFrame", true)
       discard result.mainRuntime.run()
+      bundle.shaders.materials.checkTextures()
       if result.graph.panelActive: raise newException(NiftyVmError, "Missing endPanel in setup")
       result.mainRuntime.restart()
       result.mainRuntime.setData("setupFrame", false)

@@ -1,13 +1,16 @@
-## User-authored ShaderMaterial passes on the standard scene's box geometry.
+## User-authored ShaderMaterial passes for the standard scene.
 import std/[tables, strutils]
 import vmath, passapi
 from nifty/glsltypes import ShaderStage, ShaderSource, GType
 import ../../[niftymaterials, niftypack, niftygraph]
 
 type
-  BoxVertex = object
-    position, normal: Vec3
-    uv: Vec2
+  MeshBuffers = object
+    vertices, indices: VertexBuffer
+    count: int
+  MeshResources = object
+    meshes: seq[MeshBuffers]
+    textures: seq[GpuImage]
   MeshPass = ref object
     gpu: ShaderProgram
     vertex, fragment: string
@@ -16,47 +19,78 @@ type
   MaterialRenderer* = object
     shaders: GameShaders
     passes: seq[MeshPass]
-    vertices, indices: VertexBuffer
-    count: int
+    box: MeshBuffers
+    resources: MeshResources
+
+proc destroy(mesh: MeshBuffers) =
+  mesh.vertices.destroy()
+  mesh.indices.destroy()
+
+proc destroy(resources: MeshResources) =
+  for mesh in resources.meshes: mesh.destroy()
+  for image in resources.textures: image.destroy()
+
+proc upload(resources: var MeshResources, lib: MaterialLibrary) =
+  if lib == nil: return
+  resources.meshes.setLen(lib.geometries.len)
+  for i, geo in lib.geometries:
+    if not geo.sealed: continue
+    let mesh = addr resources.meshes[i]
+    mesh.vertices = newBuffer(geo.vertices)
+    mesh.count = geo.vertices.len
+    if geo.indices.len > 0:
+      mesh.indices = newIndexBuffer(geo.indices)
+      mesh.count = geo.indices.len
+  for image in lib.textures:
+    resources.textures.add newTexture(image)
 
 proc close*(r: var MaterialRenderer) =
   for p in r.passes: p.gpu.destroy()
-  r.vertices.destroy()
-  r.indices.destroy()
+  r.box.destroy()
+  r.resources.destroy()
   r = MaterialRenderer()
+
+proc hasBox*(r: MaterialRenderer): bool =
+  r.box.vertices != nil
 
 proc uploadBox*(r: var MaterialRenderer, positions, normals: openArray[Vec3],
                 uvs: openArray[Vec2], indices: openArray[uint16]) =
-  if r.vertices != nil: return
-  var vertices = newSeq[BoxVertex](positions.len)
+  if r.hasBox: return
+  var vertices = newSeq[MeshVertex](positions.len)
   for i, p in positions:
-    vertices[i] = BoxVertex(position: p, normal: normals[i], uv: uvs[i])
-  r.vertices = newBuffer(vertices)
-  r.indices = newIndexBuffer(indices)
-  r.count = indices.len
+    vertices[i] = MeshVertex(position: p, normal: normals[i], uv: uvs[i])
+  r.box.vertices = newBuffer(vertices)
+  r.box.indices = newIndexBuffer(indices)
+  r.box.count = indices.len
 
 proc link(d: MaterialDef, vertex, fragment: string): MeshPass =
-  let layout = VertexLayout(stride: sizeof(BoxVertex), attributes: @[
-    VertexAttribute(name: "position", format: Float3, offset: offsetOf(BoxVertex, position)),
-    VertexAttribute(name: "normal", format: Float3, offset: offsetOf(BoxVertex, normal)),
-    VertexAttribute(name: "uv", format: Float2, offset: offsetOf(BoxVertex, uv))])
+  let layout = VertexLayout(stride: sizeof(MeshVertex), attributes: @[
+    VertexAttribute(name: "position", format: Float3, offset: offsetOf(MeshVertex, position)),
+    VertexAttribute(name: "normal", format: Float3, offset: offsetOf(MeshVertex, normal)),
+    VertexAttribute(name: "uv", format: Float2, offset: offsetOf(MeshVertex, uv))])
   try:
     let gpu = newProgram(vertex, fragment, layout)
     result = MeshPass(gpu: gpu, vertex: vertex, fragment: fragment)
     for name in gpu.attributes.keys:
       if name notin ["position", "normal", "uv"] and not name.startsWith("gl_"):
         gpu.destroy()
-        raise newException(NiftyPackError, d.name & ": unsupported BoxGeometry input " & name)
+        raise newException(NiftyPackError, d.name & ": unsupported geometry input " & name)
     for i, name in MatrixNames:
       result.matrices[i] = gpu.uniforms.getOrDefault(name, -1)
     for field in d.fields:
-      result.locations.add gpu.uniforms.getOrDefault(field.name, -1)
+      # For textures cache the unit index into the program's sampler array.
+      if field.kind == glsltypes.gSampler2D:
+        result.locations.add gpu.samplerUnits.getOrDefault(field.name, -1).GLint
+      else:
+        result.locations.add gpu.uniforms.getOrDefault(field.name, -1)
   except GpuError as error:
     raise newException(NiftyPackError, "ShaderMaterial " & d.name & ": " & error.msg)
 
 proc linkMaterials*(r: var MaterialRenderer, shaders: GameShaders) =
   ## A bad edit must leave the previous programs and numeric slot tables live.
   if r.shaders == shaders: return
+  let replaceResources = r.shaders == nil or r.shaders.materials != shaders.materials
+  var staged: MeshResources
   var next: seq[MeshPass]
   var created: seq[MeshPass]
   try:
@@ -75,11 +109,16 @@ proc linkMaterials*(r: var MaterialRenderer, shaders: GameShaders) =
           let p = link(d, vertex, fragment)
           created.add p
           next.add p
+    if replaceResources: staged.upload(shaders.materials)
   except CatchableError:
+    staged.destroy()
     for p in created: p.gpu.destroy()
     raise
   for i, old in r.passes:
     if i >= next.len or old != next[i]: old.gpu.destroy()
+  if replaceResources:
+    r.resources.destroy()
+    r.resources = move(staged)
   r.passes = move(next)
   r.shaders = shaders
 
@@ -87,9 +126,12 @@ proc matrix(loc: GLint, v: Mat4) {.inline.} =
   glUniformMatrix4fv(loc, 1, GL_FALSE, cast[ptr GLfloat](v.addr))
 
 proc drawMaterial*(r: MaterialRenderer, cmd: DrawCommand, view, projection: Mat4) =
-  let m = r.shaders.materials.instance(cmd.boxMaterial)
+  let custom = cmd.kind == DrawBufferGeometryCmd
+  let m = r.shaders.materials.instance(if custom: cmd.meshMaterial else: cmd.boxMaterial)
   let pass = r.passes[m.definition]
-  let model = cmd.matrixWorld * scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
+  let mesh = if custom: addr r.resources.meshes[cmd.geometryId - 1] else: addr r.box
+  var model = cmd.matrixWorld
+  if not custom: model = model * scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
   if gameOwnsDrawState(): beginSceneDraws()
   preserveDrawState:
     glUseProgram(pass.gpu.handle)
@@ -104,11 +146,13 @@ proc drawMaterial*(r: MaterialRenderer, cmd: DrawCommand, view, projection: Mat4
       if loc < 0: continue
       let v = addr m.values[i]
       case r.shaders.materials.definitions[m.definition].fields[i].kind
+      of glsltypes.gSampler2D:
+        pass.gpu.samplers[loc].image = r.resources.textures[v.integer - 1]
       of glsltypes.gInt, glsltypes.gBool: glUniform1i(loc, v.integer)
       of glsltypes.gFloat: glUniform1f(loc, v.numbers[0])
       of glsltypes.gVec2: glUniform2fv(loc, 1, v.numbers[0].addr)
       of glsltypes.gVec3: glUniform3fv(loc, 1, v.numbers[0].addr)
       of glsltypes.gVec4: glUniform4fv(loc, 1, v.numbers[0].addr)
       else: raiseAssert "unvalidated material type"
-    pass.gpu.draw(r.vertices, r.count, DrawState(depthTest: true, depthWrite: true,
-      cull: CullBack), indices = r.indices, index32 = false)
+    pass.gpu.draw(mesh.vertices, mesh.count, DrawState(depthTest: true, depthWrite: true,
+      cull: CullBack), indices = mesh.indices, index32 = custom)

@@ -108,7 +108,7 @@ proc main() =
   # Invalid declarations, forged handles and host file imports cannot
   # replace a working program, even during a complete setup rebuild.
   let stable = vm.mainRuntime
-  writeFile(shaders, source.replace("band: Uniform[int]", "band: Uniform[Sampler2D]"))
+  writeFile(shaders, source.replace("band: Uniform[int]", "band: Uniform[SamplerCube]"))
   let unsupported = vm.reload()
   doAssert not unsupported.ok and "glow.band" in unsupported.error, unsupported.error
   writeFile(shaders, "import outside\n" & source)

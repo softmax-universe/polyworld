@@ -90,6 +90,16 @@ assignments directly in Nifty. Press **Space** to pause and edit
 ./tmp/polyworld_nifty examples/nifty_materials/game --auto-reload
 ```
 
+## Enamel Knot
+
+The [geometry and texture example](nifty_geometry/README.md) builds a curved
+indexed mesh in Nifty and wraps a Pixie print around it. Press **C** to
+switch textures and **Space** to pause rotation.
+
+```sh
+./tmp/polyworld_nifty examples/nifty_geometry/game --auto-reload
+```
+
 ## Tokyo Subway and Poseidon
 
 These examples use the same player and scene API with specialized desktop

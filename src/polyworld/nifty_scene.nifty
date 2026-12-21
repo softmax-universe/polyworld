@@ -38,6 +38,9 @@ object BoxGeometry =
   height: int
   depth: int
 
+object BufferGeometry =
+  token: int
+
 object MeshToonMaterial =
   r: int
   g: int
@@ -84,6 +87,9 @@ proc meshFromMaterial(material: ShaderMaterial[$T], geometry: BoxGeometry): Node
 
 proc newMesh(geometry: BoxGeometry, material: $M): Node =
   return meshFromMaterial(material, geometry)
+
+proc newMesh(geometry: BufferGeometry, material: ShaderMaterial[$T]): Node =
+  return Node(materialMesh(geometry.token, material.uniforms.materialToken))
 
 proc box(sx: int, sy: int, sz: int, r: int, g: int, b: int): Node =
   return newMesh(BoxGeometry(sx, sy, sz), MeshToonMaterial(r, g, b))

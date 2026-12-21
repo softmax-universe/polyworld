@@ -24,6 +24,7 @@ type
     DrawGroundCmd
     DrawTerrainCmd
     DrawBoxCmd
+    DrawBufferGeometryCmd
     DrawCharacterCmd
     DrawModelCmd
     DrawBatchCmd
@@ -42,6 +43,8 @@ type
       tileSize*: float32
       r1*, g1*, b1*: uint8
       r2*, g2*, b2*: uint8
+    of DrawBufferGeometryCmd:
+      geometryId*, meshMaterial*: int
     of DrawBoxCmd:
       boxMaterial*: int  ## Zero selects MeshToonMaterial.
       boxX*, boxY*, boxZ*: float32
@@ -290,7 +293,7 @@ proc submit*(g: SceneGraph, root: int64, commands: var seq[DrawCommand]) =
       cmd.matrixWorld = world
       cmd.worldYaw = yaw
       case cmd.kind
-      of DrawBatchCmd, DrawOceanCmd: discard
+      of DrawBatchCmd, DrawOceanCmd, DrawBufferGeometryCmd: discard
       of DrawTerrainCmd:
         if world != mat4():
           raise newException(ValueError, "Layered terrain uses world coordinates")

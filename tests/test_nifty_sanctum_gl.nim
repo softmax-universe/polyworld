@@ -32,18 +32,30 @@ proc main() =
   proc checkCharacters() =
     let scene = newCharacterScene(window)
     scene.useToonShading()
+    vm.step(FrameInput(pressed: {KeyEnter}))
     vm.step(FrameInput(pressed: {KeyH}))
     let cam = cameraMatrices(vm.scene.camera,size)
     scene.toon.view = cam.view
     scene.toon.proj = cam.projection
     scene.toon.cameraPosition = cam.eye
     let lib = vm.bundle.shaders.materials
-    var checked: set[0..1]
-    for item in vm.scene.commands:
-      if item.kind != DrawCharacterCmd or item.charAssetId in checked: continue
+    # Visit the other two outfits at the same camera and light positions.
+    var commands: seq[DrawCommand]
+    proc collect() =
+      for item in vm.scene.commands:
+        if item.kind == DrawCharacterCmd: commands.add item
+    collect()
+    for key in [Key3,Key4]:
+      vm.step(FrameInput(pressed: {KeyEscape}))
+      vm.step(FrameInput(pressed: {key}))
+      vm.step(FrameInput(pressed: {KeyEnter}))
+      collect()
+    var checked: set[0..3]
+    for item in commands:
+      if item.charAssetId in checked: continue
       let cmd = item
       let id = cmd.charAssetId
-      doAssert cmd.charMaterial != 0 and id in 0..1
+      doAssert cmd.charMaterial != 0 and id in 0..3
       let m = lib.instance(cmd.charMaterial)
       let model = loadCharacterModel(vm.assets[id].file,vm.assets[id].scale)
       model.fitCharacterHeight(vm.assets[id].scale,0)
@@ -74,7 +86,7 @@ proc main() =
         if frost[i][2].int > max(pixel[2],warm[i][2]).int+15: inc blue
       doAssert orange > 75 and blue > 75, $id & " lit pixels " & $orange & " / " & $blue
       checked.incl id
-    doAssert checked == {0..1}
+    doAssert checked == {0..3}
   checkCharacters()
 
   # One-based material handles from the creation order in fittings.nifty.

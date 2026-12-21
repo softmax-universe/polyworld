@@ -8,6 +8,7 @@ import district
 import actors
 import controls
 import spells
+import menu
 import vmath
 import windy
 
@@ -541,6 +542,7 @@ proc frameCamera() =
   let eye = vec3(float64(pos.x) * 0.001, float64(pos.y) * 0.001, float64(pos.z) * 0.001)
   outfitLight.uniforms.time = float64(elapsed) * 0.001
   for i in 0 ..< FinishCount:
+    surfaces[i].uniforms.portrait = false
     surfaces[i].uniforms.time = float64(elapsed) * 0.001
     surfaces[i].uniforms.eye = eye
     surfaces[i].uniforms.center = vec2(float64(focus.x)*0.001,float64(focus.z)*0.001)
@@ -552,11 +554,21 @@ thread main() =
       wideView()
       discard requestSetupPass()
     else:
+      buildMenu(scene)
       populate(scene)
   else:
-    if buttonPressed(KeySpace): paused = not paused
-    let dt = dtMilli
-    if not paused and dt >= 0 and dt <= 1000:
-      elapsed = (elapsed + dt) % 3600000
-    frameCamera()
-    scene.render(camera)
+    if menuActive():
+      dragging = false
+      foreground.visible = true
+      portcullis.visible = true
+      for i in 0 ..< RoomCount: roomRoots[i].visible = i == Court or i == Nave
+      for i in 0 ..< LinkCount: linkRoots[i].visible = links[i].a == Court and links[i].b == Nave
+      preview()
+      scene.renderPost(portrait,finishMenu,1)
+    else:
+      if buttonPressed(KeySpace): paused = not paused
+      let dt = dtMilli
+      if not paused and dt >= 0 and dt <= 1000:
+        elapsed = (elapsed + dt) % 3600000
+      frameCamera()
+      scene.render(camera)

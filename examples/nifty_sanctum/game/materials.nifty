@@ -135,6 +135,165 @@ shader vitality:
         if point.y > 0.63: rgb = rgb + vec3(0.18,0.17,0.13)
     color = vec4(rgb,1.0)
 
+shader frontispiece:
+  proc vertex(position: Vec3, uv: Vec2, st: var Vec2) =
+    st = uv
+    gl_Position = vec4(position,1.0)
+
+  func ink(page: Sampler2D, p: Vec2, at: Vec2, halfSize: Vec2): float32 =
+    if abs(p.x) >= halfSize.x or abs(p.y) >= halfSize.y: return 0.0
+    let uv = (at+p)/vec2(400.0,384.0)
+    let d = vec2(0.23/400.0,0.23/384.0)
+    let b = vec2(d.x,-d.y)
+    return 0.25*(texture(page,uv+d).r + texture(page,uv-d).r +
+      texture(page,uv+b).r + texture(page,uv-b).r)
+
+  func hairline(d: float32): float32 =
+    return 1.0-smoothstep(0.0,1.2,abs(d))
+
+  func enamel(i: int): Vec3 =
+    if i == 0: return vec3(1.0,0.35,0.105)
+    if i == 1: return vec3(0.53,0.88,0.44)
+    if i == 2: return vec3(0.78,0.70,1.0)
+    return vec3(0.28,0.81,1.0)
+
+  func cinders(p: Vec2, t: float32): float32 =
+    let q = (p+vec2(-9.0,31.0)*t)/63.0
+    let seed = fract(sin(dot(floor(q),vec2(15.12,36.41)))*4478.0)
+    let point = fract(q)-vec2(0.5+0.19*sin(183.0*seed+t),0.5)
+    let d = length(point*vec2(61.0,42.0))
+    return (0.95*exp(-d*d)+0.26*exp(-0.25*d))*pow(seed,3.0)*(0.6+0.4*sin(seed*103.0+t*3.0))
+
+  # The raised edges of the seal are cut from a pair of concentric diamonds.
+  func bezel(p: Vec2, span: float32): float32 =
+    let d = abs(p.x)+abs(p.y)
+    return hairline(d-span)+0.36*hairline(d-span+3.0)
+
+  proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], letters: Uniform[Sampler2D],
+                sceneDepth: Uniform[Sampler2D],
+                layoutInfo: Uniform[Vec4], zoom: Uniform[float32], stacked: Uniform[bool],
+                selected: Uniform[int], hover: Uniform[int], suspended: Uniform[bool],
+                leave: Uniform[bool], hasPad: Uniform[bool], clock: Uniform[float32],
+                color: var Vec4) =
+    let uv = vec2(st.x,1.0-st.y)
+    let p = (uv*layoutInfo.xy-layoutInfo.zw)/zoom + vec2(0.0,360.0)
+    let pixel = uv*layoutInfo.xy
+    let size = layoutInfo.xy/zoom
+    let depth = texture(sceneDepth,st).r
+    let farWall = smoothstep(0.47,0.60,depth)
+    let metal = vec3(0.86,0.64,0.37)
+    let ivory = vec3(1.0,0.91,0.73)
+    let gem = enamel(selected)
+    let pulse = 0.5+0.5*sin(clock*2.1)
+    var col = texture(sceneColor,st).rgb
+    # Lightly filter the high-contrast embroidery in the full-height view.
+    let dx = vec2(1.0,0.0)/vec2(textureSize(sceneColor,0))
+    let offsetY = vec2(0.0,1.0)/vec2(textureSize(sceneColor,0))
+    let around = (texture(sceneColor,st+dx).rgb+texture(sceneColor,st-dx).rgb+
+      texture(sceneColor,st+offsetY).rgb+texture(sceneColor,st-offsetY).rgb)*0.25
+    col = mix(col,around,0.38)
+    # Drop the nave into blue shadow, keeping light at the silhouette.
+    if depth > 0.9999: col = vec3(0.03,0.1,0.14)
+    let torch = smoothstep(0.67,1.0,col.r)*farWall
+    col = col*mix(vec3(1.05,1.04,1.05),vec3(0.41,0.44,0.55),farWall)
+    var halo = (uv-vec2(0.71,0.238))*size
+    var shadow = 1.0-smoothstep(0.30,0.62,uv.x)
+    if stacked:
+      shadow = smoothstep(0.245,0.442,uv.y)
+      halo = (uv-vec2(0.5,0.168))*size*0.62
+    let r = length(halo)
+    let angle = atan2(halo.y,halo.x)
+    let spokes = abs(cos(angle*16.0))
+    let ring = hairline(r-86.0)+0.46*hairline(r-98.0)+
+      smoothstep(0.985,1.0,spokes)*(1.0-smoothstep(0.0,19.0,abs(r-94.0)))
+    col = col+farWall*(gem*0.22*exp(-r*r/18000.0)+metal*ring*0.56)
+    let edge = (uv-0.5)*vec2(1.25,1.06)
+    col = col*clamp(1.16-dot(edge,edge)*1.47,0.19,1.0)
+    col = col+vec3(1.0,0.49,0.10)*torch*0.63
+    let carbon = vec3(0.023,0.025,0.036)+vec3(0.054,0.017,0.005)*exp(-length(p-vec2(0.0,120.0))/165.0)
+    col = mix(col,carbon,shadow*0.966)
+    col = col+vec3(1.0,0.43,0.13)*(cinders(pixel/zoom,clock)+cinders(pixel/zoom*0.64,clock*0.72))
+
+    let x = abs(p.x)
+    let y = p.y
+    let crest = vec2(p.x,y-111.0)
+    if abs(crest.y) < 72.0:
+      let stamp = ink(letters,crest,vec2(200.0,65.0),vec2(199.0,65.0))
+      let burnish = 0.62+0.41*cos(crest.y*0.092-0.48)
+      var gold = metal
+      if crest.y > -8.0 and crest.y < 51.0:
+        gold = mix(vec3(0.66,0.38,0.16),vec3(1.0,0.96,0.81),burnish)
+      let relief = ink(letters,crest-vec2(0.0,1.5),vec2(200.0,65.0),vec2(199.0,65.0))
+      col = mix(col,vec3(0.29,0.13,0.048),relief)
+      col = mix(col,gold,stamp)
+      let jewel = length(vec2(p.x,(crest.y+46.0)*0.54))
+      col = col+vec3(1.0,0.13,0.035)*exp(-jewel*0.22)*(0.86+0.26*pulse)
+    let line = abs(y-214.0)
+    let divider = hairline(line)*smoothstep(95.0,152.0,x)*(1.0-smoothstep(154.0,170.0,x))
+    col = col+metal*(divider*0.67+bezel(vec2(x-103.0,line),2.3))
+    let prompt = (if leave: vec2(100.0,205.0) else: vec2(100.0,145.0))
+    col = mix(col,metal,ink(letters,p-vec2(0.0,214.0),prompt,vec2(98.0,14.0)))
+
+    for i in 0 ..< 4:
+      let dy = y-277.0-64.0*float32(i)
+      if abs(dy) > 32.0 or x > 179.0: continue
+      let active = i == selected
+      let hot = hover == i
+      let tint = enamel(i)
+      let a = vec2(p.x+103.0,dy)
+      let fig = vec2(200.0*float32(i%2),50.0*float32(i/2))
+      let symbol = ink(letters,a,vec2(25.0,245.0)+fig,vec2(24.0,23.0))
+      let name = ink(letters,vec2(p.x-5.0,dy),vec2(120.0,245.0)+fig,vec2(64.0,23.0))
+      let chisel = max(abs(dy)-25.0,x+abs(dy)*0.62-153.0)
+      let horizontal = 1.0-smoothstep(102.0,158.0,x)
+      if active or hot:
+        let glow = exp(-length(a)*0.018)
+        let velvet = mix(vec3(0.072,0.043,0.036),tint*0.24,glow)
+        col = mix(col,velvet,(1.0-smoothstep(-1.0,0.0,chisel))*(if active: 1.0 else: 0.48))
+        col = col+metal*(hairline(chisel)*0.78+hairline(chisel+3.0)*0.29)
+        col = col+metal*bezel(vec2(x-154.0,dy),4.0)
+        if active:
+          let cut = abs(p.x-103.0)+abs(dy)*0.7
+          col = col+metal*(hairline(cut-8.0)+0.4*hairline(cut-12.0))
+          col = col+tint*(1.0-smoothstep(3.0,5.0,cut)+0.31*exp(-cut*0.1))
+      else:
+        col = col+metal*hairline(dy-31.5)*horizontal*0.2
+      col = col+metal*bezel(a,24.0)*(if active: 0.94 else: 0.42)
+      col = col+tint*exp(-length(a)*0.064)*0.28
+      col = mix(col,tint+0.085,symbol)
+      col = mix(col,(if active or hot: ivory else: vec3(0.81,0.75,0.64)),name)
+
+    let key = vec2(p.x,y-570.0)
+    let h = abs(key.y)
+    let cut = max(h-27.0,x+h*0.68-155.0)
+    let edgeGold = metal*(0.85+0.13*cos(x*0.075)+0.085*pulse)
+    let heat = 0.75+0.23*cos(x*0.017)+0.1*pulse
+    var red = vec3(0.53,0.072,0.052)*heat*(1.0-h*0.018)
+    if hover == 4: red = red*1.42
+    col = col+vec3(0.22,0.028,0.001)*exp(-abs(cut)*0.11)
+    col = mix(col,red,1.0-smoothstep(-2.0,0.0,cut))
+    col = col+edgeGold*(hairline(cut)+0.63*hairline(cut+4.0))
+    col = col+edgeGold*(bezel(vec2(x-155.0,h),8.0)+bezel(vec2(x-168.0,h),2.0))
+    col = col+edgeGold*(hairline(x+h*0.7-126.0)+hairline(x+h*0.7-121.0)*0.4)*(1.0-smoothstep(0.0,18.0,h))
+    var action = vec2(300.0,145.0)
+    var secondary = vec2(300.0,175.0)
+    if suspended: action = vec2(100.0,175.0)
+    if leave:
+      action = vec2(300.0,175.0)
+      secondary = vec2(300.0,205.0)
+    col = mix(col,ivory,ink(letters,key,action,vec2(96.0,14.0)))
+    col = mix(col,(if hover == 5: ivory else: metal),ink(letters,p-vec2(0.0,632.0),secondary,vec2(72.0,14.0)))
+    let hints = (if leave: 360.0 else: 328.0)+(if hasPad: 16.0 else: 0.0)
+    let hint = ink(letters,p-vec2(0.0,673.0),vec2(200.0,hints),vec2(190.0,7.5))
+    col = mix(col,vec3(0.84,0.79,0.7),hint)
+
+    let margin = min(uv,1.0-uv)*size
+    let border = min(margin.x,margin.y)
+    let corner = margin.x+margin.y
+    let frame = max(hairline(border-13.0)*step(40.0,corner),hairline(corner-40.0)*step(8.0,border))
+    col = col+metal*(frame*0.55+bezel(margin-vec2(20.0),6.0)+hairline(border-9.0)*0.23)
+    color = vec4(col,1.0)
+
 shader sanctum:
   include lightSources
   proc vertex(position: Vec3, uv: Vec2, modelMatrix: Uniform[Mat4],
@@ -274,7 +433,7 @@ shader sanctum:
                 districtMap: Uniform[Sampler2D], lamps: Uniform[Sampler2D], fireCount: Uniform[int], glowCount: Uniform[int],
                 traversal: Uniform[Sampler2D], showGrid: Uniform[int], destination: Uniform[Vec3],
                 orb: Uniform[Vec4], sorcery: Uniform[Vec4], sight: Uniform[Vec3],
-                mage: Uniform[Vec3], eastGuard: Uniform[Vec3], westGuard: Uniform[Vec3], northGuard: Uniform[Vec3],
+                portrait: Uniform[bool], mage: Uniform[Vec3], eastGuard: Uniform[Vec3], westGuard: Uniform[Vec3], northGuard: Uniform[Vec3],
                 shadows: Uniform[Sampler2D], viewMatrix: Uniform[Mat4], color: var Vec4) =
     let v = normalize(eye - p)
     let face = normalize(cross(dFdx(p), dFdy(p)))
@@ -546,7 +705,12 @@ shader sanctum:
     let exposed = mix(sqrt(1.0 - exp(-radiance)),vec3(0.051,0.146,0.178),haze*0.68)
     var result = mix(exposed, vec3(0.76,0.86,1.0), sat(rain * 0.52 * outside))
     if (masonry or kind == 12 or kind == 4) and face.y > 0.7:
-      let shadow = contact(p-mage) + contact(p-eastGuard) + contact(p-westGuard) + contact(p-northGuard)
+      var shadow = contact(p-mage) + contact(p-eastGuard) + contact(p-westGuard) + contact(p-northGuard)
+      if portrait:
+        # The idle pose has a wide stance, with the left boot forward.
+        let a = p.xz-mage.xz-vec2(-0.285,-0.22)
+        let b = p.xz-mage.xz-vec2(0.178,0.21)
+        shadow = shadow*0.48+0.94*exp(-min(dot(a,a),dot(b,b))*54.0)
       result = result * (1.0 - sat(shadow)*0.78)
       if showGrid == 1:
         let size = textureSize(traversal,0)

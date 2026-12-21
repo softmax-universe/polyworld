@@ -1,0 +1,176 @@
+import host
+import actors
+import controls
+import fittings
+import paddy
+import pixie
+import polyworld_scene
+import polyworld_materials
+import polyworld_particles
+import vmath
+import windy
+
+const Lettering = staticText("lettering.png")
+const Title = 0
+const Running = 1
+const Suspended = 2
+const EnterRow = 4
+const QuitRow = 5
+type MenuRow = -1 .. QuitRow
+var page: Title .. Suspended
+var choice: MageId
+var quitting: bool
+var stickHeld: bool
+var menuTime: 0 .. 3600000
+var finishMenu: ShaderMaterial[FrontispieceUniforms]
+var portrait: PerspectiveCamera
+var stacked: bool
+var panelX: Component
+var panelY: Component
+var panelScale: 1 .. 50000
+var previewX: Component
+
+proc buildMenu(scene: Scene) =
+  # Clip the column behind the player at the courtyard's front edge.
+  portrait = newPerspectiveCamera(30,2800,50000)
+  scene.root.add(portrait.node)
+  finishMenu = newFrontispieceMaterial()
+  finishMenu.uniforms.letters = loadTexture(Lettering)
+
+# Use the same transform for the shader and for pointer hit testing.
+# Tall windows show a bust above the roster instead of a full-length pose.
+proc layoutMenu() =
+  var v = viewportSize()
+  if v.x <= 0 or v.y <= 0 or v.x > 32000 or v.y > 32000: v = ivec2(1280,720)
+  stacked = v.x*10 < v.y*11
+  var scale = v.y*1000/720
+  if scale > v.x*1000/920: scale = v.x*1000/920
+  panelX = component(v.x*264/1000)
+  panelY = component(v.y/2)
+  let h = v.y
+  if h > 0: previewX = component(2350-v.x*535/h)
+  if stacked:
+    scale = v.y*1000/1190
+    if scale > v.x*1000/435: scale = v.x*1000/435
+    panelX = component(v.x/2)
+    panelY = component(v.y*7/10)
+    previewX = 2350
+  panelScale = 1
+  if scale >= 1 and scale <= 50000: panelScale = scale
+  finishMenu.uniforms.layoutInfo = vec4(float64(v.x),float64(v.y),float64(panelX),float64(panelY))
+  finishMenu.uniforms.zoom = float64(panelScale)*0.001
+  finishMenu.uniforms.stacked = stacked
+
+proc underPointer(): MenuRow =
+  let x = (component(hudPointerX())-panelX)*1000/panelScale
+  let y = (component(hudPointerY())-panelY)*1000/panelScale+360
+  if x < -150 or x > 150: return -1
+  if not quitting:
+    for i in 0 ..< 4:
+      if y >= 247+i*64 and y < 307+i*64: return i
+  if y >= 539 and y <= 601: return EnterRow
+  if x >= -77 and x <= 77 and y >= 611 and y <= 654: return QuitRow
+  return -1
+
+proc enterWorld() =
+  equip(choice)
+  for i in 1 ..< Count:
+    let a = units[i]
+    a.model.visible = a.hp > 0 or a.deadMs > RespawnMs-3500
+  let slot = firstGamepad()
+  waitForAccept = gamepadPressed(slot,GamepadA) or gamepadDown(slot,GamepadA)
+  waitForClick = buttonPressed(MouseLeft) or buttonDown(MouseLeft)
+  steering = false
+  page = Running
+
+proc menuActive(): bool =
+  let slot = firstGamepad()
+  let escape = buttonPressed(KeyEscape)
+  let back = escape or gamepadPressed(slot,GamepadB)
+  let start = gamepadPressed(slot,GamepadStart)
+  let x = gamepadAxis(slot,GamepadLStickX)
+  let y = gamepadAxis(slot,GamepadLStickY)
+  let neutral = x > -300 and x < 300 and y > -300 and y < 300
+  if page == Running and not escape and not start: return false
+  layoutMenu()
+  if page == Running:
+    page = Suspended
+    choice = playing
+    stickHeld = not neutral
+    discard clearEffects()
+  elif back or (page == Suspended and start):
+    if quitting: quitting = false
+    elif page == Suspended:
+      choice = playing
+      enterWorld()
+      return false
+    else: quitting = true
+  else:
+    if neutral: stickHeld = false
+    let prev = buttonPressed(KeyUp) or buttonPressed(KeyLeft) or
+      gamepadPressed(slot,GamepadUp) or gamepadPressed(slot,GamepadLeft)
+    let next = buttonPressed(KeyDown) or buttonPressed(KeyRight) or
+      gamepadPressed(slot,GamepadDown) or gamepadPressed(slot,GamepadRight)
+    if not quitting:
+      if prev or (not stickHeld and (x < -550 or y < -550)):
+        choice = (choice+3)%4
+        stickHeld = true
+      elif next or (not stickHeld and (x > 550 or y > 550)):
+        choice = (choice+1)%4
+        stickHeld = true
+      if buttonPressed(Key1): choice = 0
+      if buttonPressed(Key2): choice = 1
+      if buttonPressed(Key3): choice = 2
+      if buttonPressed(Key4): choice = 3
+    let row = underPointer()
+    let click = buttonPressed(MouseLeft)
+    if click and row >= 0 and row < 4: choice = row
+    if (click and row == QuitRow) or buttonPressed(KeyQ) or gamepadPressed(slot,GamepadX):
+      quitting = not quitting
+    elif buttonPressed(KeyEnter) or gamepadPressed(slot,GamepadA) or start or (click and row == EnterRow):
+      if quitting: discard requestWindowClose()
+      else:
+        enterWorld()
+        return false
+  return true
+
+proc preview() =
+  if dtMilli > 0 and dtMilli <= 1000: menuTime = (menuTime+dtMilli)%3600000
+  let t = float64(menuTime)*0.001
+  finishMenu.uniforms.clock = t
+  finishMenu.uniforms.selected = choice
+  finishMenu.uniforms.hover = underPointer()
+  finishMenu.uniforms.suspended = page == Suspended
+  finishMenu.uniforms.leave = quitting
+  finishMenu.uniforms.hasPad = gamepadConnected(firstGamepad())
+  for i in 1 ..< Count:
+    units[i].model.visible = false
+    units[i].bar.visible = false
+  for i in 0 ..< 4: mages[i].visible = i == choice
+  let model = mages[choice]
+  model.position = Vec3(2350,-6,1200)
+  model.yaw = -240
+  model.sample(model.clip(IdleName),menuTime)
+  portrait.position = Vec3(previewX,1320,5930)
+  portrait.lookAt(previewX,970,1200)
+  if stacked:
+    portrait.position = Vec3(2350,1360,5460)
+    portrait.lookAt(2350,970,1200)
+  let eye = portrait.position
+  let hidden = vec3(0.0,-50.0,0.0)
+  outfitLight.uniforms.time = t
+  outfitLight.uniforms.orb = vec4(1.5,2.24,2.84,1.23)
+  outfitLight.uniforms.sorcery = vec4(1.0,0.87,0.78,0.0)
+  for i in 0 ..< FinishCount:
+    surfaces[i].uniforms.portrait = true
+    surfaces[i].uniforms.time = t
+    surfaces[i].uniforms.eye = vec3(float64(eye.x)*0.001,float64(eye.y)*0.001,float64(eye.z)*0.001)
+    surfaces[i].uniforms.center = vec2(1.65,0.0)
+    surfaces[i].uniforms.mage = vec3(2.35,0.0,1.2)
+    surfaces[i].uniforms.eastGuard = hidden
+    surfaces[i].uniforms.westGuard = hidden
+    surfaces[i].uniforms.northGuard = hidden
+    surfaces[i].uniforms.destination = hidden
+    surfaces[i].uniforms.sight = hidden
+    surfaces[i].uniforms.showGrid = 0
+    surfaces[i].uniforms.orb = vec4(0.0,0.0,0.0,0.0)

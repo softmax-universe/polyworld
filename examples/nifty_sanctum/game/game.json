@@ -1,5 +1,6 @@
 {
   "title": "Cinderwake Sanctum",
   "api": "scene",
+  "handlesEscape": true,
   "entry": "main.nifty"
 }

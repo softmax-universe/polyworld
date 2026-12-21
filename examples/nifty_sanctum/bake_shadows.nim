@@ -2,7 +2,7 @@
 ## stored here. The shader evaluates the light levels and wet BRDF live.
 import std/[math, os]
 import pixie, pixie/fileformats/png, vmath
-from windy/common import Key0
+from windy/common import Key0, KeyEnter
 import polyworld/[niftyvm, niftymaterials, niftypack]
 
 const
@@ -125,6 +125,7 @@ proc main() =
     if not fileExists(path): newImage(1, 1).writeFile(path)
   let vm = initNiftyVm(Game)
   defer: vm.close()
+  vm.step(FrameInput(pressed: {KeyEnter}))
   vm.step(FrameInput(pressed: {Key0}))
   var decks: seq[Deck]
   for cmd in vm.scene.commands:

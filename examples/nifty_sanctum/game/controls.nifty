@@ -29,14 +29,18 @@ func stick(x: -1000 .. 1000, y: -1000 .. 1000, yaw: int, dead: 100 .. 300): Stic
   if pressure >= 0 and pressure <= 1000: power = pressure
   return Stick(ivec2(u,v),power)
 
+var waitForAccept: bool
+
 proc readPad(yaw: int): InputPad =
   let slot = firstGamepad()
   var pad: InputPad
   if not gamepadConnected(slot): return pad
   pad.move = stick(gamepadAxis(slot,GamepadLStickX),gamepadAxis(slot,GamepadLStickY),yaw,165)
   pad.aim = stick(gamepadAxis(slot,GamepadRStickX),gamepadAxis(slot,GamepadRStickY),yaw,200)
+  let accept = gamepadPressed(slot,GamepadA) or gamepadDown(slot,GamepadA)
+  if not accept: waitForAccept = false
   pad.fire = gamepadAxis(slot,GamepadRTrigger) >= 200 or gamepadDown(slot,GamepadR2) or
-    gamepadPressed(slot,GamepadR2) or gamepadPressed(slot,GamepadA) or gamepadDown(slot,GamepadA)
+    gamepadPressed(slot,GamepadR2) or (accept and not waitForAccept)
   pad.frost = gamepadAxis(slot,GamepadLTrigger) >= 200 or gamepadDown(slot,GamepadL2) or
     gamepadPressed(slot,GamepadL2) or gamepadPressed(slot,GamepadX) or gamepadDown(slot,GamepadX)
   pad.center = gamepadPressed(slot,GamepadY)

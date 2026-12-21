@@ -1,6 +1,17 @@
 # Cinderwake Sanctum
 
-Guide Ember through a rainy cathedral district. Three Briar patrols roam
+Choose Ember, Briar, Zephyr or Marina at the cathedral gate. Click a
+name or use **1–4**, the arrow keys, the D-pad or the left stick. Click
+**Enter Sanctum**, press **Enter** or use controller **A** to begin.
+Each mage has her own outfit and the same movement and spell controls.
+
+**Esc** or **Start** pauses the game and opens the roster. Pick another
+mage and confirm with **Resume**, **Enter** or **A** to switch in place.
+**Esc**, **Start** or **B** returns to the game with your previous mage.
+Choose **Quit Game** or press **Q** or controller **X** in the menu to
+open the exit confirmation.
+
+Three Briar patrols roam
 the loops between the sunken crypt and the rooftop belfry. Cast fireballs
 or ice shards to light the wet stone. Aim at a guard, her health bar or the
 ground nearby. A guard has 100 health. Fire deals 40 damage and frost deals
@@ -13,7 +24,7 @@ the spot clears if someone is standing there.
 
 With a Paddy controller, tilt the left stick to walk and push further to
 jog. Aim with the right stick or release it to target the nearest visible
-patrol within 11 metres. Ember casts forward if there is no target. Hold
+patrol within 11 metres. Your mage casts forward if there is no target. Hold
 the trigger or spell button to repeat.
 
 Press **F1** to inspect the Polyworld terrain. Teal cells are walkable.
@@ -50,7 +61,7 @@ On Windows the executable is `tmp\polyworld_nifty.exe`. All assets are included.
 | RT or A / LT or X | Cast fire / frost |
 | D-pad up / down | Zoom in / out |
 | F1 | Open or close the navigation inspector |
-| H or Y on the controller | Find Ember and enable camera follow |
+| H or Y on the controller | Find your mage and enable camera follow |
 | 0 | See the whole district |
 | 1 | Reset to the starting courtyard |
 | 2 | Look down on the wet stone and steps |
@@ -65,9 +76,24 @@ On Windows the executable is `tmp\polyworld_nifty.exe`. All assets are included.
 | Hold middle mouse and drag | Pan freely until the next movement order |
 | Mouse wheel | Zoom at the cursor, including during a drag |
 | Space | Pause or resume the weather and light while inspecting the scene |
-| Escape | Exit |
+| Escape or Start | Open the roster or resume with the current mage |
 
 ## How it works
+
+[menu.nifty](game/menu.nifty) frames the selected model with a second
+camera in the courtyard. It samples the idle animation while the game
+simulation waits. Switching mages replaces the active model and animation
+clips on the existing terrain agent. The menu uses the same layout for
+pointer hit tests and the post-processing shader. Tall windows place the
+roster below a portrait.
+
+The [lettering atlas](game/lettering.png) is included. To rebuild the
+lettering and elemental seals on Windows with Palatino Linotype installed,
+run the [Pixie baker](bake_menu.nim) from the repository root.
+
+```sh
+nim c -r --nimcache:tmp/cache_sanctum_letters -o:tmp/sanctum_letters examples/nifty_sanctum/bake_menu.nim
+```
 
 [plan.nifty](game/plan.nifty) defines a fixed graph of six rooms and seven
 links. Each room has its own origin, elevation, rotation and clockwise
@@ -113,7 +139,7 @@ only one floor at a given X/Z position. The engine removes isolated pockets
 before baking and snapshots Pathy's walkability for the material overlay.
 Camera culling leaves that topology intact.
 
-Ember and the patrols use the same `navPlace`, `navMove` and
+The player and patrols use the same `navPlace`, `navMove` and
 `agentPosition` calls as the RTS example. They share a 252 mm agent radius
 and sample `terrainHeight` for elevation. Selecting a preset or dragging
 the camera suspends tracking. The overview stays fixed during movement.
@@ -158,10 +184,11 @@ nim c -r --nimcache:tmp/cache_sanctum -o:tmp/bake_shadows examples/nifty_sanctum
 
 ## Check
 
-The first check runs both loops with patrols in the native VM and the
-interpreter. It compares the debug mask with the terrain and checks
-movement, simulated Paddy input, spell hits, death, respawning and camera
-controls. The OpenGL check measures spell lighting on both skinned models
+The first check exercises selection, switching and pausing with all four
+mages in the native VM and the interpreter. It compares the debug mask
+with the terrain and checks movement, simulated Paddy input, spell hits,
+death, respawning and camera controls. The OpenGL check measures spell
+lighting on all four skinned models
 and the entrance steps, then samples the paving,
 curved stair and sheltered surfaces at two different times.
 
@@ -177,7 +204,8 @@ The architecture, shader code and lighting texture are original to this example.
 
 ## Character assets
 
-[Ember](game/ember.glb) and [Briar](game/briar.glb) use the presets from
+[Ember](game/ember.glb), [Briar](game/briar.glb), [Zephyr](game/zephyr.glb)
+and [Marina](game/marina.glb) use the presets from
 [Polyworld Anime](https://github.com/treeform/polyworld_anime). The exporter
 keeps each fitted outfit and just the animation clips used in Sanctum.
 See [credits and licenses](game/CREDITS.txt) for the outfits, VRoid base

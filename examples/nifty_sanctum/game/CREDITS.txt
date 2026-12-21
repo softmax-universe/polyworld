@@ -1,4 +1,4 @@
-Ember and Briar from Polyworld Anime
+Ember, Briar, Zephyr and Marina from Polyworld Anime
 
 VRoid Studio Base Female by pixiv / VRoid Project
 https://opengameart.org/content/vroid-studio-cc0-models
@@ -23,6 +23,18 @@ https://github.com/treeform/polyworld_anime
 MIT - https://github.com/treeform/polyworld_anime/blob/main/LICENSE
 Changes: Modeled the user-supplied forest design on the CC0 female rig, with separate hair, sprigs, bodice, leaf belt, boots, and painted shorts, gloves, and stockings.
 Editable sources, generated references and prompts are in sources/briar; independent part and assembly reviews in docs/briar.
+
+Zephyr modular outfit by Polyworld Anime project
+https://github.com/treeform/polyworld_anime
+MIT - https://github.com/treeform/polyworld_anime/blob/main/LICENSE
+Changes: Modeled the user-supplied air element design on the CC0 female rig, with separate hair, cloud pins, draped top, wind sash, boots, and painted shorts and gloves.
+Editable sources, generated references and prompts are in sources/zephyr; independent part and assembly reviews in docs/zephyr.
+
+Marina modular outfit by Polyworld Anime project
+https://github.com/treeform/polyworld_anime
+MIT - https://github.com/treeform/polyworld_anime/blob/main/LICENSE
+Changes: Modeled the user-supplied aquatic design on the CC0 female rig, with separate hair, fin pins, wave bodice, wave skirt, boots, and painted shorts and gloves.
+Design reference supplied by user, original design rights are not established by this source-code license. Editable sources and prompts in sources/marina; reviews in docs/marina.
 
 MIT License
 

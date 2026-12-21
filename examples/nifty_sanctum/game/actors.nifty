@@ -12,6 +12,8 @@ import controls
 
 const Ember = staticText("ember.glb")
 const Briar = staticText("briar.glb")
+const Zephyr = staticText("zephyr.glb")
+const Marina = staticText("marina.glb")
 const IdleName = staticText("Idle_Loop")
 const WalkName = staticText("Walk_Loop")
 const CastName = staticText("Spell_Simple_Shoot")
@@ -21,8 +23,8 @@ const JogName = staticText("Jog_Fwd_Loop")
 const PanelTitle = staticText("Sanctum  /  Navigation")
 const GridTitle = staticText("Polyworld terrain grid")
 const PatrolTitle = staticText("Patrols")
-const FollowTitle = staticText("Follow Ember")
-const HomeTitle = staticText("Find Ember   [H]")
+const FollowTitle = staticText("Follow hero")
+const HomeTitle = staticText("Find hero   [H]")
 const HeightTitle = staticText("Elevation (mm)")
 const AgentTitle = staticText("Terrain agents")
 const WalkLabel = staticText("Walkable (teal)")
@@ -36,6 +38,7 @@ const RespawnMs = 8000
 const FallMs = 2400
 type ActorId = 0 .. Count-1
 type GuardId = 1 .. Count-1
+type MageId = 0 .. 3
 
 object Actor =
   model: Node
@@ -63,6 +66,8 @@ object Actor =
   stuck: 0 .. 2000
 
 var units: array[Count, Actor]
+var mages: array[4, Node]
+var playing: MageId
 var strip: BufferGeometry
 var walk: Clip
 var direct: bool
@@ -75,20 +80,41 @@ var follow: bool
 var freeLook: bool
 var findHero: bool
 var steering: bool
+var waitForClick: bool
 var cooldown: 0 .. 100
+
+# Keep the live agent, destination and spell timing when changing mages.
+# Briar shares a rig with the patrols and has a different clip order.
+proc equip(id: MageId) =
+  playing = id
+  for i in 0 ..< 4:
+    mages[i].visible = i == id
+  let hero = mages[id]
+  units[0].model = hero
+  units[0].rest = hero.clip(IdleName)
+  units[0].run = hero.clip(JogName)
+  units[0].action = hero.clip(CastName)
+  walk = hero.clip(WalkName)
 
 proc spawn(scene: Scene, i: ActorId, a: IVec2, b: IVec2) =
   var actor: Actor
   actor.hp = 100
   if i == 0:
-    actor.model = loadModel(Ember,1980)
-    actor.rest = actor.model.clip(IdleName)
     actor.yaw = 660
-    walk = actor.model.clip(WalkName)
-    actor.action = actor.model.clip(CastName)
+    mages[0] = loadModel(Ember,1980)
+    mages[1] = loadModel(Briar,1800)
+    mages[1].scale = Vec3(1100,1100,1100)
+    mages[2] = loadModel(Zephyr,1980)
+    mages[3] = loadModel(Marina,1980)
+    for j in 0 ..< 4:
+      mages[j].characterMaterial(outfitLight)
+      scene.root.add(mages[j])
   else:
     actor.model = loadModel(Briar,1800)
+    actor.model.characterMaterial(outfitLight)
+    scene.root.add(actor.model)
     actor.rest = actor.model.clip(IdleName)
+    actor.run = actor.model.clip(JogName)
     actor.action = actor.model.clip(HitName)
     actor.fall = actor.model.clip(FallName)
     actor.gauge = newVitalityMaterial()
@@ -98,15 +124,13 @@ proc spawn(scene: Scene, i: ActorId, a: IVec2, b: IVec2) =
       actor.watchMs = 6000
       actor.yaw = -930
     actor.moving = true
-  actor.run = actor.model.clip(JogName)
-  actor.model.characterMaterial(outfitLight)
-  scene.root.add(actor.model)
   actor.pos = a
   actor.start = a
   actor.finish = b
   actor.goal = b
   actor.height = terrainHeight(a.x,a.y,GroundLayer)
   units[i] = actor
+  if i == 0: equip(0)
 
 proc populate(scene: Scene) =
   let start = ivec2(1380,1690)
@@ -170,6 +194,9 @@ proc debugMenu(pad: InputPad) =
     freeLook = false
 
 proc command(camera: PerspectiveCamera, dt: 0 .. 100) =
+  if waitForClick:
+    waitForClick = buttonDown(MouseLeft)
+    return
   if pointerOverUi() != 0 or buttonDown(MouseMiddle):
     steering = false
     return

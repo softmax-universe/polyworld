@@ -2,8 +2,8 @@
 import std/math
 import vmath, paddy/common
 import polyworld/[niftyeffects, particleshaders]
-from windy/common import KeySpace, Key0, Key1, Key2, Key3, Key4, Key5,
-  Key6, Key7, Key8, Key9, KeyUp, KeyRight, MouseMiddle, MouseLeft, MouseRight, KeyF1, KeyH
+from windy/common import Button, KeyEnter, KeyEscape, KeySpace, Key0, Key1, Key2, Key3, Key4, Key5,
+  Key6, Key7, Key8, Key9, KeyUp, KeyRight, MouseMiddle, MouseLeft, MouseRight, KeyF1, KeyH, KeyQ
 from polyworld/rtscameras import pickGroundPoint, mouseRay
 import polyworld/[niftyvm, niftypack, niftymaterials, niftyterrain, pathing]
 
@@ -291,9 +291,98 @@ proc checkAgents(vm: NiftyVm) =
   vm.step(FrameInput(dtMilli: 30))
   doAssert uniform("destination").numbers[1] < -10
 
+proc checkMenu(interpreted: bool) =
+  let vm = initNiftyVm("examples/nifty_sanctum/game", interpreted = interpreted)
+  defer: vm.close()
+  vm.graphics.viewport = ivec2(1280,720)
+  vm.graph.pickGround = proc(): GroundHit = (true,1600,-3500)
+  proc checkHero(asset, clip: int, menu: bool): Vec2 {.discardable.} =
+    var count = 0
+    for c in vm.scene.commands:
+      if c.kind != DrawCharacterCmd: continue
+      if count == 0:
+        doAssert c.charAssetId == asset and c.charClip == clip and c.charMaterial > 0
+        result = vec2(c.charX,c.charZ)
+      else: doAssert c.charAssetId == 1
+      inc count
+    doAssert (vm.scene.postMaterial > 0) == menu
+    doAssert count == (if menu: 1 else: 4)
+  proc key(button: Button) =
+    vm.step(FrameInput(pressed: {button}))
+  proc click(x,y: int) =
+    vm.graph.pointerX = x
+    vm.graph.pointerY = y
+    vm.step(FrameInput(dtMilli: 40, pressed: {MouseLeft}, down: {MouseLeft}))
+  proc pad(input: Gamepad) =
+    vm.step(FrameInput(dtMilli: 40, gamepads: @[input]))
+
+  vm.step(FrameInput(dtMilli: 50))
+  checkHero(0,0,true)
+  click(338,632)
+  doAssert not vm.graph.closeRequested
+  key(KeyEscape)
+  checkHero(0,0,true)
+  key(KeyUp)
+  checkHero(3,0,true)
+  click(338,341)
+  checkHero(1,0,true)
+  var stick = Gamepad(id: 2)
+  stick.axes[GamepadLStickX.ord] = 0.9
+  for i in 0..3:
+    pad(stick)
+    checkHero(2,0,true)
+  pad(Gamepad(id: 2, pressed: 1'u64 shl GamepadDown.ord))
+  checkHero(3,0,true)
+  let accept = 1'u64 shl GamepadA.ord
+  pad(Gamepad(id: 2, pressed: accept, buttons: accept))
+  let spawn = checkHero(3,0,false)
+  pad(Gamepad(id: 2, buttons: accept))
+  doAssert spawn == checkHero(3,0,false)
+  pad(Gamepad(id: 2, pressed: 1'u64 shl GamepadStart.ord))
+  checkHero(3,0,true)
+  key(Key2)
+  checkHero(1,0,true)
+  key(KeyEscape)
+  doAssert spawn == checkHero(3,0,false)
+  key(KeyEscape)
+  vm.graphics.viewport = ivec2(500,1190)
+  click(250,878)
+  checkHero(2,0,true)
+  click(250,1043)
+  vm.step(FrameInput(dtMilli: 40, down: {MouseLeft}))
+  doAssert spawn == checkHero(2,0,false)
+  vm.step(FrameInput())
+
+  # Preserve the same player agent across changes. The Briar guard GLB
+  # has additional animation clips before its walk and cast.
+  var here = spawn
+  for id, select in [Key1, Key2, Key3, Key4]:
+    key(KeyEscape)
+    key(select)
+    checkHero(id,0,true)
+    key(KeyEnter)
+    doAssert checkHero(id,0,false) == here
+    stick.axes[GamepadLStickX.ord] = 0.45
+    pad(stick)
+    checkHero(id,if id == 1: 4 else: 1,false)
+    stick.axes[GamepadLStickX.ord] = 1
+    pad(stick)
+    let moved = checkHero(id,if id == 1: 1 else: 2,false)
+    doAssert dist(here,moved) > 0.2
+    here = moved
+    pad(Gamepad(id: 2, pressed: accept))
+    checkHero(id,if id == 1: 5 else: 3,false)
+    for i in 0..<24: vm.step(FrameInput(dtMilli: 50))
+  key(KeyEscape)
+  key(KeyQ)
+  doAssert not vm.graph.closeRequested
+  key(KeyEnter)
+  doAssert vm.graph.closeRequested
+
 proc checkMage(interpreted: bool) =
   let vm = initNiftyVm("examples/nifty_sanctum/game", interpreted = interpreted)
   defer: vm.close()
+  vm.step(FrameInput(pressed: {KeyEnter}))
   let lib = vm.bundle.shaders.materials
   proc value(name: string): array[4, float32] =
     for i, field in lib.definitions[lib.instances[0].definition].fields:
@@ -390,6 +479,7 @@ proc checkMage(interpreted: bool) =
 proc checkGuards(interpreted: bool) =
   let vm = initNiftyVm("examples/nifty_sanctum/game", interpreted = interpreted)
   defer: vm.close()
+  vm.step(FrameInput(pressed: {KeyEnter}))
   let lib = vm.bundle.shaders.materials
   proc advance(n: int) =
     for i in 0..<n: vm.step(FrameInput(dtMilli: 50))
@@ -437,6 +527,12 @@ proc checkGuards(interpreted: bool) =
     if remaining > 0:
       doAssert abs(health()*100 - remaining.float32) < 0.001
       doAssert visibleBars() == 3 and modelAt(start,1) == 2
+      vm.step(FrameInput(pressed: {KeyEscape}))
+      advance(50)
+      doAssert visibleBars() == 0
+      vm.step(FrameInput(pressed: {KeyEscape}))
+      doAssert abs(health()*100 - remaining.float32) < 0.001
+      doAssert visibleBars() == 3 and modelAt(start,1) == 2
       advance(14)
   doAssert visibleBars() == 2 and modelAt(start,1) == 3
   advance(14)
@@ -448,6 +544,10 @@ proc checkGuards(interpreted: bool) =
   doAssert modelAt(start,0) == 0
   advance(130)
   doAssert modelAt(start,1) == -1 and visibleBars() == 2
+  vm.step(FrameInput(pressed: {KeyEscape}))
+  advance(10)
+  vm.step(FrameInput(pressed: {KeyEnter}))
+  doAssert modelAt(start,1) == -1 and visibleBars() == 2
   vm.graph.pickGround = proc(): GroundHit = (true,1380,1690)
   vm.step(FrameInput(dtMilli: 50, pressed: {MouseLeft}))
   advance(16)
@@ -456,13 +556,14 @@ proc checkGuards(interpreted: bool) =
 proc exercise(interpreted: bool) =
   let vm = initNiftyVm("examples/nifty_sanctum/game", interpreted = interpreted)
   defer: vm.close()
+  vm.step(FrameInput(pressed: {KeyEnter}))
   vm.step(FrameInput(dtMilli: 16))
   let
     lib = vm.bundle.shaders.materials
     wide = vm.scene.camera
     count = vm.scene.commands.len
     start = lib.sceneTime()
-  doAssert lib.textures.len == 4 and lib.geometries.len > 0
+  doAssert lib.textures.len == 5 and lib.geometries.len > 0
   doAssert wide.configured and count > 0 and start > 0
   doAssert vm.uiWindows.len == 0 and vm.uiWidgets.len == 0
   for cmd in vm.scene.commands:
@@ -486,7 +587,8 @@ proc exercise(interpreted: bool) =
   vm.checkAgents()
 
 for interpreted in [false, true]:
+  checkMenu(interpreted)
   checkMage(interpreted)
   checkGuards(interpreted)
   exercise(interpreted)
-echo "Cinderwake Sanctum navigation, spells, Paddy controls, animation and cameras passed"
+echo "Cinderwake Sanctum menu, four mages, navigation, spells, Paddy controls, animation and cameras passed"

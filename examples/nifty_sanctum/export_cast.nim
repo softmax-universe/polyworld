@@ -29,13 +29,19 @@ proc bake(name: string, clips: openArray[string]) =
   root.animations = animations
   for (node, children) in wardrobe: node.nodes = children
 
-bake("Ember", ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Spell_Simple_Shoot"])
-bake("Briar", ["Idle_Loop", "Jog_Fwd_Loop", "Hit_Chest", "Death01"])
+const playable = ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Spell_Simple_Shoot"]
+bake("Ember", playable)
+# Share the same GLB between the guards and the playable Briar.
+bake("Briar", ["Idle_Loop", "Jog_Fwd_Loop", "Hit_Chest", "Death01",
+               "Walk_Loop", "Spell_Simple_Shoot"])
+bake("Zephyr", playable)
+bake("Marina", playable)
 
 var credits = library.profile
-credits.name = "Ember and Briar from Polyworld Anime"
+credits.name = "Ember, Briar, Zephyr and Marina from Polyworld Anime"
 credits.credits = credits.credits.filterIt(it.title in [
   "VRoid Studio Base Female", "Universal Animation Library Standard",
-  "Ember modular outfit", "Briar modular outfit"])
-doAssert credits.credits.len == 4
+  "Ember modular outfit", "Briar modular outfit",
+  "Zephyr modular outfit", "Marina modular outfit"])
+doAssert credits.credits.len == 6
 writeFile(game / "CREDITS.txt", credits.creditText() & readFile(ProjectDir / "LICENSE"))

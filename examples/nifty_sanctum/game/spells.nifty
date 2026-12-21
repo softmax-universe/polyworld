@@ -1,0 +1,178 @@
+import actors
+import controls
+import fittings
+import polyworld_materials
+import polyworld_scene
+import polyworld_terrain
+import polyworld_particles
+import vmath
+import windy
+
+const Reach = 11000
+const Windup = 160
+const Afterglow = 550
+const Ready = 0
+const Summon = 1
+const Flying = 2
+const Impact = 3
+
+object Spell =
+  phase: Ready .. Impact
+  age: 0 .. 1000
+  flight: 0 .. 800
+  frost: bool
+  aim: IVec2
+  source: IVec2
+  endPoint: IVec2
+  high: -35000 .. 35000
+  low: -35000 .. 35000
+
+var spell: Spell
+
+func offset(p: IVec2, direction: IVec2, mm: 0 .. Reach): IVec2 =
+  return ivec2(p.x+direction.x*mm/1000,p.y+direction.y*mm/1000)
+
+func clearShot(a: IVec2, b: IVec2): bool =
+  return terrainLine(a.x,a.y,GroundLayer,b.x,b.y,GroundLayer,0) != 0
+
+# Stop at the first solid edge of the grid. Ground picking and controller
+# aiming both use this trace, so an arch overhead never absorbs a spell.
+func traceShot(a: IVec2, b: IVec2): IVec2 =
+  let delta = sub(b,a)
+  let span = length(delta)
+  if span < 1 or span > 250000: return a
+  let dir = ivec2(delta.x*1000/span,delta.y*1000/span)
+  var hi: 0 .. Reach = Reach
+  if span < Reach: hi = span
+  let last = offset(a,dir,hi)
+  if clearShot(a,last): return last
+  var lo: 0 .. Reach
+  for i in 0 ..< 9:
+    let mid = (lo+hi)/2
+    if clearShot(a,offset(a,dir,mid)): lo = mid
+    else: hi = mid
+  return offset(a,dir,lo)
+
+proc padTarget(pad: InputPad): IVec2 =
+  let hero = units[0]
+  if pad.aim.power > 0: return offset(hero.pos,pad.aim.dir,Reach)
+  # With no manual aim, prefer a nearby visible patrol, then cast forward.
+  var target = offset(hero.pos,ivec2(sn(hero.yaw),cs(hero.yaw)),Reach)
+  var best: 0 .. Reach = Reach
+  for i in 1 ..< Count:
+    let p = units[i].pos
+    let gap = dist(hero.pos,p)
+    if gap >= 0 and gap < best and clearShot(hero.pos,p):
+      best = gap
+      target = p
+  return target
+
+proc beginSpell(camera: PerspectiveCamera, pad: InputPad) =
+  let onMap = pointerOverUi() == 0 and not buttonDown(MouseMiddle)
+  let fire = onMap and (buttonPressed(MouseRight) or buttonDown(MouseRight))
+  let cold = onMap and (buttonPressed(KeyQ) or buttonDown(KeyQ))
+  if not fire and not cold and not pad.fire and not pad.frost: return
+  let a = units[0].pos
+  var aim: IVec2
+  if fire or cold:
+    camera.useCamera()
+    let hit = pointerOnGround()
+    if not hit.valid or hit.x < -100000 or hit.x > 100000 or hit.z < -100000 or hit.z > 100000: return
+    aim = ivec2(hit.x,hit.z)
+  else:
+    aim = padTarget(pad)
+  spell.aim = traceShot(a,aim)
+  spell.phase = Summon
+  spell.age = 0
+  spell.frost = cold or (not fire and pad.frost)
+  units[0].actionMs = 500
+  if dist(a,spell.aim) > 30: units[0].yaw = facing(sub(spell.aim,a))
+
+proc launch() =
+  let hero = units[0]
+  let a = hero.pos
+  let dir = ivec2(sn(hero.yaw),cs(hero.yaw))
+  var target = spell.aim
+  var span = component(dist(a,target))
+  var lift: 210 .. 880 = 210
+  # Catch the first patrol in the line of fire, including a shot aimed
+  # at the ground just behind a moving target.
+  for i in 1 ..< Count:
+    let p = units[i].pos
+    let toUnit = sub(p,a)
+    let along = component(dot(toUnit,dir)/1000)
+    let across = (toUnit.x*dir.y-toUnit.y*dir.x)/1000
+    if along > 0 and along <= span+450 and across > -710 and across < 710 and clearShot(a,p):
+      target = p
+      span = along-450
+      lift = 880
+  spell.endPoint = target
+  spell.source = a
+  if span > 680: spell.source = offset(a,dir,540)
+  spell.high = hero.height+1310
+  spell.low = terrainHeight(target.x,target.y,GroundLayer)+lift
+  let duration = 120+dist(spell.source,target)/18
+  if duration >= 120 and duration <= 800: spell.flight = duration
+  else: spell.flight = 800
+  var bolt = Fireball
+  if spell.frost: bolt = IceShard
+  discard emitParticleFlight(bolt,spell.source.x,spell.high,spell.source.y,
+    target.x,spell.low,target.y,spell.flight)
+  spell.phase = Flying
+  spell.age = 0
+
+proc strike() =
+  let p = spell.endPoint
+  var radius: 1700 .. 2450 = 1700
+  if spell.frost:
+    radius = 2450
+    discard emitParticleBurst(FrostBurst,p.x,spell.low,p.y)
+    let y = terrainHeight(p.x,p.y,GroundLayer)+70
+    discard emitParticleSpan(IceShatter,p.x,y,p.y,p.x+radius,y,p.y)
+  else:
+    discard emitParticleBurst(FireBurst,p.x,spell.low,p.y)
+    discard emitParticleSpan(HeatEmbers,p.x,spell.low,p.y,p.x+radius,spell.low,p.y)
+  for i in 1 ..< Count:
+    let q = units[i].pos
+    if dist(p,q) <= radius and clearShot(p,q):
+      units[i].actionMs = 330
+      if spell.frost: units[i].frozenMs = 1950
+  spell.phase = Impact
+  spell.age = 0
+
+proc magic(camera: PerspectiveCamera, pad: InputPad, dt: FrameMs) =
+  if spell.phase != Ready:
+    if spell.age <= 900: spell.age = spell.age+dt
+    if spell.phase == Summon and spell.age >= Windup: launch()
+    elif spell.phase == Flying and spell.age >= spell.flight: strike()
+    elif spell.phase == Impact and spell.age >= Afterglow: spell.phase = Ready
+  if spell.phase == Ready: beginSpell(camera,pad)
+
+  let hero = units[0]
+  var cursor = vec3(0.0,-50.0,0.0)
+  if pad.aim.power > 0:
+    let aim = traceShot(hero.pos,padTarget(pad))
+    cursor = vec3(float64(aim.x)*0.001,float64(terrainHeight(aim.x,aim.y,GroundLayer))*0.001,float64(aim.y)*0.001)
+  var lamp = vec4(0.0,0.0,0.0,0.0)
+  var hue = vec3(1.0,0.207,0.027)
+  if spell.frost: hue = vec3(0.058,0.542,1.0)
+  var wave = 0.0
+  let endPoint = spell.endPoint
+  if spell.phase == Summon:
+    let palm = offset(hero.pos,ivec2(sn(hero.yaw),cs(hero.yaw)),540)
+    lamp = vec4(float64(palm.x)*0.001,float64(hero.height+1310)*0.001,
+      float64(palm.y)*0.001,0.32+float64(spell.age)*0.009)
+  if spell.phase == Flying and spell.flight > 0:
+    let travel = float64(spell.age)/float64(spell.flight)
+    let start = spell.source
+    lamp = vec4((float64(start.x)+float64(endPoint.x-start.x)*travel)*0.001,
+      (float64(spell.high)+float64(spell.low-spell.high)*travel)*0.001,
+      (float64(start.y)+float64(endPoint.y-start.y)*travel)*0.001,1.75)
+  if spell.phase == Impact:
+    wave = (float64(spell.age)+1.0)/550.0
+    lamp = vec4(float64(endPoint.x)*0.001,float64(spell.low+335)*0.001,
+      float64(endPoint.y)*0.001,5.5*(1.0-wave)*(1.0-wave))
+  for i in 0 ..< FinishCount:
+    surfaces[i].uniforms.orb = lamp
+    surfaces[i].uniforms.sorcery = vec4(hue.x,hue.y,hue.z,wave)
+    surfaces[i].uniforms.sight = cursor

@@ -7,17 +7,20 @@ import pixie
 import vmath
 import silky
 import windy
+import controls
 
-const Vanguard = staticText("vanguard.glb")
-const Sentinel = staticText("sentinel.glb")
+const Ember = staticText("ember.glb")
+const Briar = staticText("briar.glb")
 const IdleName = staticText("Idle_Loop")
-const GuardName = staticText("Sword_Idle")
+const WalkName = staticText("Walk_Loop")
+const CastName = staticText("Spell_Simple_Shoot")
+const HitName = staticText("Hit_Chest")
 const JogName = staticText("Jog_Fwd_Loop")
 const PanelTitle = staticText("Sanctum  /  Navigation")
 const GridTitle = staticText("Polyworld terrain grid")
 const PatrolTitle = staticText("Patrols")
-const FollowTitle = staticText("Follow knight")
-const HomeTitle = staticText("Find knight   [H]")
+const FollowTitle = staticText("Follow Ember")
+const HomeTitle = staticText("Find Ember   [H]")
 const HeightTitle = staticText("Elevation (mm)")
 const AgentTitle = staticText("Terrain agents")
 const WalkLabel = staticText("Walkable (teal)")
@@ -30,6 +33,9 @@ object Actor =
   model: Node
   rest: Clip
   run: Clip
+  action: Clip
+  actionMs: 0 .. 500
+  frozenMs: 0 .. 2000
   pos: IVec2
   goal: IVec2
   start: IVec2
@@ -41,6 +47,8 @@ object Actor =
   stuck: 0 .. 2000
 
 var units: array[Count, Actor]
+var walk: Clip
+var direct: bool
 var panelOpen: bool
 var mask: Image
 var walkCells: 0 .. 3072
@@ -56,12 +64,15 @@ var cooldown: 0 .. 100
 proc spawn(scene: Scene, i: ActorId, a: IVec2, b: IVec2) =
   var actor: Actor
   if i == 0:
-    actor.model = loadModel(Vanguard,1840)
+    actor.model = loadModel(Ember,1980)
     actor.rest = actor.model.clip(IdleName)
-    actor.yaw = -2640
+    actor.yaw = 660
+    walk = actor.model.clip(WalkName)
+    actor.action = actor.model.clip(CastName)
   else:
-    actor.model = loadModel(Sentinel,1570)
-    actor.rest = actor.model.clip(GuardName)
+    actor.model = loadModel(Briar,1800)
+    actor.rest = actor.model.clip(IdleName)
+    actor.action = actor.model.clip(HitName)
     actor.moving = true
   actor.run = actor.model.clip(JogName)
   scene.root.add(actor.model)
@@ -89,7 +100,7 @@ proc populate(scene: Scene) =
   follow = true
   discard navReset()
   spawn(scene,0,start,start)
-  spawn(scene,1,ivec2(7550,5250),ivec2(20500,4400))
+  spawn(scene,1,ivec2(4650,1350),ivec2(20500,4400))
   spawn(scene,2,ivec2(-16400,2430),ivec2(-5620,1560))
   spawn(scene,3,ivec2(-2360,-17500),ivec2(18250,-20600))
 
@@ -103,8 +114,8 @@ proc countCells() =
       elif color >= 65536 and blockCells < 3072:
         blockCells = blockCells+1
 
-proc debugMenu() =
-  findHero = buttonPressed(KeyH)
+proc debugMenu(pad: InputPad) =
+  findHero = buttonPressed(KeyH) or pad.center
   if buttonPressed(KeyF1): panelOpen = not panelOpen
   if panelOpen:
     if walkCells == 0: countCells()
@@ -151,14 +162,24 @@ proc command(camera: PerspectiveCamera, dt: 0 .. 100) =
   units[0].moving = true
   units[0].stuck = 0
 
-proc advance(i: ActorId, dt: 0 .. 100) =
+proc advance(i: ActorId, dt: FrameMs, pad: InputPad) =
   var a = units[i]
   let prev = a.pos
-  let enabled = i == 0 or patrols
+  let enabled = (i == 0 or patrols) and a.actionMs == 0
+  var speed: 0 .. 5000 = 1880
+  if i == 0:
+    speed = 4670
+    if direct: speed = 570+pad.move.power*4100/1000
+  if a.frozenMs > 0:
+    speed = 870
+    if a.frozenMs <= dt: a.frozenMs = 0
+    else: a.frozenMs = a.frozenMs-dt
   if a.moving and enabled and dt > 0:
-    var speed: 1600 .. 5000 = 1880
-    if i == 0: speed = 4670
-    let arrived = navMove(i,a.goal.x,a.goal.y,AutoLayer,speed*dt/1000) != 0
+    var stride: 0 .. 500 = speed*dt/1000
+    if stride == 0: stride = 1
+    if i == 0 and direct:
+      a.goal = stepGoal(prev,pad.move.dir,stride,BodyRadius)
+    let arrived = navMove(i,a.goal.x,a.goal.y,AutoLayer,stride) != 0
     let next = agentPosition(i)
     a.pos = ivec2(next.x,next.z)
     if a.pos.x == prev.x and a.pos.y == prev.y:
@@ -167,18 +188,29 @@ proc advance(i: ActorId, dt: 0 .. 100) =
       a.stuck = 0
     if arrived or a.stuck >= 1900:
       a.stuck = 0
-      if i == 0: a.moving = false
+      if i == 0: a.moving = direct
       elif a.goal.x == a.start.x and a.goal.y == a.start.y: a.goal = a.finish
       else: a.goal = a.start
   a.height = terrainHeight(a.pos.x,a.pos.y,GroundLayer)
   let dx = a.pos.x-prev.x
   let dz = a.pos.y-prev.y
-  if dx != 0 or dz != 0:
-    let yaw = atan2Milli(dx,dz)
-    if yaw >= -3142 and yaw <= 3142: a.yaw = yaw
-    a.clock = (a.clock + (if i == 0: dt*12/10 else: dt*8/10)) % 3600000
-    a.model.sample(a.run,a.clock)
+  if a.actionMs > 0:
+    var duration = 500
+    if i > 0: duration = 330
+    a.model.sample(a.action,duration-a.actionMs)
+    if a.actionMs <= dt: a.actionMs = 0
+    else: a.actionMs = a.actionMs-dt
+  elif dx != 0 or dz != 0:
+    a.yaw = facing(ivec2(dx,dz))
+    var rate = 800
+    if i == 0: rate = speed*1000/3600
+    if i == 0 and speed < 2210: rate = speed*1000/1420
+    if rate >= 0 and rate <= 1800:
+      a.clock = (a.clock + dt*rate/1000) % 3600000
+    if i == 0 and speed < 2210: a.model.sample(walk,a.clock)
+    else: a.model.sample(a.run,a.clock)
   else:
+    if i == 0 and pad.aim.power > 0: a.yaw = facing(pad.aim.dir)
     a.clock = (a.clock+dt) % 3600000
     a.model.sample(a.rest,a.clock)
   a.model.position = Vec3(a.pos.x,a.height,a.pos.y)
@@ -189,30 +221,39 @@ proc foot(i: ActorId): UniformVec3 =
   let a = units[i]
   return vec3(float64(a.pos.x)*0.001,float64(a.height)*0.001,float64(a.pos.y)*0.001)
 
-proc updateActors(camera: PerspectiveCamera, dt: 0 .. 100) =
-  command(camera,dt)
+proc updateActors(camera: PerspectiveCamera, dt: FrameMs, pad: InputPad) =
+  if pad.move.power > 0:
+    steering = false
+    freeLook = false
+    direct = true
+    units[0].moving = true
+    units[0].stuck = 0
+  else:
+    if direct: units[0].moving = false
+    direct = false
+    command(camera,dt)
   discard navBeginTick()
   for i in 0 ..< Count:
     let a = units[i]
     var mobile = 0
-    if a.moving and (i == 0 or patrols): mobile = 1
+    if a.moving and a.actionMs == 0 and (i == 0 or patrols): mobile = 1
     discard navPlace(i,a.pos.x,a.pos.y,GroundLayer,BodyRadius,mobile)
   for i in 0 ..< Count:
-    advance(i,dt)
+    advance(i,dt,pad)
   let dest = units[0].goal
   let hero = foot(0)
   let east = foot(1)
   let west = foot(2)
   let north = foot(3)
   var target = vec3(0.0,-50.0,0.0)
-  if units[0].moving:
+  if units[0].moving and not direct:
     target = vec3(float64(dest.x)*0.001,float64(terrainHeight(dest.x,dest.y,GroundLayer))*0.001,float64(dest.y)*0.001)
   var overlay = 0
   if panelOpen and grid: overlay = 1
   for i in 0 ..< FinishCount:
     surfaces[i].uniforms.showGrid = overlay
     surfaces[i].uniforms.destination = target
-    surfaces[i].uniforms.knight = hero
+    surfaces[i].uniforms.mage = hero
     surfaces[i].uniforms.eastGuard = east
     surfaces[i].uniforms.westGuard = west
     surfaces[i].uniforms.northGuard = north

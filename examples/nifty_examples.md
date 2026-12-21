@@ -176,9 +176,11 @@ keeps its own score, time and weather until restart. No art pack is required.
 
 Explore a [rainy cathedral district](nifty_sanctum/README.md) with a crypt,
 flooded cloister, nave and two rooftops. A room graph generates arched
-galleries and stepped bridges around the firelit courtyard. Left-click to
-move the GotA knight or hold to steer. **F1** shows the terrain shared by
-the knight and three patrols. **H** finds the knight. Press **0** for
+galleries and stepped bridges around the firelit courtyard. Move Ember
+with the left stick or left mouse button. Aim with the right stick or
+cursor. Cast fire with **RT** or right-click and frost with **LT** or **Q**.
+**F1** shows the terrain Ember shares with the three Briar patrols.
+**H** or controller **Y** finds Ember. Press **0** for
 the entire map, **1** to reset or **2–9** for close views. Drag with the
 middle mouse button to pan, scroll to zoom at the cursor and use the arrow
 keys to orbit. **Space** pauses the weather and lighting.

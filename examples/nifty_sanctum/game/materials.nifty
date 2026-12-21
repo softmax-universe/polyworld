@@ -139,14 +139,15 @@ shader sanctum:
                 eye: Uniform[Vec3], center: Uniform[Vec2], time: Uniform[float32], kind: Uniform[int],
                 districtMap: Uniform[Sampler2D], lamps: Uniform[Sampler2D], fireCount: Uniform[int], glowCount: Uniform[int],
                 traversal: Uniform[Sampler2D], showGrid: Uniform[int], destination: Uniform[Vec3],
-                knight: Uniform[Vec3], eastGuard: Uniform[Vec3], westGuard: Uniform[Vec3], northGuard: Uniform[Vec3],
+                orb: Uniform[Vec4], sorcery: Uniform[Vec4], sight: Uniform[Vec3],
+                mage: Uniform[Vec3], eastGuard: Uniform[Vec3], westGuard: Uniform[Vec3], northGuard: Uniform[Vec3],
                 shadows: Uniform[Sampler2D], viewMatrix: Uniform[Mat4], color: var Vec4) =
     let v = normalize(eye - p)
     let face = normalize(cross(dFdx(p), dFdy(p)))
-    # Feather a sight line through high masonry when the knight passes
+    # Feather a sight line through high masonry when the mage passes
     # behind an arch. The paving and the actor's contact shadow stay intact.
-    if p.y > knight.y + 0.28:
-      let toward = knight + vec3(0.0,0.93,0.0) - p
+    if p.y > mage.y + 0.28:
+      let toward = mage + vec3(0.0,0.93,0.0) - p
       let behind = -dot(toward,v)
       if behind > 0.25:
         let distanceToRay = length(toward + v*behind)
@@ -374,6 +375,31 @@ shader sanctum:
         let bounce = albedo * max(dot(n,normalize(d)),0.0) * 6.9 / (0.5+r2)
         let glint = (if wetShine > 0.0: wetShine * reflection(d,mirror) else: 0.0)
         light = light + vec3(0.038,0.53,0.83) * pulse * (0.36 * glow(v,d,2.1) + bounce + glint)
+    # The projectile and impact illuminate the actual stone normals.
+    # Keep the highlight in the same wet reflection lobe as the braziers.
+    if orb.w > 0.0:
+      let ray = orb.xyz - p
+      let range2 = dot(ray,ray)
+      let aim = ray / sqrt(0.0001+range2)
+      let flash = sorcery.rgb * orb.w
+      let incidence = max(0.0,dot(n,aim))
+      let falloff = (1.0-smoothstep(9.0,30.0,range2))/(0.46+range2)
+      let glint = pow(sat(dot(mirror,aim)),23.0)
+      light = light + flash*falloff*(albedo*(6.8*incidence+0.55) + (0.17+3.0*wetShine)*glint)
+      if dot(v,ray) > 0.0:
+        let core = glow(v,ray,8.5)
+        emission = emission + flash*(0.5*core + core*core)
+      if sorcery.w > 0.0 and face.y > 0.55 and abs(ray.y) < 1.85:
+        let reach = mix(1.7,2.45,step(0.5,sorcery.b))
+        let radius = length(ray.xz)
+        let norm = ray.xz / max(radius,0.01)
+        let rot = vec2(norm.x*norm.x-norm.y*norm.y,2.0*norm.x*norm.y)
+        let star = abs(rot.x*(rot.x*rot.x-3.0*rot.y*rot.y))
+        let wave = reach*(1.0-pow(1.0-sorcery.w,3.0))
+        let rim = abs(radius-wave)
+        let glyph = abs(radius-wave*(0.61+0.21*star))
+        let lines = exp(-rim*24.0) + 0.46*exp(-glyph*40.0) + 0.22*exp(-rim*3.2)
+        emission = emission + sorcery.rgb*lines*(1.0-sorcery.w)*2.8
     let ndc = screen.xy / screen.z
     let vignette = 1.0 - 0.27 * dot(ndc, ndc)
     let radiance = (light * ao + emission + vec3(0.003,0.165,0.207) * mist) * vignette
@@ -386,7 +412,7 @@ shader sanctum:
     let exposed = mix(sqrt(1.0 - exp(-radiance)),vec3(0.051,0.146,0.178),haze*0.68)
     var result = mix(exposed, vec3(0.76,0.86,1.0), sat(rain * 0.52 * outside))
     if (masonry or kind == 12 or kind == 4) and face.y > 0.7:
-      let shadow = contact(p-knight) + contact(p-eastGuard) + contact(p-westGuard) + contact(p-northGuard)
+      let shadow = contact(p-mage) + contact(p-eastGuard) + contact(p-westGuard) + contact(p-northGuard)
       result = result * (1.0 - sat(shadow)*0.78)
       if showGrid == 1:
         let cell = floor(p.xz) + 32.0
@@ -398,6 +424,22 @@ shader sanctum:
             let stroke = smoothstep(0.475,0.498,max(edge.x,edge.y))
             let ink = mix(vec3(1.0,0.23,0.12),vec3(0.14,0.86,0.77),nav.r)
             result = mix(result,ink,0.19 + 0.56*stroke)
+      if sight.y > -10.0:
+        let tint = vec3(0.65,0.93,1.0)
+        if abs(sight.y-p.y) < 0.55:
+          let delta = abs(sight.xz-p.xz)
+          let ring = 1.0 - smoothstep(0.01,0.038,abs(length(delta)-0.37))
+          result = result + tint*ring*step(0.09,min(delta.x,delta.y))
+        # The impact point may be outside the camera at close zoom.
+        let line = sight.xz - mage.xz
+        let span = length(line)
+        if span > 1.9 and abs(mage.y-p.y) < 0.65:
+          let dir = line / span
+          let local = p.xz - mage.xz
+          let side = abs(dot(local,vec2(-dir.y,dir.x)))
+          let tip = abs(dot(local,dir)+side*1.25-1.35)
+          let arrow = (1.0-smoothstep(0.014,0.055,tip))*(1.0-smoothstep(0.11,0.25,side))
+          result = result + tint*arrow*0.85
       if abs(destination.y-p.y) < 0.55:
         let d = abs(p.xz-destination.xz)
         let radius = length(d)

@@ -1,9 +1,15 @@
 # Cinderwake Sanctum
 
-Guide a Vanguard Knight through a rainy cathedral district. Three sentinels
-patrol the two loops from the sunken crypt to the rooftop belfry. Left-click
-a destination or hold the button to steer. The patrols demonstrate movement
-and avoidance. There is no combat.
+Guide Ember through a rainy cathedral district. Three Briar patrols roam
+the loops between the sunken crypt and the rooftop belfry. Cast fireballs
+or ice shards to light the wet stone. Both spells make nearby patrols recoil.
+Frost also slows them for about two seconds. Patrols have no health bar and
+recover after each hit.
+
+With a Paddy controller, tilt the left stick to walk and push further to
+jog. Aim with the right stick or release it to target the nearest visible
+patrol within 11 metres. Ember casts forward if there is no target. Hold
+the trigger or spell button to repeat.
 
 Press **F1** to inspect the Polyworld terrain. Teal cells are walkable.
 Red cells are blocked or disconnected from the courtyard. You can toggle
@@ -33,8 +39,13 @@ On Windows the executable is `tmp\polyworld_nifty.exe`. All assets are included.
 | Input | Action |
 | --- | --- |
 | Left mouse | Click to move or hold to steer toward the cursor |
+| Right mouse / Q | Cast fire / frost toward the cursor |
+| Left stick | Move relative to the camera |
+| Right stick | Aim with a direction arrow and ground reticle |
+| RT or A / LT or X | Cast fire / frost |
+| D-pad up / down | Zoom in / out |
 | F1 | Open or close the navigation inspector |
-| H | Find the knight and enable camera follow |
+| H or Y on the controller | Find Ember and enable camera follow |
 | 0 | See the whole district |
 | 1 | Reset to the starting courtyard |
 | 2 | Look down on the wet stone and steps |
@@ -92,10 +103,18 @@ only one floor at a given X/Z position. The engine removes isolated pockets
 before baking and snapshots Pathy's walkability for the material overlay.
 Camera culling leaves that topology intact.
 
-The knight and sentinels use the same `navPlace`, `navMove` and
+Ember and the patrols use the same `navPlace`, `navMove` and
 `agentPosition` calls as the RTS example. They share a 252 mm agent radius
 and sample `terrainHeight` for elevation. Selecting a preset or dragging
 the camera suspends tracking. The overview stays fixed during movement.
+
+[controls.nifty](game/controls.nifty) reads the first connected Paddy
+controller. Both sticks use a circular dead zone. The left stick replaces
+the current click order with short steps that slide along obstacles.
+[spells.nifty](game/spells.nifty) traces each shot against the same
+Polyworld terrain, then checks for patrols along its path. The material
+shader tracks one active spell from the casting pose through flight and
+impact, including reflected highlights on wet ground.
 
 [main.nifty](game/main.nifty) builds the original courtyard and controls the
 camera. [fittings.nifty](game/fittings.nifty) and [masonry.nifty](game/masonry.nifty)
@@ -125,8 +144,9 @@ nim c -r --nimcache:tmp/cache_sanctum -o:tmp/bake_shadows examples/nifty_sanctum
 
 The first check runs both loops with patrols in the native VM and the
 interpreter. It compares the debug mask with the terrain and checks
-movement, input and camera controls. The OpenGL check samples the paving,
-entrance fan, curved stair and sheltered surfaces at two different times.
+movement, simulated Paddy input, spell hits and camera controls. The OpenGL
+check measures spell lighting on the entrance steps, then samples the paving,
+curved stair and sheltered surfaces at two different times.
 
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_sanctum -o:tmp/test_nifty_sanctum tests/test_nifty_sanctum.nim
@@ -138,9 +158,15 @@ The lighting study was inspired by [Dream Loop](https://github.com/achimala/drea
 and its [Drowned Cathedral demo](https://dream-loop-demo.anshu.dev/).
 The architecture, shader code and lighting texture are original to this example.
 
-The packaged [knight](game/vanguard.glb) and [sentinel](game/sentinel.glb)
-use the Vanguard Knight and Purple Creep presets from Gods of the Arena.
-Softmax's CharGen parts and the Quaternius Universal Animation Library clips
-are distributed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-With the sibling `polyworld_art` checkout available, rebuild them using
-`nim c -r --nimcache:tmp/cache_export_knight -o:tmp/export_cast examples/nifty_sanctum/export_cast.nim`.
+## Character assets
+
+[Ember](game/ember.glb) and [Briar](game/briar.glb) use the presets from
+[Polyworld Anime](https://github.com/treeform/polyworld_anime). The exporter
+keeps each fitted outfit and just the animation clips used in Sanctum.
+See [credits and licenses](game/CREDITS.txt) for the outfits, VRoid base
+and Quaternius animations. To regenerate the models, check out
+`polyworld_anime` alongside Polyworld and run this from the Polyworld root.
+
+```sh
+nim c -r --path:../polyworld_anime/src --nimcache:tmp/cache_sanctum_anime -o:tmp/export_cast examples/nifty_sanctum/export_cast.nim
+```

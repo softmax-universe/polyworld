@@ -6,6 +6,8 @@ import fittings
 import plan
 import district
 import actors
+import controls
+import spells
 import vmath
 import windy
 
@@ -431,9 +433,9 @@ proc navigate() =
   if middle: freeLook = true
   if not middle: dragging = false
   let zoom = distance - component(mouseScrollMilli) * (distance+4000) / 24000
-  var next: 9500 .. 94000 = 9500
+  var next: 5800 .. 94000 = 5800
   if zoom > 94000: next = 94000
-  elif zoom >= 9500: next = zoom
+  elif zoom >= 5800: next = zoom
   if not middle and next == distance: return
 
   # Grab a point on the paving before changing the lens distance.
@@ -465,7 +467,7 @@ proc navigate() =
     if updated.valid: anchor = ivec2(updated.x,updated.z)
 
 proc viewAt(x: MapCoord, z: MapCoord, yaw: -700 .. 940, tilt: 500 .. 1260,
-            range: 9500 .. 94000, height: 0 .. 3000) =
+            range: 5800 .. 94000, height: 0 .. 3000) =
   freeLook = true
   dragging = false
   azimuth = yaw
@@ -495,15 +497,22 @@ proc frameCamera() =
     if buttonDown(KeyDown): tilt = elevation - dt
     if turn >= -700 and turn <= 940: azimuth = turn
     if tilt >= 500 and tilt <= 1260: elevation = tilt
-  debugMenu()
-  navigate()
-  applyView()
-  var step: 0 .. 100 = 100
+  var step: FrameMs = 100
   if dt >= 0 and dt <= 100: step = dt
-  updateActors(camera,step)
+  let pad = readPad(azimuth)
+  debugMenu(pad)
+  navigate()
+  if pad.zoom != 0:
+    let zoom = distance + pad.zoom*step*(distance+2000)/1450
+    if zoom < 5800: distance = 5800
+    elif zoom > 94000: distance = 94000
+    else: distance = zoom
+  applyView()
+  magic(camera,pad,step)
+  updateActors(camera,step,pad)
   let hero = units[0]
   if findHero:
-    viewAt(panLimit(hero.pos.x,-30600,30600),panLimit(hero.pos.y,-29900,14200),435,865,14300,940)
+    viewAt(panLimit(hero.pos.x,-30600,30600),panLimit(hero.pos.y,-29900,14200),435,768,11600,940)
     freeLook = false
   if follow and hero.moving and not freeLook and distance < 48000:
     let x = focus.x + (hero.pos.x-focus.x)*step/155

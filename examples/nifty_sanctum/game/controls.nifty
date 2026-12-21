@@ -1,0 +1,65 @@
+import paddy
+import vmath
+import fittings
+import polyworld_terrain
+
+type Power = 0 .. 1000
+type FrameMs = 0 .. 100
+object Stick =
+  dir: IVec2
+  power: Power
+
+object InputPad =
+  move: Stick
+  aim: Stick
+  fire: bool
+  frost: bool
+  center: bool
+  zoom: -1 .. 1
+
+# Paddy reports screen axes in thousandths, positive down. Keep the dead
+# zone circular and rotate both sticks with the camera's ground axes.
+func stick(x: -1000 .. 1000, y: -1000 .. 1000, yaw: int, dead: 100 .. 300): Stick =
+  let radius = length(ivec2(x,y))
+  if radius <= dead or radius > 1500: return Stick(ivec2(0,0),0)
+  let u = (x*cs(yaw)+y*sn(yaw))/radius
+  let v = (y*cs(yaw)-x*sn(yaw))/radius
+  var power: Power = 1000
+  let pressure = (radius-dead)*1000/(1000-dead)
+  if pressure >= 0 and pressure <= 1000: power = pressure
+  return Stick(ivec2(u,v),power)
+
+proc readPad(yaw: int): InputPad =
+  let slot = firstGamepad()
+  var pad: InputPad
+  if not gamepadConnected(slot): return pad
+  pad.move = stick(gamepadAxis(slot,GamepadLStickX),gamepadAxis(slot,GamepadLStickY),yaw,165)
+  pad.aim = stick(gamepadAxis(slot,GamepadRStickX),gamepadAxis(slot,GamepadRStickY),yaw,200)
+  pad.fire = gamepadAxis(slot,GamepadRTrigger) >= 200 or gamepadDown(slot,GamepadR2) or
+    gamepadPressed(slot,GamepadR2) or gamepadPressed(slot,GamepadA) or gamepadDown(slot,GamepadA)
+  pad.frost = gamepadAxis(slot,GamepadLTrigger) >= 200 or gamepadDown(slot,GamepadL2) or
+    gamepadPressed(slot,GamepadL2) or gamepadPressed(slot,GamepadX) or gamepadDown(slot,GamepadX)
+  pad.center = gamepadPressed(slot,GamepadY)
+  if gamepadDown(slot,GamepadUp): pad.zoom = -1
+  if gamepadDown(slot,GamepadDown): pad.zoom = 1
+  return pad
+
+func facing(dir: IVec2): -3142 .. 3142 =
+  let angle = atan2Milli(dir.x,dir.y)
+  if angle >= -3142 and angle <= 3142: return angle
+  return 0
+
+# Direct control uses the same swept footprint as click orders. Try the
+# two components separately to slide along a railing instead of routing
+# the long way around the map when the stick points into a wall.
+func stepGoal(pos: IVec2, dir: IVec2, stride: 0 .. 500, radius: int): IVec2 =
+  let x = dir.x*stride/1000
+  let z = dir.y*stride/1000
+  for i in 0 ..< 3:
+    var p = ivec2(pos.x+x,pos.y+z)
+    if i == 1: p.y = pos.y
+    if i == 2: p.x = pos.x
+    if (p.x != pos.x or p.y != pos.y) and
+        terrainLine(pos.x,pos.y,GroundLayer,p.x,p.y,GroundLayer,radius) != 0:
+      return p
+  return pos

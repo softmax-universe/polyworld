@@ -10,10 +10,11 @@ proc main() =
   let dir = createTempDir("sanctum_rain_", "", "tmp")
   defer: removeDir(dir)
   copyDir("examples/nifty_sanctum/game", dir)
-  # Inspect water independently of the flickering fire and falling streaks.
-  # Only the temporary copy changes its final fragment output.
+  # Check actual spell lighting with weather paused at time zero, then
+  # isolate water from flickering fire and falling streaks as time advances.
   let shader = dir / "materials.nifty"
-  writeFile(shader, readFile(shader) & "\n    color = vec4(wetShine, ripple.z, outside, 1.0)\n")
+  writeFile(shader, readFile(shader) &
+    "\n    if time > 0.0: color = vec4(wetShine, ripple.z, outside, 1.0)\n")
   let vm = initNiftyVm(dir)
   defer: vm.close()
   let size = ivec2(640,400)
@@ -32,8 +33,8 @@ proc main() =
     trim = 3
     covered = 18
     stairs = 19
-  proc capture(key: Button, material: int): seq[array[4,uint8]] =
-    vm.step(FrameInput(dtMilli: 315, pressed: {key}))
+  proc capture(key: Button, material: int, dt = 315): seq[array[4,uint8]] =
+    vm.step(FrameInput(dtMilli: dt, pressed: {key}))
     let cam = cameraMatrices(vm.scene.camera, size)
     bindFrameTarget(target.framebuffer)
     glViewport(0,0,size.x,size.y)
@@ -51,6 +52,26 @@ proc main() =
     glReadPixels(0,0,size.x,size.y,GL_RGBA,GL_UNSIGNED_BYTE,result[0].addr)
     doAssert glGetError() == GL_NO_ERROR
 
+  # Draw just the stone treads. The particle renderer is absent, so only
+  # the material itself can brighten the steps under the two impacts.
+  vm.graph.pickGround = proc(): GroundHit = (true,1350,-2600)
+  vm.step(FrameInput(pressed: {KeySpace}))
+  let baseline = capture(Key1,trim,0)
+  for (button, hot, cool) in [(MouseRight,0,2), (KeyQ,2,0)]:
+    vm.step(FrameInput(dtMilli: 40, pressed: {button}))
+    for i in 0..<15: vm.step(FrameInput(dtMilli: 40))
+    let lit = capture(Key1,trim,0)
+    var changed = 0
+    for i, pixel in lit:
+      if pixel[3] == 0: continue
+      let rise = pixel[hot].int - baseline[i][hot].int
+      let other = pixel[cool].int - baseline[i][cool].int
+      if rise > 35 and rise > other+12: inc changed
+    doAssert changed > 150, $button & " lit pixels " & $changed
+    for i in 0..<16: vm.step(FrameInput(dtMilli: 40))
+    doAssert capture(Key1,trim,0) == baseline
+  vm.graph.pickGround = nil
+  vm.step(FrameInput(pressed: {KeySpace}))
   for (key, material, inside) in [(Key1,floor,false), (Key1,trim,false),
       (Key7,stairs,false), (Key4,covered,true), (Key5,covered,true), (Key5,trim,true)]:
     let first = capture(key,material)
@@ -70,4 +91,4 @@ proc main() =
       doAssert pooled > samples div 10 and moving > samples div 300, $key
 
 main()
-echo "Sanctum outdoor puddles, rain impacts and indoor shelter passed"
+echo "Sanctum spell lighting, outdoor puddles, rain impacts and indoor shelter passed"

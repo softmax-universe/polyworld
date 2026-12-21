@@ -1,8 +1,9 @@
 ## Check retained scenery, animated uniforms and camera controls without a window.
 import std/math
-import vmath
+import vmath, paddy/common
+import polyworld/[niftyeffects, particleshaders]
 from windy/common import KeySpace, Key0, Key1, Key2, Key3, Key4, Key5,
-  Key6, Key7, Key8, Key9, KeyUp, KeyRight, MouseMiddle, MouseLeft, KeyF1, KeyH
+  Key6, Key7, Key8, Key9, KeyUp, KeyRight, MouseMiddle, MouseLeft, MouseRight, KeyF1, KeyH
 from polyworld/rtscameras import pickGroundPoint, mouseRay
 import polyworld/[niftyvm, niftypack, niftymaterials, niftyterrain, pathing]
 
@@ -280,6 +281,102 @@ proc checkAgents(vm: NiftyVm) =
   vm.step(FrameInput(dtMilli: 30))
   doAssert uniform("destination").numbers[1] < -10
 
+proc checkMage(interpreted: bool) =
+  let vm = initNiftyVm("examples/nifty_sanctum/game", interpreted = interpreted)
+  defer: vm.close()
+  let lib = vm.bundle.shaders.materials
+  proc value(name: string): array[4, float32] =
+    for i, field in lib.definitions[lib.instances[0].definition].fields:
+      if field.name == name: return lib.instances[0].values[i].numbers
+    raiseAssert name
+  proc actor(index: int): tuple[pos: Vec2, clip: int] =
+    var i = 0
+    for cmd in vm.scene.commands:
+      if cmd.kind != DrawCharacterCmd: continue
+      if index == i: return (vec2(cmd.charX,cmd.charZ),cmd.charClip)
+      inc i
+    raiseAssert "Missing actor"
+  proc tick(pad: Gamepad) =
+    vm.step(FrameInput(dtMilli: 40, gamepads: @[pad]))
+  proc waitTicks(n: int) =
+    for i in 0..<n: vm.step(FrameInput(dtMilli: 40))
+
+  # A nonzero Paddy slot, pressure-only trigger and neutral aim. A moving
+  # patrol should take the first frost shot, flinch, then run more slowly.
+  var pad = Gamepad(id: 2, pressed: 1'u64 shl GamepadY.ord)
+  tick(pad)
+  let start = actor(0).pos
+  doAssert abs(vm.scene.camera.targetX-start.x) < 0.01
+  pad = Gamepad(id: 2)
+  pad.pressures[GamepadL2.ord] = 0.85
+  tick(pad)
+  doAssert actor(0).clip == 3 and value("orb")[3] > 0
+  doAssert value("sorcery")[2] > value("sorcery")[0]
+  waitTicks(4)
+  doAssert vm.effects.requests.len == 1
+  let ice = vm.effects.requests[0]
+  doAssert ice.op == FlightOp and ice.kind == IceShard
+  doAssert dist(ice.target.xz,actor(1).pos) < 0.15
+  waitTicks(2)
+  doAssert value("orb")[0] > ice.origin.x and value("orb")[0] < ice.target.x
+  for i in 0..<16:
+    waitTicks(1)
+    if vm.effects.requests.len > 0: break
+  doAssert vm.effects.requests.len == 2
+  let impact = vm.effects.requests[0]
+  doAssert impact.op == BurstOp and impact.kind == FrostBurst
+  doAssert impact.origin == ice.target and actor(1).clip == 2
+  doAssert value("orb")[3] > 5 and value("sorcery")[3] > 0
+  waitTicks(15)
+  doAssert value("orb")[3] == 0 and actor(0).clip == 0
+  let slowed = actor(1).pos
+  waitTicks(5)
+  doAssert dist(slowed,actor(1).pos) in 0.13'f32..0.2'f32
+
+  # A right click on the inspector is ignored. Shooting through the
+  # fountain should stop at the near lip rather than hitting the far side.
+  vm.graph.pickGround = proc(): GroundHit = (true,-4100,1500)
+  vm.step(FrameInput(dtMilli: 40, pressed: {MouseRight}, overUi: true))
+  doAssert actor(0).clip == 0
+  vm.step(FrameInput(dtMilli: 40, pressed: {MouseRight}))
+  doAssert value("sorcery")[0] > value("sorcery")[2]
+  waitTicks(4)
+  doAssert vm.effects.requests.len == 1
+  let fire = vm.effects.requests[0]
+  doAssert fire.op == FlightOp and fire.kind == Fireball
+  doAssert fire.target.x > -1 and fire.target.x < start.x
+  for i in 0..<15:
+    waitTicks(1)
+    if vm.effects.requests.len > 0: break
+  doAssert vm.effects.requests.len == 2 and vm.effects.requests[0].kind == FireBurst
+  waitTicks(15)
+
+  pad = Gamepad(id: 2)
+  pad.axes[GamepadLStickX.ord] = 0.1
+  tick(pad)
+  doAssert actor(0).pos == start
+  pad.axes[GamepadLStickX.ord] = 0.45
+  tick(pad)
+  let walked = actor(0)
+  doAssert walked.clip == 1 and dist(start,walked.pos) in 0.05'f32..0.09'f32
+  pad.axes[GamepadLStickX.ord] = 1
+  tick(pad)
+  let ran = actor(0)
+  let right = vec2(cos(0.435'f32),-sin(0.435'f32))
+  doAssert ran.clip == 2 and dot(ran.pos-walked.pos,right) > 0.18
+  waitTicks(2) # disconnected
+  doAssert actor(0).pos == ran.pos and actor(0).clip == 0
+  pad = Gamepad(id: 2, pressed: 1'u64 shl GamepadA.ord)
+  pad.axes[GamepadRStickX.ord] = -1
+  tick(pad)
+  let aim = value("sight")
+  doAssert aim[1] > -10 and aim[0] < ran.pos.x
+  waitTicks(4)
+  doAssert vm.effects.requests.len == 1
+  let aimed = vm.effects.requests[0]
+  doAssert aimed.kind == Fireball and dist(aimed.target.xz, vec2(aim[0],aim[2])) < 0.01
+  doAssert value("sight")[1] < -10
+
 proc exercise(interpreted: bool) =
   let vm = initNiftyVm("examples/nifty_sanctum/game", interpreted = interpreted)
   defer: vm.close()
@@ -312,6 +409,7 @@ proc exercise(interpreted: bool) =
   vm.checkNavigation()
   vm.checkAgents()
 
-exercise(false)
-exercise(true)
-echo "Cinderwake Sanctum navigation grid, agents, curved stairs, animation and cameras passed"
+for interpreted in [false, true]:
+  checkMage(interpreted)
+  exercise(interpreted)
+echo "Cinderwake Sanctum navigation, spells, Paddy controls, animation and cameras passed"

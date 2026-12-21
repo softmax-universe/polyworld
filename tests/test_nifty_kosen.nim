@@ -2,7 +2,7 @@
 import vmath
 import paddy/common
 from windy/common import KeyA, KeyD, KeyW, KeyS, KeyLeftShift, KeyZ, KeySpace,
-  KeyX, KeyP, KeyT, KeyC, KeyG, KeyH, Key1, Key2, Key3, MouseLeft, MouseRight,
+  KeyX, KeyP, KeyT, KeyC, KeyG, KeyH, KeyL, Key1, Key2, Key3, MouseLeft, MouseRight,
   MouseMiddle, KeyQ, KeyE, KeyF, KeyM, KeyF6, KeyEscape, KeyLeft, KeyRight, KeyUp, KeyDown, KeyEnter
 import polyworld/[niftyvm, niftypack, niftymaterials]
 from polyworld/niftygraph import StartCapture
@@ -627,66 +627,135 @@ proc checkMenu(interpreted: bool) =
   doAssert vm.mission == 2 and vm.stats[1] == 324 and vm.kills == 0
   doAssert vm.bundle.shaders.materials == library and library.geometries.len == count
 
+template flyFor(vm: NiftyVm, ms: int, buttons: untyped) =
+  block:
+    var remaining = ms
+    while remaining > 0:
+      let dt = min(remaining,100)
+      vm.step(FrameInput(dtMilli: dt.int64, down: buttons))
+      remaining -= dt
+
+proc checkHarbor(interpreted: bool) =
+  let vm = initNiftyVm(Game, interpreted = interpreted)
+  defer: vm.close()
+  vm.graphics.viewport = ivec2(1280,720)
+  template landing: untyped = vm.field("landing").numbers
+  template nextStart() =
+    vm.step(FrameInput(dtMilli: 10, pressed: {KeyEscape}))
+    vm.step(FrameInput(dtMilli: 10, pressed: {KeyUp}))
+    doAssert vm.menuRow == 4
+
+  # The mouse arrow changes the start without launching the sortie.
+  vm.graph.pointerX = 468
+  vm.graph.pointerY = 600
+  vm.step(FrameInput(dtMilli: 10, pressed: {MouseLeft}))
+  doAssert vm.menuRow == 4 and vm.field("menuState").numbers[3] == 1
+  vm.beginFlight()
+  vm.flyFor(1200, {KeyD})
+  vm.flyFor(5000, {})
+  doAssert vm.instruments[3] == 2 and vm.stats[2] == 0 # Waterfront buildings
+  vm.beginFlight()
+  vm.flyFor(80, {KeyUp})
+  vm.flyFor(15000, {})
+  doAssert vm.instruments[3] == 2 and vm.stats[1] in 64'f..71'f # Bridge deck
+  vm.beginFlight()
+  vm.flyFor(15000, {})
+  doAssert vm.stats[1] == 32 and vm.stats[2] == 10 # Straight down the street and under
+
+  nextStart()
+  vm.step(FrameInput(dtMilli: 10, pressed: {KeyRight}))
+  vm.beginFlight()
+  doAssert landing[2] == 1 and landing[0] == 0
+  vm.flyFor(16000, {})
+  doAssert vm.instruments[3] == 2 and vm.stats[2] == 0 # Wheels up
+  vm.beginFlight()
+  vm.step(FrameInput(dtMilli: 100, pressed: {KeyL}))
+  doAssert landing[0] > 0 and landing[0] < 1
+  vm.flyFor(22000, {})
+  doAssert landing[1] == 1 and vm.stats[0] == 0 and abs(vm.stats[1]-8.4) < 0.01
+  doAssert vm.instruments[0] == 0 and not vm.stall
+  vm.step(FrameInput(dtMilli: 100, pressed: {KeyL}))
+  doAssert landing[0] == 1 # Weight on wheels locks the gear
+  vm.flyFor(3500, {KeyW, KeyUp})
+  doAssert landing[1] == 0 and vm.stats[1] > 10 and vm.stats[2] == 10
+  vm.step(FrameInput(dtMilli: 100, pressed: {KeyL}))
+  vm.flyFor(900, {})
+  doAssert landing[0] == 0
+
+  nextStart()
+  var pad = Gamepad(id: 0, pressed: mask(GamepadRight))
+  vm.step(FrameInput(dtMilli: 10, gamepads: @[pad]))
+  doAssert vm.field("menuState").numbers[3] == 3
+  vm.beginFlight()
+  doAssert landing[2] == 2
+  vm.flyFor(13000, {})
+  doAssert vm.instruments[3] == 2 and vm.stats[2] == 0
+  vm.beginFlight()
+  pad.pressed = mask(GamepadR3)
+  vm.step(FrameInput(dtMilli: 100, gamepads: @[pad]))
+  pad.pressed = 0
+  for i in 0..<130: vm.step(FrameInput(dtMilli: 100, gamepads: @[pad]))
+  doAssert landing[1] == 2 and vm.stats[0] == 0 and abs(vm.stats[1]-20.4) < 0.01
+  # Launch off the short deck with boost and aft stick.
+  const aft = when defined(windows) or defined(macosx): -1'f else: 1'f
+  pad.buttons = mask(GamepadA)
+  pad.axes[GamepadLStickY.ord] = aft
+  for i in 0..<11: vm.step(FrameInput(dtMilli: 100, gamepads: @[pad]))
+  doAssert landing[1] == 0 and vm.stats[1] > 21 and vm.stats[0] > 155 and vm.stats[2] == 10
+
 proc checkFreeFlight(interpreted: bool) =
   let vm = initNiftyVm(Game, interpreted = interpreted)
   defer: vm.close()
   vm.graphics.viewport = ivec2(1280,720)
   vm.practice()
-  template flyFor(ms: int, buttons: untyped) =
-    block:
-      var remaining = ms
-      while remaining > 0:
-        let dt = min(remaining,100)
-        vm.step(FrameInput(dtMilli: dt.int64, down: buttons))
-        remaining -= dt
   template restart() =
     vm.step(FrameInput(dtMilli: 20, pressed: {KeyEscape}))
     vm.practice()
   for i in 0..<60:
-    flyFor(500, {})
+    vm.flyFor(500, {})
     doAssert vm.stats[1] == 340 and vm.stats[2] == 10 and vm.kills == 0
     for enemy in 0..<4: doAssert vm.field("hostile" & $enemy).numbers[3] == 0
   doAssert vm.instruments[0] == 55 and vm.instruments[1] == 100
   # The same low-speed stall can be flown out of, or left to hit the sea.
-  flyFor(2850, {KeyS})
+  vm.flyFor(2850, {KeyS})
   doAssert not vm.stall and vm.instruments[2] < 1.34
-  flyFor(750, {KeyS})
+  vm.flyFor(750, {KeyS})
   doAssert vm.instruments[0] == 0 and vm.stall and vm.stats[0] < 126
   doAssert vm.stats[1] < 338 and vm.forwardY < -20
   doAssert vm.field("attitude").numbers[3] < -5
   vm.step(FrameInput(dtMilli: 20, pressed: {KeyEscape}))
   let saved = vm.stats
-  flyFor(600, {KeyW, KeyLeftShift})
+  vm.flyFor(600, {KeyW, KeyLeftShift})
   vm.step(FrameInput(dtMilli: 20, pressed: {KeyEscape}))
   doAssert vm.stats == saved and vm.stall and vm.instruments[0] == 0
-  flyFor(850, {KeyW, KeyUp, KeyLeftShift})
-  flyFor(2000, {KeyW})
+  vm.flyFor(850, {KeyW, KeyUp, KeyLeftShift})
+  vm.flyFor(2000, {KeyW})
   doAssert not vm.stall and vm.instruments[2] > 1.5 and vm.stats[1] > 270
   doAssert vm.field("status").integer == 0
   restart()
-  flyFor(1500, {KeyDown})
-  flyFor(6000, {})
+  vm.flyFor(1500, {KeyDown})
+  vm.flyFor(6000, {})
   doAssert vm.stats[2] == 0 and vm.instruments[3] == 1 and vm.stats[1] < 10
   vm.beginFlight()
   doAssert vm.mission == 4 and vm.stats[1] == 340 and not vm.stall
   # A shallow glide intersects the island, with water still well below.
-  flyFor(620, {KeyDown})
-  flyFor(13000, {})
+  vm.flyFor(620, {KeyDown})
+  vm.flyFor(13000, {})
   doAssert vm.stats[2] == 0 and vm.instruments[3] == 2 and vm.stats[1] > 25
   vm.beginFlight()
   doAssert vm.instruments[3] == 0 and vm.stats[2] == 10
   # A sustained vertical climb eventually loses lift even under boost.
-  flyFor(2520, {KeyUp,KeyLeftShift})
+  vm.flyFor(2520, {KeyUp,KeyLeftShift})
   var lastAir = vm.instruments[1]
   for i in 0..<1000:
-    flyFor(100, {KeyLeftShift})
+    vm.flyFor(100, {KeyLeftShift})
     doAssert vm.instruments[1] <= lastAir
     lastAir = vm.instruments[1]
     if vm.stall: break
   doAssert vm.stall and lastAir < 15 and vm.stats[1] > 10500 and vm.stats[0] > 300
   doAssert vm.instruments[0] == 55 and vm.field("boost").integer == 1
   let ceiling = vm.stats[1]
-  flyFor(11000, {KeyLeftShift})
+  vm.flyFor(11000, {KeyLeftShift})
   doAssert not vm.stall and vm.stats[1] < ceiling and vm.instruments[1] > lastAir
 
 proc checkBank(interpreted: bool) =
@@ -722,6 +791,7 @@ proc checkBank(interpreted: bool) =
 
 for interpreted in [false, true]:
   checkMenu(interpreted)
+  checkHarbor(interpreted)
   checkFreeFlight(interpreted)
   checkBank(interpreted)
   checkFlight(interpreted)
@@ -739,4 +809,4 @@ for interpreted in [false, true]:
   for mouseRetry in [false, true]:
     checkMission(interpreted, false, mouseRetry)
     checkMission(interpreted, true, mouseRetry)
-echo "Kosen Strike menus, controls, stalls, recovery, impacts, tricks, weapons and retries passed"
+echo "Kosen Strike menus, harbor, landings, takeoffs, controls, stalls, recovery, impacts, tricks, weapons and retries passed"

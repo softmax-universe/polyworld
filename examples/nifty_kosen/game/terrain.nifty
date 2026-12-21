@@ -3,6 +3,34 @@
 const Isles = 40
 const Hills = 6
 const Period = 3600000
+# The waterfront, bridge and two landing strips share a northbound course.
+const PortX = 640000
+const TownZ = 820000
+const BridgeZ = 398000
+const BaseZ = -360000
+const ShipZ = -1440000
+const BaseHalf = 440000
+const ShipHalf = 120000
+const BaseHeight = 6000
+const DeckHeight = 18000
+const WheelHeight = 2400
+const StreetRows = 7
+type CityRow = 0 .. StreetRows-1
+type CityCol = 0 .. 5
+
+# Shared building footprints in metres from the town centre. Leave a
+# broad waterfront boulevard through the middle and cross streets between.
+func blockX(col: CityCol): -180 .. 180 =
+  if col < 3: return -165+col*55
+  return 55+(col-3)*55
+
+func blockZ(row: CityRow): -180 .. 180 =
+  return row*60-180
+
+func roofHeight(col: CityCol, row: CityRow): 12 .. 96 =
+  if row == 2 and col == 3: return 86
+  if row == 4 and col == 2: return 72
+  return 14+(col*37+row*23+row*col*7)%46
 type Isle = 0 .. Isles-1
 type HillIndex = 0 .. Hills-1
 type Location = -1800000 .. 1800000
@@ -18,7 +46,9 @@ func landX(i: Isle, practice: bool): Location =
   if i == 2: return -431000
   if i == 3: return 227000
   if practice and i == 4: return 0
-  return (i*1177313+i*i*3231)%Period-1800000
+  let x = (i*1177313+i*i*3231)%Period-1800000
+  if x > PortX-370000 and x < PortX+370000: return x+690000
+  return x
 
 func landZ(i: Isle, practice: bool): Location =
   if i == 0: return -255000

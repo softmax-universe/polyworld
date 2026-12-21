@@ -1,3 +1,4 @@
+import host
 import terrain
 import polyworld_scene
 import polyworld_materials
@@ -6,7 +7,7 @@ import vmath
 # Draw the starboard half and reflect it, including the winding. Each panel
 # gets its own four UV corners. The shader derives the normal per triangle.
 type Point = UniformVec3
-type Finish = 0 .. 19
+type Finish = 0 .. 39
 const Ink = 0
 const Slate = 1
 const White = 2
@@ -34,9 +35,9 @@ var reflectX: float64
 var countOnly: bool
 
 proc corner(i: int, p: Point, u: float64, v: float64, finish: Finish) =
-  geo.setVertexPosition(i,vec3(p.x*reflectX,p.y,p.z))
-  geo.setNormal(i,vec3(float64(finish),0.0,0.0))
-  geo.setUV(i,vec2(u,v))
+  discard materialPosition(geo.token,i,p.x*reflectX,p.y,p.z)
+  discard materialNormal(geo.token,i,float64(finish),0.0,0.0)
+  if finish < 20: discard materialUV(geo.token,i,u,v)
 
 proc panel(f: Finish, a: Point, b: Point, c: Point, d: Point) =
   let i = faces*4
@@ -52,12 +53,12 @@ proc panel(f: Finish, a: Point, b: Point, c: Point, d: Point) =
   if reflectX < 0.0:
     r = i+1
     l = i+3
-  geo.setIndex(j,i)
-  geo.setIndex(j+1,l)
-  geo.setIndex(j+2,i+2)
-  geo.setIndex(j+3,i)
-  geo.setIndex(j+4,i+2)
-  geo.setIndex(j+5,r)
+  discard materialIndex(geo.token,j,i)
+  discard materialIndex(geo.token,j+1,l)
+  discard materialIndex(geo.token,j+2,i+2)
+  discard materialIndex(geo.token,j+3,i)
+  discard materialIndex(geo.token,j+4,i+2)
+  discard materialIndex(geo.token,j+5,r)
 
 # Transverse, chamfered fuselage sections. Forward is -Z.
 object Rib =

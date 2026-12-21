@@ -1,0 +1,247 @@
+import host
+import models
+import terrain
+import polyworld_materials
+import vmath
+
+# Each district is one indexed mesh. The enamel shader draws the small
+# windows, road markings, landing lights and centre lines at pixel scale.
+const Avenue = 20
+const Facade = 21
+const Trim = 25
+const Vermilion = 26
+const Concrete = 27
+const Hull = 28
+const Gold = 29
+const Grass = 30
+const Pine = 31
+const FlightDeck = 32
+const Runway = 33
+const Highway = 34
+const Alloy = 35
+const Green = 36
+const Shelter = 37
+const Tyre = 38
+
+# A solid needs just eight shared vertices. Store them after the free-form
+# panels so both kinds of geometry can share a single draw call.
+var solidCount: 0 .. 1024
+var firstCorner: 0 .. 32768
+var firstIndex: 0 .. 49152
+
+proc quadIndex(i: 0 .. 90000, a: int, b: int, c: int, d: int) =
+  discard materialIndex(geo.token,i,a)
+  discard materialIndex(geo.token,i+1,b)
+  discard materialIndex(geo.token,i+2,c)
+  discard materialIndex(geo.token,i+3,a)
+  discard materialIndex(geo.token,i+4,c)
+  discard materialIndex(geo.token,i+5,d)
+
+# Stack two rectangles. Positive X points right and the approaches face -Z.
+proc tier(f: Finish, x: float64, z: float64, lo: float64, hi: float64,
+          w: float64, d: float64, u: float64, e: float64) =
+  let i = firstCorner+solidCount*8
+  let j = firstIndex+solidCount*30
+  if solidCount < 1024: solidCount = solidCount+1
+  if countOnly: return
+  discard materialPosition(geo.token,i,x-w,lo,z+d)
+  discard materialPosition(geo.token,i+1,x+w,lo,z+d)
+  discard materialPosition(geo.token,i+2,x+w,lo,z-d)
+  discard materialPosition(geo.token,i+3,x-w,lo,z-d)
+  discard materialPosition(geo.token,i+4,x-u,hi,z+e)
+  discard materialPosition(geo.token,i+5,x+u,hi,z+e)
+  discard materialPosition(geo.token,i+6,x+u,hi,z-e)
+  discard materialPosition(geo.token,i+7,x-u,hi,z-e)
+  for k in 0 ..< 8: discard materialNormal(geo.token,i+k,float64(f),0.0,0.0)
+  quadIndex(j,i,i+1,i+5,i+4)
+  quadIndex(j+6,i+1,i+2,i+6,i+5)
+  quadIndex(j+12,i+2,i+3,i+7,i+6)
+  quadIndex(j+18,i+3,i,i+4,i+7)
+  quadIndex(j+24,i+4,i+5,i+6,i+7)
+
+proc blockMesh(f: Finish, x: float64, z: float64, lo: float64, hi: float64,
+               w: float64, d: float64) =
+  tier(f,x,z,lo,hi,w,d,w,d)
+
+proc grove(x: float64, z: float64, ground: float64, h: float64) =
+  blockMesh(Slate,x,z,ground,ground+h*0.5,0.55,0.55)
+  tier(Pine,x,z,ground+h*0.25,ground+h,h*0.34,h*0.34,0.4,0.4)
+
+proc mast(x: float64, z: float64, base: float64, h: float64) =
+  blockMesh(Vermilion,x,z,base,base+h,0.51,0.51)
+  blockMesh(Trim,x,z,base+h*0.52,base+h*0.74,0.59,0.59)
+  blockMesh(Ember,x,z,base+h,base+h+1.3,0.85,0.85)
+
+proc waterfront() =
+  tier(Foam,0.0,0.0,-1.0,0.17,225.0,235.0,218.0,228.0)
+  tier(Rock,0.0,0.0,0.0,4.0,220.0,230.0,214.0,224.0)
+  blockMesh(Avenue,0.0,0.0,4.0,5.0,214.0,224.0)
+  for row in 0 ..< StreetRows:
+    let z = float64(blockZ(row))
+    for col in 0 ..< 6:
+      let x = float64(blockX(col))
+      let h = float64(roofHeight(col,row))
+      let shade = Facade+(col+row*3)%4
+      blockMesh(Concrete,x,z,5.0,5.45,23.0,24.0)
+      blockMesh(shade,x,z,5.45,h,17.0,19.0)
+      blockMesh(Trim,x,z,h-0.5,h+0.8,17.6,19.6)
+      if h < 32.0:
+        tier(Vermilion,x,z,h+0.8,h+6.0,18.0,20.0,0.6,13.0)
+      else:
+        blockMesh(Alloy,x+3.0,z,h+0.8,h+4.0,8.0,7.0)
+        if (row+col)%3 == 0: mast(x,z,h+4.0,9.0)
+        if h > 68.0:
+          blockMesh(Glass,x,z,h+4.0,h+10.0,7.0,6.0)
+          blockMesh(Gold,x,z,h+10.0,h+11.0,7.6,6.6)
+          mast(x,z,h+11.0,14.0)
+      if col == 2 or col == 3:
+        let side = x/55.0
+        blockMesh(Vermilion,x-side*17.6,z,9.0,11.0,1.8,18.0)
+        grove(side*30.0,z+17.0,5.0,14.0)
+        grove(side*30.0,z-13.0,5.0,11.0)
+        # Small two-tone vehicles on the boulevard.
+        blockMesh(Gold,side*12.0,z+side*18.0,5.1,6.4,1.4,3.1)
+        tier(Glass,side*12.0,z+side*18.0,6.4,7.5,1.27,2.0,1.0,1.25)
+  for i in 0 ..< 5:
+    blockMesh(Concrete,-233.0,float64(i*65-135),0.0,3.3,22.0,6.0)
+
+# Vertical cable web, two bands along the span and a hanging road deck.
+proc cable(x: float64, y: float64, u: float64, h: float64, z: float64) =
+  panel(Vermilion,vec3(x,y-1.2,z),vec3(u,h-1.2,z),vec3(u,h+1.2,z),vec3(x,y+1.2,z))
+  panel(Vermilion,vec3(x,y+1.2,z),vec3(u,h+1.2,z),vec3(u,h-1.2,z),vec3(x,y-1.2,z))
+
+proc crossing() =
+  blockMesh(Vermilion,0.0,0.0,64.0,69.0,318.0,15.0)
+  panel(Hull,vec3(-318.0,64.0,15.0),vec3(-318.0,64.0,-15.0),vec3(318.0,64.0,-15.0),vec3(318.0,64.0,15.0))
+  blockMesh(Highway,0.0,0.0,69.0,69.5,318.0,13.0)
+  for i in 0 ..< 2:
+    let side = float64(i*2-1)
+    let x = side*126.0
+    tier(Rock,side*316.0,0.0,0.0,68.0,84.0,88.0,34.0,44.0)
+    blockMesh(Grass,side*316.0,0.0,68.0,69.0,34.0,44.0)
+    blockMesh(Concrete,x,0.0,0.0,9.0,15.0,27.0)
+    blockMesh(Vermilion,x,0.0,9.0,64.0,9.0,19.0)
+    for j in 0 ..< 2:
+      let z = float64(j*2-1)*15.0
+      tier(Vermilion,x,z,64.0,153.0,6.0,4.5,3.7,3.2)
+      blockMesh(Trim,x,z,143.0,149.0,4.4,3.7)
+      blockMesh(Ember,x,z,153.0,155.0,2.2,2.2)
+      for k in 0 ..< 9:
+        let a = float64(k)*14.0
+        let b = a+14.0
+        let y = 82.0+a*a*0.004
+        let h = 82.0+b*b*0.004
+        cable(a*side,y,b*side,h,z)
+        blockMesh(Vermilion,a*side,z,69.0,y,0.58,0.58)
+        cable(side*(126.0+a*1.5),146.0-a*0.6,side*(126.0+b*1.5),146.0-b*0.6,z)
+        blockMesh(Vermilion,side*(126.0+a*1.5),z,69.0,146.0-a*0.6,0.62,0.62)
+    blockMesh(Vermilion,x,0.0,128.0,135.0,4.2,15.0)
+    blockMesh(Vermilion,x,0.0,99.0,104.0,4.9,15.0)
+    blockMesh(Trim,0.0,side*13.0,69.0,71.0,318.0,0.5)
+
+proc tower(x: float64, base: float64, z: float64) =
+  tier(Alloy,x,z,base,base+23.0,8.5,10.0,6.0,7.0)
+  blockMesh(Vermilion,x,z,base+18.0,base+20.0,7.0,8.5)
+  blockMesh(Hull,x,z,base+23.0,base+25.0,10.2,12.0)
+  tier(Glass,x,z,base+25.0,base+31.0,8.5,10.2,10.0,12.0)
+  blockMesh(Trim,x,z,base+31.0,base+32.5,10.5,12.5)
+  mast(x-6.0,z,base+32.5,14.0)
+  blockMesh(Slate,x+1.0,z,base+32.5,base+40.0,1.0,1.0)
+  blockMesh(Alloy,x+1.0,z,base+39.0,base+43.0,5.1,0.7)
+  blockMesh(Ember,x+5.0,z,base+43.0,base+44.0,0.8,0.8)
+
+proc airStation() =
+  let half = float64(BaseHalf)*0.001
+  let y = float64(BaseHeight)*0.001
+  tier(Foam,0.0,0.0,-1.0,0.23,195.0,476.0,190.0,470.0)
+  tier(Rock,0.0,0.0,0.0,y-0.6,191.0,471.0,181.0,460.0)
+  blockMesh(Grass,0.0,0.0,y-0.6,y-0.2,181.0,460.0)
+  blockMesh(Runway,0.0,0.0,y-0.2,y,32.0,half)
+  blockMesh(Concrete,-100.0,0.0,y-0.2,y-0.1,65.0,310.0)
+  for i in 0 ..< 5:
+    let z = float64(i*88-158)
+    blockMesh(Shelter,-125.0,z,y-0.1,y+19.0,28.0,31.0)
+    tier(Alloy,-125.0,z,y+19.0,y+28.0,29.0,32.0,29.0,13.0)
+    blockMesh(Hull,-96.5,z,y,y+15.0,0.6,23.0)
+    blockMesh(Gold,-96.0,z,y+14.0,y+15.0,0.5,24.0)
+    blockMesh(Concrete,-38.0,z,y-0.15,y-0.05,6.0,12.0)
+  tower(-82.0,y,271.0)
+  blockMesh(Shelter,-113.0,271.0,y-0.2,y+11.0,22.0,17.0)
+  for i in 0 ..< 3:
+    let z = float64(i*37-73)
+    course(Alloy,116.0,z,14.0,14.0,y,1.0,y+17.0,1.0,0,0)
+    course(Vermilion,116.0,z,14.2,14.2,y+11.0,1.0,y+14.0,1.0,0,0)
+    course(Trim,116.0,z,14.0,14.0,y+17.0,1.0,y+19.0,0.0,0,0)
+  for i in 0 ..< 14:
+    grove(152.0,float64(i*59-377),y,18.0)
+  for i in 0 ..< 2:
+    let side = float64(i*2-1)
+    for j in 0 ..< 4:
+      let z = side*(half+float64(j*9))
+      blockMesh(Green,26.0,z,y,y+1.0,0.8,0.8)
+      blockMesh(Green,-26.0,z,y,y+1.0,0.8,0.8)
+
+proc carrier() =
+  let half = float64(ShipHalf)*0.001
+  let y = float64(DeckHeight)*0.001
+  tier(Foam,0.0,0.0,-0.7,0.3,38.0,128.0,31.0,118.0)
+  tier(Vermilion,0.0,0.0,0.0,3.5,26.0,109.0,28.0,111.0)
+  tier(Hull,0.0,0.0,3.5,14.0,28.0,111.0,32.0,116.0)
+  tier(Alloy,0.0,0.0,14.0,y-0.4,32.0,116.0,42.0,half)
+  blockMesh(FlightDeck,0.0,0.0,y-0.4,y,42.0,half)
+  for i in 0 ..< 2:
+    let side = float64(i*2-1)
+    for j in 0 ..< 8:
+      let z = float64(j*29-105)
+      blockMesh(Alloy,side*34.0,z,11.0,15.0,4.0,7.0)
+      blockMesh(Glass,side*32.0,z,7.0,9.0,0.8,9.0)
+      blockMesh(Gold,side*41.0,z,y,y+0.4,0.7,4.0)
+    blockMesh(Green,side*18.0,half,y-0.7,y+0.4,2.2,0.7)
+  blockMesh(Alloy,31.0,-14.0,y,y+12.0,10.5,31.0)
+  blockMesh(Hull,31.0,-14.0,y+12.0,y+13.0,11.0,32.0)
+  tower(31.0,y+13.0,-28.0)
+  blockMesh(Glass,31.0,3.0,y+13.0,y+19.0,9.0,11.0)
+  blockMesh(Trim,31.0,3.0,y+19.0,y+20.0,10.0,12.0)
+  course(Trim,31.0,3.0,6.0,6.0,y+20.0,1.0,y+24.0,0.73,0,0)
+  course(Trim,31.0,3.0,6.0,6.0,y+24.0,0.73,y+26.0,0.0,0,0)
+  mast(36.0,-10.0,y+13.0,36.0)
+
+proc wheel(x: float64, z: float64) =
+  blockMesh(Alloy,x,z,-1.94,-0.26,0.13,0.14)
+  blockMesh(Trim,x,z,-1.52,-1.1,0.2,0.19)
+  for i in 0 ..< 8:
+    let a = i*6283/8
+    let b = (i+1)*6283/8
+    let y0 = -1.94+float64(cosMilli(a))*0.00046
+    let y1 = -1.94+float64(cosMilli(b))*0.00046
+    let z0 = z+float64(sinMilli(a))*0.00046
+    let z1 = z+float64(sinMilli(b))*0.00046
+    panel(Tyre,vec3(x-0.22,y0,z0),vec3(x-0.22,y1,z1),vec3(x+0.22,y1,z1),vec3(x+0.22,y0,z0))
+    for j in 0 ..< 2:
+      let side = x+float64(j*2-1)*0.22
+      let o = vec3(side,-1.94,z)
+      panel(Tyre,o,vec3(side,y0,z0),vec3(side,y1,z1),o)
+
+type PortMesh = 0 .. 4
+proc portParts(kind: PortMesh) =
+  faces = 0
+  solidCount = 0
+  reflectX = 1.0
+  if kind == 0: waterfront()
+  if kind == 1: crossing()
+  if kind == 2: airStation()
+  if kind == 3: carrier()
+  if kind == 4:
+    wheel(-2.16,2.0)
+    wheel(2.16,2.0)
+    wheel(0.0,-4.2)
+
+proc portMesh(kind: PortMesh): BufferGeometry =
+  countOnly = true
+  portParts(kind)
+  firstCorner = faces*4
+  firstIndex = faces*6
+  geo = newBufferGeometry(firstCorner+solidCount*8,firstIndex+solidCount*30)
+  countOnly = false
+  portParts(kind)
+  return geo

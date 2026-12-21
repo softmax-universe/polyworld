@@ -1,4 +1,5 @@
 import models
+import harbor
 import terrain
 import lettering
 import flight
@@ -31,6 +32,7 @@ var camera: PerspectiveCamera
 var boom: Node
 var mount: Node
 var paint: ShaderMaterial[EnamelUniforms]
+var parked: ShaderMaterial[EnamelUniforms]
 var palette: 0 .. 2
 var sky: ShaderMaterial[HorizonUniforms]
 var finish: ShaderMaterial[DisplayUniforms]
@@ -41,6 +43,8 @@ var trails: array[Traces,Streak]
 var projectiles3d: array[Arsenal,Node]
 var peaks: array[Isles,Node]
 var clouds: array[Banks,Node]
+var district: array[4,Node]
+var wheels: Node
 var hidden: bool
 var cinematic: bool
 var resolution: 0 .. 2
@@ -88,6 +92,10 @@ proc atmosphere() =
     let n = newMesh(cloud,paint)
     scene.root.add(n)
     clouds[i] = n
+  for i in 0 ..< 4:
+    let n = newMesh(portMesh(i),paint)
+    scene.root.add(n)
+    district[i] = n
 
 proc landscape() =
   var weather = mission
@@ -103,9 +111,16 @@ proc landscape() =
     wind = sine(time/4)*27
   sky.uniforms.palette = theme
   paint.uniforms.palette = theme
+  parked.uniforms.palette = theme
   sky.uniforms.drift = vec2(float64(offset.x)*0.001,float64(offset.z)*0.001)
   sky.uniforms.cloudDrift = vec2(float64(cloudDrift.x)*0.01,float64(cloudDrift.z)*0.01)
   sky.uniforms.clock = float64(time)*0.001
+  for i in 0 ..< 4:
+    var z = TownZ
+    if i == 1: z = BridgeZ
+    if i == 2: z = BaseZ
+    if i == 3: z = ShipZ
+    district[i].position = Vec3(wrapped(bound(PortX-offset.x)),0,wrapped(bound(z-offset.z)))
   for i in 0 ..< Isles:
     let x = landX(i,weather == FreeFlight)
     let z = landZ(i,weather == FreeFlight)
@@ -230,6 +245,7 @@ proc drawEffects() =
       n.rotation = Vec3(atan2Milli(d.y,-d.z),atan2Milli(-d.x,length(v(0,d.y,d.z))),0)
   for i in 0 ..< Traces:
     var active = paths[i].count > 0
+    if i < 4 and gear > 0: active = false
     if i >= 4 and i < 4+Rivals and squad[i-4].hp == 0: active = false
     if i >= 4+Rivals and ammo[Rounds+i-4-Rivals].life == 0: active = false
     trails[i].strip.visible = active
@@ -265,6 +281,22 @@ proc drawEffects() =
         n.rotation = Vec3(age*7,j*470+age*3,age*4)
         n.scale = Vec3(1130-age,635-age/2,2220-age*2)
 
+# Reuse the flight meshes for the ready line beside the hangars and deck.
+proc readyLine(fighter: BufferGeometry, gearMesh: BufferGeometry) =
+  parked = newEnamelMaterial()
+  parked.uniforms.power = -2.0
+  for i in 0 ..< 10:
+    let jet = newMesh(fighter,parked)
+    jet.scale = Vec3(800,800,800)
+    jet.rotation = Vec3(0,-1571,0)
+    jet.add(newMesh(gearMesh,parked))
+    if i < 5:
+      jet.position = Vec3(-74000,BaseHeight+WheelHeight*4/5-100,i*88000-158000)
+      district[2].add(jet)
+    else:
+      jet.position = Vec3(-31000,DeckHeight+WheelHeight*4/5,(i-5)*29000-54000)
+      district[3].add(jet)
+
 proc setup() =
   scene = newScene()
   camera = newPerspectiveCamera(52,500,4200000)
@@ -280,7 +312,13 @@ proc setup() =
   finish = newDisplayMaterial()
   finish.uniforms.atlas = makeAtlas()
   atmosphere()
-  hero = plane(modelMesh(Kite))
+  let fighter = modelMesh(Kite)
+  let gearMesh = portMesh(4)
+  readyLine(fighter,gearMesh)
+  hero = plane(fighter)
+  wheels = newMesh(gearMesh,hero.coat)
+  hero.body.add(wheels)
+  wheels.visible = false
   let enemy = modelMesh(Wasp)
   for i in 0 ..< Rivals: enemies[i] = plane(enemy)
   setupEffects(screen)
@@ -303,6 +341,7 @@ proc showcase() =
   jet.pitch = wrap(135+sine(t/3)*41/1000)
   jet.bank = wrap(574+cosine(t/3)*120/1000)
   pose(hero,jet)
+  wheels.visible = false
   if selected != 0: hero.coat.uniforms.palette = lighting(previewMission())
   hero.coat.uniforms.power = 0.63
   boom.position = Vec3(0,119000,0)
@@ -335,7 +374,7 @@ proc showcase() =
 
 proc follow() =
   var pan = 0
-  var tilt = -139
+  var tilt = -139+gear/7
   let view = cockpit()
   var roll = view.bank
   if cinematic:
@@ -353,6 +392,9 @@ proc follow() =
     camera.position = Vec3(dx,9350+dy,18100)
   camera.rotation = Vec3(tilt,0,0)
   hero.coat.uniforms.power = float64(speed)*0.000009+float64(sine(ticks*55))*0.00019
+  if grounded != 0: hero.coat.uniforms.power = float64(throttle)*0.001-1.0
+  wheels.visible = gear > 0
+  if gear > 0: wheels.scale = Vec3(1000,gear*1000/GearTravel,1000)
 
 proc marker(i: 0 .. Rivals-1): UniformVec4 =
   let f = squad[i]
@@ -363,6 +405,25 @@ proc marker(i: 0 .. Rivals-1): UniformVec4 =
     if i == closest: flag = 2.0
     if i == lock: flag = 3.0
   return vec4(p.x,p.y,p.z,flag)
+
+# The final component selects a caption in the instrument atlas.
+proc landingDisplay(): UniformVec4 =
+  let target = approachStrip()
+  var advice = 38
+  if grounded != 0:
+    advice = 39
+    if throttle > 0 or boost:
+      advice = 49
+      if speed >= RotateSpeed: advice = 41
+    elif speed == 0: advice = 40
+  elif not gearDown: advice = 37
+  elif gear < GearTravel: advice = 32
+  elif not aligned(target,wrapped(bound(drift.x-PortX))): advice = 47
+  elif speed > MaxTouchSpeed: advice = 42
+  elif magnitude(player.bank) > MaxBank: advice = 43
+  elif velocity.y < -MaxSink: advice = 44
+  elif not landingPitch(): advice = 48
+  return vec4(float64(gear)/float64(GearTravel),float64(grounded),float64(target),float64(advice))
 
 proc instruments() =
   finish.uniforms.stats = vec4(float64(speed)*0.0036,float64(player.p.y)*0.001,
@@ -392,6 +453,7 @@ proc instruments() =
   finish.uniforms.mission = mission
   finish.uniforms.flightData = vec4(float64(throttle)*0.1,float64(density)*0.1,
                                     float64(liftMargin)*0.001,float64(impact))
+  finish.uniforms.landing = landingDisplay()
   finish.uniforms.stalled = stalled
   # World up projected onto the aircraft axes, plus climb rate in m/s.
   let horizontal = float64(cosine(player.pitch))*0.001
@@ -403,7 +465,7 @@ proc instruments() =
   if menuOpen:
     row = selected
     if canContinue(): resume = 1
-  finish.uniforms.menuState = vec4(float64(row),float64(resume),float64(menuTime)*0.001,0.0)
+  finish.uniforms.menuState = vec4(float64(row),float64(resume),float64(menuTime)*0.001,float64(route))
 
 thread main() =
   if setupFrame:

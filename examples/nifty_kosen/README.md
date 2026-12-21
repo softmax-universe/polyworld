@@ -1,7 +1,7 @@
 # Kōsen Strike
 
 Fly the red and pearl Kite over an archipelago. Pick a fight with a squadron
-of interceptors or practice loops and barrel rolls under the stars.
+of interceptors, fly under the harbor bridge, or land on the carrier.
 
 ## Fly
 
@@ -28,7 +28,7 @@ mission. Steering returns control to you.
 | **Sunset Run** | Clear three waves over low cloud banks, starting at sunset. Watch for head-on attacks in the later waves. Each wave restores your hull and four rockets. |
 | **Cloud Break** | Intercept four fast aces in a single high-altitude battle between towering daytime clouds. |
 | **Night Drift** | Fly freely among thin moonlit clouds with no enemies or time limit. |
-| **Free Flight** | Practice over the islands in daylight. Start at 340 m with clear air ahead, no enemies and no time limit. |
+| **Free Flight** | Choose a daylight start over the islands, in town or on final approach. No enemies or time limit. |
 
 Press **Escape** or **Start** in flight to open the menu. **Continue**
 resumes the current flight. **Escape** or controller **B** takes you back
@@ -38,10 +38,21 @@ mission list.
 
 ## Try Free Flight
 
-From the title screen press **Up**, then **Enter** or controller **A**.
-The jet starts level at 55% throttle. Roll partway to the right with the
-left stick, release it, then pull back gently to turn. Roll
-left to bring the wings back to level. Use small rudder inputs to line
+From the title screen press **Up** to highlight **Free Flight**. Change
+the start point with **Left / Right**, the D-pad, the left stick or the
+arrows on the menu row. Click the name or press **Enter** or **A** to fly.
+A retry starts you on the same approach.
+
+| Start point | What to try |
+| --- | --- |
+| **Open Sky** | Start at 340 m over the islands with room to practice. |
+| **Town Run** | Follow the boulevard at 32 m and fly between the bridge towers. The underside of the road is 64 m above the water. Keep going for the airbase and then the carrier. |
+| **Airbase Final** | Fly under the bridge on a shallow descent to the 880 m runway beside the hangars. |
+| **Carrier Final** | Aim between the green lights on the stationary carrier's 240 m deck. Arresting gear engages automatically on touchdown. |
+
+In **Open Sky** the jet starts level at 55% throttle. Roll partway to
+the right with the left stick, release it, then pull back gently to turn.
+Roll left to bring the wings back to level. Use small rudder inputs to line
 up with a target. The jet carries momentum, so its nose moves before its
 flight path catches up.
 
@@ -60,6 +71,26 @@ around 126 km/h. The jet sinks and the nose drops. Add power, let airspeed
 build, then pull out gently. In thin air even a boosted climb can stall.
 Descend into denser air to recover. Leave room for the pullout. Hitting
 the water or an island ends the flight.
+
+## Land and take off
+
+1. Choose **Airbase Final** or **Carrier Final**. Both start on a roughly
+   three-degree descent at 42% throttle. Press **L** or click the right
+   stick (**R3**) to extend the wheels. Check for **GEAR DOWN** above
+   the throttle after 0.9 seconds.
+2. Leave the sticks centered and the throttle alone for your first
+   landing. On a manual approach, aim for 200 km/h and a descent of
+   3 m/s. Keep the wings level and follow the centerline. Touching down
+   above 295 km/h, sinking faster than 7.5 m/s or landing with the gear
+   up will wreck the jet.
+3. Throttle drops to idle at touchdown. Let the jet stop or brake with
+   **Z** or **B**. The deck arrests the jet faster than the runway.
+   The gear stays locked while the wheels carry the jet's weight.
+4. Hold **W** or push the right stick forward to add power. Keep straight
+   with the rudder. At **PULL UP** (155 km/h), press **Up** or pull back
+   gently on the left stick. The carrier catapult assists at 65% throttle
+   or when boosting. Once airborne, keep the power up, release the pitch
+   control as you climb and retract the wheels with **L** or **R3**.
 
 ## Flight controls
 
@@ -82,6 +113,7 @@ with **P** to release it.
 | **Q / E** | Barrel roll left / right. |
 | **Left / Right** | Roll the aircraft left / right. |
 | **A / D** | Use the rudder to yaw left / right. |
+| **L** | Extend or retract landing gear. |
 | **W / S** | Increase / decrease throttle. Release to hold that setting. |
 | **Shift** / **Z** | Hold for boost / airbrake. Release to return to your throttle setting. |
 | **F** | Center the mouse stick. |
@@ -113,6 +145,7 @@ to scan and select controller steering. Look below the wave counter for
 | --- | --- |
 | **Left stick** | Push forward to lower the nose. Pull back to raise it. Move left / right to roll. |
 | **Right stick** | Move horizontally for rudder and vertically for throttle. Up increases thrust. |
+| **Right stick click / R3** | Extend or retract landing gear. |
 | **D-pad** | Apply full rudder left or right, or adjust throttle up or down. |
 | **RT / R2** or **X** | Fire the Gatling gun. |
 | **LT / L2** or **Y** | Launch rockets. |
@@ -179,10 +212,14 @@ Edits to the shader bodies appear automatically in the paused view.
   90 ms. The simplified flight model uses air density, speed squared and
   turning load to estimate lift margin. Pitch, roll, yaw and velocity
   each respond over time.
-- [Terrain](game/terrain.nifty) supplies island positions, scales and hill
-  shapes to both the mesh builder and the contact checks. The checks use
-  the nose, belly, wingtips and tail against the sea and an approximation
-  of the islands' rock layers and beacons.
+- [Harbor](game/harbor.nifty) batches the town, bridge, airbase and
+  carrier into four indexed meshes and builds the retractable wheels.
+  The shader draws windows, road markings and the two landing strips.
+- [Terrain](game/terrain.nifty) shares hill shapes, building footprints
+  and runway dimensions between geometry and collision checks. These
+  sample the nose, belly, wingtips, tail and gear against simplified
+  obstacle shapes. The flight model checks speed, sink rate, attitude,
+  alignment and gear extension at touchdown.
 - [Main](game/main.nifty) reuses scene nodes and geometry, rolls the chase
   camera into turns, and adds short impulses for recoil and impacts.
 - [Menu](game/menu.nifty) handles navigation and selection. The preview

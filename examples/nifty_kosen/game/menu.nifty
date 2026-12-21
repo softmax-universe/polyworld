@@ -11,6 +11,9 @@ var launched: bool
 var selected: MenuRow
 var menuTime: Clock
 var stickLatch: bool
+var routeLatch: bool
+var routeArrow: Stick
+var route: Entry
 var pointerReady: bool
 var menuPointer: V
 
@@ -27,11 +30,14 @@ proc openMenu() =
   if canContinue(): selected = 0
   pointerReady = false
   stickLatch = true
+  routeLatch = true
+  route = entryPoint
   menuTime = 0
   if mouseCaptured() != 0: discard releaseMouse()
 
 # Match the post shader's 360-high grid and the slope of each button.
 proc hitRow(mouse: V): -1 .. FreeFlight =
+  routeArrow = 0
   let size = viewportSize()
   let w = bound(size.x)
   let h = bound(size.y)
@@ -47,7 +53,11 @@ proc hitRow(mouse: V): -1 .. FreeFlight =
   for i in 0 ..< FreeFlight:
     let dy = y-155-i*43
     let slant = x+dy/4
-    if dy >= 0 and dy < 38 and slant >= 0 and slant < 216: return i+1
+    if dy >= 0 and dy < 38 and slant >= 0 and slant < 216:
+      if i+1 == FreeFlight and slant >= 158:
+        routeArrow = -1
+        if slant >= 187: routeArrow = 1
+      return i+1
   return -1
 
 proc enterFlight(slot: int, byPad: bool) =
@@ -115,12 +125,27 @@ proc navigate(slot: int): bool =
   elif hit >= 0 and (click or (moved and not stickLatch)):
     selected = hit
 
+  let horizontal = gamepadAxis(slot,GamepadLStickX)
+  if magnitude(horizontal) < 280: routeLatch = false
+  if selected == FreeFlight:
+    var change: Stick = 0
+    if buttonPressed(KeyLeft) or gamepadPressed(slot,GamepadLeft): change = -1
+    if buttonPressed(KeyRight) or gamepadPressed(slot,GamepadRight): change = 1
+    if not routeLatch and magnitude(horizontal) > 600:
+      change = 1
+      if horizontal < 0: change = -1
+      routeLatch = true
+    if click and routeArrow != 0: change = routeArrow
+    if change != 0:
+      route = (route+change+4)%4
+      return false
   let byPad = menuPressed or acceptPad
   let demo = buttonPressed(KeyT) and previewMission() < NightDrift
   if byPad or buttonPressed(KeyEnter) or (click and hit >= 0) or demo:
     if selected == 0:
       enterFlight(slot,byPad)
     else:
+      if selected == FreeFlight: entryPoint = route
       launchMission(previewMission(),slot,byPad)
     if demo: assisted = true
     return true

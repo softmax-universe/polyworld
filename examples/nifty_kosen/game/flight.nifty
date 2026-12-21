@@ -19,6 +19,19 @@ const CloudBreak = 2
 const NightDrift = 3
 const FreeFlight = 4
 type Mission = SunsetRun .. FreeFlight
+const OpenSky = 0
+const TownRun = 1
+const BaseFinal = 2
+const DeckFinal = 3
+type Entry = OpenSky .. DeckFinal
+const Airstrip = 1
+const Carrier = 2
+type Surface = 0 .. Carrier
+const GearTravel = 900
+const RotateSpeed = 43000
+const MaxTouchSpeed = 82000
+const MaxSink = 7500
+const MaxBank = 245
 const Reload = 3400
 type Scalar = -12000000 .. 12000000
 type Angle = -3142 .. 3142
@@ -59,6 +72,10 @@ object Blast =
 
 var player: Fighter
 var mission: Mission
+var entryPoint: Entry
+var gearDown: bool
+var gear: 0 .. GearTravel
+var grounded: Surface
 var squad: array[Rivals,Fighter]
 var ammo: array[Arsenal,Shot]
 var bursts: array[Rivals,Blast]
@@ -263,6 +280,9 @@ proc wave() =
 proc start(sortie: Mission) =
   # Retries keep the loaded scene, materials and geometry.
   mission = sortie
+  grounded = 0
+  gearDown = false
+  gear = 0
   var fresh: Fighter
   fresh.p = v(0,112000,0)
   if mission == CloudBreak: fresh.p.y = 324000
@@ -319,6 +339,23 @@ proc start(sortie: Mission) =
   if mission >= NightDrift:
     lock = Rivals
     closest = Rivals
+  if mission == FreeFlight and entryPoint != OpenSky:
+    drift.x = PortX
+    drift.z = 1370000
+    player.p.y = 32000
+    if entryPoint >= BaseFinal:
+      # Set up a stable three-degree final. No autopilot or gear assist.
+      drift.z = 745000
+      player.p.y = 49000
+      if entryPoint == DeckFinal:
+        drift.z = -810000
+        player.p.y = 51000
+      throttle = 420
+      speed = 54000
+      player.pitch = -55
+      nose = scaled(forward(0,player.pitch),1000000)
+      velocity = scaled(forward(0,player.pitch),speed)
+    cloudDrift = v(drift.x/10,0,drift.z/10)
   for i in 0 ..< Rivals: bursts[i].age = 2000
   wave()
 
@@ -373,8 +410,8 @@ proc chaseDistance(): Scalar =
 
 proc chaseEye(): V =
   let distance = chaseDistance()
-  var height = 8030
-  if distance > 31200: height = distance*8030/26700
+  var height = 8030-gear*4
+  if distance > 31200: height = distance*height/26700
   return sub(socket(cockpit(),0,bound(height),distance),scaled(rollOffset,350))
 
 proc sightOffset(): V =
@@ -425,14 +462,14 @@ func ease(a: Scalar, target: Scalar, frames: 1 .. 500): Scalar =
   if gap < 0: return bound(a+(gap-frames+1)/frames)
   return target
 
-func magnitude(n: Scalar): Scalar =
+func magnitude(n: Scalar): 0 .. 12000000 =
   if n < 0: return -n
   return n
 
 func curve(axis: Scalar): Scalar =
   return bound(axis*(550+45*magnitude(axis)/100)/1000)
 
-proc engine(power: Axis, slow: bool) =
+proc adjustThrottle(power: Axis) =
   # Carry sub-percent movements so light pressure trims the throttle.
   let adjustment = throttleTrim+power*3
   let setting = throttle+adjustment/1000
@@ -445,6 +482,7 @@ proc engine(power: Axis, slow: bool) =
     throttleTrim = 0
   else: throttle = setting
 
+proc engine(slow: bool) =
   # A compressed atmosphere for the archipelago. Dynamic pressure falls
   # with density and with the square of airspeed. There is no altitude clamp.
   let h = player.p.y/1000
@@ -553,13 +591,169 @@ func hitsLand(p: V, i: Isle, dx: Scalar, dz: Scalar): bool =
       if u*u+w*w <= r*r: return true
   return false
 
+func withinStrip(s: Surface, x: Scalar): bool =
+  if s == Carrier: return magnitude(x) <= 15500
+  return magnitude(x) <= 26000
+
+func stripAt(x: Scalar, z: Scalar): Surface =
+  if withinStrip(Airstrip,x) and magnitude(bound(z-BaseZ)) <= BaseHalf: return Airstrip
+  if withinStrip(Carrier,x) and magnitude(bound(z-ShipZ)) <= ShipHalf: return Carrier
+  return 0
+
+func pavement(s: Surface): 6000 .. 18000 =
+  if s == Carrier: return DeckHeight
+  return BaseHeight
+
+# Show approach guidance from either end, and clear it on climb-out.
+proc approachStrip(): Surface =
+  if grounded != 0: return grounded
+  if player.p.y > 120000 or magnitude(wrapped(bound(drift.x-PortX))) > 110000 or
+      magnitude(sine(player.yaw)) > 450 or velocity.y > 2000: return 0
+  var direction = 1
+  if cosine(player.yaw) < 0: direction = -1
+  let base = wrapped(bound(drift.z-BaseZ))*direction-BaseHalf
+  let ship = wrapped(bound(drift.z-ShipZ))*direction-ShipHalf
+  if base > -2*BaseHalf and base < 750000 and player.p.y > BaseHeight: return Airstrip
+  if ship > -2*ShipHalf and ship < 750000 and player.p.y > DeckHeight: return Carrier
+  return 0
+
+proc aligned(s: Surface, dx: Scalar): bool =
+  return withinStrip(s,dx) and magnitude(sine(player.yaw)) < 235
+
+proc landingPitch(): bool =
+  return player.pitch >= -155 and player.pitch <= 220
+
+func portHit(p: V, dx: Scalar, dz: Scalar): bool =
+  let x = bound(dx+p.x)
+  let z = bound(dz+p.z)
+  let a = magnitude(x)
+  let y = p.y
+  let span = magnitude(bound(z-BridgeZ))
+  if span <= 88000 and a <= 400000:
+    # Suspension towers, outer anchor islands and the open water below.
+    if a >= 232000 and y <= 69000 and a >= 232000+y*50/68 and span <= 88000-y*44/68: return true
+    if a <= 318000 and span <= 15000 and y >= 64000 and y <= 71000: return true
+    if magnitude(a-126000) <= 15000 and y < 9000 and span < 27000: return true
+    if magnitude(a-126000) <= 9000 and y <= 64000 and span <= 19000: return true
+    if magnitude(a-126000) <= 6000 and span <= 19500:
+      if span >= 10500 and y <= 155000: return true
+      if (y >= 99000 and y <= 104000) or (y >= 128000 and y <= 135000): return true
+    if span >= 13600 and span <= 16400 and y >= 69000 and a < 316000:
+      var cableTop = 82000+a*a/250000
+      if a > 126000: cableTop = 146000-(a-126000)*2/5
+      if magnitude(bound(y-cableTop)) < 1700: return true
+      if y < cableTop and ((a < 126000 and (a+900)%14000 < 1800) or
+          (a >= 126000 and (a-126000+900)%21000 < 1800)): return true
+  if a <= 220000 and magnitude(bound(z-TownZ)) <= 230000:
+    if y <= 5000: return true
+    if a < 24000: return false
+    let row = (z-TownZ+210000)/60000
+    if row >= 0 and row < StreetRows:
+      let along = magnitude(bound(z-TownZ-blockZ(row)*1000))
+      if magnitude(a-30000) < 4500 and magnitude(along-15000) < 6500 and y < 19000: return true
+      if along < 20000:
+        for col in 0 ..< 6:
+          let across = magnitude(bound(x-blockX(col)*1000))
+          if across < 18000:
+            let h = roofHeight(col,row)*1000
+            if y <= h+1000 or (h < 32000 and y <= h+6000): return true
+            if across < 11000 and along < 9500 and y <= h+4000: return true
+            if h > 68000 and across < 7600 and along < 6600 and y <= h+11000: return true
+            if across < 1000 and along < 1000 and (h > 68000 or (row+col)%3 == 0) and y <= h+25000: return true
+  let base = bound(z-BaseZ)
+  if a <= 181000 and magnitude(base) <= 460000:
+    if y <= BaseHeight: return true
+    if x < -65000 and x > -154000 and y <= 34000:
+      for i in 0 ..< 5:
+        let offset = magnitude(bound(base+158000-i*88000))
+        if x < -96000 and offset < 32000: return true
+        if x > -79000 and offset < 6900 and y <= 10400: return true
+    if magnitude(bound(x+82000)) <= 10500 and magnitude(bound(base-271000)) <= 12500 and y < 52500: return true
+    if magnitude(bound(x+113000)) <= 22000 and magnitude(bound(base-271000)) <= 17000 and y < 17000: return true
+    if magnitude(bound(x-116000)) <= 14000 and base > -87000 and base < 16000 and y < 25000: return true
+    if magnitude(bound(x-152000)) <= 6000 and y < 24000 and (base+442000)%59000 < 12000: return true
+  let ship = bound(z-ShipZ)
+  if a <= 42000 and magnitude(ship) <= ShipHalf:
+    if y <= DeckHeight: return true
+    if x >= 20000 and ship >= -46000 and ship <= 18000:
+      if y <= 44000 or (ship < -6000 and y <= 78000): return true
+    if x < -23000 and x > -36000 and y <= 22500:
+      for i in 0 ..< 5:
+        if magnitude(bound(ship+54000-i*29000)) < 6900: return true
+  return false
+
+proc touchdown(s: Surface) =
+  grounded = s
+  player.p.y = pavement(s)+WheelHeight
+  player.pitch = 0
+  player.bank = 0
+  rates = v(0,0,0)
+  cameraLag = 0
+  frameRoll = 0
+  rebuildAxes()
+  velocity.y = 0
+  throttle = 0
+  throttleTrim = 0
+  stalled = false
+  assisted = false
+  boost = false
+  kick = 85
+
+proc groundRun(rudder: Axis, climb: Stick, slow: bool) =
+  # The carrier's arresting wire and launch catapult allow a short deck.
+  var change = -80
+  if grounded == Carrier: change = -320
+  if throttle > 0 or boost:
+    let goal = throttle*110
+    change = (goal-speed)/150
+    if change > 235: change = 235
+    if boost: change = 330
+    if grounded == Carrier and (throttle >= 650 or boost) and speed < 60000: change = 570
+  if slow: change = -450
+  if speed+change < 0: speed = 0
+  elif speed+change > 120000: speed = 120000
+  else: speed = speed+change
+  if speed > 0: player.yaw = wrap(bound(player.yaw+rudder*4/1000))
+  var pull = padAxes.y
+  if not padSteering: pull = mouseAim.y
+  if climb != 0: pull = climb*1000
+  if speed >= RotateSpeed and pull > 200:
+    grounded = 0
+    player.pitch = 110
+    liftMargin = 1500
+    mouseBank = false
+  rebuildAxes()
+  velocity = microStep(nose,speed)
+  player.delta = v(velocity.x/100,velocity.y/100,velocity.z/100)
+
 proc contact(): 0 .. 2 =
-  if player.p.y > 94000: return 0
+  let dx = wrapped(bound(drift.x-PortX))
+  let surface = stripAt(dx,drift.z)
+  if grounded != 0:
+    if surface != grounded: return 2
+    return 0
+  let port = magnitude(dx) < 412000
+  if player.p.y > 166000 or (not port and player.p.y > 94000): return 0
+  if surface != 0 and player.p.y <= pavement(surface)+WheelHeight:
+    # A shallow, aligned descent is required, from either end of the strip.
+    if gear == GearTravel and gearDown and not stalled and rollSide == 0 and
+        speed <= MaxTouchSpeed and velocity.y >= -MaxSink and velocity.y <= 0 and
+        landingPitch() and magnitude(player.bank) <= MaxBank and
+        aligned(surface,dx) and player.p.y > pavement(surface)+1500:
+      touchdown(surface)
+      return 0
+    return 2
   let noseTip = socket(player,0,0,-9400)
   let left = socket(player,-8360,-360,4200)
   let right = socket(player,8360,-360,4200)
   let belly = add(player.p,v(0,-920,0))
   let tail = socket(player,0,0,5100)
+  if port:
+    let foot = add(player.p,v(0,-gear*WheelHeight/GearTravel,0))
+    if portHit(belly,dx,drift.z) or portHit(noseTip,dx,drift.z) or
+       portHit(left,dx,drift.z) or portHit(right,dx,drift.z) or
+       portHit(tail,dx,drift.z) or (gear > 0 and portHit(foot,dx,drift.z)): return 2
+  if player.p.y <= gear*WheelHeight/GearTravel: return 1
   let practice = mission == FreeFlight
   for i in 0 ..< Isles:
     let x = wrapped(bound(drift.x-landX(i,practice)))
@@ -571,8 +765,8 @@ proc contact(): 0 .. 2 =
   if belly.y <= 0 or noseTip.y <= 0 or left.y <= 0 or right.y <= 0 or tail.y <= 0: return 1
   return 0
 
-proc fly(rudder: Axis, climb: Stick, aileron: Stick, power: Axis, slow: bool) =
-  engine(power,slow)
+proc airborne(rudder: Axis, climb: Stick, aileron: Stick, slow: bool) =
+  engine(slow)
   if assisted and closest < Rivals:
     let rel = sub(squad[closest].p,player.p)
     let a = approach(player.yaw,heading(rel),14)
@@ -599,6 +793,13 @@ proc fly(rudder: Axis, climb: Stick, aileron: Stick, power: Axis, slow: bool) =
   velocity.y = ease(velocity.y,bound(goal.y-sink),23)
   if assisted: velocity = goal
   player.delta = add(v(velocity.x/100,velocity.y/100,velocity.z/100),dodge)
+
+proc fly(rudder: Axis, climb: Stick, aileron: Stick, power: Axis, slow: bool) =
+  if gearDown and gear <= GearTravel-10: gear = gear+10
+  if not gearDown and gear >= 10: gear = gear-10
+  adjustThrottle(power)
+  if grounded != 0: groundRun(rudder,climb,slow)
+  else: airborne(rudder,climb,aileron,slow)
   player.p.y = bound(player.p.y+player.delta.y)
   drift.x = wrapped(bound(drift.x+player.delta.x))
   drift.z = wrapped(bound(drift.z+player.delta.z))
@@ -902,7 +1103,10 @@ proc advance(dt: 0 .. 1000, slot: int) =
   if buttonDown(KeyD) or gamepadDown(slot,GamepadRight): turn = 1000
   if buttonDown(KeyW) or gamepadDown(slot,GamepadUp): power = 1000
   if buttonDown(KeyS) or gamepadDown(slot,GamepadDown): power = -1000
-  if rollSide == 0:
+  if grounded == 0 and (buttonPressed(KeyL) or gamepadPressed(slot,GamepadR3)):
+    gearDown = not gearDown
+    assisted = false
+  if grounded == 0 and rollSide == 0:
     if not padSteering and buttonPressed(MouseMiddle):
       rollSide = 1
       let aim = sightOffset()

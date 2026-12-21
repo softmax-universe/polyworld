@@ -635,15 +635,22 @@ proc runEngine*(options: EngineOptions) =
   proc drawImageOverlay() =
     let graphics = vm.graphics
     imageTextures.setLen(graphics.surfaces.len)
-    for p in graphics.placements:
-      let img = graphics.surfaces[p.index].image
-      if imageTextures[p.index] == 0:
-        imageTextures[p.index] = sk.allocateUiTexture(img.width, img.height)
-      if graphics.surfaces[p.index].dirty:
-        sk.uploadUiTextureRows(imageTextures[p.index], img, 0, img.height)
-        graphics.surfaces[p.index].dirty = false
+    proc drawSurface(i, x, y, zoom: int) =
+      let img = graphics.surfaces[i].image
+      if imageTextures[i] == 0:
+        imageTextures[i] = sk.allocateUiTexture(img.width, img.height, nearest = true)
+      if graphics.surfaces[i].dirty:
+        sk.uploadUiTextureRows(imageTextures[i], img, 0, img.height)
+        graphics.surfaces[i].dirty = false
       let size = vec2(img.width.float32, img.height.float32)
-      sk.drawTexture(imageTextures[p.index], vec2(p.x.float32, p.y.float32), size, size)
+      sk.drawTexture(imageTextures[i], vec2(x.float32, y.float32), size * zoom.float32, size)
+    let (token, zoom) = graphics.pixelFrame
+    if token != 0:
+      let img = graphics.surfaceImage(token)
+      drawSurface(token - 1, (graphics.viewport.x - img.width * zoom) div 2,
+        (graphics.viewport.y - img.height * zoom) div 2, zoom)
+    for p in graphics.placements:
+      drawSurface(p.index, p.x, p.y, 1)
 
   proc bindSceneUi() =
     if vm.graph == nil: return
@@ -814,6 +821,11 @@ proc runEngine*(options: EngineOptions) =
       stderr.writeLine(&"[hot-reload] FAILED ({reason}): {res.error} (keeping previous version)")
 
   proc drawWorld(dtMilli: int64) =
+    if vm.graphics.pixelFrame.token != 0:
+      discard captureTarget.beginScreenshotFrame(window)
+      setRenderViewport(window.size)
+      clearFrame(color(0, 0, 0, 1))
+      return
     let pass = vm.scene.commands.worldPass
     let post = vm.scene.postMaterial
     if post != 0 and (not DesktopGL or pass != StandardPass):

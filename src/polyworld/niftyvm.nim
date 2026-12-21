@@ -398,7 +398,11 @@ proc buildMainHost(target: BindingTarget): Host =
   template vm: NiftyVm = target.instance
   result = initHost(allowImports = true, allowExterns = false)
 
-  vm.graphics.install2d(result, proc(work: int64) = vm.mainRuntime.chargeWork(work))
+  vm.graphics.install2d(result, proc(work: int64) = vm.mainRuntime.chargeWork(work),
+    proc(path: int64): string =
+      if not vm.inSetup or vm.graph == nil:
+        raise newException(NiftyVmError, "Load images during scene setup")
+      vm.bundle.readAssetBytes(vm.graph.literal(path)))
   result.installPaddy(proc(): lent seq[Gamepad] = vm.frameInput.gamepads)
   if vm.graph != nil:
     let graph = vm.graph
@@ -1062,6 +1066,7 @@ proc step*(vm: NiftyVm, input: FrameInput) =
   vm.scene.postMaterial = 0
   vm.scene.postDivisor = 0
   vm.graphics.placements.setLen(0)
+  vm.graphics.pixelFrame = (0, 0)
   if vm.graph != nil:
     if vm.totalTicks > 0: vm.effects.requests.setLen(0)
     vm.graph.overUi = input.overUi

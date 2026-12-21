@@ -65,6 +65,45 @@ model, collectible meshes and a grouped arch. [RTS](../examples/nifty_rts/game/m
 updates its camera before terrain picking. [Voxel](../examples/nifty_blocks/game/main.nifty)
 reserves meshes once and attaches only occupied cells.
 
+### Pixel games
+
+With `"api": "scene"`, a 2D game can submit a Pixie image in place of a
+camera and scene. [Heartleaf](../examples/nifty_heartleaf/README.md)
+does all its drawing at the native resolution of its art.
+
+```nim
+import pixie
+import vmath
+import bumpy
+
+const Sheet = staticText("art/gnomes.png")
+var canvas: Image
+var sprites: Image
+
+thread main() =
+  if setupFrame:
+    canvas = newImage(320, 180)
+    sprites = loadImage(Sheet)
+  else:
+    canvas.fill(rgba(31, 44, 30, 255))
+    canvas.blitRegion(sprites, rect(0, 0, 32, 32), ivec2(144, 74))
+    canvas.presentPixels(4)
+```
+
+- `loadImage(path)` decodes a PNG from the game or a mounted pack during
+  setup. It shares the limits of `newImage` (64 surfaces, 1024 pixels per
+  side, 4,194,304 pixels in total).
+- `blitRegion` blends a rectangle from a sheet, clipping against the destination.
+  The source rectangle must lie entirely within the image. Work is charged
+  by source area. Use `blit` for an entire layer and `getPixel` for masks.
+- For bitmap text, import `host` and read a `staticText` constant with
+  `textLength(label)` and `textByte(label, index)` (zero-based byte offsets).
+- `presentPixels(zoom)` replaces the 3D pass for this frame. The player
+  centers the image at an integer zoom of 1 to 32 with nearest sampling,
+  clips any excess and clears uncovered areas to black. `viewportSize()`
+  gives the available space. Ordinary `drawImage` overlays still use screen
+  coordinates.
+
 ### Specialized renderers
 
 The renderer chooses the world pass from the visible commands submitted by

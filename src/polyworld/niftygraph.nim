@@ -340,6 +340,13 @@ proc chargeUi(g: SceneGraph) =
 proc installGraph*(g: SceneGraph, host: var Host, charge: proc(work: int64)) =
   host.addModule("polyworld_scene", SceneModule)
   host.addModule("silky", SilkyModule)
+  host.addQuery("textLength", 1, proc(a: openArray[int64]): int64 =
+    g.literal(a[0]).len)
+  host.addQuery("textByte", 2, proc(a: openArray[int64]): int64 =
+    let text = g.literal(a[0])
+    if a[1] < 0 or a[1] >= text.len:
+      raise newException(ValueError, "Index outside static text")
+    text[a[1].int].ord)
   host.addFunction("sceneProject", 3, proc(a: openArray[int64]): int64 =
     if g.projectPoint != nil: g.projected = g.projectPoint(a[0], a[1], a[2])
     g.projected.visible.int64)

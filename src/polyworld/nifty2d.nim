@@ -1,6 +1,6 @@
 ## Per-game Pixie surfaces and the scalar native Nifty bindings for 2D work.
 import std/math
-import nifty/scripting, pixie
+import nifty/scripting, pixie, pixie/blends, pixie/fileformats/png
 
 const
   VmathModule = staticRead("nifty_vmath.nifty")
@@ -19,6 +19,7 @@ type
   Graphics2D* = ref object
     surfaces*: seq[ScriptSurface]
     placements*: seq[tuple[index, x, y: int]]
+    pixelFrame*: tuple[token, zoom: int]
     viewport*: IVec2
     pixels: int
 
@@ -48,7 +49,8 @@ proc checkPath(a: openArray[int64], lastCoord: int) =
     if a[i] < -16384 or a[i] > 16384:
       raise newException(ValueError, "Pixie path coordinate outside +/-16384")
 
-proc install2d*(g: Graphics2D, host: var Host, charge: proc(work: int64)) =
+proc install2d*(g: Graphics2D, host: var Host, charge: proc(work: int64),
+    readPng: proc(path: int64): string) =
   host.addModule("vmath", VmathModule)
   host.addModule("bumpy", BumpyModule)
   host.addModule("pixie", PixieModule)
@@ -68,17 +70,26 @@ proc install2d*(g: Graphics2D, host: var Host, charge: proc(work: int64)) =
   host.addQuery("circleOverlapsRect", 7, proc(a: openArray[int64]): int64 =
     overlaps(disk(a, 0), rectangle(a, 3)).int64)
 
-  host.addFunction("pixieNew", 2, proc(a: openArray[int64]): int64 =
-    let (w, h) = (a[0], a[1])
+  proc reserve(w, h: int64) =
     if w < 1 or h < 1 or w > MaxImageSide or h > MaxImageSide:
       raise newException(ValueError, "Pixie image sides must be 1..1024")
     let pixels = int(w * h)
     if g.surfaces.len >= MaxImages or pixels > MaxPixels - g.pixels:
       raise newException(ValueError, "Pixie image storage limit reached")
     charge(pixels.int64)
-    g.surfaces.add ScriptSurface(image: newImage(w.int, h.int), dirty: true)
     g.pixels += pixels
+
+  host.addFunction("pixieNew", 2, proc(a: openArray[int64]): int64 =
+    reserve(a[0], a[1])
+    g.surfaces.add ScriptSurface(image: newImage(a[0].int, a[1].int), dirty: true)
     g.surfaces.len.int64)
+
+  host.addFunction("pixieLoad", 1, proc(a: openArray[int64]): int64 =
+    let bytes = readPng(a[0])
+    let info = decodePngDimensions(bytes)
+    reserve(info.width, info.height)
+    g.surfaces.add ScriptSurface(image: decodePng(bytes).convertToImage(), dirty: true)
+    g.surfaces.len.int64, workUnits = 1000)
 
   proc writable(token: int64): Image =
     let i = g.index(token)
@@ -118,6 +129,29 @@ proc install2d*(g: Graphics2D, host: var Host, charge: proc(work: int64)) =
         a[3] > -src.height and a[3] < dst.height:
       dst.draw(if src == dst: src.copy() else: src, translate(point(a, 2)))
     0)
+  host.addFunction("pixieBlitRegion", 8, proc(a: openArray[int64]): int64 =
+    let
+      dst = g.index(a[0])
+      target = g.surfaces[dst].image
+      src = g.surfaceImage(a[1])
+      (x, y, w, h) = (a[2], a[3], a[4], a[5])
+    if w < 1 or h < 1 or x < 0 or y < 0 or
+        x > src.width - w or y > src.height - h:
+      raise newException(ValueError, "Pixie source rectangle outside image")
+    if a[6] > -w and a[6] < target.width and a[7] > -h and a[7] < target.height:
+      # Sprite sheets and pixel fonts can issue many small draws. Only an
+      # overlapping self-blit needs a temporary image.
+      charge(w * h)
+      if target == src:
+        target.draw(src.subImage(x.int, y.int, w.int, h.int), translate(point(a, 6)))
+      else:
+        let (dx, dy) = (a[6].int, a[7].int)
+        for row in max(0, -dy) ..< min(h.int, target.height - dy):
+          for col in max(0, -dx) ..< min(w.int, target.width - dx):
+            target[dx + col, dy + row] = blendNormal(target[dx + col, dy + row],
+              src[x.int + col, y.int + row])
+      g.surfaces[dst].dirty = true
+    0)
   host.addQuery("pixiePixel", 3, proc(a: openArray[int64]): int64 =
     let img = g.surfaces[g.index(a[0])].image
     if a[1] < 0 or a[1] >= img.width or a[2] < 0 or a[2] >= img.height:
@@ -136,3 +170,9 @@ proc install2d*(g: Graphics2D, host: var Host, charge: proc(work: int64)) =
     0)
   host.addQuery("overlayWidth", 0, proc(a: openArray[int64]): int64 = g.viewport.x)
   host.addQuery("overlayHeight", 0, proc(a: openArray[int64]): int64 = g.viewport.y)
+  host.addFunction("pixieFrame", 2, proc(a: openArray[int64]): int64 =
+    discard g.index(a[0])
+    if a[1] notin 1'i64 .. 32:
+      raise newException(ValueError, "Pixel zoom must be 1..32")
+    g.pixelFrame = (a[0].int, a[1].int)
+    0)

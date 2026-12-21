@@ -14,6 +14,9 @@ func rgba(r: 0 .. 255, g: 0 .. 255, b: 0 .. 255, a: 0 .. 255): ColorRGBA =
 proc newImage(width: int, height: int): Image =
   return Image(pixieNew(width, height))
 
+proc loadImage(path: int): Image =
+  return Image(pixieLoad(path))
+
 proc fill(image: Image, color: ColorRGBA) =
   discard pixieFill(image.token, color.packed)
 
@@ -29,6 +32,9 @@ proc strokeLine(image: Image, a: IVec2, b: IVec2, width: int, color: ColorRGBA) 
 proc blit(dst: Image, src: Image, at: IVec2) =
   discard pixieBlit(dst.token, src.token, at.x, at.y)
 
+proc blitRegion(dst: Image, src: Image, area: Rect, at: IVec2) =
+  discard pixieBlitRegion(dst.token, src.token, area.x, area.y, area.w, area.h, at.x, at.y)
+
 func getPixel(image: Image, at: IVec2): ColorRGBA =
   return ColorRGBA(pixiePixel(image.token, at.x, at.y))
 
@@ -37,3 +43,7 @@ func viewportSize(): IVec2 =
 
 proc drawImage(image: Image, at: IVec2) =
   discard pixiePresent(image.token, at.x, at.y)
+
+# Center a low-resolution game frame in place of the 3D world.
+proc presentPixels(image: Image, zoom: int) =
+  discard pixieFrame(image.token, zoom)

@@ -5,6 +5,7 @@
 
 from windy/common import Button
 import vmath
+from pixie import newImage, encodeImage, PngFormat, rgbx
 
 import
   std/[os, strutils, unittest],
@@ -449,6 +450,45 @@ thread main() =
     vm.step(FrameInput())
     check vm.graphics.surfaces.len == 2
     check vm.graphics.placements.len == 1
+
+  test "packed PNG sprites clip, blend and present one pixel frame in both backends":
+    let game = tmpDir / "sprite.zip"
+    let sheet = newImage(3, 1)
+    sheet.data[1] = rgbx(0, 128, 0, 128)
+    sheet.data[2] = rgbx(255, 0, 0, 255)
+    buildZipFromFiles(game, [("game.json", """{"api":"scene"}"""),
+      ("sheet.png", sheet.encodeImage(PngFormat)), ("main.nifty", """
+import pixie
+import bumpy
+import vmath
+import host
+const Sheet = staticText("sheet.png")
+var atlas: Image
+var screen: Image
+thread main() =
+  if setupFrame:
+    atlas = loadImage(Sheet)
+    screen = newImage(3, 1)
+  elif frameIndex == 0:
+    screen.fill(rgba(0, 0, 255, 255))
+    screen.blitRegion(atlas, rect(1, 0, 2, 1), ivec2(-1, 0))
+    screen.blitRegion(atlas, rect(1, 0, 2, 1), ivec2(2, 0))
+    if textLength(Sheet) == 9 and textByte(Sheet, 0) == 115:
+      screen.presentPixels(4)
+  elif frameIndex == 2:
+    screen.blitRegion(atlas, rect(1, 0, 3, 1), ivec2(0, 0))
+""")])
+    for interpreted in [false, true]:
+      let vm = initNiftyVm(game, interpreted = interpreted)
+      defer: vm.close()
+      vm.step(FrameInput())
+      check vm.graphics.pixelFrame == (2, 4)
+      check vm.graphics.surfaceImage(2).data == @[
+        rgbx(255, 0, 0, 255), rgbx(0, 0, 255, 255), rgbx(0, 128, 127, 255)]
+      vm.step(FrameInput(frameIndex: 1))
+      check vm.graphics.pixelFrame.token == 0
+      expect ValueError, ScriptError:
+        vm.step(FrameInput(frameIndex: 2))
 
   test "particle bursts and flights cross the native boundary once in world units":
     let game = tmpDir / "particles.zip"

@@ -2,6 +2,8 @@
 ## Positions and IK goals are in metres, angles in degrees, times in ms.
 import std/[math, tables], gltf, vmath
 
+const CutStep* = 5
+
 type
   Key = tuple[ms: int, value: Vec3]
   Bone = object
@@ -167,9 +169,10 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       k(2740, -15, -4, 6), k(3032, -9, 1, 5),
       k(3033, 43, 62, -12), k(3170, 7, 55, -9),
       k(3280, -53, 40, -12), k(3380, -111, 7, -8),
-      k(3490, -145, -9, 8), k(3600, -176, 8, 16),
-      k(3666, -289, 36, 15), k(3733, -297, 78, -11),
-      k(3860, -292, 80, -11), k(4000, -285, 76, -6)])
+      k(3490, -145, -9, 8), k(3580, -177, 4, 15),
+      k(3620, -214, 15, 18), k(3666, -267, 38, 13),
+      k(3720, -295, 69, -3), k(3800, -303, 81, -13),
+      k(3880, -297, 82, -12), k(4000, -285, 76, -6)])
     head = curve(ms, [
       k(0, -1, 6, 1), k(225, -1, 5, 1), k(520, 0, 0, 0),
       k(1130, 1, -2, -1), k(1765, -3, 0, -3),
@@ -177,9 +180,9 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       k(2500, -6, 0, 0), k(2750, -19, 5, 7), k(3032, -5, 3, 6),
       k(3033, 12, 42, -11), k(3190, -3, 39, 6),
       k(3300, -46, 22, 4), k(3440, -88, 2, 5),
-      k(3530, -108, 9, 2), k(3600, -196, 17, -4),
-      k(3666, -340, 36, -14), k(3733, -317, 43, -30),
-      k(3830, -315, 44, -30), k(4000, -308, 38, -26)])
+      k(3530, -119, 9, 2), k(3600, -205, 17, -4),
+      k(3666, -307, 34, -13), k(3720, -338, 41, -24),
+      k(3830, -317, 45, -31), k(4000, -308, 38, -26)])
 
   hips.node.pos = inverse(hips.parent.mat) * (hips.rest.pos + lift)
   rootTrack.times.add ms.float32 / 1000
@@ -205,17 +208,21 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       k(3032, 0.038, -0.261, 0.34),
       k(3033, -0.353, -0.053, -0.182), k(3180, -0.33, 0.179, -0.26),
       k(3330, -0.128, 0.09, -0.383), k(3500, -0.335, 0.024, -0.256),
-      k(3610, -0.423, -0.012, -0.155), k(3666, -0.307, 0.28, 0.015),
-      k(3700, -0.225, 0.10, -0.402), k(3733, -0.32, 0.024, 0.12),
-      k(3833, -0.35, 0.036, 0.116), k(4000, -0.37, 0.057, 0.04)])
+      # Wind up with the turn, then drive forward through the cut. Keep the
+      # hand moving past the hit and let the elbow absorb the recovery.
+      k(3580, -0.39, 0.061, -0.20), k(3620, -0.31, 0.16, -0.21),
+      k(3670, -0.234, 0.244, -0.247), k(3720, -0.285, 0.176, -0.175),
+      k(3780, -0.338, 0.124, 0.067), k(3850, -0.365, 0.011, 0.131),
+      k(3910, -0.376, -0.026, 0.08), k(4000, -0.37, 0.057, 0.04)])
     freeArm = curve(ms, [
       k(0, 0.106, -0.445, 0.02), k(1765, 0.11, -0.444, 0.03),
       k(1766, 0.093, -0.445, -0.01), k(2350, 0.094, -0.443, 0.045),
       k(2850, 0.21, -0.4, 0.052), k(3032, 0.214, -0.397, 0.065),
       k(3033, 0.048, -0.146, 0.37), k(3200, 0.12, -0.166, 0.352),
       k(3340, 0.17, -0.32, 0.228), k(3500, 0.31, 0.045, 0.293),
-      k(3610, 0.37, 0.146, 0.19), k(3700, 0.3, -0.18, 0.229),
-      k(3790, 0.32, -0.154, -0.244), k(4000, 0.326, -0.1, -0.255)])
+      k(3600, 0.37, 0.146, 0.19), k(3720, 0.3, -0.18, 0.24),
+      k(3830, 0.32, -0.154, -0.244), k(3910, 0.27, -0.084, -0.34),
+      k(4000, 0.326, -0.1, -0.255)])
     pole = curve(ms, [
       k(1765, -0.2, -1, -0.85), k(1766, -1, 0.53, 0.7),
       k(2170, -1, 0.4, 0.55), k(2280, -0.2, -0.4, -1),
@@ -242,9 +249,11 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       k(2700, 73, 53, 0), k(2850, 102, 36, 14), k(3032, 78, 16, 3),
       k(3033, 219, -10, -20), k(3210, 193, -27, 5),
       k(3330, 190, 27, 5), k(3410, 190, 80, 8),
-      k(3540, 188, 50, 10), k(3630, 166, 45, 5),
-      k(3666, 170, 12, -3), k(3700, 248, 58, -8), k(3733, 311, 12, -12),
-      k(3890, 311, 7, -5), k(4000, 306, 20, -2)])
+      k(3540, 188, 54, 10), k(3620, 164, 40, 5),
+      k(3666, 172, 19, -3), k(3710, 203, 28, -8),
+      k(3760, 261, 49, -12), k(3820, 314, 36, -9),
+      k(3870, 334, 11, -4), k(3910, 331, 6, -2),
+      k(4000, 308, 16, -2)])
     grip = rotateZ(rad(blade.x)) * rotateY(-rad(blade.y)) * rotateX(rad(blade.z))
     axis = grip * vec3(1, 0, 0)
     arm = forearm * vec3(-1, 0, 0)
@@ -283,9 +292,12 @@ proc animate*(root, sword: Node) =
   let translation = AnimationChannel(target: rig["C_Hips"].node,
     path: AnimTranslation, interpolation: aiLinear)
   clip.channels.add translation
-  for frame in 0 .. 240:
+  for frame in 0 ..< 210:
     let ms = frame * 1000 div 60
     if ms == 1766 or ms == 3033: rig.pose(translation, ms - 1)
+    rig.pose(translation, ms)
+  # Sample the fast turn on the same clock as the luminous blade trail.
+  for ms in countup(3500, 4000, CutStep):
     rig.pose(translation, ms)
   # Ease the wrist roll over neighbouring samples, without smearing a cut.
   for name in ["R_LowerArm", "R_Hand"]:
@@ -293,8 +305,8 @@ proc animate*(root, sword: Node) =
     for pass in 0 ..< 2:
       let q = channel.valuesQuat
       for i in 1 ..< q.high:
-        if channel.times[i] - channel.times[i-1] > 0.01 and
-            channel.times[i+1] - channel.times[i] > 0.01:
+        if channel.times[i] - channel.times[i-1] > 0.002 and
+            channel.times[i+1] - channel.times[i] > 0.002:
           channel.valuesQuat[i] = nlerp(q[i], nlerp(q[i-1], q[i+1], 0.5), 0.5)
   for bone in rig.values:
     if bone.track.times.len > 0:

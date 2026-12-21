@@ -13,7 +13,7 @@ Once packed, the zip includes everything the player needs.
 ./tmp/polyworld_nifty tmp/nifty_sword/sword.zip
 ```
 
-To work directly on the camera, timing, light streak or street shader, mount
+To work directly on the camera, playback or street shader, mount
 the generated art directory and run the source version.
 
 ```sh
@@ -48,8 +48,12 @@ to `tmp/nifty_sword/katana.glb`. The character and game packages stay under
 - [expressions.nim](expressions.nim) keys Ember's eyelids and mouth corners
   as her smile settles into a focused look. The skeleton and facial motion
   share one four-second glTF clip.
+- [trail.nim](trail.nim) samples the posed katana every five milliseconds
+  during the cut. It bakes a translucent strip into the same clip. The
+  bright edge follows the tip and fades over the last 160 ms of its path.
+  Repack after editing the motion, blade geometry or trail.
 - [main.nifty](game/main.nifty) samples that clip, moves the camera, and
-  draws the sparks, flash and final arc. [materials.nifty](game/materials.nifty)
+  draws the sparks and flash. [materials.nifty](game/materials.nifty)
   controls the background crop and defocus. The empty crossing is original
   artwork made with OpenAI image generation.
 - The timing and framing follow the opening of the

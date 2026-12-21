@@ -15,8 +15,6 @@ var draw: Clip
 var street: ShaderMaterial[BoulevardUniforms]
 var flash: Image
 var spark: Image
-var ribbon: array[5, Image]
-var core: array[32, Image]
 var elapsed: 0 .. 4000
 
 proc backdrop(): Node =
@@ -52,17 +50,6 @@ proc frameShot(t: 0 .. 4000) =
         if p.z > 0 and p.z <= 10000:
           camera.position = Vec3(p.x, p.y, p.z + p.z * extra / 1000)
 
-proc light(radius: 1 .. 16): Image =
-  let image = newImage(96, 96)
-  for j in 0 ..< 8:
-    image.fillCircle(circle(ivec2(48, 48), radius * (10 - j) / 4), rgba(255, 123, 20, 6))
-  image.fillCircle(circle(ivec2(48, 48), radius), rgba(255, 183, 50, 73))
-  return image
-
-func arcY(u: -500 .. 1600, t: 0 .. 4000, h: Component): Component =
-  let curve = 558 - (u - 180) * (u - 180) / 2000 - (t - 3900)
-  return component(curve * h / 1000)
-
 proc glint(t: 0 .. 4000) =
   let size = viewportSize()
   if t < 1766:
@@ -79,42 +66,6 @@ proc glint(t: 0 .. 4000) =
           if x * 256 < size.x and y * 256 < size.y:
             flash.drawImage(ivec2(x * 256, y * 256))
 
-  # A narrow crescent crosses the lens after the blade passes. Only the
-  # moving tip and its short trail are on screen, even when the shot holds.
-  if t >= 3850 and t < 4000:
-    let lead = (t - 3850) * (t - 3800) / 12
-    for i in 0 ..< 224:
-      let u = lead - i * 5
-      if u >= -50 and u <= 1050:
-        let x = u * size.x / 1000
-        let y = arcY(u, t, size.y)
-        let thickness = i * (224 - i) / 2600
-        if thickness <= 4:
-          ribbon[thickness].drawImage(ivec2(x - 48, y - 48))
-
-    # Draw the white centre over the glow on short transparent tiles so
-    # the curved edge remains continuous at different window resolutions.
-    if size.x >= 320 and size.x <= 4096 and size.y > 0 and size.y <= 4096:
-      for j in 0 ..< 32:
-        let x0 = j * 128
-        if x0 < size.x:
-          let mid = (x0 + 64) * 1000 / size.x
-          if mid <= 1300:
-            let y0 = arcY(mid, t, size.y) - 80
-            let tile = core[j]
-            tile.fill(rgba(0, 0, 0, 0))
-            for segment in 0 ..< 4:
-              let x = segment * 32
-              let a = (x0 + x - 2) * 1000 / size.x
-              let b = (x0 + x + 34) * 1000 / size.x
-              let d = lead - (a + b) / 2
-              if d > 0 and d < 1120 and a >= -500 and a <= 1600 and b >= -500 and b <= 1600:
-                let y1 = arcY(a, t, size.y) - y0
-                let y2 = arcY(b, t, size.y) - y0
-                let w = 1 + d * (1120 - d) * size.y / 8400000
-                tile.strokeLine(ivec2(x - 2, y1), ivec2(x + 34, y2), w, rgba(255, 255, 241, 255))
-            tile.drawImage(ivec2(x0, y0))
-
 thread main() =
   if setupFrame:
     scene = newScene()
@@ -126,10 +77,6 @@ thread main() =
     for i in 0 ..< 6:
       spark.fillCircle(circle(ivec2(48, 48), 12 - 2 * i), rgba(255, 175, 65, 10))
     spark.fillCircle(circle(ivec2(48, 48), 2), rgba(255, 234, 143, 140))
-    for i in 0 ..< 5:
-      ribbon[i] = light(4 + 3 * i)
-    for j in 0 ..< 32:
-      core[j] = newImage(128, 160)
     ember = loadModel(Hero, 1740)
     scene.root.add(ember)
     draw = ember.clip(Take)

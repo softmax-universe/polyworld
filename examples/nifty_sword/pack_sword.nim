@@ -1,7 +1,7 @@
 ## Assemble a local Nifty game from Polyworld Anime.
 import std/[os, sequtils, tables], gltf, zippy/ziparchives
 import polyworld_anime/libraries
-import expressions, katana, motion
+import expressions, katana, motion, trail
 
 const
   Output = "tmp/nifty_sword"
@@ -28,6 +28,7 @@ proc packSword() =
   let sword = katana()
   writeGLB(sword, Output / "katana.glb")
   root.animate(sword)
+  root.addTrail(sword)
   writeGLB(root, path)
   path.addExpressions(library.face)
   copyFile(DefaultLibrary / "CREDITS.txt", art / "CREDITS.txt")

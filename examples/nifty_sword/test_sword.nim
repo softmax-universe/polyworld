@@ -1,6 +1,47 @@
 ## Run after pack_sword. Exercise both the unpacked script and the standalone zip.
 import gltf, vmath
 import polyworld/niftyvm
+import katana
+
+proc checkCut(root, sword, trail: Node) =
+  let mesh = trail.mesh.primitives[0]
+  doAssert mesh.material.alphaMode == BlendAlphaMode
+  var ridge: seq[int]
+  for i, uv in mesh.uvs:
+    if abs(uv.y - 0.8) < 0.001: ridge.add i
+  doAssert ridge.len > 20
+  var previous, previousStep, earlier: Vec3
+  for frame in 215 .. 240:
+    let ms = frame * 1000 div 60
+    root.animTime = ms.float32 / 1000
+    root.updateAnimation(0)
+    root.updateTransforms()
+    let
+      tip = sword.mat * bladeCenter(1)
+      step = tip - previous
+      joints = root.skinMatrices(trail)
+    proc crest(column: int): Vec3 =
+      # The brightest part of the texture is 80% across the skinned strip.
+      let i = ridge[column]
+      var point: Vec3
+      for k in 0 .. 3:
+        let joint = joints[mesh.jointIds[i][k]]
+        point += (joint * mesh.points[i]) * mesh.jointWeights[i][k]
+      trail.mat * point
+    if ms in 3650 .. 3933:
+      doAssert length(crest(0) - tip) < 0.006
+    if ms == 3700: earlier = tip
+    if ms == 3800:
+      # A tenth of a second of actual blade travel, including wrist roll.
+      doAssert length(crest(20) - earlier) < 0.002
+      doAssert length(crest(20) - tip) > 1
+    if ms < 3635 or ms >= 3940:
+      doAssert length(crest(0) - crest(ridge.high)) < 0.001
+    # Catch single-frame jumps and sudden reversals at 60 Hz.
+    if frame > 215: doAssert length(step) < 0.43
+    if frame > 216: doAssert length(step - previousStep) < 0.24
+    previous = tip
+    previousStep = step
 
 proc checkTake(vm: NiftyVm) =
   defer: vm.close()
@@ -9,7 +50,7 @@ proc checkTake(vm: NiftyVm) =
   doAssert root.animations.len == 1
   doAssert root.animations[0].name == "Draw"
   doAssert root.animations[0].duration == 4
-  var face, hand, sword, chest: Node
+  var face, hand, sword, chest, trail: Node
   var rightHip, rightKnee, rightFoot, leftHip, leftKnee, leftFoot: Node
   for n in root.walkNodes:
     case n.name
@@ -23,9 +64,10 @@ proc checkTake(vm: NiftyVm) =
     of "J_Bip_L_LowerLeg": leftKnee = n
     of "J_Bip_L_Foot": leftFoot = n
     of "Katana": sword = n
+    of "Sword trail": trail = n
     else: discard
   doAssert face != nil and chest != nil and hand != nil and sword != nil
-  doAssert sword in hand.nodes
+  doAssert sword in hand.nodes and trail != nil
   for joint in [rightHip, rightKnee, rightFoot, leftHip, leftKnee, leftFoot]:
     doAssert joint != nil
   let
@@ -76,11 +118,12 @@ proc checkTake(vm: NiftyVm) =
       doAssert chest.mat[2, 2] > 0
       doAssert leftKnee.mat.pos.y > leftHip.mat.pos.y
       doAssert leftKnee.mat.pos.x < leftHip.mat.pos.x
-    of 3940: doAssert vm.graphics.placements.len > 0
+    of 3940: doAssert vm.graphics.placements.len == 0
     of 4000, 5000:
       doAssert vm.graphics.placements.len == 0
       doAssert blade.x > 0.4 and blade.y < -0.7
     else: discard
+  checkCut(root, sword, trail)
 
 checkTake(initNiftyVm("examples/nifty_sword/game", ["tmp/nifty_sword/sword_art"]))
 checkTake(initNiftyVm("tmp/nifty_sword/sword.zip", interpreted = true))

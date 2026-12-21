@@ -1,6 +1,10 @@
 ## A curved, bevelled blade in grip space. The long axis is +Y.
 import std/math, chroma, gltf, vmath
 
+func bladeCenter*(t: float32): Vec3 =
+  let tip = max(0'f, (t - 0.91) / 0.09)
+  vec3(-0.037 * t*t - 0.012 * tip*tip, 0.121 + t*0.812, 0)
+
 proc katana*(): Node =
   let mesh = Mesh(name: "Katana")
   proc surface(name: string, tint: Color, lit = true): Primitive =
@@ -27,7 +31,7 @@ proc katana*(): Node =
   proc section(t: float32, side: int): array[4, Vec3] =
     let
       tip = max(0'f, (t - 0.91) / 0.09)
-      center = vec3(-0.037 * t*t - 0.012 * tip*tip, 0.121 + t*0.812, 0)
+      center = bladeCenter(t)
       w = 0.020'f * (1 - 0.22*t) * max(0.01'f, 1 - tip*tip)
       z = side.float32 * w
     [center + vec3(-w, 0, z*0.16), center + vec3(-w*0.56, 0, z*0.31),

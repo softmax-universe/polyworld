@@ -4,7 +4,7 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "build": {
-    "command": "nim c -d:release -d:headless -d:emscripten -o:replay.wasm replay.nim",
+    "command": "bash build.sh",
     "watch_dir": "replay.nim"
   },
   "queues": {

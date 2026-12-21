@@ -157,7 +157,7 @@ async function handle(req: Request, env: Env, op: Operation) {
   }
 }
 
-async function cleanup(env: Env, key: string) {
+async function cleanup(env: Env, key: string | string[]) {
   await env.STAGING.delete(key).catch(() => console.warn({ event: "staging.cleanup_failed" }))
 }
 
@@ -167,17 +167,23 @@ export default {
       const job = message.body
       const start = Date.now()
       const log = {
-        event: "recording.verification", traceId: "rec_" + job.hash, attempt: message.attempts,
+        traceId: "rec_" + job.hash, attempt: message.attempts,
+        bytes: "size" in job ? job.size : job.bytes.length,
         backlog: batch.metadata?.metrics?.backlogCount, waitMs: start - message.timestamp.getTime(),
       }
+      console.log({ event: "recording.verification.started", ...log })
+      let phase = "connect"
       try {
-        const result = await verify(traces(env), env.STAGING, job)
-        console.log({ ...log, ...result, ms: Date.now() - start })
+        const { cleanupKeys, ...result } = await verify(traces(env), env.STAGING, message, step => {
+          phase = step
+        })
+        console.log({ event: "recording.verification", ...log, ...result, ms: Date.now() - start })
         message.ack()
-        if ("key" in job) await cleanup(env, job.key)
+        await cleanup(env, cleanupKeys)
       } catch (error) {
         const api = error instanceof TracesApiError ? error : undefined
-        console.error({ ...log, status: "error", code: api?.code, requestId: api?.requestId })
+        console.error({ event: "recording.verification", ...log, phase, status: "error",
+          code: api?.code ?? "unavailable", requestId: api?.requestId, ms: Date.now() - start })
         message.retry()
       }
     }

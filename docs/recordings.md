@@ -165,9 +165,19 @@ gets a fresh WebAssembly instance with at most 64 MiB of linear memory.
 The Worker CPU limit bounds each attempt. No game code receives storage,
 network access or credentials.
 
-Follow one trace ID through `recording.request` and
-`recording.verification`. Group requests by game, version, platform and
-completion. Compare queue wait time, backlog and attempts with the
+Before publishing, the verifier saves its report under the queue message ID
+in private staging. A delivery retry reuses the same bytes. If a sandbox
+exits without returning, the next attempt saves an `inconclusive` fallback
+before trying the simulation again. A completed report takes precedence.
+After a second interruption the next delivery can still publish the fallback.
+Checkpoint files share the one-day cleanup rule for `uploads/`.
+
+Follow one trace ID from `recording.request` to `recording.verification.started`.
+A `recording.verification.simulating` entry with no matching
+`recording.verification` result for that attempt can indicate a sandbox exit.
+Handled errors include the failed phase and any Traces request ID.
+Group requests by game, version, platform and completion. Compare queue
+wait time, backlog and attempts with the
 [Traces recording health counters](https://github.com/softmax-universe/trace-factory/blob/main/docs/recordings.md#check-the-backlog).
 Check Dataset for the same trace and revision. A client that never
 connects is invisible to server metrics.
@@ -180,8 +190,15 @@ staging and Traces availability before retrying. Keep request bodies,
 headers and tickets out of logs.
 
 Deploy the receiver when changing its code or supported game versions.
-Wrangler builds the verifier with the repo's Nim dependencies and
-Emscripten 6.0.9 on PATH. Player builds need no extra step. The
+The [build script](../tools/recordings/build.sh) compiles the current
+simulation and the previous LvD v163 simulation from its pinned Git commit.
+Use a checkout containing that commit, the dependencies in `nimby.lock`
+and Emscripten 6.0.9 on PATH. When rotating the previous version, update
+the pinned commit and [dispatch](../tools/recordings/verification.ts)
+together. Verify a real tape from each build. A lockfile change requires
+checking the archived build’s dependencies before release.
+
+Player builds need no extra step. The
 [Wrangler configuration](../tools/recordings/wrangler.jsonc) binds the
 private staging bucket, admission object and `softmax-polyworld-replays` queue. The
 [delivery manifest](../tools/recordings/secrets.manifest.json) supplies the

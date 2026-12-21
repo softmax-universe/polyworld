@@ -140,6 +140,8 @@ proc makeSkyDome(): Node =
   )
   let mat = Material(
     name: "sky_dome_mat",
+    # Opaque texels, but leave depth clear for worlds larger than the dome.
+    alphaMode: BlendAlphaMode,
     baseColor: makeSkyGradientImage(),
     baseColorSampler: sampler,
     baseColorFactor: color(1, 1, 1, 1),

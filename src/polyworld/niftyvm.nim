@@ -77,6 +77,7 @@ type
 
   FrameScene* = object
     skyR*, skyG*, skyB*: uint8
+    postMaterial*, postDivisor*: int
     camera*: CameraState
     commands*: seq[DrawCommand]
     hudNumbers*: array[HudNumberSlots, int64]
@@ -412,9 +413,16 @@ proc buildMainHost(target: BindingTarget): Host =
       if not vm.inSetup: raise newException(NiftyVmError, "Create ShaderMaterial during setup")
       vm.bundle.shaders.materials.create(a[0]), workUnits = 100)
     result.addFunction("materialBox", 4, proc(a: openArray[int64]): int64 =
-      discard vm.bundle.shaders.materials.instance(a[3])
+      vm.bundle.shaders.materials.checkPass(a[3], false)
       graph.primitive(DrawCommand(kind: DrawBoxCmd, boxMaterial: a[3].int,
         boxSx: milliToFloat(a[0]), boxSy: milliToFloat(a[1]), boxSz: milliToFloat(a[2]))))
+    result.addFunction("materialPost", 2, proc(a: openArray[int64]): int64 =
+      vm.bundle.shaders.materials.checkPass(a[0], true)
+      if a[1] notin 1'i64..8:
+        raise newException(NiftyVmError, "Post-process divisor must be in 1..8")
+      vm.scene.postMaterial = a[0].int
+      vm.scene.postDivisor = a[1].int
+      0)
     vm.effects.installEffects(result)
     vm.terrain.installTerrain(result, proc(): bool = vm.inSetup,
       proc(work: int64) = vm.mainRuntime.chargeWork(work))
@@ -1044,6 +1052,8 @@ proc step*(vm: NiftyVm, input: FrameInput) =
     vm.flew = false
     vm.ocean.dt = 0
   vm.scene.commands.setLen(0)
+  vm.scene.postMaterial = 0
+  vm.scene.postDivisor = 0
   vm.graphics.placements.setLen(0)
   if vm.graph != nil:
     if vm.totalTicks > 0: vm.effects.requests.setLen(0)

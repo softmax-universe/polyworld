@@ -112,7 +112,7 @@ proc installGeometry*(host: var Host, graph: SceneGraph, graphics: Graphics2D,
     0)
   host.addFunction("materialMesh", 2, proc(a: openArray[int64]): int64 =
     let lib = setupLibrary()
-    discard lib.instance(a[1])
+    lib.checkPass(a[1], false)
     lib.geometry(a[0]).seal()
     graph.primitive(DrawCommand(kind: DrawBufferGeometryCmd, geometryId: a[0].int,
       meshMaterial: a[1].int)))

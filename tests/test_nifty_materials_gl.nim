@@ -168,4 +168,43 @@ proc main() =
   echo "GPU indexed and non-indexed meshes, UV sampling, texture switching and reload passed"
   echo "GPU uniform writes, shader reload, rollback and interface rebuild passed"
 
+  # A value above one must survive the smaller target. The green channel
+  # encodes the actual source width, including after a live resize.
+  let post = """
+shader finish:
+  proc vertex(position: Vec3, uv: Vec2, st: var Vec2) =
+    st = uv
+    gl_Position = vec4(position, 1.0)
+  proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], color: var Vec4) =
+    let red = texture(sceneColor, st).r
+    color = vec4(0.0, float32(textureSize(sceneColor, 0).x)/64.0, red*0.25, 1.0)
+"""
+  writeFile(dir / "main.nifty", script
+    .replace("thread main", "var finish: ShaderMaterial[FinishUniforms]\nthread main")
+    .replace("scene = newScene()", "scene = newScene()\n    finish = newFinishMaterial()")
+    .replace("    scene.render(camera)", """    if timeMilli > 0:
+      scene.renderPost(camera, finish, 2)
+    else:
+      scene.render(camera)"""))
+  let withPost = edit(shader & post)
+  doAssert withPost.ok, withPost.error
+  for side in [32, 16, 32]:
+    vm.step(FrameInput(timeMilli: 2000))
+    doAssert vm.scene.postDivisor == 2
+    bindFrameTarget(target.framebuffer)
+    glViewport(0, 0, 64, 64)
+    renderer.beginPost(ivec2(side.int32, side.int32))
+    glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+    renderer.drawMaterial(vm.scene.commands[0], mat4(), mat4())
+    renderer.finishPost(vm.scene.postMaterial, mat4(), mat4())
+    var p: array[4, uint8]
+    glReadPixels(32, 32, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p[0].addr)
+    doAssert glGetError() == GL_NO_ERROR
+    doAssert p[0] == 0 and abs(p[1].int - side*4) <= 1 and p[2] in 127'u8..128'u8, $p
+  vm.step(FrameInput())
+  doAssert vm.scene.postMaterial == 0
+  doAssert not edit(shader & post.replace("Sampler2D", "Vec3").replace("texture(sceneColor, st).r", "sceneColor.r")
+    .replace("float32(textureSize(sceneColor, 0).x)", "1.0")).ok
+  echo "HDR scene colour, post-process resizing and per-frame selection passed"
+
 main()

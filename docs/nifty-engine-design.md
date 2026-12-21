@@ -102,6 +102,22 @@ renderer shares buffers and images across meshes and retains them on
 shader-only reloads. The desktop OpenGL path resolves attribute and
 sampler names once and uses numeric slots on subsequent frames.
 
+#### Post-processing
+
+For a standard desktop OpenGL scene, call `scene.renderPost(camera, finish, 2)`
+to render the world at half width and height. The last argument is an integer
+divisor from 1 through 8. Projection and picking retain the window aspect.
+The player draws `finish` at window resolution before the UI. A plain
+`scene.render(camera)` on the next frame skips the pass.
+
+Create `finish` like any other ShaderMaterial. Declare
+`sceneColor: Uniform[Sampler2D]` to receive the RGBA16F world image. This
+reserved sampler identifies a post-process shader and has no script setter.
+The player supplies a full-screen triangle with clip-space `position` and
+bottom-left-origin `uv`. Use `texture(sceneColor, st)` for linear sampling
+or `texelFetch` for exact pixels. Values above 1.0 survive until this pass,
+so bright sources can bleed onto nearby surfaces.
+
 #### Specialized world passes
 
 Tokyo and Poseidon each import a local `shaders.nifty` module from

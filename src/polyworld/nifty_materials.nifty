@@ -32,6 +32,11 @@ proc newTexture(image: Image): Texture =
 proc loadTexture(path: int): Texture =
   return Texture(materialLoadTexture(path))
 
+# Run a full-screen shader on this frame's HDR world colour before the UI.
+proc renderPost(scene: Scene, camera: PerspectiveCamera, material: ShaderMaterial[$T], divisor: int) =
+  scene.render(camera)
+  discard materialPost(material.uniforms.materialToken, divisor)
+
 # Local coordinates are in shader units. Zero indices selects a triangle list.
 proc newBufferGeometry(vertexCount: int, indexCount: int): BufferGeometry =
   return BufferGeometry(materialGeometry(vertexCount, indexCount))

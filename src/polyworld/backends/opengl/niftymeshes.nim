@@ -15,11 +15,14 @@ type
     gpu: ShaderProgram
     vertex, fragment: string
     matrices: array[MatrixNames.len, GLint]
+    sceneUnit: int
     locations: seq[GLint]
   MaterialRenderer* = object
     shaders: GameShaders
     passes: seq[MeshPass]
     box: MeshBuffers
+    screen: MeshBuffers
+    world: RenderTarget
     resources: MeshResources
 
 proc destroy(mesh: MeshBuffers) =
@@ -47,6 +50,8 @@ proc upload(resources: var MeshResources, lib: MaterialLibrary) =
 proc close*(r: var MaterialRenderer) =
   for p in r.passes: p.gpu.destroy()
   r.box.destroy()
+  r.screen.destroy()
+  r.world.destroy()
   r.resources.destroy()
   r = MaterialRenderer()
 
@@ -71,6 +76,7 @@ proc link(d: MaterialDef, vertex, fragment: string): MeshPass =
   try:
     let gpu = newProgram(vertex, fragment, layout)
     result = MeshPass(gpu: gpu, vertex: vertex, fragment: fragment)
+    result.sceneUnit = gpu.samplerUnits.getOrDefault("sceneColor", -1)
     for name in gpu.attributes.keys:
       if name notin ["position", "normal", "uv"] and not name.startsWith("gl_"):
         gpu.destroy()
@@ -125,13 +131,10 @@ proc linkMaterials*(r: var MaterialRenderer, shaders: GameShaders) =
 proc matrix(loc: GLint, v: Mat4) {.inline.} =
   glUniformMatrix4fv(loc, 1, GL_FALSE, cast[ptr GLfloat](v.addr))
 
-proc drawMaterial*(r: MaterialRenderer, cmd: DrawCommand, view, projection: Mat4) =
-  let custom = cmd.kind == DrawBufferGeometryCmd
-  let m = r.shaders.materials.instance(if custom: cmd.meshMaterial else: cmd.boxMaterial)
+proc drawPass(r: MaterialRenderer, token: int, mesh: MeshBuffers, model, view,
+              projection: Mat4, index32, post: bool) =
+  let m = r.shaders.materials.instance(token)
   let pass = r.passes[m.definition]
-  let mesh = if custom: addr r.resources.meshes[cmd.geometryId - 1] else: addr r.box
-  var model = cmd.matrixWorld
-  if not custom: model = model * scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
   if gameOwnsDrawState(): beginSceneDraws()
   preserveDrawState:
     glUseProgram(pass.gpu.handle)
@@ -154,5 +157,31 @@ proc drawMaterial*(r: MaterialRenderer, cmd: DrawCommand, view, projection: Mat4
       of glsltypes.gVec3: glUniform3fv(loc, 1, v.numbers[0].addr)
       of glsltypes.gVec4: glUniform4fv(loc, 1, v.numbers[0].addr)
       else: raiseAssert "unvalidated material type"
-    pass.gpu.draw(mesh.vertices, mesh.count, DrawState(depthTest: true, depthWrite: true,
-      cull: CullBack), indices = mesh.indices, index32 = custom)
+    if post and pass.sceneUnit >= 0:
+      pass.gpu.samplers[pass.sceneUnit].image = r.world.color
+    let state = if post: DrawState() else: DrawState(depthTest: true, depthWrite: true, cull: CullBack)
+    pass.gpu.draw(mesh.vertices, mesh.count, state, indices = mesh.indices, index32 = index32)
+
+proc drawMaterial*(r: MaterialRenderer, cmd: DrawCommand, view, projection: Mat4) =
+  if cmd.kind == DrawBufferGeometryCmd:
+    r.drawPass(cmd.meshMaterial, r.resources.meshes[cmd.geometryId - 1],
+      cmd.matrixWorld, view, projection, true, false)
+  else:
+    let model = cmd.matrixWorld * scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
+    r.drawPass(cmd.boxMaterial, r.box, model, view, projection, false, false)
+
+proc beginPost*(r: var MaterialRenderer, size: IVec2) =
+  if r.screen.vertices == nil:
+    r.screen.vertices = newBuffer([
+      MeshVertex(position: vec3(-1,-1,0), uv: vec2(0,0)),
+      MeshVertex(position: vec3(3,-1,0), uv: vec2(2,0)),
+      MeshVertex(position: vec3(-1,3,0), uv: vec2(0,2))])
+    r.screen.count = 3
+  if r.world == nil or r.world.width != size.x or r.world.height != size.y:
+    r.world.destroy()
+    r.world = newRenderTarget(size.x, size.y, colorFormat = Rgba16f)
+  pushTarget(r.world)
+
+proc finishPost*(r: MaterialRenderer, material: int, view, projection: Mat4) =
+  popTarget()
+  r.drawPass(material, r.screen, mat4(), view, projection, false, true)

@@ -813,6 +813,9 @@ proc runEngine*(options: EngineOptions) =
 
   proc drawWorld(dtMilli: int64) =
     let pass = vm.scene.commands.worldPass
+    let post = vm.scene.postMaterial
+    if post != 0 and (not DesktopGL or pass != StandardPass):
+      raise newException(NiftyVmError, "Post-processing requires a standard desktop OpenGL scene")
     when DesktopGL:
       # Release stale material resources even when a reload switches world passes.
       materials.linkMaterials(vm.bundle.shaders)
@@ -885,6 +888,12 @@ proc runEngine*(options: EngineOptions) =
 
     setRenderViewport(window.size)
     scene.beginCharacters(window, view, projection, eye)
+    var worldSize = window.size
+    when DesktopGL:
+      if post != 0:
+        let divisor = vm.scene.postDivisor.int32
+        worldSize = ivec2(max(1'i32, worldSize.x div divisor), max(1'i32, worldSize.y div divisor))
+        materials.beginPost(worldSize)
     clearFrame(color(
       vm.scene.skyR.float32 / 255.0'f32,
       vm.scene.skyG.float32 / 255.0'f32,
@@ -949,7 +958,8 @@ proc runEngine*(options: EngineOptions) =
         discard
 
     # Capture scenery depth so characters cast contact AO while keeping their colors.
-    occlusion.captureGround(window.size, captureTarget.framebuffer)
+    if post != 0: occlusion.captureGround(worldSize)
+    else: occlusion.captureGround(worldSize, captureTarget.framebuffer)
 
     # Pass 2: Animated characters.
     for cmd in vm.scene.commands:
@@ -972,8 +982,11 @@ proc runEngine*(options: EngineOptions) =
       for span in waterLayerRanges:
         if span.len > 0:
           drawSolidWater(projection * view, tint(vm.terrain.palette[3]), 1, 0, span.a, span.len, false)
-    occlusion.applyScreenOcclusion(window.size, projection, captureTarget.framebuffer)
+    if post != 0: occlusion.applyScreenOcclusion(worldSize, projection)
+    else: occlusion.applyScreenOcclusion(worldSize, projection, captureTarget.framebuffer)
     renderEffects(dtMilli.float32 / 1000'f, view, projection)
+    when DesktopGL:
+      if post != 0: materials.finishPost(post, view, projection)
 
   while not window.closeRequested:
     pollEvents()

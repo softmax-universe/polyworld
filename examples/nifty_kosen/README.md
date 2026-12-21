@@ -86,6 +86,25 @@ slot to pass to `gamepadAxis`, `gamepadDown` and `gamepadPressed`.
 Stick values range from −1000 to 1000 with positive Y down. A missing
 controller returns neutral input, so the same code runs without a pad.
 
+### Steam Controller on Windows
+
+Steam's desktop layout can [emulate a mouse](https://partner.steamgames.com/doc/features/steam_controller/legacy_mode)
+without sending a gamepad axis.
+The mouse sight stays where you leave it, so releasing a stick mapped to
+mouse movement can leave the jet turning.
+
+1. [Add the player as a non-Steam game](https://help.steampowered.com/en/faqs/view/4B8B-9697-2338-40EC).
+   Select `tmp\polyworld_nifty.exe`, set **Start In** to the repository
+   root, and use `examples/nifty_kosen/game --auto-reload` as launch options.
+2. Enable Steam Input for that shortcut and choose a **Gamepad** layout
+   with both sticks mapped to joystick axes. For the first test, leave
+   gyro and trackpad mouse bindings off.
+3. Launch through Steam with the controller awake. Focus the game and
+   press **F6**. Check for **PAD**, then turn left and release. The sight
+   should center even if the cursor moves. **NO PAD** means the game
+   received no gamepad on the scan. Check the shortcut's Steam Input
+   layout and rescan after reconnecting.
+
 ## Study the rendering
 
 Pause with **P**, then use **G** to compare the same silhouette at all

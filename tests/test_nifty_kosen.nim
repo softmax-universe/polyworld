@@ -206,6 +206,30 @@ proc checkPadRelease(interpreted: bool) =
   vm.step(FrameInput(dtMilli: 10, gamepads: @[pad]))
   doAssert vm.field("gun") == vm.field("bore")
 
+proc checkMixedSteering(interpreted: bool) =
+  let vm = stickVm(interpreted)
+  defer: vm.close()
+  # Pointer emulation alone leaves the virtual mouse stick displaced.
+  vm.graph.pointerX = 850
+  vm.step(FrameInput(dtMilli: 100))
+  let right = vm.field("bore").numbers[0]
+  vm.step(FrameInput(dtMilli: 100))
+  doAssert right > 0 and vm.field("bore").numbers[0] > right
+  # Deliver opposing mouse and stick motion together, without pressing F6.
+  # The pad must take over and discard the prior mouse aim.
+  var pad = Gamepad(id: 0)
+  pad.axes[GamepadLStickX.ord] = -1
+  vm.graph.pointerX = 910
+  vm.step(FrameInput(dtMilli: 320, gamepads: @[pad]))
+  let left = vm.field("bore").numbers[0]
+  doAssert vm.field("inputMode").integer == 1 and left < 0
+  pad.axes[GamepadLStickX.ord] = 0
+  for i in 1..10:
+    vm.graph.pointerX = 910 + i * 8
+    vm.step(FrameInput(dtMilli: 50, gamepads: @[pad]))
+    doAssert vm.field("gun") == vm.field("bore")
+    doAssert vm.field("bore").numbers[0] == left
+
 proc checkController(interpreted: bool) =
   let vm = stickVm(interpreted)
   defer: vm.close()
@@ -409,6 +433,7 @@ for interpreted in [false, true]:
   checkLoop(interpreted)
   checkRoll(interpreted)
   checkPadRelease(interpreted)
+  checkMixedSteering(interpreted)
   checkController(interpreted)
   checkPadRecovery(interpreted)
   checkPadCombat(interpreted)

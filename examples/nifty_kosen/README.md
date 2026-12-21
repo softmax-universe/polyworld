@@ -72,9 +72,10 @@ or reconnecting a controller.
 | **A** and **B** | Hold for boost or airbrake, respectively. |
 | **Start / Menu** | Pause, resume or retry a finished mission. |
 
-Release the left stick to center the sight and hold your heading. The
-stick takes over from the mouse when it leaves the dead zone. You can go
-back to mouse aiming by releasing the stick and moving the mouse.
+Release the sticks to center the sight, level the wings and ease out of
+a climb or dive. The jet keeps its new compass heading and throttle
+setting. Keep the left stick pushed up for a full loop. To switch back to
+mouse aiming and hold your pitch, release the sticks and move the mouse.
 
 In [the flight code](game/flight.nifty), `import paddy` exposes the
 current frame's controller inputs to Nifty. `firstGamepad()` gives the

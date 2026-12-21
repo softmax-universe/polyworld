@@ -187,12 +187,31 @@ proc checkController(interpreted: bool) =
   pad.axes[GamepadLStickX.ord] = 0
   tick(10)
   doAssert vm.field("gun") == vm.field("bore")
+  let heading = vm.field("bore").numbers[0]
+  tick(220)
+  doAssert vm.field("bore").numbers[0] == heading
+  doAssert abs(vm.field("engineR").numbers[1]-vm.field("engineL").numbers[1]) < 0.01
   pad.axes[GamepadLStickY.ord] = up
   tick(350)
   doAssert vm.stats[1] > 118 and vm.field("bore").numbers[1] > vm.stats[1]+100
-  let heading = vm.field("bore").numbers[0]
-  vm.step(FrameInput(dtMilli: 200))
-  doAssert vm.field("gun") == vm.field("bore") and vm.field("bore").numbers[0] == heading
+  # Spring back from a climb despite slight drift in the released stick.
+  pad.axes[GamepadLStickY.ord] = 0.135
+  tick(100)
+  let rising = vm.field("bore").numbers[1]-vm.stats[1]
+  doAssert vm.field("gun") == vm.field("bore") and rising > 40 and rising < 100
+  tick(500)
+  let altitude = vm.stats[1]
+  doAssert abs(vm.field("bore").numbers[1]-altitude) < 0.01
+  doAssert abs(vm.field("bore").numbers[0]-heading) < 0.3
+  tick(200)
+  doAssert vm.stats[1] == altitude
+  # Disconnect mid-dive, then retake control with the mouse.
+  pad.axes[GamepadLStickY.ord] = -up
+  tick(200)
+  doAssert vm.field("bore").numbers[1] < vm.stats[1]-40
+  vm.step(FrameInput(dtMilli: 500))
+  doAssert vm.field("gun") == vm.field("bore")
+  doAssert abs(vm.field("bore").numbers[1]-vm.stats[1]) < 0.01
   doAssert vm.field("hasPad").integer == 0
   vm.graph.pointerX = 610
   vm.step(FrameInput(dtMilli: 10))
@@ -225,6 +244,29 @@ proc checkController(interpreted: bool) =
   pad.pressed = mask(GamepadStart)
   tick(200)
   doAssert vm.field("status").integer == 0 and vm.stats[0] > before[0]
+
+proc checkPadRecovery(interpreted: bool) =
+  let vm = stickVm(interpreted)
+  defer: vm.close()
+  var pad = Gamepad(id: 5)
+  const up = when defined(macosx): 1'f else: -1'f
+  pad.axes[GamepadLStickY.ord] = up
+  # Keep full authority while held, even through vertical.
+  for i in 0..<2:
+    vm.step(FrameInput(dtMilli: 870, gamepads: @[pad]))
+  doAssert vm.scene.camera.up.y < -0.98
+  pad.axes[GamepadLStickY.ord] = 0
+  for i in 0..<50:
+    let prev = vm.scene.camera
+    vm.step(FrameInput(dtMilli: 20, gamepads: @[pad]))
+    doAssert dot(prev.up,vm.scene.camera.up) > 0.99
+  doAssert vm.scene.camera.up.y > 0.98 and vm.scene.camera.direction.z > 0.98
+  # Mouse flight continues to hold pitch, even with a neutral pad connected.
+  vm.graph.pointerY = 50
+  vm.step(FrameInput(dtMilli: 300, gamepads: @[pad]))
+  vm.graph.pointerY = 287
+  vm.step(FrameInput(dtMilli: 650, gamepads: @[pad]))
+  doAssert vm.field("bore").numbers[1] > vm.stats[1]+80
 
 proc checkPadCombat(interpreted: bool) =
   let vm = stickVm(interpreted)
@@ -310,6 +352,7 @@ for interpreted in [false, true]:
   checkLoop(interpreted)
   checkRoll(interpreted)
   checkController(interpreted)
+  checkPadRecovery(interpreted)
   checkPadCombat(interpreted)
   checkWeapons(interpreted)
   checkMission(interpreted, false)

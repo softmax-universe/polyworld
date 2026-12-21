@@ -279,10 +279,17 @@ func crossAxis(a: V, b: V): V =
            (a.z*b.x-a.x*b.z)/1000000,
            (a.x*b.y-a.y*b.x)/1000000)
 
-proc resetAxes() =
+proc rebuildAxes() =
   nose = scaled(forward(player.yaw,player.pitch),1000000)
-  wing = v(cosine(player.yaw)*1000,0,sine(player.yaw)*1000)
-  frameRoll = 0
+  let east = v(cosine(player.yaw)*1000,0,sine(player.yaw)*1000)
+  wing = add(scaled(east,cosine(frameRoll)),scaled(crossAxis(east,nose),sine(frameRoll)))
+
+func settle(angle: Angle, limit: 1 .. 500): Angle =
+  # Fast recovery at large angles, easing out over the final few degrees.
+  var step = angle/8
+  if step < 0: step = -step
+  if step >= limit: return approach(angle,0,limit)
+  return approach(angle,0,step+1)
 
 func microStep(a: V, amount: Scalar): V =
   return v(a.x*amount/1000000,a.y*amount/1000000,a.z*amount/1000000)
@@ -375,7 +382,8 @@ proc fly(rudder: Axis, climb: Stick, power: Axis, slow: bool) =
     if player.p.y < 83000 and pitch < 0: pitch = approach(0,pitch,190)
     if player.p.y < 73500 and pitch < 0: pitch = 0
     player.pitch = approach(player.pitch,pitch,18)
-    resetAxes()
+    frameRoll = 0
+    rebuildAxes()
   else:
     # The first sixth of travel trims the guns without changing course.
     let radius = length(stickPos)
@@ -385,7 +393,14 @@ proc fly(rudder: Axis, climb: Stick, power: Axis, slow: bool) =
     let rate = 22-speed/15000
     var lift = motion.y*18
     if climb != 0: lift = climb*18000
-    steer(bound(motion.x*rate+rudder*9800/1000),bound(lift))
+    if padSteering and motion.x == 0 and lift == 0 and rudder == 0:
+      # The sprung stick returns the jet to straight, level flight along
+      # its new heading. Keep the camera and local steering axes in sync.
+      player.pitch = settle(player.pitch,22)
+      frameRoll = settle(frameRoll,40)
+      rebuildAxes()
+    else:
+      steer(bound(motion.x*rate+rudder*9800/1000),bound(lift))
     bank = wrap(bound(-motion.x*11/10-rudder*210/1000))
     if not piloting and ticks < 1040 and stage == 1 and kills == 0:
       bank = wrap(-485+ticks*485/1040)
@@ -396,7 +411,8 @@ proc fly(rudder: Axis, climb: Stick, power: Axis, slow: bool) =
        (player.pitch > 0 and player.p.y > 9000000-pullout):
       player.pitch = approach(player.pitch,0,46)
       nose = scaled(forward(player.yaw,player.pitch),1000000)
-  lean = approach(lean,bank,35)
+  if padSteering and bank == 0: lean = approach(lean,0,55)
+  else: lean = approach(lean,bank,35)
   let dodge = barrelRoll()
   player.delta = add(scaled(forward(player.yaw,player.pitch),speed/100),dodge)
   player.p.y = bound(player.p.y+player.delta.y)
@@ -577,7 +593,7 @@ func padStick(slot: int): V =
   let raw = v(gamepadAxis(slot,GamepadLStickX),-gamepadAxis(slot,GamepadLStickY),0)
   let radius = length(raw)
   if radius > 1000: return unit(raw,1000)
-  if radius > 120: return unit(raw,analog(radius))
+  if radius > 150: return unit(raw,bound((radius-150)*1000/850))
   return v(0,0,0)
 
 proc readStick(slot: int, pauseToggle: bool) =
@@ -591,14 +607,19 @@ proc readStick(slot: int, pauseToggle: bool) =
   let resized = viewport.x != windowSize.x or viewport.y != windowSize.y
   let moved = pointer.x != mouse.x or pointer.y != mouse.y
   let pad = padStick(slot)
-  if padSteering and not paused:
-    # Releasing or unplugging the stick must not leave a mouse turn latched.
+  let shooting = buttonPressed(MouseLeft) or buttonPressed(MouseRight)
+  let padTurn = analog(gamepadAxis(slot,GamepadRStickX)) != 0 or
+                gamepadDown(slot,GamepadLeft) or gamepadDown(slot,GamepadRight)
+  if not paused and padSteering:
+    # Sample the pad from neutral every frame. A stationary mouse must
+    # never restore an old aim point on stick release or disconnect.
     stickPos = v(0,0,0)
-    padSteering = false
   if paused or ended() or buttonPressed(KeyT):
     if active: discard releaseMouse()
-    if not paused: stickPos = v(0,0,0)
-  elif pad.x != 0 or pad.y != 0:
+    if not paused:
+      stickPos = v(0,0,0)
+      padSteering = false
+  elif pad.x != 0 or pad.y != 0 or padTurn:
     stickPos = pad
     padSteering = true
   elif resized or pauseToggle or buttonPressed(KeyF) or (captured and not active) or viewport.x <= 0 or radius <= 0:
@@ -607,12 +628,13 @@ proc readStick(slot: int, pauseToggle: bool) =
   elif active:
     let dx = bound(mouseDeltaXMilli)
     let dy = bound(mouseDeltaYMilli)
+    if dx != 0 or dy != 0: padSteering = false
     stickPos = add(stickPos,v(dx*10/radius,-dy*10/radius,0))
   elif mouse.x < 0 or mouse.x >= viewport.x or mouse.y < 0 or mouse.y >= viewport.y:
     stickPos = v(0,0,0)
   else:
-    let shooting = buttonPressed(MouseLeft) or buttonPressed(MouseRight)
     if moved or (shooting and (mouse.x != 0 or mouse.y != 0)):
+      padSteering = false
       stickPos = v((2*mouse.x-viewport.x)*5000/radius,
                    (viewport.y*398-mouse.y*1000)*10/radius,0)
     if shooting: discard captureMouse()
@@ -637,6 +659,7 @@ proc advance(dt: 0 .. 1000, slot: int) =
   if buttonDown(KeyRight) or buttonDown(KeyD) or gamepadDown(slot,GamepadRight): turn = 1000
   if buttonDown(KeyUp): climb = 1
   if buttonDown(KeyDown): climb = -1
+  if climb != 0 and stickPos.x == 0 and stickPos.y == 0: padSteering = false
   if buttonDown(KeyW) or gamepadDown(slot,GamepadUp): power = 1000
   if buttonDown(KeyS) or gamepadDown(slot,GamepadDown): power = -1000
   if rollSide == 0:

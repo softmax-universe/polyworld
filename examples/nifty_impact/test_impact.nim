@@ -220,6 +220,76 @@ proc checkGame(interpreted: bool) =
   press(GamepadStart)
   frame()
   doAssert stats[3] == 0 and stats[4] == 0 and stats[6] == 0
+  doAssert finishValue("info",3) == 2
+  # Use the controls from a nonzero slot without a keyboard. The pause
+  # guide must remain available even when the match HUD has been hidden.
+  pad = Gamepad(id: 2)
+  let wide = vm.scene.camera
+  press(GamepadR3)
+  frame()
+  doAssert vm.scene.camera.eyeZ < wide.eyeZ
+  press(GamepadR3)
+  frame()
+  doAssert vm.scene.camera.eyeZ == wide.eyeZ
+  press(GamepadSelect)
+  frame()
+  doAssert finishValue("info",2) == 0
+  press(GamepadStart)
+  frame()
+  doAssert finishValue("score",3) == 5 and finishValue("info",2) == 1
+  press(GamepadUp)
+  frame()
+  doAssert finishValue("ink") == 2
+  press(GamepadDown)
+  frame()
+  doAssert finishValue("marker",2) == 0
+  press(GamepadLeft)
+  frame()
+  doAssert actors() == 5 and finishValue("info",3) == 3
+  discard soraPose()
+  press(GamepadRight)
+  frame()
+  doAssert actors() == 5
+  for c in vm.scene.commands:
+    if c.kind == DrawCharacterCmd: doAssert c.charAssetId >= 5
+  press(GamepadB)
+  frame()
+  doAssert actors() == 10 and finishValue("score",3) == 5
+  press(GamepadB)
+  frame()
+  frame()
+  doAssert stats[6] == 0 and finishValue("info",2) == 0 # No shot on resume.
+  press(GamepadTouchpad)
+  frame()
+  doAssert finishValue("info",2) == 1
+  press(GamepadL3)
+  pad.axes[GamepadLStickX.int] = -1
+  let kickoffX = sora().x
+  frame()
+  doAssert kickoffX - sora().x in 0.147'f..0.149'f
+  pad = Gamepad(id: 2)
+  press(GamepadGripL)
+  frame()
+  doAssert stats[7] == 5
+  press(GamepadStart)
+  frame()
+  let holdY = 1'u64 shl ord(GamepadY)
+  pad.buttons = holdY # Already held when entering pause.
+  frame(100)
+  doAssert finishValue("holds") == 0
+  press(GamepadY)
+  frame(100)
+  doAssert abs(finishValue("holds")-0.1) < 0.001
+  frame(100)
+  doAssert finishValue("holds") == 0 and stats[6] == 2
+  press(GamepadY)
+  for i in 1..10:
+    pad.buttons = holdY
+    frame(100)
+    if i < 10: doAssert stats[6] == 2
+  doAssert stats[6] == 0 and stats[1] == 0 and stats[5] == 100
+  doAssert finishValue("score",3) == 0 and finishValue("holds") == 0
+  pad = Gamepad(id: 0)
   let start = sora()
   pad.axes[GamepadLStickX.int] = 0.09
   pad.axes[GamepadRStickY.int] = down
@@ -269,6 +339,32 @@ proc checkGame(interpreted: bool) =
   doAssert stats[7] == 6 # Aerial volley
   for tick in 2..8: frame()
   doAssert stats[2] == 1
+  # A short trigger tap can arrive pressed and released in a single poll.
+  pad = Gamepad(id: 0)
+  press(GamepadStart)
+  frame()
+  press(GamepadY)
+  for i in 1..10:
+    pad.buttons = holdY
+    frame(100)
+  press(GamepadR2)
+  pad.released = pad.pressed
+  pad.buttons = 0
+  frame()
+  doAssert stats[7] == 1
+  pad = Gamepad(id: 2)
+  press(GamepadStart)
+  frame()
+  press(GamepadX)
+  frame(100)
+  doAssert abs(finishValue("holds",1)-0.1) < 0.001
+  frame()
+  doAssert finishValue("holds",1) == 0
+  press(GamepadX)
+  for i in 1..10:
+    pad.buttons = 1'u64 shl ord(GamepadX)
+    frame(100)
+    doAssert vm.graph.closeRequested == (i == 10)
   echo "Twin sticks passed (interpreted=", interpreted, ")"
 
 proc checkContacts(interpreted: bool) =
@@ -312,6 +408,12 @@ proc checkContacts(interpreted: bool) =
   doAssert attacks[3][2] == 0 # LB steals the ball.
   doAssert attacks[4][0] == down and attacks[4][5] == 15 # Burst earns one hit back.
   doAssert attacks[5][3] == 2 and attacks[5][7] < 0 # Comet aimed up, moving down.
+  for i, button in [GamepadGripR, GamepadGripL2, GamepadGripR2]:
+    let bit = 1'u64 shl button.int
+    var pad = Gamepad(id: 3, buttons: bit, pressed: bit)
+    pad.axes[GamepadRStickX.int] = 1
+    vm.step(FrameInput(frameIndex: 12+i, dtMilli: 20, gamepads: @[pad]))
+    doAssert vm.scene.hudNumbers == attacks[i+2]
 
 for interpreted in [false,true]:
   checkContacts(interpreted)

@@ -16,25 +16,39 @@ source with live reload.
 ./tmp/polyworld_nifty examples/nifty_impact/game --art-pack tmp/nifty_impact/art --auto-reload
 ```
 
-Connect your controller before starting or press **F6** after connecting it.
-Impact League uses the first controller Paddy finds. Keyboard controls stay
-active. The hints at kickoff and on pause use Xbox button names when connected.
+Connect your controller before starting or press **F6** to rescan. Click the
+game window if it is in the background. Impact League uses the first Paddy
+slot and keeps keyboard controls active. On Windows, Nifty also reads the
+Steam Controller Puck directly if Paddy finds no standard gamepad.
+
+Press **Start / Menu** to see the controls and pause play. The guide uses
+Xbox button names and stays visible even with the match HUD turned off.
+Press **Start** or **B** to resume. In a squad view, **B** goes back and
+**Start** returns straight to the match.
 
 | Keyboard | Gamepad | Action |
 | --- | --- | --- |
 | WASD or arrows | Left stick or D-pad | Move. Tilt the stick partway to walk. |
-| Shift | LT | Hold to sprint. |
+| Shift | LT or hold L3 | Sprint. |
 | Movement direction | Right stick | Aim passes and melee strikes independently of movement. Aim up or down to place a shot. |
 | J | RB | Pass. Control switches to the receiver as the ball leaves your foot. On defence, switch players. |
 | K | RT or B | Shoot at the opposite goal or throw a jab off the ball. |
-| L / I | X / LB | Shove opponents away or pull one in and steal possession. |
-| Space | A | Jump a tackle. Shoot in the air for a volley. |
-| U | Y | Spend a full bar on a spinning Comet shot or, without possession, a radial Burst. |
+| L | X or R4 | Shove an opponent away. |
+| I | LB or L5 | Pull an opponent in and steal possession. |
+| Space | A or L4 | Jump a tackle. Shoot in the air for a volley. |
+| U | Y or R5 | Spend a full bar on a spinning Comet shot or, without possession, a radial Burst. |
 | P | Start | Pause or resume. After the final whistle, press Start for a rematch. |
-| F5 / Esc | | Restart at any time or exit. |
-| 1 / 2 | | Inspect Azure or Flare. Press the same key again to resume. |
-| O | | Cycle ink outlines from regular (default) to bold to off. |
-| C / H / V | | Toggle close tracking, hide the HUD, or compare the base render with the finished frame. |
+| C | R3 | Toggle the close camera. |
+| H | View / Select or trackpad click | Toggle the match HUD. |
+| 1 / 2 | Pause, then D-pad left / right | Inspect Azure or Flare. |
+| O | Pause, then D-pad up | Cycle ink outlines from regular (default) to bold to off. |
+| V | Pause, then D-pad down | Compare the base render with the finished frame. |
+| F5 | Pause, then hold Y for one second | Restart the match. Release Y early to cancel. |
+| Esc | Pause, then hold X for one second | Exit the desktop player. Release X early to cancel. |
+
+L3 and R3 are stick clicks. L4, L5, R4 and R5 are optional rear grips.
+Their shortcuts let you keep both thumbs on the sticks. The Steam and
+quick-access buttons stay available to the system.
 
 Try pointing the right stick down and tapping **RB** at kickoff to pass to
 Rei while running in another direction. The yellow arrow at your feet shows

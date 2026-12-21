@@ -1,3 +1,4 @@
+import host
 import league
 import stadium
 import polyworld_scene
@@ -14,6 +15,8 @@ var cmd: Input
 var carry: 0 .. 19
 var paused: bool
 var triggerHeld: bool
+var restartMs: Value
+var exitMs: Value
 var hidden: bool
 var raw: bool
 var ink: 0 .. 2
@@ -29,36 +32,52 @@ thread main() =
     g = build(scene)
     kickoff(m)
   else:
-    if buttonPressed(KeyV): raw = not raw
-    if buttonPressed(KeyO): ink = (ink+1)%3
-    if buttonPressed(KeyH): hidden = not hidden
-    if buttonPressed(KeyC): zoom = not zoom
     let pad = firstGamepad()
-    let trigger = gamepadAxis(pad,GamepadRTrigger) > 200 or gamepadDown(pad,GamepadR2)
-    let fire = trigger and not triggerHeld
-    triggerHeld = trigger
+    let dt = limit(dtMilli,0,100)
+    let menu = paused and lineup == 0
     let start = gamepadPressed(pad,GamepadStart)
-    if start and m.over:
+    let back = gamepadPressed(pad,GamepadB) and (paused or lineup > 0)
+    if buttonPressed(KeyV) or (menu and gamepadPressed(pad,GamepadDown)): raw = not raw
+    if buttonPressed(KeyO) or (menu and gamepadPressed(pad,GamepadUp)): ink = (ink+1)%3
+    if buttonPressed(KeyH) or gamepadPressed(pad,GamepadSelect) or gamepadPressed(pad,GamepadTouchpad): hidden = not hidden
+    if buttonPressed(KeyC) or gamepadPressed(pad,GamepadR3): zoom = not zoom
+    let trigger = gamepadAxis(pad,GamepadRTrigger) > 200 or gamepadDown(pad,GamepadR2)
+    let fire = (trigger and not triggerHeld) or gamepadPressed(pad,GamepadR2)
+    triggerHeld = trigger
+    if menu and not (start or back or buttonPressed(KeyP)) and gamepadDown(pad,GamepadX) != gamepadDown(pad,GamepadY):
+      restartMs = heldTime(pad,GamepadY,restartMs,dt)
+      exitMs = heldTime(pad,GamepadX,exitMs,dt)
+    else:
+      restartMs = 0
+      exitMs = 0
+    if exitMs == 1000: discard requestWindowClose()
+    let restart = (start and m.over) or restartMs == 1000
+    if restart:
       kickoff(m)
       g.pan = 0
       g.track = 0
       carry = 0
+      restartMs = 0
       paused = false
       lineup = 0
-      cmd = Input()
-    elif buttonPressed(KeyP) or start: paused = not paused
-    if buttonPressed(Key1):
+    elif lineup > 0 and (back or start):
+      lineup = 0
+      if start: paused = false
+    elif buttonPressed(KeyP) or start or back:
+      paused = not paused
+    elif buttonPressed(Key1) or ((paused or lineup > 0) and gamepadPressed(pad,GamepadLeft)):
       if lineup == 1: lineup = 0
       else: lineup = 1
-    if buttonPressed(Key2):
+    elif buttonPressed(Key2) or ((paused or lineup > 0) and gamepadPressed(pad,GamepadRight)):
       if lineup == 2: lineup = 0
       else: lineup = 2
-    if lineup > 0:
-      let dt = limit(dtMilli,0,100)
-      if dt > 0: preview = (preview+dt)%96000
-    elif not paused:
+    if paused or lineup > 0 or back or start or restart:
+      # Discard pending combat input on menu transitions, including B to go back.
+      cmd = Input()
+      if lineup > 0 and dt > 0: preview = (preview+dt)%96000
+    else:
       readControls(cmd,pad,fire)
-      let elapsed = limit(dtMilli,0,100)+carry
+      let elapsed = dt+carry
       for i in 0 ..< 5:
         if (i+1)*20 <= elapsed:
           tick(m,cmd)
@@ -72,6 +91,7 @@ thread main() =
       if elapsed >= 0: carry = elapsed%20
     g.pitch.uniforms.aim = vec2(float64(cmd.aimX)/1000.0,float64(cmd.aimZ)/1000.0)
     g.finish.uniforms.ink = float64(ink)
+    g.finish.uniforms.holds = vec2(float64(restartMs)/1000.0,float64(exitMs)/1000.0)
     if lineup > 0:
       let photo = teamPhoto(lineup-1,preview)
       drawGame(scene,camera,g,photo,false,true,false,true,raw)

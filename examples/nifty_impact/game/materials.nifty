@@ -134,12 +134,12 @@ shader finish:
     gl_Position = vec4(position,1.0)
   func stamp(src: Vec3, atlas: Sampler2D, p: Vec2, rect: Vec4): Vec3 =
     if min(p.x,p.y) < 0.0 or p.x >= rect.z or p.y >= rect.w: return src
-    let tex = texture(atlas,(rect.xy+p)/vec2(1536.0,1088.0))
+    let tex = texture(atlas,(rect.xy+p)/vec2(textureSize(atlas,0)))
     return mix(src,tex.rgb,tex.a)
 
   func digit(src: Vec3, atlas: Sampler2D, p: Vec2, n: float32, tint: Vec3): Vec3 =
     if max(abs(p.x),abs(p.y)) > 31.0: return src
-    let uv = (p+vec2(32.0+64.0*floor(n),32.0))/vec2(1536.0,1088.0)
+    let uv = (p+vec2(32.0+64.0*floor(n),32.0))/vec2(textureSize(atlas,0))
     return mix(src,tint,texture(atlas,uv).a)
 
   func graphic(base: Vec3, atlas: Sampler2D, p: Vec2, canvas: Vec2, score: Vec4, info: Vec4, defensive: float32): Vec3 =
@@ -236,7 +236,8 @@ shader finish:
 
   proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], sceneDepth: Uniform[Sampler2D],
                 projectionMatrix: Uniform[Mat4], ink: Uniform[float32], atlas: Uniform[Sampler2D], score: Uniform[Vec4],
-                info: Uniform[Vec4], marker: Uniform[Vec4], burst: Uniform[Vec4], shot: Uniform[Vec4], wave: Uniform[float32], color: var Vec4) =
+                info: Uniform[Vec4], marker: Uniform[Vec4], burst: Uniform[Vec4], shot: Uniform[Vec4], wave: Uniform[float32],
+                holds: Uniform[Vec2], color: var Vec4) =
     let size = vec2(textureSize(sceneColor,0))
     let texel = vec2(1.0)/size
     let canvas = size*(900.0/size.y)
@@ -280,7 +281,15 @@ shader finish:
         rgb = rgb+vec3(0.43,1.0,0.85)*shine*wave
     else:
       rgb = src
-    if info.z > 0.0:
+    if info.w > 2.5:
+      rgb = stamp(rgb,atlas,p-vec2(canvas.x*0.5-248.0,canvas.y-74.0),vec4(1032,796,496,64))
+    elif score.w > 4.5 and info.w > 1.5:
+      let card = (p-canvas*0.5)*max(1.0,1250.0/canvas.x)+vec2(600,320)
+      rgb = stamp(rgb*0.42,atlas,card,vec4(0,1088,1200,640))
+      if abs(card.y-595.0) < 5.0:
+        if card.x >= 685.0 and card.x < 685.0+222.0*holds.x: rgb = vec3(1.0,0.85,0.34)
+        if card.x >= 951.0 and card.x < 951.0+222.0*holds.y: rgb = vec3(0.4,0.79,1.0)
+    elif info.z > 0.0:
       let arrow = p-marker.xy*canvas
       let triangle = max(abs(arrow.x)*0.94+arrow.y,-arrow.y-16.0)
       rgb = mix(rgb,vec3(0.047,0.071,0.18),1.0-smoothstep(2.3,4.1,triangle))

@@ -91,8 +91,50 @@ proc fillCircle(img: Image, disk: Circle, ink: Color) =
   p.circle(disk)
   img.fillPath(p, ink)
 
+proc controllerGuide(a: Image) =
+  # A 1200 x 640 pause panel. The finish shader fills the hold indicators.
+  const top = 1088
+  a.blockInk(0,top,1200,640,Ink)
+  a.blockInk(0,top,1200,8,Volt)
+  a.blockInk(0,top+8,1160,90,Blue,40)
+  a.blockInk(0,top+8,48,90,Blue)
+  for i in 0..2:
+    a.blockInk(1148+i*14,top+8,6,90,Volt,18)
+  a.label("PAUSED",161,top+49,60,White,5)
+  a.blockInk(817,top+27,299,52,Volt,13)
+  a.label("START  /  B     RESUME",973,top+51,25,Ink)
+  const columns = [
+    [("LS / D-PAD","Move"), ("RS","Aim"), ("LT / L3","Sprint"), ("A","Jump"), ("R3","Camera")],
+    [("RB","Pass / switch"), ("RT / B","Shoot / jab"), ("X","Push"), ("LB","Pull"), ("Y","Comet / Burst")],
+    [("VIEW","Toggle HUD"), ("D-LEFT","Azure squad"), ("D-RIGHT","Flare squad"), ("D-UP","Ink lines"), ("D-DOWN","Raw / shaded")]]
+  for i, title in ["MOVEMENT", "BALL & CONTACT", "PAUSE OPTIONS"]:
+    let x = 24 + i*388
+    a.blockInk(x,top+119,374,46,"263361",8)
+    a.blockInk(x,top+119,6,46,Volt,8)
+    a.label(title,x+190,top+140,25,Volt)
+    for j, item in columns[i]:
+      let y = top+204+j*64
+      let color = case item[0]
+        of "A": "64F3AC"
+        of "X": "66C9FF"
+        of "Y": "FFDA57"
+        else: "D0DBFF"
+      a.blockInk(x+9,y-22,124,44,color,9)
+      a.label(item[0],x+75,y-2,if item[0].len > 8: 20 else: 24,Ink)
+      a.label(item[1],x+250,y-3,29,White,1)
+  a.blockInk(0,top+512,1200,128,"1D264E")
+  a.label("REAR GRIPS",133,top+551,24,Volt)
+  a.label("L4  Jump      L5  Pull      R4  Push      R5  Ultimate",345,top+594,27,White,1)
+  a.label("HOLD Y   RESTART",796,top+555,24,"FFDA57")
+  a.label("HOLD X   EXIT",1062,top+555,24,"66C9FF")
+  for x in [685,951]:
+    a.blockInk(x,top+590,222,10,"48557F")
+  a.blockInk(1040,800,470,55,Ink,14)
+  a.label("B   BACK       START   RESUME",1280,825,26,White)
+
 proc prints*(dir: string) =
-  let a = newImage(1536,1088)
+  let a = newImage(1536,1728)
+  a.controllerGuide()
   for i in 0..9:
     a.label($i, i*64+32, 32, 50, White, 4)
     a.label($Numbers[i] & "   " & Names[i], 124, 116+i*54, 33, White, 2)
@@ -129,7 +171,9 @@ proc prints*(dir: string) =
   a.blockInk(10,963,1490,55,Ink,19)
   a.label("WASD   MOVE      SHIFT   RUN      J   PASS / SWITCH      K   SHOT / JAB      L   PUSH      I   PULL      SPACE   JUMP      U   ULTIMATE",760,988,25,White,1)
   a.blockInk(10,1027,1490,55,Ink,19)
-  a.label("LS  MOVE    RS  AIM    LT  RUN    RB  PASS / SWITCH    RT  SHOT / JAB    X  PUSH    LB  PULL    A  JUMP    Y  ULT    START  PAUSE",760,1052,25,White,1)
+  a.label("LS  MOVE    RS  AIM    LT  RUN    RB  PASS    RT / B  SHOOT    A  JUMP    X  PUSH    LB  PULL    Y  ULT",635,1052,26,White,1)
+  a.blockInk(1240,1031,250,47,Volt,13)
+  a.label("START   CONTROLS",1370,1052,24,Ink)
   a.label("F5   REMATCH",1220,688,31,White,2)
   a.label("START   REMATCH",1220,752,31,White,2)
   a.writeFile(dir / "type.png")
@@ -170,4 +214,5 @@ proc prints*(dir: string) =
     if row == 4 or row == 9:
       stands.blockInk(0,y+36,2048,15,"161836")
       stands.blockInk(0,y+36,2048,3,"C1CFF7")
-  stands.writeFile(dir / "fans.png")
+  # Leave room for the full-resolution controls under the scene texture budget.
+  stands.resize(1792,672).writeFile(dir / "fans.png")

@@ -2,6 +2,13 @@ import windy
 import paddy
 import league
 
+# Only a fresh press in the pause menu can begin a hold. A button used
+# for combat just before pausing must never restart or exit the match.
+func heldTime(pad: int, key: int, previous: Value, dt: Value): Value =
+  if not gamepadDown(pad,key): return 0
+  if previous == 0 and not gamepadPressed(pad,key): return 0
+  return limit(previous+dt,1,1000)
+
 # Sample once per displayed frame. Keep button edges and the aim at the
 # instant of the action until the next 20 ms simulation step consumes them.
 proc readControls(cmd: var Input, pad: int, fire: bool) =
@@ -27,10 +34,11 @@ proc readControls(cmd: var Input, pad: int, fire: bool) =
     if reach > 220:
       cmd.aimX = limit(rx*1000/reach,-1000,1000)
       cmd.aimZ = limit(rz*1000/reach,-1000,1000)
-  cmd.fast = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift) or gamepadDown(pad,GamepadL2) or gamepadAxis(pad,GamepadLTrigger) > 200
+  cmd.fast = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift) or gamepadDown(pad,GamepadL2) or gamepadAxis(pad,GamepadLTrigger) > 200 or gamepadDown(pad,GamepadL3)
   cmd.pass = cmd.pass or buttonPressed(KeyJ) or gamepadPressed(pad,GamepadR1)
   cmd.attack = cmd.attack or buttonPressed(KeyK) or fire or gamepadPressed(pad,GamepadB)
-  cmd.push = cmd.push or buttonPressed(KeyL) or gamepadPressed(pad,GamepadX)
-  cmd.pull = cmd.pull or buttonPressed(KeyI) or gamepadPressed(pad,GamepadL1)
-  cmd.jump = cmd.jump or buttonPressed(KeySpace) or gamepadPressed(pad,GamepadA)
-  cmd.super = cmd.super or buttonPressed(KeyU) or gamepadPressed(pad,GamepadY)
+  # Rear buttons let both thumbs stay on the sticks during a challenge.
+  cmd.push = cmd.push or buttonPressed(KeyL) or gamepadPressed(pad,GamepadX) or gamepadPressed(pad,GamepadGripR)
+  cmd.pull = cmd.pull or buttonPressed(KeyI) or gamepadPressed(pad,GamepadL1) or gamepadPressed(pad,GamepadGripL2)
+  cmd.jump = cmd.jump or buttonPressed(KeySpace) or gamepadPressed(pad,GamepadA) or gamepadPressed(pad,GamepadGripL)
+  cmd.super = cmd.super or buttonPressed(KeyU) or gamepadPressed(pad,GamepadY) or gamepadPressed(pad,GamepadGripR2)

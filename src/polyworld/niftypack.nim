@@ -9,6 +9,7 @@ import
   std/[algorithm, json, os, strutils, tables, times],
   zippy/ziparchives
 from nifty/glsltypes import ShaderSource
+from niftymaterials import MaterialLibrary
 
 const
   MaxVirtualPathLen* = 256
@@ -47,6 +48,7 @@ type
 
   GameShaders* = ref object
     stages*: seq[ShaderSource]
+    materials*: MaterialLibrary
 
   PackBundle* = ref object
     shaders*: GameShaders   ## Compiled from the same virtual modules as gameplay.

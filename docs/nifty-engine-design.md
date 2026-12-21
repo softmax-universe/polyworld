@@ -83,6 +83,14 @@ currently require desktop OpenGL.
 
 ### Game shaders
 
+For a game-defined box material, import `polyworld_materials` alongside
+`polyworld_scene`. The player generates typed Nifty setters from
+`materials.nifty` when loading the game. The [Contour Lights example](../examples/nifty_materials/README.md)
+shows how to animate, share and reload a `ShaderMaterial`. An interface
+change reruns game setup without a player build.
+
+#### Specialized world passes
+
 Tokyo and Poseidon each import a local `shaders.nifty` module from
 `main.nifty`. The Nifty compiler emits GPU stages alongside the native game
 program. Polyworld matches each required pass by its shader block name at
@@ -97,6 +105,7 @@ lighting invalidates Tokyo's cached probes and shadow maps. Changing
 
 #### Typed uniforms
 
+The following build step applies only to native Tokyo and Poseidon passes.
 Nifty records the declared name, element type, array length and image
 binding of each `Uniform[T]` before the graphics driver optimizes it.
 The [generator](../tools/generate_nifty_uniforms.nim) merges declarations

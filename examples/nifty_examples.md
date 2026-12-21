@@ -80,6 +80,16 @@ The [building script](nifty_blocks/game/main.nifty) handles movement, voxel
 occupancy, face picking, and placement. The same controls are exercised in
 [the native VM tests](../tests/test_nifty_examples.nim).
 
+## Contour Lights
+
+This [ShaderMaterial example](nifty_materials/README.md) uses typed uniform
+assignments directly in Nifty. Press **Space** to pause and edit
+[`materials.nifty`](nifty_materials/game/materials.nifty) to try a live shader change.
+
+```sh
+./tmp/polyworld_nifty examples/nifty_materials/game --auto-reload
+```
+
 ## Tokyo Subway and Poseidon
 
 These examples use the same player and scene API with specialized desktop

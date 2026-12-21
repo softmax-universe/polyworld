@@ -43,6 +43,7 @@ type
       r1*, g1*, b1*: uint8
       r2*, g2*, b2*: uint8
     of DrawBoxCmd:
+      boxMaterial*: int  ## Zero selects MeshToonMaterial.
       boxX*, boxY*, boxZ*: float32
       boxSx*, boxSy*, boxSz*: float32
       boxR*, boxG*, boxB*: uint8

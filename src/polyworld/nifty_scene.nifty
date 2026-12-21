@@ -43,6 +43,9 @@ object MeshToonMaterial =
   g: int
   b: int
 
+object ShaderMaterial[$T] =
+  uniforms: $T
+
 object Clip =
   nodeToken: int
   index: int
@@ -73,8 +76,14 @@ proc render(scene: Scene, camera: PerspectiveCamera) =
 proc loadModel(path: int, heightMilli: int): Node =
   return Node(sceneLoadModel(path, heightMilli))
 
-proc newMesh(geometry: BoxGeometry, material: MeshToonMaterial): Node =
+proc meshFromMaterial(material: MeshToonMaterial, geometry: BoxGeometry): Node =
   return Node(sceneBox(geometry.width, geometry.height, geometry.depth, material.r, material.g, material.b))
+
+proc meshFromMaterial(material: ShaderMaterial[$T], geometry: BoxGeometry): Node =
+  return Node(materialBox(geometry.width, geometry.height, geometry.depth, material.uniforms.materialToken))
+
+proc newMesh(geometry: BoxGeometry, material: $M): Node =
+  return meshFromMaterial(material, geometry)
 
 proc box(sx: int, sy: int, sz: int, r: int, g: int, b: int): Node =
   return newMesh(BoxGeometry(sx, sy, sz), MeshToonMaterial(r, g, b))

@@ -1,0 +1,57 @@
+import polyworld_scene
+import polyworld_materials
+import windy
+
+var scene: Scene
+var camera: PerspectiveCamera
+var amber: ShaderMaterial[ContourUniforms]
+var azure: ShaderMaterial[ContourUniforms]
+var violet: ShaderMaterial[ContourUniforms]
+var stage: ShaderMaterial[GridUniforms]
+var center: Node
+var elapsed: 0 .. 62831
+var paused: bool
+
+proc sculpture(paint: ShaderMaterial[ContourUniforms], size: int, x: int, y: int, turn: int): Node =
+  let node = newMesh(BoxGeometry(size, size, size), paint)
+  node.position = Vec3(x, y, 0)
+  node.rotation = Vec3(0, turn, 0)
+  add(scene.root, node)
+  return node
+
+thread main() =
+  if setupFrame:
+    scene = newScene()
+    camera = newPerspectiveCamera(34, 100, 180000)
+    camera.position = Vec3(0, 6160, 12800)
+    lookAt(camera, 0, 1350, 0)
+    stage = newGridMaterial()
+    stage.uniforms.spacing = 1.0
+    let floor = newMesh(BoxGeometry(180000, 100, 180000), stage)
+    floor.position = Vec3(0, -50, 0)
+    add(scene.root, floor)
+
+    amber = newContourMaterial()
+    azure = newContourMaterial()
+    violet = newContourMaterial()
+    amber.uniforms.tint = vec3(1.0, 0.32, 0.055)
+    azure.uniforms.tint = vec3(0.04, 0.80, 1.0)
+    violet.uniforms.tint = vec3(0.80, 0.16, 1.0)
+    amber.uniforms.bands = 6
+    azure.uniforms.bands = 9
+    violet.uniforms.bands = 12
+    discard sculpture(amber, 2020, -3630, 1270, 560)
+    center = sculpture(azure, 2480, 0, 1690, -600)
+    discard sculpture(violet, 2020, 3630, 1270, -560)
+  else:
+    if buttonPressed(KeySpace):
+      paused = not paused
+    let dt = dtMilli
+    if not paused and dt >= 0 and dt <= 1000:
+      elapsed = (elapsed + dt) % 62832
+    let t = float64(elapsed) / 1000.0
+    amber.uniforms.time = t + 2.0
+    azure.uniforms.time = t
+    violet.uniforms.time = t + 4.0
+    center.rotation.y = elapsed / 5 - 600
+    render(scene, camera)

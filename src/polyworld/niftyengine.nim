@@ -14,7 +14,7 @@ import niftyterrain, pathing, quadterrain
 import niftyeffects, particles, clickmarks
 const DesktopGL = not (defined(useDirectX) or defined(useVulkan) or defined(useMetal4) or defined(emscripten))
 when DesktopGL:
-  import backends/opengl/[stationrenderer, oceanrenderer]
+  import backends/opengl/[stationrenderer, oceanrenderer, niftymeshes]
 from assets import NoTrees, NoRocks, TerrainAssets
 
 from silky/widgets as silkyWidgets import nil
@@ -759,14 +759,18 @@ proc runEngine*(options: EngineOptions) =
   when DesktopGL:
     var stationRenderer: StationRenderer
     var oceanRenderer: OceanRenderer
+    var materials: MaterialRenderer
     defer:
+      materials.close()
       stationRenderer.close()
       oceanRenderer.close()
+    materials.linkMaterials(vm.bundle.shaders)
 
   proc performReload(preserveState: bool, reason: string) =
     proc tryShaders(shaders: GameShaders) =
       when DesktopGL:
-        if stationRenderer.active: stationRenderer.linkShaders(shaders)
+        if shaders.materials != nil: materials.linkMaterials(shaders)
+        elif stationRenderer.active: stationRenderer.linkShaders(shaders)
         elif oceanRenderer.active: oceanRenderer.linkShaders(shaders)
     let res = vm.reload(preserveState = preserveState, linkShaders = tryShaders)
     lastPreserved = res.preservedGlobals
@@ -812,6 +816,11 @@ proc runEngine*(options: EngineOptions) =
       else:
         raise newException(NiftyVmError, "Ocean rendering requires desktop OpenGL 4.3")
     of StandardPass: discard
+    when DesktopGL:
+      materials.linkMaterials(vm.bundle.shaders)
+      if vm.bundle.shaders.materials != nil:
+        let prim = unitCube.mesh.primitives[0]
+        materials.uploadBox(prim.points, prim.normals, prim.uvs, prim.indices16)
     let (eye, view, projection) = cameraMatrices(vm.scene.camera, window.size)
     var drawLayers = false
     for cmd in vm.scene.commands:
@@ -892,6 +901,12 @@ proc runEngine*(options: EngineOptions) =
         scene.toon.transform = cmd.matrixWorld * scale(vec3(size, 1.0'f32, size))
         scene.toon.draw(gridGround)
       of DrawBoxCmd:
+        if cmd.boxMaterial != 0:
+          when DesktopGL:
+            materials.drawMaterial(cmd, view, projection)
+            continue
+          else:
+            raise newException(NiftyVmError, "ShaderMaterial requires desktop OpenGL")
         scene.toon.tint = color(
           cmd.boxR.float32 / 255.0'f32,
           cmd.boxG.float32 / 255.0'f32,

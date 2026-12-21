@@ -1,0 +1,45 @@
+# Uniform declarations create typed gameplay setters at load time.
+shader contour:
+  proc vertex(position: Vec3, normal: Vec3, modelViewProjectionMatrix: Uniform[Mat4],
+              modelMatrix: Uniform[Mat4], local: var Vec3, direction: var Vec3) =
+    local = position
+    direction = normalize(mat3(modelMatrix) * normal)
+    gl_Position = modelViewProjectionMatrix * vec4(position, 1.0)
+
+  proc fragment(local: Vec3, direction: Vec3, time: Uniform[float32],
+                tint: Uniform[Vec3], bands: Uniform[int], color: var Vec4) =
+    let p = local * 2.0
+    let wobble = 0.36 * sin(p.z * 3.0 + time) + 0.25 * cos(p.x * 3.5 - time)
+    let field = length(p + vec3(0.25 * sin(time), wobble, 0.15 * cos(time)))
+    let phase = field * float32(bands) - time * 0.6
+    let contour = abs(fract(phase) - 0.5)
+    let aa = clamp(0.5 * fwidth(phase), 0.025, 0.5)
+    let fine = (1.0 - smoothstep(0.05 - aa, 0.05 + aa, contour)) * min(1.0, 0.095 / aa)
+    let grazing = 1.0 - abs(dot(direction, normalize(vec3(0.0, 0.36, 1.0))))
+    let light = 0.46 + 0.34 * direction.y + 0.15 * direction.x
+    let q = abs(p)
+    let rim = max(min(q.x, q.y), max(min(q.y, q.z), min(q.z, q.x)))
+    let edge = smoothstep(0.89, 0.94, rim)
+    let base = vec3(0.022, 0.034, 0.075) + tint * light * (0.33 + 0.15 * sin(field * 7.0))
+    let glow = tint * (0.64 * exp(-contour * 7.5) + 0.16 * grazing + 0.86 * edge)
+    color = vec4(base + glow + (tint + vec3(0.33)) * (fine * 0.83 + edge * 0.3), 1.0)
+
+shader grid:
+  proc vertex(position: Vec3, modelMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
+              projectionMatrix: Uniform[Mat4], world: var Vec3) =
+    world = (modelMatrix * vec4(position, 1.0)).xyz
+    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0)
+
+  func pool(p: Vec2): float32 =
+    let d = length(p)
+    return 0.36 * exp(-0.48 * d * d) * smoothstep(0.52, 1.36, d)
+
+  proc fragment(world: Vec3, spacing: Uniform[float32], color: var Vec4) =
+    let p = world.xz / spacing
+    let lines = abs(fract(p + 0.5) - 0.5) / max(fwidth(p), vec2(0.0001))
+    let gridLight = (1.0 - smoothstep(0.0, 1.2, min(lines.x, lines.y))) * exp(-0.14 * length(p))
+    let glow = vec3(1.0, 0.24, 0.035) * pool(p + vec2(3.63, 0.0)) +
+      vec3(0.04, 0.7, 1.0) * pool(p * 0.8) +
+      vec3(0.7, 0.1, 1.0) * pool(p - vec2(3.63, 0.0))
+    let floorColor = vec3(0.018, 0.024, 0.055) + vec3(0.012, 0.035, 0.07) * smoothstep(0.0, 14.0, -p.y)
+    color = vec4(floorColor + glow + vec3(0.13, 0.26, 0.4) * gridLight, 1.0)

@@ -6,7 +6,7 @@
 ## - Zero OS filesystem, network, process, environment, or native FFI access.
 ## - Virtual module imports resolve strictly inside the game `.zip`.
 ## - Art assets resolve strictly inside the game `.zip` and mounted art packs.
-## - Per-frame `main.nifty` uses scalar integer/bool inputs and callbacks so
+## - Per-frame `main.nifty` uses scalar numeric/bool inputs and callbacks so
 ##   Nifty compiles it directly to in-memory ARM64/AMD64 machine code.
 
 import
@@ -15,7 +15,7 @@ import
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects, niftyreload
 from windy/common import Button, KeyC, KeyQ, KeyE, MouseRight
 from vmath import mat4, vec2, vec3, translate, rotateY, `*`, `-`, `/`, x, y, z, w
-import stations, oceans
+import stations, oceans, niftymaterials
 export nifty2d, niftygraph
 
 const
@@ -400,6 +400,14 @@ proc buildMainHost(target: BindingTarget): Host =
   if vm.graph != nil:
     let graph = vm.graph
     graph.installGraph(result, proc(work: int64) = vm.mainRuntime.chargeWork(work))
+    result.installMaterials(proc(): MaterialLibrary = vm.bundle.shaders.materials)
+    result.addFunction("materialNew", 1, proc(a: openArray[int64]): int64 =
+      if not vm.inSetup: raise newException(NiftyVmError, "Create ShaderMaterial during setup")
+      vm.bundle.shaders.materials.create(a[0]), workUnits = 100)
+    result.addFunction("materialBox", 4, proc(a: openArray[int64]): int64 =
+      discard vm.bundle.shaders.materials.instance(a[3])
+      graph.primitive(DrawCommand(kind: DrawBoxCmd, boxMaterial: a[3].int,
+        boxSx: milliToFloat(a[0]), boxSy: milliToFloat(a[1]), boxSz: milliToFloat(a[2]))))
     vm.effects.installEffects(result)
     vm.terrain.installTerrain(result, proc(): bool = vm.inSetup,
       proc(work: int64) = vm.mainRuntime.chargeWork(work))
@@ -748,12 +756,22 @@ proc extractTopLevelVarNames(source: string): seq[string] =
       if name.len > 0 and name notin result:
         result.add(name)
 
-proc prepareScripts(bundle: PackBundle): SceneGraph =
+proc prepareScripts(bundle: PackBundle, limits: Limits, previous: PackBundle = nil): SceneGraph =
   if bundle.manifest.sceneApi:
     result = SceneGraph()
     for path, source in bundle.scripts.mpairs:
       if path != bundle.manifest.initScript:
         source = result.compileTextConstants(source)
+    if previous != nil and MaterialPath in previous.scripts and InterfacePath in previous.scripts:
+      bundle.scripts.addMaterialBindings(limits,
+        previous.scripts[MaterialPath], previous.scripts[InterfacePath])
+    else:
+      bundle.scripts.addMaterialBindings(limits)
+
+proc gameShaders(bundle: PackBundle, program: Program): GameShaders =
+  result = GameShaders(stages: program.shaders)
+  if InterfacePath in bundle.scripts:
+    result.materials = materialLibrary(program.shaders)
 
 proc loadGame(gameZipPath: string, artPackPaths: openArray[string], limits: Limits,
     interpreted: bool, bundle: PackBundle, graph: SceneGraph, compiler: GameCompiler,
@@ -785,7 +803,7 @@ proc loadGame(gameZipPath: string, artPackPaths: openArray[string], limits: Limi
     if result.compiler == nil:
       result.compiler = newGameCompiler(bundle, mainHost, limits, backend)
     result.mainProgram = result.compiler.program
-    bundle.shaders = GameShaders(stages: result.mainProgram.shaders)
+    bundle.shaders = bundle.gameShaders(result.mainProgram)
     result.mainBackend = result.mainProgram.backend()
     result.mainRuntime = if compiler == nil: initRuntime(result.mainProgram)
                          else: initRuntime(result.mainProgram, mainHost)
@@ -824,7 +842,7 @@ proc initNiftyVm*(gameZipPath: string, artPackPaths: openArray[string] = [],
   let bundle = openPackBundle(gameZipPath, artPackPaths)
   try:
     result = loadGame(gameZipPath, artPackPaths, limits, interpreted, bundle,
-      bundle.prepareScripts(), nil, bundle.gameZip.assetFingerprint(artPackPaths))
+      bundle.prepareScripts(limits), nil, bundle.gameZip.assetFingerprint(artPackPaths))
     result.compileMillis = float64(inNanoseconds(getMonoTime() - t0)) / 1_000_000.0
   except CatchableError:
     bundle.close()
@@ -855,7 +873,7 @@ proc reload*(vm: NiftyVm, preserveState = true,
     if result.ok: vm.compileMillis = result.compileMillis
   try:
     next = openPackBundle(vm.gamePath)
-    let graph = next.prepareScripts()
+    let graph = next.prepareScripts(vm.limits, vm.bundle)
     let stamp = next.gameZip.assetFingerprint(vm.artPackPaths)
     var compiler: GameCompiler
     if vm.compiler != nil and sameProject(vm.bundle, next):
@@ -864,14 +882,16 @@ proc reload*(vm: NiftyVm, preserveState = true,
       advanced = true
       next.shaders = vm.bundle.shaders
       if compiler.program.shaders != vm.mainProgram.shaders:
-        next.shaders = GameShaders(stages: compiler.program.shaders)
+        next.shaders = next.gameShaders(compiler.program)
       let canKeep = preserveState and
+        next.shaders.materials.sameLayout(vm.bundle.shaders.materials) and
         (not stats.fullRecompile or vm.bundle.onlyShaderEdits(next)) and
         stamp == vm.assetStamp and
         (not vm.hasInitScript or sameInitSources(vm.bundle, next)) and
         (graph == nil or (graph.sameTextConstants(vm.graph) and
           (stats.recompiledDefs == 0 or next.setupInputs() == vm.setupInputs)))
       if canKeep and vm.mainRuntime.canPreserveGlobals(compiler.program):
+        next.shaders.materials = vm.bundle.shaders.materials
         if linkShaders != nil and next.shaders != vm.bundle.shaders:
           linkShaders(next.shaders)
         discard compiler.sync(vm.mainRuntime)
@@ -929,9 +949,10 @@ proc reload*(vm: NiftyVm, preserveState = true,
               nw.checked = ow.checked
             break
 
-    if linkShaders != nil and candidate.mainProgram.shaders != vm.mainProgram.shaders and
-        ((vm.station != nil and candidate.station != nil) or
-         (vm.ocean != nil and candidate.ocean != nil)):
+    if linkShaders != nil and (candidate.bundle.shaders.materials != nil or
+        (candidate.mainProgram.shaders != vm.mainProgram.shaders and
+          ((vm.station != nil and candidate.station != nil) or
+           (vm.ocean != nil and candidate.ocean != nil)))):
       linkShaders(candidate.bundle.shaders)
     let oldBundle = vm.bundle
     vm.target.instance = nil

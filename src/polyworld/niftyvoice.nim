@@ -59,6 +59,10 @@ proc installVoice*(host: var Host, channel: VoiceChannel, graph: SceneGraph) =
     request(RecordTurn, a), workUnits = 500)
   host.addFunction("voiceReact", 8, proc(a: openArray[int64]): int64 =
     request(GameReaction, a), workUnits = 500)
+  host.addFunction("cancelVoice", 0, proc(a: openArray[int64]): int64 =
+    # The desktop pump closes capture and playback on the same frame.
+    channel.resetVoice()
+    0)
   host.addQuery("voiceState", 0, proc(a: openArray[int64]): int64 =
     channel.phase.ord)
   host.addQuery("voiceLevel", 0, proc(a: openArray[int64]): int64 =

@@ -1,0 +1,284 @@
+import host
+import windy
+import pixie
+import vmath
+import bumpy
+import village
+import sprites
+import hud
+import neighbors
+
+const LogoArt = staticText("art/logo.png")
+const MenuArt = staticText("art/menu.png")
+const FacesArt = staticText("art/gnome_faces.png")
+const PlayText = staticText("Play")
+const ResumeText = staticText("Resume")
+const GuideText = staticText("How to play")
+const QuitText = staticText("Quit")
+const StayText = staticText("Stay")
+const BackText = staticText("Back")
+const QuitGame = staticText("Quit game")
+const LeaveTitle = staticText("Leave Heartleaf?")
+const LeaveNote = staticText("Your visit will end and progress will be lost.")
+const LeaveStart = staticText("Close the game?")
+const Goal = staticText("Give food to all eight neighbors to earn their hearts.")
+const Movement = staticText("WASD")
+const MovementText = staticText("Walk with WASD or the arrow keys")
+const Sprint = staticText("Shift")
+const SprintText = staticText("Hold while walking to run")
+const UseText = staticText("Pick food at a gold mark or use a door")
+const ShareText = staticText("Share food with a nearby gnome")
+const SpeakText = staticText("Hold to talk, release to send")
+const EscapeText = staticText("Esc")
+const PauseText = staticText("Pause or resume your visit")
+const UpKey = staticText("W")
+const DownKey = staticText("S")
+const ChooseText = staticText("Choose")
+const EnterKey = staticText("Enter")
+const SelectText = staticText("Select")
+
+const Title = 0
+const Guide = 1
+const Confirm = 2
+const Playing = 3
+type Row = 0 .. 2
+
+var screen: 0 .. 3
+var selected: Row
+var visiting: bool
+var menuClock: 0 .. 59999
+var art: Image
+var crest: Image
+var faces: Image
+var lastPointer: IVec2
+var havePointer: bool
+
+proc loadMenu() =
+  art = loadImage(MenuArt)
+  crest = loadImage(LogoArt)
+  faces = loadImage(FacesArt)
+
+proc compact(): bool =
+  return left > 74 or top > 55
+
+proc board(row: Row): Rect =
+  if screen == Guide: return rect(184, 211, 144, 32)
+  if screen == Confirm: return rect(184, 141 + row * 36, 144, 32)
+  if compact(): return rect(263, 121 + row * 33, 144, 32)
+  return rect(288, 119 + row * 37, 144, 32)
+
+proc lastRow(): Row =
+  if screen == Guide: return 0
+  if screen == Confirm: return 1
+  return 2
+
+proc showTitle(row: Row) =
+  screen = Title
+  selected = row
+  havePointer = false
+
+proc enterVillage() =
+  screen = Playing
+  visiting = true
+  havePointer = false
+  findAction()
+
+proc activate() =
+  havePointer = false
+  if screen == Confirm:
+    if selected == 1: discard requestWindowClose()
+    else: showTitle(0)
+  elif screen == Guide:
+    showTitle(1)
+  elif selected == 0:
+    enterVillage()
+  elif selected == 1:
+    screen = Guide
+    selected = 0
+  else:
+    screen = Confirm
+    selected = 0
+
+proc menuInput() =
+  if buttonPressed(KeyEscape):
+    if screen == Guide: showTitle(1)
+    elif screen == Confirm: showTitle(0)
+    elif visiting: enterVillage()
+    return
+
+  # Match the centered, integer-scaled pixel frame, including cropped edges.
+  let size = viewportSize()
+  let mouse = ivec2(hudPointerX(), hudPointerY())
+  let click = buttonPressed(MouseLeft)
+  let moved = havePointer and (mouse.x != lastPointer.x or mouse.y != lastPointer.y)
+  havePointer = true
+  lastPointer = mouse
+  if (moved or click) and mouse.x >= 0 and mouse.y >= 0:
+    let x = (mouse.x - (size.x - 512 * zoom) / 2) / zoom
+    let y = (mouse.y - (size.y - 320 * zoom) / 2) / zoom
+    for i in 0 ..< 3:
+      if i <= lastRow() and board(i).contains(ivec2(x, y)):
+        selected = i
+        if click: activate()
+        return
+  if buttonPressed(KeyUp) or buttonPressed(KeyW):
+    if selected > 0: selected = selected - 1
+    else: selected = lastRow()
+  elif buttonPressed(KeyDown) or buttonPressed(KeyS):
+    if selected < lastRow() and selected < 2: selected = selected + 1
+    else: selected = 0
+  elif buttonPressed(KeyEnter) or buttonPressed(KeySpace) or buttonPressed(KeyE):
+    activate()
+
+proc updateGame(dt: 0 .. 100) =
+  # Menu input and village input never run on the same frame.
+  if screen != Playing:
+    frameView()
+    menuClock = (menuClock + dt) % 60000
+    menuInput()
+  elif buttonPressed(KeyEscape):
+    discard cancelVoice()
+    speaker = 0
+    subtitleTime = 0
+    showTitle(0)
+    frameView()
+  else:
+    updateVillage(dt)
+    updateVoice(dt)
+
+proc bigText(text: int, cx: Component, y: int, dark: bool) =
+  var x = component(cx - widthOf(text))
+  var base: 64 .. 160 = 64
+  if dark: base = 160
+  for j in 0 ..< textLength(text):
+    let code = textByte(text, j)
+    if code >= 32 and code <= 126:
+      let i = code - 32
+      let advance = advances[i] * 2
+      canvas.blitRegion(art, rect(i % 16 * 24, base + i / 16 * 16, advance, 16), ivec2(x, y))
+      x = component(x + advance)
+
+proc plank(row: Row, text: int) =
+  let r = board(row)
+  let chosen = selected == row
+  var src: 0 .. 144 = 0
+  var lift: 0 .. 1 = 0
+  if chosen:
+    src = 144
+    lift = 1
+  canvas.blitRegion(art, rect(src, 0, 144, 32), ivec2(r.x, r.y - lift))
+  bigText(text, component(r.x + 72), r.y + 8 - lift, chosen)
+  if chosen:
+    let bounce = (menuClock / 320) % 2
+    canvas.blit(heart, ivec2(r.x + 14 + bounce, r.y + 9))
+
+proc glimmer(x: Component, y: Component, age: int) =
+  if age < 100 or age >= 3200: return
+  if age > 650 and age < 2700:
+    canvas.blitRegion(art, rect(168, 36, 25, 25), ivec2(x - 12, y - 12))
+  var radius: 0 .. 2 = 0
+  if age > 1000 and age < 2300: radius = 1
+  if age > 1450 and age < 1700: radius = 2
+  canvas.blitRegion(art, rect(204 - radius, 48 - radius, radius * 2 + 1, radius * 2 + 1),
+    ivec2(x - radius, y - radius))
+
+proc twilight() =
+  # The title uses its own clock and camera. Nothing in the village advances.
+  canvas.blitRegion(ground, rect(117, 226, 512, 320), ivec2(0, 0))
+  canvas.blitRegion(canopy, rect(117, 226, 512, 320), ivec2(0, 0))
+  canvas.blitRegion(art, rect(0, 256, 512, 320), ivec2(0, 0))
+  for i in 0 ..< 40:
+    let age = (menuClock + i * 1319) % 5000
+    let wave = (age + i * 341) % 2000
+    var dx: 0 .. 16 = wave / 130
+    if wave > 1000: dx = (2000 - wave) / 130
+    let x = (i * 171 + i * i * 37) % 506 + dx
+    let y = (i * 67 + 52) % 306 + 17 - age / 100
+    glimmer(x, y, age)
+
+proc titleArt() =
+  var chimney = ivec2(146, 80)
+  if compact():
+    canvas.blitRegion(art, rect(384, 0, 164, 172), ivec2(94, 74))
+    chimney = ivec2(150, 102)
+  else:
+    canvas.blit(crest, ivec2(69, 42))
+  # Smoke drifts from the little chimney inside the crest.
+  for i in 0 ..< 3:
+    let age = (menuClock + i * 750) % 2250
+    canvas.blitRegion(puff, rect(0, 0, 9, 8), ivec2(chimney.x + age / 240, chimney.y - age / 150))
+  let b = board(0)
+  let foot = board(2)
+  for i in 0 ..< 3:
+    canvas.blitRegion(art, rect(144, 32, 16, 32), ivec2(b.x + 64, b.y + 14 + i * 30))
+  canvas.blitRegion(art, rect(144, 32, 16, 16), ivec2(b.x + 64, foot.y + 24))
+  canvas.blitRegion(art, rect(0, 32, 144, 32), ivec2(b.x, foot.y + 18))
+  for i in 0 ..< 3:
+    let bob = (menuClock / 600 + i) % 2
+    var id: Person = 0
+    var height: 35 .. 44 = 35
+    if i == 1:
+      id = 3
+      height = 37
+    elif i == 2:
+      id = 2
+      height = 44
+    var offset: 0 .. 78 = 0
+    if i == 1: offset = 78
+    if i == 2: offset = 39
+    canvas.blitRegion(faces, rect(id % 3 * 54, id / 3 * 54, 54, 54),
+      ivec2(b.x + 6 + offset, b.y - height + bob))
+  if visiting: plank(0, ResumeText)
+  else: plank(0, PlayText)
+  plank(1, GuideText)
+  plank(2, QuitText)
+  if top <= 52:
+    let y = 320 - top - 13
+    var x = 189
+    if visiting: x = 157
+    let next = subtitleLabel(ChooseText, key(DownKey, key(UpKey, x, y), y), y, 0)
+    let tail = subtitleLabel(SelectText, key(EnterKey, component(next + 14), y), y, 0)
+    if visiting:
+      discard subtitleLabel(ResumeText, key(EscapeText, component(tail + 14), y), y, 0)
+
+proc paperPanel(x: Component, y: Component, w: Component, h: Component) =
+  let wide = component(w - 16)
+  let edge = component(x + wide)
+  for i in 0 ..< 10:
+    let dy = i * 16
+    if dy < h - 16:
+      var sy: 139 .. 159 = 159
+      if i == 0: sy = 139
+      canvas.blitRegion(banner, rect(0, sy, wide, 16), ivec2(x, y + dy))
+      canvas.blitRegion(banner, rect(304, sy, 16, 16), ivec2(edge, y + dy))
+  canvas.blitRegion(banner, rect(0, 184, wide, 16), ivec2(x, y + h - 16))
+  canvas.blitRegion(banner, rect(304, 184, 16, 16), ivec2(edge, y + h - 16))
+
+proc guideRow(row: 0 .. 5, binding: int, action: int) =
+  let y = 122 + row * 15
+  discard key(binding, 154, y)
+  discard label(action, 192, y)
+
+proc drawMenu() =
+  twilight()
+  if screen == Title:
+    titleArt()
+  elif screen == Guide:
+    paperPanel(128, 76, 256, 144)
+    bigText(GuideText, CenterX, 87, true)
+    discard label(Goal, CenterX - widthOf(Goal) / 2, 106)
+    guideRow(0, Movement, MovementText)
+    guideRow(1, Sprint, SprintText)
+    guideRow(2, UseKey, UseText)
+    guideRow(3, GiftKey, ShareText)
+    guideRow(4, VoiceKey, SpeakText)
+    guideRow(5, EscapeText, PauseText)
+    plank(0, BackText)
+  else:
+    paperPanel(138, 95, 236, 64)
+    bigText(LeaveTitle, CenterX, 106, true)
+    var note = LeaveStart
+    if visiting: note = LeaveNote
+    discard label(note, CenterX - widthOf(note) / 2, 127)
+    plank(0, StayText)
+    plank(1, QuitGame)

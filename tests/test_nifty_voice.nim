@@ -87,6 +87,15 @@ second.connected()
 player.pump(channel, false, true)
 doAssert second.state == Disconnected and second.testEvents.len == 1
 doAssert channel.phase == VoiceOff and channel.instructions.len == 0
+# A scene's cancelVoice() resets the channel before the desktop pump.
+# Even releasing V on that frame must not submit any recorded samples.
+press()
+let canceled = player.client
+canceled.connected()
+channel.resetVoice()
+player.pump(channel, true, false)
+doAssert canceled.state == Disconnected and player.client == nil
+doAssert canceled.testEvents.len == 1
 press(newString(40))
 player.pump(channel, true, false)
 doAssert channel.phase == VoiceTooShort and player.client == nil

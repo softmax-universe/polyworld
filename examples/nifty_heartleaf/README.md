@@ -15,13 +15,23 @@ nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworl
 ./tmp/polyworld_nifty examples/nifty_heartleaf/game
 ```
 
+Choose **Play** on the signpost. Click a sign or use **W/S** or the arrow
+keys to highlight it and **Enter** to choose. **How to play** shows the
+controls. **Quit** asks for confirmation and defaults to **Stay**.
+
+Press **Esc** in the village to pause. Press it again or choose **Resume**
+to return to the same place with your food and friendships intact. Pausing
+stops voice playback and discards unfinished recordings. Quitting ends the
+visit. Progress lasts only while the game is running.
+
 | Input | Action |
 | --- | --- |
 | WASD or arrow keys | Walk, including diagonally. Hold Shift to run. |
 | Hold V | Talk to the named gnome. Release to send. |
 | E or Space | Pick a crop at a gold exclamation mark or use a door. |
 | G | Give food to a nearby neighbor. Each neighbor gives one heart. |
-| F5 / Esc | Start over / close the game. |
+| Esc | Pause, resume or back out of a menu page. |
+| F5 | Reset the game and return to the title screen. |
 
 Each cottage opens onto the same furnished floor plan, as in the original.
 Walk to the mat by the round door at the **top** of the room to go outside.
@@ -60,6 +70,9 @@ also works in other scene packages.
 - [main.nifty](game/main.nifty) runs the simulation and draws one Pixie
   canvas. The [pixel API](../../docs/nifty-engine-design.md#pixel-games)
   presents it centered at whole-number magnification without a 3D scene.
+- [menu.nifty](game/menu.nifty) keeps a separate clock for the fireflies,
+  smoke and gnomes so the village stays paused. The game's `handlesEscape`
+  setting sends Esc to the script.
 - [village.nifty](game/village.nifty) checks a foot pixel on each step
   against the current walk mask. The [landmarks](game/landmarks.nifty)
   come from the original resource rectangles.
@@ -86,7 +99,7 @@ nim c -r --nimcache:tmp/cache_manual_voice -o:tmp/manual_voice tests/manual_nift
 
 ## Source and optional art import
 
-The maps, walk masks, gnomes, portraits, food, banner, Tiny5 glyphs, village
+The crest, maps, walk masks, gnomes, portraits, food, banner, Tiny5 glyphs, village
 landmarks and resident names come from the original 2D
 [BitWorld Heartleaf](https://github.com/softmax-universe/coworld-heartleaf/tree/36acfcaf30668f2723f5447ad36faefccd5abba5)
 by treeform. The [MIT notice](game/art/LICENSE) travels with the game.
@@ -97,6 +110,8 @@ To refresh the runtime art, check out that source and its pinned
 [BitWorld dependency](https://github.com/softmax-universe/bitworld/tree/64af6ccf789954919a0a2fdd4e8912a7faece645)
 in sibling directories. The exporter reads Aseprite layers and both resource
 files. It replaces the runtime PNGs, license and `landmarks.nifty`.
+The exporter also runs [menu_art.nim](menu_art.nim), which draws the
+wooden signs and packs the title screen's lighting and lettering.
 
 ```sh
 nim c -r --path:../bitworld/src --nimcache:tmp/cache_heartleaf_assets -o:tmp/export_heartleaf examples/nifty_heartleaf/export_art.nim ../coworld-heartleaf/data

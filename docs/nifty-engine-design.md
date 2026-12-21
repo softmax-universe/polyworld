@@ -398,6 +398,8 @@ key press. Benchmarks and screenshot runs have no voice access.
   and `VoiceFailed` without blocking gameplay.
 - Switching speakers, losing focus, reloading, closing or 45 seconds
   of inactivity ends the session. Losing focus discards unsent audio.
+- Call `discard cancelVoice()` when opening a pause menu to stop playback,
+  discard any unfinished recording and close the active session.
 
 See [Heartleaf's profiles](../examples/nifty_heartleaf/game/neighbors.nifty)
 and [setup instructions](../examples/nifty_heartleaf/README.md#talk-to-a-gnome).

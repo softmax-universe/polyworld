@@ -2,7 +2,7 @@
 import std/[algorithm, deques, strutils]
 import pixie
 from windy/common import Button, KeyE, KeyG, KeySpace, KeyA, KeyW,
-  KeyLeft, KeyRight, KeyUp, KeyDown, KeyLeftShift, KeyV
+  KeyLeft, KeyRight, KeyUp, KeyDown, KeyLeftShift, KeyV, KeyEscape, KeyEnter, MouseLeft
 import polyworld/niftyvm
 
 const
@@ -21,12 +21,73 @@ proc tick(vm: NiftyVm, down: Keys = {}, pressed: Keys = {}, ms = 16) =
 proc feet(vm: NiftyVm): (int, int) =
   (vm.scene.hudNumbers[0].int, vm.scene.hudNumbers[1].int)
 
+proc mainMenu(interpreted: bool) =
+  let vm = initNiftyVm(Game, interpreted = interpreted)
+  defer: vm.close()
+  doAssert vm.bundle.manifest.handlesEscape
+  template menu: untyped = vm.scene.hudNumbers[4]
+  vm.graphics.viewport = ivec2(1280, 720)
+  vm.tick()
+  doAssert menu == -1
+  vm.tick({KeyV}, {KeyV, KeyEscape})
+  doAssert menu == -1 and not vm.graph.closeRequested and not vm.voice.active
+  vm.tick(pressed = {KeyDown})
+  doAssert menu == -2
+  vm.tick(pressed = {KeyEnter})
+  doAssert menu == -4
+  vm.tick(pressed = {KeyEscape})
+  doAssert menu == -2
+  vm.tick(pressed = {KeyDown})
+  vm.tick(pressed = {KeySpace})
+  doAssert menu == -7 and not vm.graph.closeRequested
+  vm.tick(pressed = {KeyEscape})
+  doAssert menu == -1 and not vm.graph.closeRequested
+  # The sign coordinates are on the cropped 512x320 canvas at 3x zoom.
+  vm.graph.pointerX = 952
+  vm.graph.pointerY = 282
+  vm.tick(pressed = {MouseLeft})
+  doAssert menu == 2
+  vm.tick({KeyV}, {KeyV})
+  doAssert vm.voice.phase == VoiceRecording
+  vm.tick({KeyV, KeyUp}, {KeyEscape})
+  doAssert menu == -1 and not vm.graph.closeRequested
+  doAssert vm.voice.phase == VoiceOff and vm.voice.instructions.len == 0
+  for i in 0..<8: vm.tick({KeyUp, KeyV}, ms = 100)
+  doAssert vm.feet == (244, 250) and not vm.voice.active
+  vm.tick(pressed = {KeyEscape})
+  doAssert menu == 2 and not vm.graph.closeRequested
+  vm.tick(pressed = {KeyEscape})
+  # Resize to the compact layout. Moving over a button updates selection.
+  vm.graphics.viewport = ivec2(640, 360)
+  vm.graph.pointerX = 478
+  vm.graph.pointerY = 200
+  vm.tick()
+  vm.graph.pointerX = 480
+  vm.tick()
+  doAssert menu == -2
+  vm.tick(pressed = {MouseLeft})
+  doAssert menu == -4
+  vm.graph.pointerX = 320
+  vm.graph.pointerY = 316
+  vm.tick(pressed = {MouseLeft})
+  doAssert menu == -2
+  vm.tick(pressed = {KeyDown})
+  vm.tick(pressed = {KeyEnter})
+  vm.tick(pressed = {KeyEnter}) # Stay is selected first.
+  doAssert menu == -1 and not vm.graph.closeRequested
+  vm.tick(pressed = {KeyUp})
+  vm.tick(pressed = {KeyEnter})
+  vm.tick(pressed = {KeyDown})
+  doAssert menu == -8 and not vm.graph.closeRequested
+  vm.tick(pressed = {KeyEnter})
+  doAssert vm.graph.closeRequested
+
 proc visit(interpreted: bool) =
   let vm = initNiftyVm(Game, interpreted = interpreted)
   defer: vm.close()
   template state: untyped = vm.scene.hudNumbers
   vm.graphics.viewport = ivec2(1280, 720)
-  vm.tick()
+  vm.tick(pressed = {KeyEnter})
   doAssert vm.feet == (244, 250) and vm.graphics.pixelFrame.zoom == 3
   let count = vm.graphics.surfaces.len
   doAssert state[4] == 2 and state[3] == 0
@@ -53,6 +114,9 @@ proc visit(interpreted: bool) =
   doAssert vm.feet == (212, 194), $vm.feet
   vm.tick(pressed = {KeyE})
   doAssert state[5] == 1, $state
+  vm.tick(pressed = {KeyEscape})
+  vm.tick({KeyLeft}, {KeyE, KeyG}, 100)
+  doAssert vm.feet == (212, 194) and state[5] == 1 and state[4] > 0
   vm.tick(pressed = {KeyE})
   doAssert state[5] == 1 and state[3] == 0
   for i in 0 ..< 2: vm.tick({KeyLeft}, ms = 98)
@@ -66,7 +130,12 @@ proc visit(interpreted: bool) =
   vm.tick(pressed = {KeyG})
   doAssert state[3] == 3 and state[5] == 0 and state[6] == 1
   doAssert vm.voice.request == GameReaction and "avocado" in vm.voice.cue
-  vm.voice.resetVoice()
+  let indoor = vm.feet
+  vm.tick(pressed = {KeyEscape})
+  vm.tick({KeyLeft}, {KeyG, KeyV}, 100)
+  doAssert state[4] == -1 and not vm.voice.active
+  vm.tick(pressed = {KeyEnter})
+  doAssert state[2] == 4 and vm.feet == indoor and state[5] == 0 and state[6] == 1
   for i in 0 ..< 4: vm.tick({KeyUp, KeyLeftShift}, ms = 100)
   # The exterior side of the door blocks further movement until interaction.
   doAssert vm.feet[1] in 50..60 and state[7] == 4
@@ -119,7 +188,7 @@ proc allHouses() =
   let vm = initNiftyVm(Game)
   defer: vm.close()
   vm.graphics.viewport = ivec2(960, 540)
-  vm.tick()
+  vm.tick(pressed = {KeyEnter})
   let mask = readImage(Art & "map_walkable.png")
   for i, target in Doors:
     vm.walkTo(mask, target)
@@ -136,7 +205,7 @@ proc makeFriends() =
   let vm = initNiftyVm(Game)
   defer: vm.close()
   vm.graphics.viewport = ivec2(1280, 720)
-  vm.tick()
+  vm.tick(pressed = {KeyEnter})
   let paths = readImage(Art & "map_walkable.png")
   let floorMask = readImage(Art & "home_map_walkable.png")
   template state: untyped = vm.scene.hudNumbers
@@ -180,6 +249,8 @@ proc makeFriends() =
       vm.tick(pressed = {KeyE})
       doAssert state[2] == 0
 
+mainMenu(false)
+mainMenu(true)
 visit(false)
 visit(true)
 allHouses()

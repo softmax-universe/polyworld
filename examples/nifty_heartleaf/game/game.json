@@ -1,5 +1,6 @@
 {
   "api": "scene",
   "title": "Heartleaf",
+  "handlesEscape": true,
   "entry": "main.nifty"
 }

@@ -2,6 +2,7 @@
 ## includes these lossless runtime assets and needs no BitWorld installation.
 import std/[os, strutils]
 import bitworld/[aseprite, pixelfonts, resources], pixie
+import menu_art
 
 const
   game = "examples/nifty_heartleaf/game"
@@ -72,8 +73,9 @@ for name in ["map", "home_map"]:
     let img = sheet.layerImage(i)
     if name == "home_map" and layer.name != "walkable": img.clearMatte()
     img.writeFile(art / name & "_" & layer.name & ".png")
-for name in ["gnomes", "gnome_faces", "food", "chatbanner"]:
+for name in ["gnomes", "gnome_faces", "food", "chatbanner", "logo"]:
   readAsepriteImage(data / name & ".aseprite").writeFile(art / name & ".png")
 exportFont(data / "tiny5.aseprite")
+exportMenuArt(art)
 exportLayout(data)
 copyFile(data.parentDir / "LICENSE", art / "LICENSE")

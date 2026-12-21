@@ -57,7 +57,7 @@ proc run() =
   let question = newString(12000) & pcm
   pcm = ""
 
-  tick()
+  tick(pressed = {KeyEnter})
   # Press V straight from the map, then release before the connection is
   # ready. All speech must survive that first handshake.
   tick({KeyV}, {KeyV}, samples = question)

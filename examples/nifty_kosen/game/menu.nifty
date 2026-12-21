@@ -1,0 +1,127 @@
+import host
+import flight
+import paddy
+import windy
+import pixie
+
+# Row zero is Continue. The other rows are the actual mission IDs.
+type MenuRow = 0 .. NightDrift
+var menuOpen: bool
+var launched: bool
+var selected: MenuRow
+var menuTime: Clock
+var stickLatch: bool
+var pointerReady: bool
+var menuPointer: V
+
+proc canContinue(): bool =
+  return launched and not ended()
+
+proc previewMission(): Mission =
+  if selected >= SunsetRun: return selected
+  return mission
+
+proc openMenu() =
+  menuOpen = true
+  selected = mission
+  if canContinue(): selected = 0
+  pointerReady = false
+  stickLatch = true
+  menuTime = 0
+  if mouseCaptured() != 0: discard releaseMouse()
+
+# Match the post shader's 360-high grid and the slope of each button.
+proc hitRow(mouse: V): -1 .. NightDrift =
+  let size = viewportSize()
+  let w = bound(size.x)
+  let h = bound(size.y)
+  if w <= 0 or h <= 0 or mouse.x < 0 or mouse.y < 0 or mouse.x >= w or mouse.y >= h: return -1
+  var x = (mouse.x*100-w*6)*360/(h*100)
+  var y = mouse.y*360/h
+  if w*360 < h*520:
+    x = (mouse.x*100-w*6)*520/(w*100)
+    y = 180+(mouse.y*2-h)*260/w
+  if canContinue() and y >= 117 and y < 146:
+    let slant = x+(y-117)/4
+    if slant >= 0 and slant < 216: return 0
+  for i in 0 ..< 3:
+    let dy = y-172-i*47
+    let slant = x+dy/4
+    if dy >= 0 and dy < 41 and slant >= 0 and slant < 216: return i+1
+  return -1
+
+proc enterFlight(slot: int, byPad: bool) =
+  menuOpen = false
+  paused = false
+  launched = true
+  if byPad: padSteering = true
+  if buttonPressed(MouseLeft) and not byPad: padSteering = false
+  # Never pass the press that selected a mission to its gun or boost.
+  retryClickHeld = buttonDown(MouseLeft)
+  launchButtonHeld = gamepadDown(slot,GamepadA)
+
+proc launchMission(sortie: Mission, slot: int, byPad: bool) =
+  selected = sortie
+  start(sortie)
+  enterFlight(slot,byPad)
+
+# Return true on the frame that leaves the menu or restarts a sortie.
+proc navigate(slot: int): bool =
+  let menuPressed = gamepadPressed(slot,GamepadStart)
+  let acceptPad = gamepadPressed(slot,GamepadA)
+  let back = gamepadPressed(slot,GamepadB)
+  # Steam's desktop layout may also send Escape for the airbrake.
+  let escape = buttonPressed(KeyEscape) and not gamepadDown(slot,GamepadB) and not back
+  let click = buttonPressed(MouseLeft)
+  if not menuOpen:
+    if paused and menuPressed:
+      selected = 0
+      enterFlight(slot,true)
+      return true
+    if escape or (menuPressed and not ended()) or (back and ended()):
+      openMenu()
+    elif ended() and (click or buttonPressed(KeyEnter) or acceptPad or menuPressed):
+      launchMission(mission,slot,acceptPad or menuPressed)
+      return true
+    return false
+
+  if dtMilli > 0 and dtMilli <= 1000: menuTime = (menuTime+dtMilli)%Period
+  if (escape or back) and launched:
+    selected = 0
+    enterFlight(slot,back)
+    return true
+
+  let mouse = v(hudPointerX(),hudPointerY(),0)
+  let moved = pointerReady and (mouse.x != menuPointer.x or mouse.y != menuPointer.y)
+  menuPointer = mouse
+  pointerReady = true
+  let hit = hitRow(mouse)
+  let axis = gamepadAxis(slot,GamepadLStickY)
+  var up = buttonPressed(KeyUp) or buttonPressed(KeyW) or gamepadPressed(slot,GamepadUp)
+  var down = buttonPressed(KeyDown) or buttonPressed(KeyS) or gamepadPressed(slot,GamepadDown)
+  if axis > -280 and axis < 280: stickLatch = false
+  if not stickLatch and (axis < -550 or axis > 550):
+    up = axis < 0
+    down = axis > 0
+    stickLatch = true
+  if up or down:
+    var first = 1
+    if canContinue(): first = 0
+    if down:
+      if selected < NightDrift: selected = selected+1
+      else: selected = first
+    elif selected > first: selected = selected-1
+    else: selected = NightDrift
+  elif hit >= 0 and (click or (moved and not stickLatch)):
+    selected = hit
+
+  let byPad = menuPressed or acceptPad
+  let demo = buttonPressed(KeyT) and previewMission() != NightDrift
+  if byPad or buttonPressed(KeyEnter) or (click and hit >= 0) or demo:
+    if selected == 0:
+      enterFlight(slot,byPad)
+    else:
+      launchMission(previewMission(),slot,byPad)
+    if demo: assisted = true
+    return true
+  return false

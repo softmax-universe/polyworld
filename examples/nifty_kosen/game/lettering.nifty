@@ -1,3 +1,4 @@
+import host
 import pixie
 import vmath
 import bumpy
@@ -23,6 +24,30 @@ proc glyph(img: Image, id: 0 .. 35, a: Row, b: Row, c: Row, d: Row,
       if k%2 == 1: tile.fillRect(rect(4-x,y,1,1),rgba(255,255,255,255))
       k = k/2
   img.blit(tile,ivec2(id*6,0))
+
+const KosenText = staticText("KOSEN")
+const StrikeText = staticText("STRIKE")
+const ResumeText = staticText("CONTINUE")
+const SelectText = staticText("SELECT MISSION")
+const SunsetName = staticText("SUNSET RUN")
+const CloudName = staticText("CLOUD BREAK")
+const NightName = staticText("NIGHT DRIFT")
+const SunsetGoal = staticText("CLEAR THREE WAVES")
+const CloudGoal = staticText("INTERCEPT FOUR ACES")
+const NightGoal = staticText("FREE FLIGHT")
+const MoveHint = staticText("SELECT")
+const LaunchHint = staticText("START")
+const EnterHint = staticText("ENTER")
+const WaveText = staticText("WAVE")
+const MenuText = staticText("ESC MENU")
+const BackText = staticText("B MENU")
+
+# Bake whole captions below the individual glyphs for the display shader.
+proc caption(dst: Image, font: Image, line: 1 .. 16, text: int) =
+  for i in 0 ..< textLength(text):
+    let code = textByte(text,i)
+    if i < 36 and code >= 65 and code <= 90:
+      dst.blitRegion(font,rect((code-55)*6,0,6,8),ivec2(i*6,line*8))
 
 proc makeAtlas(): Texture =
   let img = newImage(216,8)
@@ -62,4 +87,22 @@ proc makeAtlas(): Texture =
   glyph(img,33,17,17,10,4,10,17,17)
   glyph(img,34,17,17,10,4,4,4,4)
   glyph(img,35,31,1,2,4,8,16,31)
-  return newTexture(img)
+  let atlas = newImage(216,136)
+  atlas.blit(img,ivec2(0,0))
+  caption(atlas,img,1,KosenText)
+  caption(atlas,img,2,StrikeText)
+  caption(atlas,img,3,ResumeText)
+  caption(atlas,img,4,SelectText)
+  caption(atlas,img,5,SunsetName)
+  caption(atlas,img,6,CloudName)
+  caption(atlas,img,7,NightName)
+  caption(atlas,img,8,SunsetGoal)
+  caption(atlas,img,9,CloudGoal)
+  caption(atlas,img,10,NightGoal)
+  caption(atlas,img,11,MoveHint)
+  caption(atlas,img,12,LaunchHint)
+  caption(atlas,img,13,EnterHint)
+  caption(atlas,img,14,WaveText)
+  caption(atlas,img,15,MenuText)
+  caption(atlas,img,16,BackText)
+  return newTexture(atlas)

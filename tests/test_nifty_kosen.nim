@@ -3,7 +3,7 @@ import vmath
 import paddy/common
 from windy/common import KeyA, KeyD, KeyW, KeyS, KeyLeftShift, KeyZ, KeySpace,
   KeyX, KeyP, KeyT, KeyC, KeyG, KeyH, Key1, Key2, Key3, MouseLeft, MouseRight,
-  MouseMiddle, KeyQ, KeyE, KeyF, KeyM, KeyF6, KeyEscape, KeyLeft, KeyRight, KeyUp, KeyDown
+  MouseMiddle, KeyQ, KeyE, KeyF, KeyM, KeyF6, KeyEscape, KeyLeft, KeyRight, KeyUp, KeyDown, KeyEnter
 import polyworld/[niftyvm, niftypack, niftymaterials]
 from polyworld/niftygraph import StartCapture
 when defined(windows):
@@ -23,11 +23,18 @@ proc field(vm: NiftyVm, name: string, sky = false): MaterialValue =
 proc stats(vm: NiftyVm): array[4, float32] = vm.field("stats").numbers
 proc weapons(vm: NiftyVm): array[4, float32] = vm.field("weapon").numbers
 proc kills(vm: NiftyVm): int = vm.field("battle").numbers[1].int
+proc menuRow(vm: NiftyVm): int = vm.field("menuState").numbers[0].int
+proc mission(vm: NiftyVm): int = vm.field("mission").integer.int
+
+proc beginFlight(vm: NiftyVm) =
+  vm.step(FrameInput(dtMilli: 16, pressed: {KeyEnter}))
+  doAssert vm.field("menuState").numbers[0] == -1
 
 proc checkFlight(interpreted: bool) =
   let vm = initNiftyVm(Game, interpreted = interpreted)
   defer: vm.close()
   vm.graphics.viewport = ivec2(1280,720)
+  vm.beginFlight()
   vm.step(FrameInput(dtMilli: 20))
   let
     lib = vm.bundle.shaders.materials
@@ -74,6 +81,7 @@ proc stickVm(interpreted: bool): NiftyVm =
   result.graphics.viewport = ivec2(1280,720)
   result.graph.pointerX = 640
   result.graph.pointerY = 287
+  result.beginFlight()
   result.step(FrameInput(dtMilli: 10))
 
 proc checkMouse(interpreted: bool) =
@@ -349,7 +357,10 @@ proc checkController(interpreted: bool) =
   doAssert vm.stats == before
   pad.pressed = mask(GamepadStart)
   tick(200)
-  doAssert vm.field("status").integer == 0 and vm.stats[0] > before[0]
+  doAssert vm.field("status").integer == 0 and vm.stats == before
+  pad.pressed = 0
+  tick(200)
+  doAssert vm.stats[0] > before[0]
 
 proc checkEscape(interpreted: bool) =
   let vm = stickVm(interpreted)
@@ -463,6 +474,7 @@ proc checkPadCombat(interpreted: bool) =
 proc checkWeapons(interpreted: bool) =
   let vm = initNiftyVm(Game, interpreted = interpreted)
   defer: vm.close()
+  vm.beginFlight()
   # A short tap can begin and end between two 10 ms physics steps.
   vm.step(FrameInput(dtMilli: 4, pressed: {MouseRight}))
   doAssert vm.weapons[0] == 4
@@ -488,6 +500,7 @@ proc checkMission(interpreted, demo, mouseRetry: bool) =
   let vm = initNiftyVm(Game, interpreted = interpreted)
   defer: vm.close()
   vm.graphics.viewport = ivec2(1280,720)
+  vm.beginFlight()
   var stages: set[1..3]
   for i in 0..<500:
     var input = FrameInput(dtMilli: 100)
@@ -511,6 +524,10 @@ proc checkMission(interpreted, demo, mouseRetry: bool) =
                      gamepads: @[Gamepad(id: 1, buttons: mask(GamepadA))]))
   doAssert vm.field("status").integer == resultScreen
   doAssert vm.scene.camera == final
+  vm.step(FrameInput(dtMilli: 10, pressed: {KeyEscape}))
+  doAssert vm.menuRow == 1 and vm.field("menuState").numbers[1] == 0
+  vm.step(FrameInput(dtMilli: 10, pressed: {KeyEscape}))
+  doAssert vm.menuRow == -1 and vm.field("status").integer == resultScreen
   vm.step(FrameInput(dtMilli: 20, gamepads: @[Gamepad(id: 1)]))
   let meshes = vm.bundle.shaders.materials.geometries.len
   if mouseRetry:
@@ -536,7 +553,109 @@ proc checkMission(interpreted, demo, mouseRetry: bool) =
     vm.step(FrameInput(dtMilli: 10, pressed: {MouseLeft}, down: {MouseLeft}))
     doAssert vm.graph.captureRequest == StartCapture and vm.weapons[2] > 0
 
+proc checkMenu(interpreted: bool) =
+  let vm = initNiftyVm(Game, interpreted = interpreted)
+  defer: vm.close()
+  vm.graphics.viewport = ivec2(1280,720)
+  vm.step(FrameInput(dtMilli: 10))
+  doAssert vm.menuRow == 1 and vm.field("menuState").numbers[1] == 0
+  let library = vm.bundle.shaders.materials
+  let count = library.geometries.len
+  let initial = vm.scene.camera
+  for i in 0..<10:
+    vm.step(FrameInput(dtMilli: 900, down: {KeySpace, KeyX}))
+  doAssert vm.menuRow == 1 and vm.field("clock").numbers[0] == 0
+  doAssert vm.stats[2] == 10 and vm.weapons[0] == 4 and vm.weapons[2] == 0
+  # A click in the scenery does nothing. Hover previews the chosen sky.
+  vm.graph.pointerX = 1100
+  vm.graph.pointerY = 460
+  vm.step(FrameInput(dtMilli: 20, pressed: {MouseLeft}))
+  doAssert vm.menuRow == 1
+  vm.graph.pointerX = 270
+  vm.step(FrameInput(dtMilli: 20))
+  doAssert vm.menuRow == 2 and vm.field("palette", true).integer == 1
+  vm.step(FrameInput(dtMilli: 20, pressed: {MouseLeft}, down: {MouseLeft}))
+  doAssert vm.menuRow == -1 and vm.mission == 2 and vm.stats[1] == 324
+  doAssert vm.graph.captureRequest != StartCapture and vm.scene.camera != initial
+  vm.step(FrameInput(dtMilli: 70, down: {MouseLeft}))
+  doAssert vm.weapons[2] == 0 and vm.field("gun") == vm.field("bore")
+  vm.step(FrameInput(dtMilli: 310, down: {KeyW, KeyX}))
+  doAssert vm.weapons[0] == 3
+  let stats = vm.stats
+  let ammo = vm.weapons
+  let battle = vm.field("battle")
+  let camera = vm.scene.camera
+  let clock = vm.field("clock")
+  let target = vm.field("hostile2")
+  vm.step(FrameInput(dtMilli: 300, pressed: {KeyEscape}, captured: true))
+  doAssert vm.menuRow == 0 and vm.field("menuState").numbers[1] == 1
+  vm.step(FrameInput(dtMilli: 300, pressed: {KeyUp}))
+  doAssert vm.menuRow == 3 and vm.field("palette", true).integer == 2
+  vm.step(FrameInput(dtMilli: 300, pressed: {KeyEscape}))
+  doAssert vm.menuRow == -1 and vm.mission == 2
+  doAssert vm.stats == stats and vm.weapons == ammo and vm.field("battle") == battle
+  doAssert vm.field("clock") == clock and vm.field("hostile2") == target
+  doAssert vm.scene.camera == camera and vm.field("palette", true).integer == 1
+  # Continue previews the current lighting, even after a manual palette change.
+  vm.step(FrameInput(dtMilli: 20, pressed: {Key1}))
+  vm.step(FrameInput(dtMilli: 20, pressed: {KeyEscape}))
+  doAssert vm.menuRow == 0 and vm.field("palette", true).integer == 0
+  vm.step(FrameInput(dtMilli: 20, gamepads: @[Gamepad(id: 0, pressed: mask(GamepadB))]))
+  doAssert vm.menuRow == -1 and vm.field("palette", true).integer == 0
+  var pad = Gamepad(id: 0, pressed: mask(GamepadStart))
+  template sendPad() = vm.step(FrameInput(dtMilli: 20, gamepads: @[pad]))
+  vm.step(FrameInput(dtMilli: 20, pressed: {KeyP}))
+  sendPad()
+  doAssert vm.menuRow == -1 and vm.field("status").integer == 0
+  # A fresh selection replaces the flight. Stick navigation is edge-triggered.
+  sendPad()
+  doAssert vm.menuRow == 0
+  pad.pressed = 0
+  sendPad()
+  const down = when defined(windows) or defined(macosx): -1'f else: 1'f
+  pad.axes[GamepadLStickY.ord] = down
+  for i in 0..<5: sendPad()
+  doAssert vm.menuRow == 1
+  pad.axes[GamepadLStickY.ord] = 0
+  pad.pressed = mask(GamepadDown)
+  sendPad()
+  doAssert vm.menuRow == 2
+  sendPad()
+  doAssert vm.menuRow == 3
+  pad.pressed = mask(GamepadA)
+  pad.buttons = pad.pressed
+  sendPad()
+  pad.pressed = 0
+  sendPad()
+  doAssert vm.mission == 3 and vm.menuRow == -1 and vm.field("boost").integer == 0
+  doAssert vm.field("inputMode").integer == 1
+  for i in 0..<40:
+    vm.step(FrameInput(dtMilli: 800, pressed: {KeyT}))
+    doAssert vm.field("status").integer == 0 and vm.stats[2] == 10
+    doAssert vm.kills == 0 and vm.field("demo").integer == 0
+    for enemy in 0..<4: doAssert vm.field("hostile" & $enemy).numbers[3] == 0
+  # The narrow layout uses the same hit regions as the scaled shader.
+  vm.graphics.viewport = ivec2(640,800)
+  vm.step(FrameInput(dtMilli: 30, pressed: {KeyEscape}))
+  vm.graph.pointerX = 160
+  vm.graph.pointerY = 340
+  vm.step(FrameInput(dtMilli: 20, pressed: {MouseLeft}))
+  doAssert vm.menuRow == -1 and vm.mission == 3
+  vm.step(FrameInput(dtMilli: 30, pressed: {KeyEscape}))
+  vm.graph.pointerY = 470
+  vm.step(FrameInput(dtMilli: 20, pressed: {MouseLeft}))
+  doAssert vm.menuRow == -1 and vm.mission == 2
+  vm.step(FrameInput(dtMilli: 100, pressed: {KeyT}))
+  for i in 0..<500:
+    vm.step(FrameInput(dtMilli: 100))
+    if vm.field("status").integer != 0: break
+  doAssert vm.field("status").integer == 3 and vm.kills == 4, $(vm.stats,vm.kills)
+  vm.step(FrameInput(dtMilli: 20, pressed: {KeyEnter}))
+  doAssert vm.mission == 2 and vm.stats[1] == 324 and vm.kills == 0
+  doAssert vm.bundle.shaders.materials == library and library.geometries.len == count
+
 for interpreted in [false, true]:
+  checkMenu(interpreted)
   checkFlight(interpreted)
   checkMouse(interpreted)
   checkLoop(interpreted)
@@ -552,4 +671,4 @@ for interpreted in [false, true]:
   for mouseRetry in [false, true]:
     checkMission(interpreted, false, mouseRetry)
     checkMission(interpreted, true, mouseRetry)
-echo "Kosen Strike mouse and controller flight, loops, rolls, weapons and three waves passed"
+echo "Kosen Strike menus, mission types, flight controls, tricks, weapons and retries passed"

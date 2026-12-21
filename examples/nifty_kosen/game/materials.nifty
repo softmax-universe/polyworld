@@ -125,6 +125,8 @@ shader enamel:
     let rim = pow(1.0-max(0.0,dot(-d,n)),3.0)
     let light = 0.46+0.27*step(0.0,lit)+0.24*step(0.49,lit)+0.1*n.y
     let f = int(tag+0.5)
+    # Clear the canopy when passing through the cloud columns.
+    if f == 16 and length(ray) < 120.0: discardFragment()
     let dark = vec3(0.044,0.031,0.115)
     let red = vec3(1.04,0.085,0.105)
     let gold = vec3(1.17,0.57,0.063)
@@ -316,8 +318,12 @@ shader display:
         return (if t.y > 0.0 and abs(t.x)+t.y < 4.5: hot else: dim)
     return base
 
+  func caption(font: Sampler2D, p: Vec2, line: float32): bool =
+    if p.y < 0.0 or p.y >= 7.0 or p.x < 0.0 or p.x >= 216.0: return false
+    return texelFetch(font,ivec2(p.x,line*8.0+p.y),0).a > 0.5
+
   func readouts(src: Vec3, font: Sampler2D, pixel: Vec2, canvas: Vec2,
-                stats: Vec4, weapon: Vec4, battle: Vec4, demo: bool, boost: bool): Vec3 =
+                stats: Vec4, weapon: Vec4, battle: Vec4, demo: bool, boost: bool, mission: int): Vec3 =
     let dark = vec3(0.042,0.031,0.132)
     let white = vec3(0.99,0.99,1.0)
     let coral = vec3(1.0,0.17,0.18)
@@ -342,10 +348,14 @@ shader display:
       if label(font,title-vec2(35,0),vec4(28,29,27,18)) or label(font,title-vec2(59,0),vec4(20,14,-1,-1)): col = gold
       if slash > 102.0 and mod(slash,3.0) < 2.0: col = coral
     let wave = p-vec2(18,36)
-    if label(font,wave-vec2(0,1),vec4(32,10,31,14)) or digits(font,wave-vec2(29,1),battle.x,2.0): col = dark
-    if label(font,wave,vec4(32,10,31,14)) or digits(font,wave-vec2(29,0),battle.x,2.0): col = white
-    if wave.x >= 49.0 and wave.x < 89.0 and abs(wave.y-3.0)+abs(mod(wave.x-49.0,10.0)-4.0) <= 4.0:
-      col = (if floor((wave.x-49.0)/10.0) < battle.x*4.0-battle.y: coral else: dark)
+    if mission == 3:
+      if caption(font,wave-vec2(0,1),10.0): col = dark
+      if caption(font,wave,10.0): col = white
+    else:
+      if caption(font,wave-vec2(0,1),14.0) or digits(font,wave-vec2(29,1),battle.x,2.0): col = dark
+      if caption(font,wave,14.0) or digits(font,wave-vec2(29,0),battle.x,2.0): col = white
+      if wave.x >= 49.0 and wave.x < 89.0 and abs(wave.y-3.0)+abs(mod(wave.x-49.0,10.0)-4.0) <= 4.0:
+        col = (if floor((wave.x-49.0)/10.0) < battle.x*4.0-battle.y: coral else: dark)
     # Score and optional demo annunciator.
     let score = p-vec2(w-89.0,15.0)
     let numeral = vec2(score.x+floor(score.y*0.25),score.y)*0.5
@@ -397,6 +407,98 @@ shader display:
           if rail < weapon.x or (rail == weapon.x and r.y > 15.0-weapon.y*15.0): col = gold
     return col
 
+  # Two passes give the slanted, double-width letters a hard extruded edge.
+  func logotype(src: Vec3, font: Sampler2D, at: Vec2): Vec3 =
+    let navy = vec3(0.052,0.026,0.166)
+    var col = src
+    for i in 0 ..< 2:
+      let line = float32(i)
+      let y = at.y-42.0*line
+      let x = at.x-24.0+12.0*line+floor(y*0.31)
+      let p = vec2(x,y)
+      let s = vec2(6,5)
+      if y >= -3.0 and y < 43.0:
+        if caption(font,(p-vec2(2,6))/s,1.0+line) or caption(font,(p-vec2(-1,6))/s,1.0+line) or
+           caption(font,(p-vec2(4,2))/s,1.0+line) or caption(font,(p-vec2(-2,2))/s,1.0+line): col = navy
+        if caption(font,(p-vec2(1,3))/s,1.0+line) or caption(font,(p-vec2(3,3))/s,1.0+line):
+          col = (if i == 0: vec3(0.23,0.31,0.62) else: vec3(0.85,0.064,0.119))
+        if caption(font,p/s,1.0+line) or caption(font,(p-vec2(2,0))/s,1.0+line):
+          if i == 0: col = (if y < 19.0: vec3(1.0) else: vec3(0.759,0.931,1.0))
+          else: col = (if y < 18.0: vec3(1.0,0.893,0.309) else: vec3(1.0,0.559,0.077))
+    # Macron and the Kite's wing crest over a banded sun.
+    let bar = at.x+floor(at.y*0.31)
+    if bar >= 63.0 and bar < 90.0 and at.y >= -8.0 and at.y < -3.0: col = vec3(1.0)
+    let sun = at-vec2(222,17)
+    if length(sun) < 18.0 and (sun.y < 4.0 or mod(sun.y,5.0) > 0.0):
+      col = mix(vec3(1.0,0.5,0.11),vec3(1.0,0.029,0.2),(sun.y+18.0)/36.0)
+    let wing = vec2(abs(sun.x+floor(sun.y*0.34)),sun.y)
+    if wing.x < 15.0 and wing.y < 9.0-wing.x and wing.y > -9.0+0.35*wing.x and (wing.x >= 2.0 or wing.y >= 0.0):
+      col = vec3(1.0,0.965,0.897)
+    return col
+
+  func flightMenu(src: Vec3, font: Sampler2D, pixel: Vec2, canvas: Vec2, state: Vec4,
+                  hasPad: bool, wave: float32, mission: int): Vec3 =
+    let p = floor((pixel-vec2(canvas.x*0.06,180.0))/min(1.0,canvas.x/520.0)+vec2(0,180))
+    let ink = vec3(0.048,0.038,0.149)
+    let mint = vec3(0.364,0.968,0.971)
+    let red = vec3(1.0,0.129,0.197)
+    let pale = vec3(0.981,0.992,1.0)
+    let gold = vec3(1.0,0.827,0.198)
+    var col = mix(src,ink,(1.0-smoothstep(85.0,312.0,p.x))*0.52)
+    let resume = state.y > 0.5
+    if p.x < 250.0 and p.y < 139.0:
+      col = logotype(col,font,p-vec2(0,(if resume: 23.0 else: 38.0)))
+    if p.x > -32.0 and p.x < 236.0:
+      let heading = p-vec2(1,157)
+      if heading.y >= 2.0 and heading.y < 4.0 and heading.x >= 90.0 and heading.x < 214.0:
+        col = mix(col,pale,0.66)
+      if caption(font,heading-vec2(0,1),4.0): col = ink
+      if caption(font,heading,4.0): col = pale
+      for i in 0 ..< 4:
+        let row = float32(i)
+        let isBack = i == 0
+        let h = (if isBack: 29.0 else: 41.0)
+        let y = p.y-(if isBack: 117.0 else: 172.0+(row-1.0)*47.0)
+        let x = p.x+floor(y*0.25)
+        let hot = row == state.x
+        let dy = abs(y-floor(h*0.5))
+        if (not isBack or resume) and y >= 0.0 and y < h+3.0:
+          if x >= 0.0 and x < 216.0:
+            col = mix(col,ink,0.61)
+            if y < h:
+              col = (if hot: gold else: mix(col,ink,0.77))
+              if hot and y == 0.0: col = vec3(1.0,0.98,0.76)
+              if hot and y >= h-3.0: col = vec3(1.0,0.492,0.067)
+              if x < 4.0: col = (if hot: red else: vec3(0.346,0.336,0.64))
+              if x > 199.0 and mod(x,5.0) < 2.0: col = mix(col,ink,0.18)
+              let mainInk = (if hot: ink else: pale)
+              let detail = (if hot: ink else: mint)
+              if abs(x+dy-195.0) < 2.0 and dy < 7.0: col = mainInk
+              if isBack:
+                if x > 14.0 and x < 27.0-dy*1.5: col = mainInk
+                if caption(font,vec2(x-37.0,y-7.0)*0.5,3.0): col = mainInk
+                if mission != 3:
+                  if caption(font,vec2(x-140.0,y-11.0),14.0) or digits(font,vec2(x-169.0,y-11.0),wave,2.0): col = detail
+              else:
+                if x < 35.0 and x >= 4.0: col = mix(col,ink,(if hot: 0.16 else: 0.63))
+                if digits(font,vec2(x-10.0,y-15.0)/1.5,row,2.0): col = detail
+                if caption(font,vec2(x-44.0,y-6.0)*0.5,row+4.0): col = mainInk
+                if caption(font,vec2(x-44.0,y-26.0),row+7.0): col = detail
+          if hot and x < -5.0 and x > -17.0+floor(sin(state.z*5.0)*2.0) and dy*1.4 < -x-4.0: col = gold
+      let hint = p-vec2(0,326)
+      if hint.y >= 0.0 and hint.y < 7.0:
+        if abs(hint.x-4.0) <= hint.y*0.69 or abs(hint.x-16.0) <= (6.0-hint.y)*0.69: col = gold
+      if caption(font,hint-vec2(26,0),11.0): col = pale
+      let key = hint-vec2(80,0)
+      if hasPad:
+        if length(key-vec2(2,3)) < 6.5: col = mint
+        if label(font,key,vec4(10,-1,-1,-1)): col = ink
+      else:
+        if key.x >= -4.0 and key.x < 33.0 and key.y >= -3.0 and key.y < 10.0: col = gold
+        if caption(font,key,13.0): col = ink
+      if caption(font,key-vec2((if hasPad: 16.0 else: 39.0),0),(if state.x == 0.0: 3.0 else: 12.0)): col = pale
+    return col
+
   proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], atlas: Uniform[Sampler2D],
                 viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
                 stats: Uniform[Vec4], battle: Uniform[Vec4], weapon: Uniform[Vec4],
@@ -405,7 +507,8 @@ shader display:
                 gun: Uniform[Vec3], bore: Uniform[Vec3],
                 engineL: Uniform[Vec3], engineR: Uniform[Vec3], muzzle: Uniform[Vec3],
                 status: Uniform[int], demo: Uniform[bool], hud: Uniform[bool], hasPad: Uniform[bool],
-                inputMode: Uniform[int], boost: Uniform[bool], clock: Uniform[float32], color: var Vec4) =
+                inputMode: Uniform[int], boost: Uniform[bool], clock: Uniform[float32],
+                menuState: Uniform[Vec4], mission: Uniform[int], color: var Vec4) =
     let size = vec2(textureSize(sceneColor,0))
     var col = texelFetch(sceneColor,ivec2(st*size),0).rgb
     var glow = vec3(0.0)
@@ -424,8 +527,9 @@ shader display:
     let dark = vec3(0.04,0.019,0.14)
     let white = vec3(0.974,1.0,1.0)
     let amber = vec3(1.0,0.81,0.19)
-    col = col+vec3(1.0,0.03,0.04)*dot(v,v)*battle.w*2.0
-    if boost:
+    let browsing = menuState.x >= 0.0
+    if not browsing: col = col+vec3(1.0,0.03,0.04)*dot(v,v)*battle.w*2.0
+    if boost and not browsing:
       let a = atan2(v.y,v.x+0.0001)
       let lines = sin(floor(a*180.0)*284.3+floor(clock*18.0))
       if lines > 0.948: col = col+smoothstep(0.31,0.78,length(v))*vec3(0.38,0.77,1.0)
@@ -433,7 +537,7 @@ shader display:
     let aspect = canvas.x/360.0
     let plume = glare(st,vp,engineL,aspect,blue)+glare(st,vp,engineR,aspect,blue)
     col = col+plume*(if boost: 1.39 else: 0.86)
-    if weapon.z > 0.0:
+    if weapon.z > 0.0 and not browsing:
       col = col+glare(st,vp,muzzle,aspect,vec3(1.72,0.77,0.106))*weapon.z*weapon.z
     if hud:
       col = marker(atlas,col,pixel,canvas,hostile0,vp,center)
@@ -469,7 +573,7 @@ shader display:
         col = mix(col,dark,0.87)
       if (r > 12.0 and r < 22.0 and crosshair < 0.72) or (ring < 0.75 and crosshair < 7.0): col = white
       if r < 1.35: col = ink
-      col = readouts(col,atlas,pixel,canvas,stats,weapon,battle,demo,boost)
+      col = readouts(col,atlas,pixel,canvas,stats,weapon,battle,demo,boost,mission)
       # Identify the active steering device beside the wave counter.
       if inputMode != 0 and not demo:
         let pad = floor(pixel)-vec2(18,50)
@@ -478,10 +582,17 @@ shader display:
           if inputMode == 1 and label(atlas,pad,vec4(25,10,13,-1)): col = cyan
           if inputMode == 2 and (label(atlas,pad,vec4(22,24,30,28)) or label(atlas,pad-vec2(24,0),vec4(14,-1,-1,-1))): col = white
           if inputMode == 3 and (label(atlas,pad,vec4(23,24,-1,25)) or label(atlas,pad-vec2(24,0),vec4(10,13,-1,-1))): col = amber
-    if status != 0 or (hud and battle.z > 0.0):
+    if browsing:
+      col = flightMenu(col,atlas,pixel,canvas,menuState,hasPad,battle.x,mission)
+    elif status != 0 or (hud and battle.z > 0.0):
       let p = pixel-canvas*0.5
       let q = vec2(p.x+floor(p.y*0.31),p.y)
       if status != 0: col = mix(col,dark,0.43)
+      if status > 0 and p.y >= 24.0 and p.y < 39.0 and abs(q.x-9.0) < 33.0:
+        col = mix(col,dark,0.89)
+        if hasPad and status > 1:
+          if caption(atlas,floor(p)+vec2(18,-28),16.0): col = white
+        elif caption(atlas,floor(p)+vec2(24,-28),15.0): col = white
       if abs(q.x) < 88.0 and abs(q.y) < 21.0:
         col = mix(col,dark,0.92)
         if abs(q.y) > 19.0: col = amber
@@ -506,8 +617,8 @@ shader display:
             col = amber
             if label(atlas,retry,vec4(12,21,18,12)) or label(atlas,retry-vec2(24,0),vec4(20,-1,29,24)) or
                label(atlas,retry-vec2(48,0),vec4(-1,27,14,29)) or label(atlas,retry-vec2(72,0),vec4(27,34,-1,-1)): col = dark
-          if label(atlas,retry-vec2(95,0),vec4(15,5,-1,-1)): col = white
-          let button = floor(p)-vec2(58,6)
+          if caption(atlas,retry-vec2(93,0),13.0): col = white
+          let button = floor(p)-vec2(68,6)
           if length(button-vec2(2,3)) < 6.4:
             col = (if hasPad: vec3(0.27,1.0,0.68) else: white)
             if label(atlas,button,vec4(10,-1,-1,-1)): col = dark

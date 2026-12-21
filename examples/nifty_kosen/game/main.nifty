@@ -1,6 +1,7 @@
 import models
 import lettering
 import flight
+import menu
 import polyworld_scene
 import polyworld_materials
 import vmath
@@ -86,15 +87,24 @@ proc atmosphere() =
   for i in 0 ..< Banks:
     let n = newMesh(cloud,paint)
     scene.root.add(n)
-    let scale = 440+(i*123+420)%1280
-    n.scale = Vec3(scale,scale*3/4,scale)
     clouds[i] = n
 
 proc landscape() =
-  sky.uniforms.palette = palette
-  paint.uniforms.palette = palette
-  sky.uniforms.drift = vec2(float64(drift.x)*0.001,float64(drift.z)*0.001)
-  sky.uniforms.clock = float64(ticks)*0.001
+  var weather = mission
+  var theme = palette
+  var offset = drift
+  var time = ticks
+  var wind = ticks*2
+  if menuOpen:
+    weather = previewMission()
+    if selected != 0: theme = weather-1
+    time = menuTime
+    offset = v(-sine(time/7)*55,0,0)
+    wind = sine(time/4)*27
+  sky.uniforms.palette = theme
+  paint.uniforms.palette = theme
+  sky.uniforms.drift = vec2(float64(offset.x)*0.001,float64(offset.z)*0.001)
+  sky.uniforms.clock = float64(time)*0.001
   for i in 0 ..< Isles:
     var x = (i*1177313+i*i*3231)%Period-1800000
     var z = (i*498341+i*i*938)%Period-1800000
@@ -110,7 +120,7 @@ proc landscape() =
     if i == 3:
       x = 227000
       z = -704000
-    peaks[i].position = Vec3(wrapped(bound(x-drift.x)),0,wrapped(bound(z-drift.z)))
+    peaks[i].position = Vec3(wrapped(bound(x-offset.x)),0,wrapped(bound(z-offset.z)))
   for i in 0 ..< Banks:
     var x = (i*493897+i*i*2363)%Period-1800000
     var z = (i*896931+i*i*439)%Period-1800000
@@ -128,7 +138,25 @@ proc landscape() =
       x = 466000
       z = -631000
       h = 174000
-    clouds[i].position = Vec3(wrapped(bound(x-drift.x+ticks*2)),h,wrapped(bound(z-drift.z)))
+    let scale = 440+(i*123+420)%1280
+    var shape = Vec3(scale,scale*3/4,scale)
+    if weather == CloudBreak:
+      # Climb between tall white columns, leaving a lane for the intercept.
+      h = 217000+(i*35641)%286000
+      shape = Vec3(scale,scale*2,scale)
+      if x > -440000 and x < 440000 and z > -990000 and z < 460000:
+        x = x+825000
+      if i < 4:
+        x = (i%2*2-1)*(312000+i*37000)
+        z = -506000-(i/2)*381000
+        h = 165000+i*31000
+        shape = Vec3(1310,5120,1500)
+    elif weather == NightDrift:
+      # Thin moonlit streamers sit above the water, below the stars.
+      h = 182000+(i*35641)%144000
+      shape = Vec3(scale*2,scale/4,scale/2)
+    clouds[i].scale = shape
+    clouds[i].position = Vec3(wrapped(bound(x-offset.x+wind)),h,wrapped(bound(z-offset.z)))
 
 proc ribbon(): BufferGeometry =
   let mesh = newBufferGeometry(30,84)
@@ -263,7 +291,54 @@ proc setup() =
   let enemy = modelMesh(Wasp)
   for i in 0 ..< Rivals: enemies[i] = plane(enemy)
   setupEffects(screen)
-  start()
+  start(SunsetRun)
+  openMenu()
+
+# Use the actual flight model and exhaust materials on the title screen.
+# This pose is separate from the suspended simulation, including its trails.
+proc showcase() =
+  let size = viewportSize()
+  let t = menuTime
+  var jet: Fighter
+  jet.hp = 10
+  var distance = 21600
+  if size.x > 0 and size.y > 0 and size.x < size.y*16/9:
+    distance = bound(21600*size.y*16/(size.x*9))
+    if distance > 96000: distance = 96000
+  jet.p = v(9100,119000-distance/14+sine(t/2)*620/1000,-distance)
+  jet.yaw = wrap(-1090+sine(t/4)*105/1000)
+  jet.pitch = wrap(135+sine(t/3)*41/1000)
+  jet.bank = wrap(574+cosine(t/3)*120/1000)
+  pose(hero,jet)
+  if selected != 0: hero.coat.uniforms.palette = previewMission()-1
+  hero.coat.uniforms.power = 0.63
+  boom.position = Vec3(0,119000,0)
+  boom.rotation = Vec3(0,0,0)
+  mount.rotation = Vec3(0,0,0)
+  camera.position = Vec3(0,0,0)
+  camera.rotation = Vec3(-95,0,0)
+  for i in 0 ..< Rivals:
+    enemies[i].pivot.visible = false
+    effects[i].flame.visible = false
+    for j in 0 ..< 8: effects[i].chips[j].visible = false
+  for i in 0 ..< Arsenal: projectiles3d[i].visible = false
+  for i in 0 ..< Traces:
+    trails[i].strip.visible = i < 4
+    if i < 4:
+      let side = i%2*2-1
+      var x = side*1960
+      var y = 20
+      if i >= 2:
+        x = side*8360
+        y = -360
+      let mat = trails[i].mat
+      mat.uniforms.head = metres(socket(jet,x,y,5360))
+      mat.uniforms.a = metres(socket(jet,x,y,11500))
+      mat.uniforms.b = metres(socket(jet,x,y-1450,23600))
+      mat.uniforms.c = metres(socket(jet,x,y-6400,44800))
+      mat.uniforms.phase = float64(t)*0.044
+  finish.uniforms.engineL = metres(socket(jet,-1960,20,5360))
+  finish.uniforms.engineR = metres(socket(jet,1960,20,5360))
 
 proc follow() =
   var pan = 0
@@ -315,49 +390,54 @@ proc instruments() =
   if paused: state = 1
   if player.hp == 0: state = 2
   if victory: state = 3
+  if menuOpen: state = 1
   finish.uniforms.status = state
   finish.uniforms.demo = assisted
-  finish.uniforms.hud = not hidden and not cinematic
+  finish.uniforms.hud = not hidden and not cinematic and not menuOpen
   finish.uniforms.boost = boost
   finish.uniforms.clock = float64(ticks)*0.001
+  finish.uniforms.mission = mission
+  var row = -1
+  var resume = 0
+  if menuOpen:
+    row = selected
+    if canContinue(): resume = 1
+  finish.uniforms.menuState = vec4(float64(row),float64(resume),float64(menuTime)*0.001,0.0)
 
 thread main() =
   if setupFrame:
     setup()
   else:
     let slot = firstGamepad()
-    let menuPressed = gamepadPressed(slot,GamepadStart)
-    # Steam's desktop layout may send Escape for the B button (airbrake).
-    let escape = buttonPressed(KeyEscape) and not gamepadDown(slot,GamepadB) and not gamepadPressed(slot,GamepadB)
-    let pauseToggle = buttonPressed(KeyP) or menuPressed or escape
-    # A and left click also control boost and fire. Require a fresh press.
-    let padRetry = gamepadPressed(slot,GamepadA) or menuPressed
-    let retry = ended() and (buttonPressed(MouseLeft) or padRetry)
-    if retry:
-      start()
-      padSteering = padRetry
-      retryClickHeld = buttonDown(MouseLeft)
-      palette = 0
-      cinematic = false
-      hidden = false
-    elif pauseToggle and not ended(): paused = not paused
-    if buttonPressed(KeyT): assisted = not assisted
-    if buttonPressed(KeyH): hidden = not hidden
-    if buttonPressed(KeyC): cinematic = not cinematic
-    if buttonPressed(KeyG): resolution = (resolution+1)%3
-    readStick(slot,pauseToggle or retry)
-    let previous = stage
-    if not retry and not paused and dtMilli >= 0 and dtMilli <= 1000: advance(dtMilli,slot)
-    if stage != previous and stage > 0: palette = stage-1
-    if buttonPressed(Key1): palette = 0
-    if buttonPressed(Key2): palette = 1
-    if buttonPressed(Key3): palette = 2
+    let leaving = navigate(slot)
+    if not menuOpen:
+      let pauseToggle = buttonPressed(KeyP)
+      if leaving:
+        if selected != 0:
+          palette = mission-1
+          cinematic = false
+          hidden = false
+      else:
+        if pauseToggle and not ended(): paused = not paused
+        if buttonPressed(KeyT) and mission != NightDrift: assisted = not assisted
+        if buttonPressed(KeyH): hidden = not hidden
+        if buttonPressed(KeyC): cinematic = not cinematic
+        if buttonPressed(KeyG): resolution = (resolution+1)%3
+      readStick(slot,pauseToggle or leaving)
+      let previous = stage
+      if not leaving and not paused and dtMilli >= 0 and dtMilli <= 1000: advance(dtMilli,slot)
+      if stage != previous and stage > 0: palette = stage-1
+      if buttonPressed(Key1): palette = 0
+      if buttonPressed(Key2): palette = 1
+      if buttonPressed(Key3): palette = 2
     landscape()
-    pose(hero,player)
-    for i in 0 ..< Rivals: pose(enemies[i],squad[i])
-    follow()
-    drawEffects()
     instruments()
+    if menuOpen: showcase()
+    else:
+      pose(hero,player)
+      for i in 0 ..< Rivals: pose(enemies[i],squad[i])
+      follow()
+      drawEffects()
     finish.uniforms.hasPad = gamepadConnected(slot)
     var source = 0
     if gamepadConnected(slot):

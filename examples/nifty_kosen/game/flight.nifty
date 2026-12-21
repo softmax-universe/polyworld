@@ -13,6 +13,10 @@ const Bolts = 12
 const Salvo = Rounds+Rockets
 const Arsenal = Salvo+Bolts
 const Stages = 3
+const SunsetRun = 1
+const CloudBreak = 2
+const NightDrift = 3
+type Mission = SunsetRun .. NightDrift
 const Reload = 3400
 const Period = 3600000
 type Scalar = -12000000 .. 12000000
@@ -53,6 +57,7 @@ object Blast =
   age: Timer
 
 var player: Fighter
+var mission: Mission
 var squad: array[Rivals,Fighter]
 var ammo: array[Arsenal,Shot]
 var bursts: array[Rivals,Blast]
@@ -96,6 +101,7 @@ var victory: bool
 var paused: bool
 var gunTap: bool
 var retryClickHeld: bool
+var launchButtonHeld: bool
 var railTap: bool
 var barrel: 0 .. Rounds-1
 var tube: 0 .. Rockets-1
@@ -197,7 +203,11 @@ proc ended(): bool =
 
 proc spawn(i: 0 .. Rivals-1, fresh: bool) =
   var f: Fighter
+  if mission == NightDrift:
+    squad[i] = f
+    return
   f.hp = 3+stage
+  if mission == CloudBreak: f.hp = 6
   if not fresh: f.hp = squad[i].hp
   var side = (i*2-3)*28300
   if i == 1: side = 0
@@ -207,6 +217,9 @@ proc spawn(i: 0 .. Rivals-1, fresh: bool) =
   if stage == 3:
     reach = 169000+i*58300
     side = side*2
+  if mission == CloudBreak:
+    reach = 262000+i*38000
+    side = side*2
   let dir = forward(player.yaw,0)
   let right = forward(wrap(player.yaw+1571),0)
   f.p = add(scaled(dir,reach),scaled(right,side))
@@ -215,7 +228,7 @@ proc spawn(i: 0 .. Rivals-1, fresh: bool) =
   f.bank = wrap((i*2-3)*134)
   f.timer = 3450+i*720
   f.fire = 1500+i*810
-  if stage >= 2 and i%2 == 0:
+  if (stage >= 2 or mission == CloudBreak) and i%2 == 0:
     f.attack = true
     f.yaw = wrap(player.yaw+3141)
     f.fire = 730+i*360
@@ -232,10 +245,12 @@ proc wave() =
   charge = 0
   interlude = 0
 
-proc start() =
+proc start(sortie: Mission) =
   # Retries keep the loaded scene, materials and geometry.
+  mission = sortie
   var fresh: Fighter
   fresh.p = v(0,112000,0)
+  if mission == CloudBreak: fresh.p.y = 324000
   player = fresh
   drift = v(0,0,0)
   ticks = 0
@@ -261,6 +276,8 @@ proc start() =
   residual = 0
   kick = 0
   gunTap = false
+  retryClickHeld = false
+  launchButtonHeld = false
   railTap = false
   gunDelay = 0
   railDelay = 0
@@ -276,6 +293,9 @@ proc start() =
   speed = 67000
   lock = 1
   closest = 1
+  if mission == NightDrift:
+    lock = Rivals
+    closest = Rivals
   for i in 0 ..< Rivals: bursts[i].age = 2000
   wave()
 
@@ -492,12 +512,14 @@ proc foes(shift: V) =
           pitch = approach(0,elevation(delta),420)
           intercept(i,f)
           if dist < 36000: f.timer = 0
-        let next = approach(f.yaw,yaw,14)
+        var next = approach(f.yaw,yaw,14)
+        if mission == CloudBreak: next = approach(f.yaw,yaw,19)
         f.bank = approach(f.bank,wrap(-wrap(next-f.yaw)*65),29)
         f.yaw = next
         if f.p.y < 77000 and pitch < 0: pitch = 85
         f.pitch = approach(f.pitch,pitch,12)
         f.delta = scaled(forward(f.yaw,f.pitch),445+stage*42+i*13)
+        if mission == CloudBreak: f.delta = scaled(forward(f.yaw,f.pitch),634+i*9)
         f.p = add(f.p,f.delta)
       let to = sub(f.p,player.p)
       let distance = length(to)
@@ -740,7 +762,8 @@ proc advance(dt: 0 .. 1000, slot: int) =
       if aim.x < 0 or (aim.x == 0 and turn < 0): rollSide = -1
     if buttonPressed(KeyQ) or gamepadPressed(slot,GamepadL1): rollSide = -1
     if buttonPressed(KeyE) or gamepadPressed(slot,GamepadR1): rollSide = 1
-  boost = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift) or gamepadDown(slot,GamepadA)
+  if not gamepadDown(slot,GamepadA) or gamepadPressed(slot,GamepadA): launchButtonHeld = false
+  boost = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift) or (gamepadDown(slot,GamepadA) and not launchButtonHeld)
   let brake = buttonDown(KeyZ) or gamepadDown(slot,GamepadB)
   # Keep a held retry click out of the Gatling trigger until the next click.
   if not buttonDown(MouseLeft) or buttonPressed(MouseLeft): retryClickHeld = false
@@ -772,5 +795,5 @@ proc advance(dt: 0 .. 1000, slot: int) =
       if interlude > 0:
         interlude = decay(interlude)
         if interlude == 0:
-          if stage == Stages: victory = true
+          if stage == Stages or mission == CloudBreak: victory = true
           else: wave()

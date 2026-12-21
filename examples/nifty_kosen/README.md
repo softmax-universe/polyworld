@@ -1,9 +1,7 @@
 # Kōsen Strike
 
-Fly the red and pearl Kite through three waves of interceptors over an
-archipelago. The first formation is flying away from you. In the next two
-waves, watch for pairs breaking off into head-on attacks. Each wave brings
-a fresh hull and four rockets.
+Fly the red and pearl Kite over an archipelago. Pick a fight with a squadron
+of interceptors or practice loops and barrel rolls under the stars.
 
 ## Fly
 
@@ -16,8 +14,28 @@ nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworl
 ./tmp/polyworld_nifty examples/nifty_kosen/game --auto-reload
 ```
 
-On Windows the executable is `tmp\polyworld_nifty.exe`. Press **T** to watch
-the autopilot fly a mission. Steering returns control to you.
+On Windows the executable is `tmp\polyworld_nifty.exe`.
+
+## Choose a mission
+
+Hover over a mission to preview its sky and click to launch. You can also
+browse with **↑ / ↓**, **W / S**, the D-pad or the left stick, then press
+**Enter** or **A**. Press **T** to watch the autopilot fly either combat
+mission. Steering returns control to you.
+
+| Mission | Objective |
+| --- | --- |
+| **Sunset Run** | Clear three waves over low cloud banks, starting at sunset. Watch for head-on attacks in the later waves. Each wave restores your hull and four rockets. |
+| **Cloud Break** | Intercept four fast aces in a single high-altitude battle between towering daytime clouds. |
+| **Night Drift** | Fly freely among thin moonlit clouds with no enemies or time limit. |
+
+Press **Escape** or **Start** in flight to open the menu. **Continue**
+resumes the current flight. **Escape** or controller **B** takes you back
+even if you were previewing another mission. Starting a new mission replaces
+the current flight. After a win or loss, **Escape** or **B** opens the
+mission list.
+
+## Flight controls
 
 Move the mouse to aim. The dotted line connects the gun sight to the
 cyan ring at the jet's nose. Small movements near the ring let you aim
@@ -42,13 +60,14 @@ with **P** to release it.
 | **F** | Center the mouse stick. |
 | **Up / Down** | Pitch up / down with the keyboard. |
 | **Space** or **left mouse** | Hold for continuous Gatling fire. Ammunition is unlimited. |
-| **Left click** on **Shot Down** or **Sky Clear** | Click anywhere to retry. Release and click again to fire. |
+| **Enter** or **left click** on **Shot Down** or **Sky Clear** | Retry the same mission. Release and click again to fire. |
 | **X** or **right mouse** | Fire a rocket. Hold to fire in succession. Each replacement takes 3.4 seconds. |
 | **1 / 2 / 3** | Select sunset, daylight or night lighting. The next wave selects its own palette. |
 | **G** | Cycle between 2× pixels, 3× pixels and full resolution. |
 | **C** / **H** | Toggle the orbit camera / flight instruments. |
-| **P** or **Escape** | Pause or resume. Close the window to quit. |
-| **F5** | Restart the mission. |
+| **Escape** | Open the menu or return to your flight. Close the window to quit. |
+| **P** | Pause or resume without leaving the flight view. |
+| **F5** | Reload the game and return to the title screen. |
 
 Steer towards the red arrow when the closest threat is out of view. Gold
 brackets indicate rocket lock. A rocket without a lock continues straight.
@@ -72,8 +91,8 @@ to scan and select controller steering. Look below the wave counter for
 | **LT / L2** or **Y** | Launch rockets. |
 | **LB / L1** and **RB / R1** | Barrel roll left or right. |
 | **A** | Hold to boost in flight. Press again on **Shot Down** or **Sky Clear** to retry. |
-| **B** | Hold for airbrake. |
-| **Start / Menu** | Pause, resume or retry a finished mission. |
+| **B** | Hold for airbrake in flight. Go back in the menu. |
+| **Start / Menu** | Open the menu, confirm a selection or retry a finished mission. |
 
 Release the stick to center the sight and stop turning immediately.
 The wings level and the jet eases out of a climb or dive, keeping its
@@ -135,8 +154,11 @@ view.
   boundary of the flight area.
 - [Main](game/main.nifty) reuses scene nodes and geometry, rolls the chase
   camera into turns, and adds short impulses for recoil and impacts.
+- [Menu](game/menu.nifty) handles navigation and selection. The preview
+  reuses the fighter and sky with a separate clock so you can browse
+  without advancing combat.
 
-Run the flight and combat tests in both VMs, then the OpenGL material tests.
+Run the menu, flight and combat tests in both VMs, then the OpenGL material tests.
 
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_kosen -o:tmp/test_nifty_kosen tests/test_nifty_kosen.nim

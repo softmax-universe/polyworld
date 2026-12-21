@@ -533,6 +533,54 @@ shader tide:
     water = grade(throughWind(water, p, dist, level, time, climate.y), level, period)
     color = vec4(mix(water, mist, fog * (1.0 - climate.y)), 1.0)
 
+shader boardwear:
+  include weather
+  include uplands
+  proc vertex(vertexPosition: Vec3, vertexNormal: Vec3, vertexColor: Vec4,
+              vertexUV: Vec2, vertexJoints: UVec4, vertexWeights: Vec4,
+              toonUseSkinning: Uniform[bool], toonJointMatrices: Uniform[array[128, Mat4]],
+              toonModel: Uniform[Mat4], toonNormalMatrix: Uniform[Mat3],
+              toonView: Uniform[Mat4], toonProj: Uniform[Mat4], time: Uniform[float32],
+              pos: var Vec3, norm: var Vec3, st: var Vec2, paint: var Vec4) =
+    var skin = mat4(1.0)
+    if toonUseSkinning:
+      skin = vertexWeights.x * toonJointMatrices[int(vertexJoints.x)] +
+             vertexWeights.y * toonJointMatrices[int(vertexJoints.y)] +
+             vertexWeights.z * toonJointMatrices[int(vertexJoints.z)] +
+             vertexWeights.w * toonJointMatrices[int(vertexJoints.w)]
+    var p = (skin * vec4(vertexPosition, 1.0)).xyz
+    # The bow is pinned to the hair. Only the tails use U = 8..9, with
+    # signed V distinguishing the two streamers. Increase motion toward the tip.
+    if vertexUV.x >= 8.0:
+      let t = vertexUV.x - 8.0
+      let wave = 7.5 * t - time * 6.4 + vertexUV.y
+      p = p + t * t * vec3(0.032 * cos(wave), 0.105 * sin(wave), 0.062 * sin(0.72 * wave))
+    pos = (toonModel * vec4(p, 1.0)).xyz
+    norm = normalize(toonNormalMatrix * (skin * vec4(vertexNormal,0.0)).xyz)
+    paint = vertexColor
+    st = vertexUV
+    gl_Position = toonProj * (toonView * vec4(pos,1.0))
+
+  proc fragment(pos: Vec3, norm: Vec3, st: Vec2, paint: Vec4,
+                toonBaseColorTexture: Uniform[Sampler2D], toonBaseColorFactor: Uniform[Vec4],
+                toonAlphaCutoff: Uniform[float32], toonCameraPosition: Uniform[Vec3],
+                level: Uniform[int], period: Uniform[int], color: var Vec4) =
+    let dye = texture(toonBaseColorTexture, st) * toonBaseColorFactor * paint
+    if dye.a < toonAlphaCutoff: discardFragment()
+    let v = normalize(toonCameraPosition - pos)
+    var n = normalize(norm)
+    if dot(n, v) < 0.0: n = -n
+    let sun = sunlight(level, period)
+    let d = dot(n, sun)
+    let edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.5)
+    let fill = 0.78 + 0.14 * smoothstep(-0.16, 0.01, d) + 0.15 * max(0.0, d)
+    var glow = vec3(1.0, 0.92, 0.75)
+    if period == 0 or period == 2: glow = vec3(1.0, 0.62, 0.29)
+    if period == 3: glow = vec3(0.44, 0.77, 1.0)
+    let base = dye.rgb * fill
+    let lit = mix(base, grade(base, level, period), 0.55)
+    color = vec4(lit + glow * edge * (0.17 + 0.52 * max(0.0, d)), dye.a)
+
 shader gear:
   proc vertex(position: Vec3, normal: Vec3, modelViewMatrix: Uniform[Mat4],
               projectionMatrix: Uniform[Mat4], design: Uniform[int],
@@ -543,8 +591,6 @@ shader gear:
       # A pointed nose, broad rails and a rising rocker, on both faces.
       p.x = p.x * (1.0 - 0.42 * max(0.0, -p.z) * p.z * p.z)
       p.y = p.y + p.z * p.z * (1.58 - 0.97 * p.z)
-    elif design == 2:
-      p.x = p.x * (1.0 + 0.24 * p.y)
     elif design == 4:
       # Shallow sidecut, upturned twin tips and a flat running base.
       p.x = p.x * (0.85 + 0.24 * p.z * p.z) / sqrt(1.0 - 0.992 * p.z * p.z)
@@ -570,13 +616,6 @@ shader gear:
       if t < -0.64 or t > 0.76 or abs(t + 0.55) < 0.036: base = orange
       if abs(local.x) < 0.026: base = vec3(0.04, 0.18, 0.26)
       if abs(local.y) < 0.30: base = orange
-    elif design == 2:
-      let p = vec2(local.x, local.y * 1.6 - 0.19)
-      if length(p) < 0.56 and p.y > -0.16: base = cream
-      if abs(p.y + 0.31 - 0.06 * sin(p.x * 9.0)) < 0.061 and abs(p.x) < 0.52: base = cream
-      if local.y < -0.57: base = vec3(0.38, 0.025, 0.086)
-    elif design == 3:
-      if abs(local.y - 0.23) < 0.13 or abs(local.y - 0.53) < 0.058: base = cream
     elif design == 4:
       let chevron = abs(local.z) + abs(local.x) * 0.15
       let tip = (if dye.g < 0.1: vec3(0.825, 1.0, 0.084) else: vec3(0.0, 0.94, 0.93))

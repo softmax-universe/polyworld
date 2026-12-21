@@ -53,8 +53,8 @@ Try **Snowfall** at **Night** for drifting flakes over snow-covered firs.
 ## Running Breakline
 
 From the Polyworld root, build the desktop OpenGL player with the Nifty
-revision in `nimby.lock`. The example generates all its geometry and shading
-in Nifty and needs no art pack.
+revision in `nimby.lock`. The three rider models are included with the
+game. Nifty generates the boards, terrain and weather and shades the scene.
 
 ```sh
 nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworld_nifty.nim
@@ -112,9 +112,38 @@ or **W** for forward drive to keep **Up** free for a front flip.
   The precipitation and spray shaders share a mesh of billboard triangles.
   Keep `swell`, `snowPark` and `dunes` in sync with the functions of the
   same name in the simulation when editing the terrain.
-- [rider.nifty](game/rider.nifty) builds three riders and boards around
-  a shared mesh. [instruments.nifty](game/instruments.nifty) draws the HUD
-  and handles level and weather selection by mouse and keyboard.
+- [rider.nifty](game/rider.nifty) pairs each board with a skinned rider.
+  The two-second Carve and Tuck loops share their foot positions. The game
+  blends between them as you jump, steer and absorb a landing. The board
+  and rider rotate together during tricks. The boardwear shader animates
+  the red ribbon tips on the same clock as the scenery.
+- [instruments.nifty](game/instruments.nifty) draws the HUD and handles
+  level and weather selection by mouse and keyboard.
+
+## Editing the rider
+
+All three GLBs use the same 83-joint [Polyworld Anime](https://github.com/treeform/polyworld_anime)
+rig with Sample G hair. The [credits](game/CREDITS.txt) list the source assets.
+The fitted swimwear is painted onto the body UVs. The watch, ankle cuff,
+snow gear, cover-up, wrap, boots, and bow are skinned geometry. The outfits
+are fitted to this body shape. Each GLB also includes an idle loop for
+viewing the outfit off the board.
+
+To regenerate the models, place Polyworld Anime revision `611b2d3` with
+its data and dependencies in `../polyworld_anime`. From the Polyworld root run
+
+```sh
+nim c -r --path:../polyworld_anime/src --nimcache:tmp/cache_breakline_pack -o:tmp/pack_riders examples/nifty_breakline/pack_riders.nim
+```
+
+[pack_riders.nim](pack_riders.nim) builds the three outfits from
+[swimgear.nim](swimgear.nim), [snowgear.nim](snowgear.nim) and
+[sandgear.nim](sandgear.nim). [stance.nim](stance.nim) solves the legs
+for fixed ankle positions and bakes both riding clips. The builder writes
+the GLBs to `game/` and inspection views to `tmp/livetest/breakline/rider/`.
+Append `--no-render` to skip those views.
+
+## Tests
 
 Run the [control and landing tests](../../tests/test_nifty_breakline.nim)
 on both gameplay backends with one command.

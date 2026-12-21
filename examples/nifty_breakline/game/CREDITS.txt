@@ -1,0 +1,18 @@
+Breakline rider
+
+Rig, head, body, Sample G hair and Idle_Loop from Treeform's Polyworld Anime
+https://github.com/treeform/polyworld_anime/tree/611b2d3
+MIT license included in LICENSE.txt
+
+VRoid Studio CC0 female base and Sample G by pixiv / VRoid Project
+https://opengameart.org/content/vroid-studio-cc0-models
+CC0 1.0 - https://creativecommons.org/publicdomain/zero/1.0/
+
+Universal Animation Library Standard by Quaternius
+https://quaternius.com/packs/universalanimationlibrary.html
+CC0 1.0 - https://creativecommons.org/publicdomain/zero/1.0/
+
+Polyworld Anime normalized the model, fitted the hair and retargeted the idle
+animation. Breakline uses a custom build of the body, recolored hair and skin,
+new textures and skinned clothing, and two new board animations. See
+../pack_riders.nim for the source of all three game models.

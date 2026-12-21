@@ -75,7 +75,7 @@ proc aim(r: Ride) =
 
 proc renderRider(r: Ride, period: TimeOfDay, scroll: Vec3) =
   for i in 0 ..< 3: riders[i].course.visible = i == r.level
-  pose(riders[r.level], r)
+  pose(riders[r.level], r, period)
   updateLandscape(terrain, r, camera.position, period, scroll)
 
 const Slowdown = 7
@@ -129,12 +129,13 @@ proc preview(m: MainMenu) =
   r.pitch = between(r.pitch, next.pitch, part)
   r.bank = between(r.bank, next.bank, part)
   r.speed = 10000
-  var azimuth: Motion = 190
+  var azimuth: Motion = 720
   var rise: Motion = 2160
   var scroll = Vec3(0, 0, 0)
   if m.level == Water:
     r.z = wrap(r.z - 8 * part / Slowdown)
-    azimuth = 1440
+    azimuth = 1940
+    rise = 1630
   else:
     r.steer = sine(t) / 5
     if m.level == Snow:
@@ -162,10 +163,11 @@ proc preview(m: MainMenu) =
   let z = cosine(angle)
   # Leave room above the controller legend in short windows.
   let margin = bound((710 - viewportSize().y) * 2, 0, 490)
-  let look = 1150 - margin
+  var look = 975 - margin
+  if m.level == Water: look = 810 - margin
   rise = bound(rise - margin * 2 / 3, 1480, 3000)
-  camera.position = Vec3(x * 6, r.y + rise, z * 6)
-  camera.lookAt(-z * 18 / 10, r.y + look, x * 18 / 10)
+  camera.position = Vec3(x * 51 / 10, r.y + rise, z * 51 / 10)
+  camera.lookAt(-z * 15 / 10, r.y + look, x * 15 / 10)
   renderRider(r, m.choices[m.level].period, scroll)
 
 proc play(slot: int) =

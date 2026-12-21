@@ -1,9 +1,15 @@
+import host
 import polyworld_scene
 import polyworld_materials
 import surf
 
-# One shared sphere, shaped and painted by the gear shader. Each limb pivots
-# independently so the feet can stay planted when the rider crouches.
+const WaterSuit = staticText("water.glb")
+const SnowSuit = staticText("snow.glb")
+const SandSuit = staticText("sand.glb")
+const CarveName = staticText("Carve")
+const TuckName = staticText("Tuck")
+
+# A shared mesh for the decks and surf fin.
 const Sides = 24
 const Rings = 16
 type Paint = ShaderMaterial[GearUniforms]
@@ -13,10 +19,9 @@ object Boarder =
   balance: Node
   pivot: Node
   body: Node
-  shoulder: Node
-  arms: array[2, Node]
-  shins: array[2, Node]
-  thighs: array[2, Node]
+  carve: Clip
+  tuck: Clip
+  ink: ShaderMaterial[BoardwearUniforms]
 
 proc sphere(): BufferGeometry =
   let mesh = newBufferGeometry((Sides + 1) * (Rings + 1), Sides * Rings * 6)
@@ -63,104 +68,37 @@ proc part(parent: Node, mesh: BufferGeometry, m: Paint, x: int, y: int, z: int,
 
 proc setupRider(scene: Scene, shape: BufferGeometry, level: Level): Boarder =
   var s: Boarder
-  let cream = paint(1.0, 0.975, 0.88, 1)
-  let jersey = paint(1.0, 0.082, 0.095, 2)
-  let sleeve = paint(1.0, 0.135, 0.07, 3)
-  let suit = paint(0.034, 0.068, 0.146, 0)
-  let trunks = paint(0.034, 0.175, 0.265, 0)
-  let skin = paint(0.85, 0.39, 0.19, 0)
-  let hair = paint(0.20, 0.055, 0.066, 0)
-  let gold = paint(1.0, 0.61, 0.038, 0)
-  let red = paint(1.0, 0.12, 0.043, 0)
-  let binding = paint(0.044, 0.064, 0.139, 0)
-  let trim = paint(0.96, 0.9, 0.74, 0)
-  if level == Snow:
-    jersey.uniforms.dye = vec3(1.0, 0.24, 0.025)
-    sleeve.uniforms.dye = vec3(1.0, 0.29, 0.04)
-    trunks.uniforms.dye = vec3(0.146, 0.125, 0.256)
-  elif level == Sand:
-    jersey.uniforms.dye = vec3(0.018, 0.29, 0.72)
-    sleeve.uniforms.dye = vec3(0.024, 0.44, 0.89)
-    red.uniforms.dye = vec3(0.026, 0.18, 0.39)
   s.course = group(scene.root, 0, 0, 0)
   s.balance = group(s.course, 0, 0, 0)
   s.pivot = group(s.balance, 0, 630, 0)
   let deck = group(s.pivot, 0, -630, 0)
   if level == Water:
+    let cream = paint(1.0, 0.975, 0.88, 1)
+    let gold = paint(1.0, 0.61, 0.038, 0)
     discard part(deck, shape, cream, 0, 0, 0, 392, 74, 1410)
     discard part(deck, shape, gold, 0, -76, 1010, 22, 152, 115)
+    s.body = loadModel(WaterSuit, 1720)
+    s.body.position = Vec3(0, 70, 0)
   else:
     let base = paint(0.09, 0.068, 0.19, 4)
-    if level == Sand: base.uniforms.dye = vec3(0.01, 0.29, 0.36)
+    if level == Sand:
+      base.uniforms.dye = vec3(0.01, 0.29, 0.36)
+      s.body = loadModel(SandSuit, 1720)
+    else:
+      s.body = loadModel(SnowSuit, 1720)
     discard part(deck, shape, base, 0, 0, 0, 216, 36, 1050)
-  s.body = group(deck, 0, 700, 0)
-  discard part(s.body, shape, trunks, 0, 0, 0, 174, 145, 210)
-  s.shoulder = group(s.body, 0, 0, 0)
-  if level == Snow:
-    discard part(s.shoulder, shape, jersey, 0, 248, 0, 286, 383, 223)
-    discard part(s.shoulder, shape, red, 0, 470, 115, 239, 129, 180)
-    discard part(s.shoulder, shape, binding, 0, 571, 0, 175, 78, 166)
-  else:
-    discard part(s.shoulder, shape, jersey, 0, 263, 0, 238, 363, 168)
-  discard part(s.shoulder, shape, skin, 0, 575, -8, 88, 120, 87)
-  let head = group(s.shoulder, 0, 736, -50)
-  head.rotation.y = -690
-  discard part(head, shape, skin, 0, 0, 0, 157, 184, 163)
-  discard part(head, shape, hair, 0, 43, 48, 176, 176, 167)
-  if level == Water:
-    discard part(head, shape, suit, 0, 9, -94, 160, 56, 87)
-    discard part(head, shape, gold, 0, 125, 5, 185, 124, 192)
-    discard part(head, shape, gold, 0, 98, -155, 164, 22, 144)
-    discard part(head, shape, red, 0, 85, 175, 94, 67, 67)
-    discard part(head, shape, hair, 0, 33, 264, 109, 101, 124)
-  elif level == Snow:
-    let lens = paint(0.125, 0.74, 1.0, 0)
-    discard part(head, shape, binding, 0, 64, 24, 205, 195, 210)
-    discard part(head, shape, gold, 0, 134, 18, 215, 162, 217)
-    discard part(head, shape, trim, 0, 296, 52, 78, 72, 77)
-    discard part(head, shape, binding, 0, 1, -113, 189, 94, 112)
-    discard part(head, shape, lens, 0, 5, -143, 175, 74, 99)
-  else:
-    discard part(head, shape, trim, 0, 84, 39, 218, 180, 211)
-    discard part(head, shape, trim, 0, -109, 60, 192, 165, 189)
-    discard part(head, shape, suit, 0, 26, -105, 180, 61, 101)
-    discard part(head, shape, gold, 0, 141, 13, 224, 52, 238)
-    discard part(head, shape, trim, 0, -108, -57, 183, 85, 168)
-    let scarf = part(head, shape, trim, -49, -227, 279, 76, 258, 54)
-    scarf.rotation.x = -718
-  for side in 0 ..< 2:
-    let sign = side * 2 - 1
-    if level == Water:
-      let foot = part(deck, shape, skin, -53, 130, -sign * 463, 74, 60, 153)
-      foot.rotation.y = 1190 - sign * 355
-    else:
-      let boot = group(deck, 0, 0, -sign * 463)
-      boot.rotation.y = 1530 - sign * 342
-      discard part(boot, shape, binding, 0, 106, 0, 102, 84, 185)
-      discard part(boot, shape, binding, 0, 190, 36, 105, 143, 103)
-      discard part(boot, shape, gold, 0, 152, -72, 112, 45, 82)
-    s.shins[side] = part(deck, shape, suit, 0, 0, 0, 1, 1, 1)
-    s.thighs[side] = part(deck, shape, trunks, 0, 0, 0, 1, 1, 1)
-    let arm = group(s.shoulder, sign * 176, 453, 0)
-    s.arms[side] = arm
-    discard part(arm, shape, sleeve, 0, 176, 0, 97, 241, 91)
-    let elbow = group(arm, 0, 345, 0)
-    elbow.rotation.x = -330
-    discard part(elbow, shape, red, 0, 143, 0, 67, 186, 69)
-    if level == Snow:
-      discard part(elbow, shape, binding, 0, 348, 0, 87, 131, 81)
-    else:
-      discard part(elbow, shape, skin, 0, 358, 0, 63, 117, 57)
+    s.body.position = Vec3(0, 32, 0)
+  # The left foot (+X in the authored stance) points toward the nose (-Z).
+  s.body.rotation.y = 1571
+  deck.add(s.body)
+  s.carve = s.body.clip(CarveName)
+  s.tuck = s.body.clip(TuckName)
+  s.ink = newBoardwearMaterial()
+  s.ink.uniforms.level = level
+  s.body.characterMaterial(s.ink)
   return s
 
-proc bone(n: Node, x: Motion, y: Motion, z: Motion, dx: Motion, dy: Motion, dz: Motion, radius: Motion) =
-  let yz = bound(sqrtMilli((dy * dy + dz * dz) / 1000), 0, 2000)
-  let length = bound(sqrtMilli((dx * dx + dy * dy + dz * dz) / 1000), 0, 2000)
-  n.position = Vec3(x + dx / 2, y + dy / 2, z + dz / 2)
-  n.scale = Vec3(radius, length / 2 + 55, radius)
-  n.rotation = Vec3(atan2Milli(dz, dy), 0, atan2Milli(-dx, yz))
-
-proc pose(s: Boarder, r: Ride) =
+proc pose(s: Boarder, r: Ride, period: TimeOfDay) =
   s.course.position = Vec3(0, r.y + 54, 0)
   s.course.rotation.y = r.yaw
   s.balance.rotation = Vec3(r.pitch, 0, r.bank + r.steer / 8)
@@ -171,16 +109,8 @@ proc pose(s: Boarder, r: Ride) =
   else:
     s.pivot.rotation = Vec3(0, 0, 0)
     tuck = bound(r.splash * 2 + magnitude(r.steer) / 3, 0, 1000)
-  let hips = bound(744 - tuck / 6 + sine(r.time * 6) / 40, 520, 785)
-  s.body.position = Vec3(51, hips, 22)
-  s.body.rotation.z = -r.bank / 2
-  s.shoulder.rotation = Vec3(-190 - r.pitch / 2 - tuck / 4, 969, r.steer / 3 + 118)
-  for side in 0 ..< 2:
-    let sign = side * 2 - 1
-    let kneeX = -216 - tuck / 9
-    let kneeY = hips / 2 + 64
-    let kneeZ = -sign * 406 - 46
-    bone(s.shins[side], -6, 166, -sign * 463, kneeX + 6, kneeY - 166, kneeZ + sign * 463, 85)
-    bone(s.thighs[side], kneeX, kneeY, kneeZ, 51 - kneeX, bound(hips - kneeY, 0, 800), 22 - sign * 116 - kneeZ, 122)
-    let counter = -r.pitch / 3 + r.steer / 4 - r.bank / 6
-    s.arms[side].rotation = Vec3(-170, 335, -sign * (1700 + tuck / 2) + counter + 40)
+  # Both loops share their foot targets and timing. Blend on the same beat.
+  let phase = (r.time + 4002000 + r.steer / 3) % 2000
+  s.body.sampleBlend(s.carve, phase, s.tuck, phase, tuck)
+  s.ink.uniforms.period = period
+  s.ink.uniforms.time = float64(r.time) / 1000.0

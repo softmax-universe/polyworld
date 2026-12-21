@@ -30,7 +30,22 @@ proc uniform(vm: NiftyVm, shader, field: string): MaterialValue =
 proc water(vm: NiftyVm, field: string): float32 =
   vm.uniform("tide", field).numbers[0]
 
+proc rider(vm: NiftyVm, level: int): DrawCommand =
+  var count = 0
+  for cmd in vm.scene.commands:
+    if cmd.kind != DrawCharacterCmd: continue
+    inc count
+    let asset = vm.assets[cmd.charAssetId]
+    doAssert asset.packRef == ["water.glb", "snow.glb", "sand.glb"][level]
+    doAssert cmd.charMaterial != 0
+    doAssert asset.file.root.animations[cmd.charFromClip].name == "Carve"
+    doAssert asset.file.root.animations[cmd.charClip].name == "Tuck"
+    doAssert cmd.charAnimTime == cmd.charFromTime and cmd.charAnimTime < 2
+    result = cmd
+  doAssert count == 1
+
 proc checkLevel(vm: NiftyVm, level: int) =
+  doAssert vm.rider(level).charFromWeight == 1
   for shader in ["tide", "sky", "spindrift"]:
     doAssert vm.uniform(shader, "level").integer == level
   doAssert vm.air == 0 and vm.award == 0
@@ -131,6 +146,9 @@ proc levels(interpreted: bool) =
   doAssert vm.air > 0
   let lib = vm.bundle.shaders.materials
   let materials = lib.instances.len
+  doAssert vm.assets.len == 3
+  let blend = vm.rider(0).charFromWeight
+  doAssert blend > 0 and blend < 1
 
   # Click the Snow tab while airborne. A second selection of Snow is a no-op.
   vm.graph.pointerX = 788
@@ -148,6 +166,7 @@ proc levels(interpreted: bool) =
   doAssert vm.air > 0 and vm.water("contact") == 0
   for i in 0..<10: vm.tick({KeyDown, KeyLeft})
   doAssert vm.water("height") > 1
+  doAssert vm.rider(1).charFromWeight == 0
   for i in 0..<40:
     vm.tick()
     if vm.air == 0: break
@@ -159,6 +178,7 @@ proc levels(interpreted: bool) =
   doAssert vm.score == 0 and vm.scene.commands.len < forestCount
   vm.tick(pressed = {KeySpace})
   for i in 0..<10: vm.tick({KeyX})
+  doAssert vm.rider(2).charFromWeight == 0
   for i in 0..<40:
     vm.tick()
     if vm.air == 0: break

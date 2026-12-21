@@ -404,7 +404,7 @@ shader display:
                 hostile2: Uniform[Vec4], hostile3: Uniform[Vec4],
                 gun: Uniform[Vec3], bore: Uniform[Vec3],
                 engineL: Uniform[Vec3], engineR: Uniform[Vec3], muzzle: Uniform[Vec3],
-                status: Uniform[int], demo: Uniform[bool], hud: Uniform[bool],
+                status: Uniform[int], demo: Uniform[bool], hud: Uniform[bool], hasPad: Uniform[bool],
                 boost: Uniform[bool], clock: Uniform[float32], color: var Vec4) =
     let size = vec2(textureSize(sceneColor,0))
     var col = texelFetch(sceneColor,ivec2(st*size),0).rgb
@@ -481,14 +481,17 @@ shader display:
         let end = word-vec2(30,0)
         if status == 1:
           if label(atlas,word-vec2(9,0),vec4(25,10,30,28)) or label(atlas,word-vec2(33,0),vec4(14,13,-1,-1)): col = white
-          if label(atlas,p+vec2(18,-6),vec4(25,-1,25,21)) or label(atlas,p-vec2(6,6),vec4(10,34,-1,-1)): col = amber
+          if not hasPad and (label(atlas,p+vec2(18,-6),vec4(25,-1,25,21)) or label(atlas,p-vec2(6,6),vec4(10,34,-1,-1))): col = amber
         elif status == 2:
           if label(atlas,word,vec4(28,17,24,29)) or label(atlas,end,vec4(13,24,32,23)): col = white
         elif status == 3:
           if label(atlas,word,vec4(28,20,34,-1)) or label(atlas,word-vec2(24,0),vec4(12,21,14,10)) or label(atlas,word-vec2(48,0),vec4(27,-1,-1,-1)): col = white
         else:
           if label(atlas,word,vec4(32,10,31,14)) or label(atlas,end,vec4(12,21,14,10)) or label(atlas,end-vec2(24,0),vec4(27,-1,-1,-1)): col = white
-        if status > 1:
+        if hasPad and status != 0:
+          let hint = vec2(floor(p.x)+15.0,floor(p.y)-6.0)
+          if label(atlas,hint,vec4(28,29,10,27)) or label(atlas,hint-vec2(24,0),vec4(29,-1,-1,-1)): col = amber
+        elif status > 1:
           let retry = vec2(floor(p.x)+24.0,floor(p.y)-6.0)
           if label(atlas,retry,vec4(15,5,-1,27)) or label(atlas,retry-vec2(24,0),vec4(14,29,27,34)): col = amber
         elif status == 0 and digits(atlas,q+vec2(6,-6),battle.x,2.0): col = amber

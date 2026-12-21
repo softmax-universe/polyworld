@@ -1,5 +1,6 @@
 import host
 import windy
+import paddy
 import pixie
 
 # The simulation advances in 10 ms steps. Coordinates are millimetres and
@@ -21,6 +22,7 @@ type Id = 0 .. Rivals
 type Slot = 0 .. Arsenal-1
 type Clock = 0 .. Period
 type Stick = -1 .. 1
+type Axis = -1000 .. 1000
 
 object V =
   x: Scalar
@@ -67,6 +69,7 @@ var rollSide: Stick
 var rollTime: 0 .. 880
 var rollOffset: V
 var stickPos: V
+var padSteering: bool
 var pointer: V
 var windowSize: V
 var captured: bool
@@ -223,7 +226,36 @@ proc wave() =
   interlude = 0
 
 proc start() =
-  player.p = v(0,112000,0)
+  # Controller retries keep the loaded scene, materials and geometry.
+  var fresh: Fighter
+  fresh.p = v(0,112000,0)
+  player = fresh
+  drift = v(0,0,0)
+  ticks = 0
+  stage = 0
+  kills = 0
+  tally = 0
+  victory = false
+  paused = false
+  assisted = false
+  piloting = false
+  padSteering = false
+  stickPos = v(0,0,0)
+  frameRoll = 0
+  rollTime = 0
+  rollSide = 0
+  rollOffset = v(0,0,0)
+  boost = false
+  residual = 0
+  kick = 0
+  gunTap = false
+  railTap = false
+  gunDelay = 0
+  railDelay = 0
+  barrel = 0
+  tube = 0
+  cannon = 0
+  for i in 0 ..< Traces: paths[i].count = 0
   nose = v(0,0,-1000000)
   wing = v(1000000,0,0)
   lean = -485
@@ -322,13 +354,11 @@ proc barrelRoll(): V =
   player.bank = wrap(frameRoll+lean+spin)
   return sub(rollOffset,last)
 
-proc fly(rudder: Stick, climb: Stick, power: Stick, slow: bool) =
-  if power > 0:
-    if throttle < 91600: throttle = throttle+400
-    else: throttle = 92000
-  if power < 0:
-    if throttle > 36600: throttle = throttle-400
-    else: throttle = 36200
+proc fly(rudder: Axis, climb: Stick, power: Axis, slow: bool) =
+  let setting = throttle+power*400/1000
+  if setting > 92000: throttle = 92000
+  elif setting < 36200: throttle = 36200
+  else: throttle = setting
   var goal: 36200 .. 120000 = throttle
   if boost: goal = 120000
   if slow: goal = 36200
@@ -355,8 +385,8 @@ proc fly(rudder: Stick, climb: Stick, power: Stick, slow: bool) =
     let rate = 22-speed/15000
     var lift = motion.y*18
     if climb != 0: lift = climb*18000
-    steer(bound(motion.x*rate+rudder*9800),bound(lift))
-    bank = wrap(bound(-motion.x*11/10-rudder*210))
+    steer(bound(motion.x*rate+rudder*9800/1000),bound(lift))
+    bank = wrap(bound(-motion.x*11/10-rudder*210/1000))
     if not piloting and ticks < 1040 and stage == 1 and kills == 0:
       bank = wrap(-485+ticks*485/1040)
     # Terrain recovery only near the islands. Leave enough clearance
@@ -535,7 +565,22 @@ proc projectiles(shift: V) =
               s.life = 0
       ammo[i] = s
 
-proc readStick() =
+# The left stick shares the mouse sight and its fine aiming zone. Filter
+# drift radially so diagonals retain their direction. Right-stick rudder
+# and throttle are independent and each has its own center.
+func analog(value: Axis): Axis =
+  if value > 120: return (value-120)*1000/880
+  if value < -120: return (value+120)*1000/880
+  return 0
+
+func padStick(slot: int): V =
+  let raw = v(gamepadAxis(slot,GamepadLStickX),-gamepadAxis(slot,GamepadLStickY),0)
+  let radius = length(raw)
+  if radius > 1000: return unit(raw,1000)
+  if radius > 120: return unit(raw,analog(radius))
+  return v(0,0,0)
+
+proc readStick(slot: int, pauseToggle: bool) =
   let size = viewportSize()
   let viewport = v(size.x,size.y,0)
   let mouse = v(hudPointerX(),hudPointerY(),0)
@@ -545,10 +590,18 @@ proc readStick() =
   let radius = 3*viewport.y
   let resized = viewport.x != windowSize.x or viewport.y != windowSize.y
   let moved = pointer.x != mouse.x or pointer.y != mouse.y
-  if paused or ended() or buttonPressed(KeyT) or viewport.x <= 0 or radius <= 0:
+  let pad = padStick(slot)
+  if padSteering and not paused:
+    # Releasing or unplugging the stick must not leave a mouse turn latched.
+    stickPos = v(0,0,0)
+    padSteering = false
+  if paused or ended() or buttonPressed(KeyT):
     if active: discard releaseMouse()
     if not paused: stickPos = v(0,0,0)
-  elif resized or buttonPressed(KeyP) or buttonPressed(KeyF) or (captured and not active):
+  elif pad.x != 0 or pad.y != 0:
+    stickPos = pad
+    padSteering = true
+  elif resized or pauseToggle or buttonPressed(KeyF) or (captured and not active) or viewport.x <= 0 or radius <= 0:
     # Never steer from stale coordinates on focus, resize or restart.
     stickPos = v(0,0,0)
   elif active:
@@ -571,39 +624,47 @@ proc readStick() =
   windowSize = viewport
   captured = active
 
-proc advance(dt: 0 .. 1000) =
-  var turn: Stick = 0
+func trigger(slot: int, axis: int, button: int): bool =
+  # Some pads only send digital L2/R2. Others only expose an axis.
+  let pressure = gamepadAxis(slot,axis)
+  return pressure >= 150 or (pressure == 0 and (gamepadDown(slot,button) or gamepadPressed(slot,button)))
+
+proc advance(dt: 0 .. 1000, slot: int) =
+  var turn = analog(gamepadAxis(slot,GamepadRStickX))
+  var power = -analog(gamepadAxis(slot,GamepadRStickY))
   var climb: Stick = 0
-  if buttonDown(KeyLeft) or buttonDown(KeyA): turn = -1
-  if buttonDown(KeyRight) or buttonDown(KeyD): turn = 1
+  if buttonDown(KeyLeft) or buttonDown(KeyA) or gamepadDown(slot,GamepadLeft): turn = -1000
+  if buttonDown(KeyRight) or buttonDown(KeyD) or gamepadDown(slot,GamepadRight): turn = 1000
   if buttonDown(KeyUp): climb = 1
   if buttonDown(KeyDown): climb = -1
-  var power: Stick = 0
-  if buttonDown(KeyW): power = 1
-  if buttonDown(KeyS): power = -1
+  if buttonDown(KeyW) or gamepadDown(slot,GamepadUp): power = 1000
+  if buttonDown(KeyS) or gamepadDown(slot,GamepadDown): power = -1000
   if rollSide == 0:
     if buttonPressed(MouseMiddle):
       rollSide = 1
       if stickPos.x < 0 or (stickPos.x == 0 and turn < 0): rollSide = -1
-    if buttonPressed(KeyQ): rollSide = -1
-    if buttonPressed(KeyE): rollSide = 1
-  boost = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift)
+    if buttonPressed(KeyQ) or gamepadPressed(slot,GamepadL1): rollSide = -1
+    if buttonPressed(KeyE) or gamepadPressed(slot,GamepadR1): rollSide = 1
+  boost = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift) or gamepadDown(slot,GamepadA)
+  let brake = buttonDown(KeyZ) or gamepadDown(slot,GamepadB)
+  let gun = trigger(slot,GamepadRTrigger,GamepadR2) or gamepadDown(slot,GamepadX)
+  let rocket = trigger(slot,GamepadLTrigger,GamepadL2) or gamepadDown(slot,GamepadY)
   if turn != 0 or climb != 0 or rollSide != 0:
     assisted = false
     piloting = true
-  if buttonPressed(KeySpace) or buttonPressed(MouseLeft): gunTap = true
-  if buttonPressed(KeyX) or buttonPressed(MouseRight): railTap = true
+  if gun or gamepadPressed(slot,GamepadX) or buttonPressed(KeySpace) or buttonPressed(MouseLeft): gunTap = true
+  if rocket or gamepadPressed(slot,GamepadY) or buttonPressed(KeyX) or buttonPressed(MouseRight): railTap = true
   let steps = (residual+dt)/10
   residual = (residual+dt)%10
   for j in 0 ..< steps:
     if not ended():
       ticks = (ticks+10)%Period
-      fly(turn,climb,power,buttonDown(KeyZ))
+      fly(turn,climb,power,brake)
       let shift = v(player.delta.x,0,player.delta.z)
       foes(shift)
       projectiles(shift)
-      weapons(gunTap or buttonDown(KeySpace) or buttonDown(MouseLeft) or (assisted and lock < Rivals),
-        railTap or buttonDown(KeyX) or buttonDown(MouseRight) or (assisted and lock < Rivals and railDelay == 0 and ticks%2600 < 10))
+      weapons(gunTap or gun or buttonDown(KeySpace) or buttonDown(MouseLeft) or (assisted and lock < Rivals),
+        railTap or rocket or buttonDown(KeyX) or buttonDown(MouseRight) or (assisted and lock < Rivals and railDelay == 0 and ticks%2600 < 10))
       gunTap = false
       railTap = false
       if ticks%90 == 0: samplePaths()

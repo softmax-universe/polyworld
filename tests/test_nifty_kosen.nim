@@ -1,5 +1,6 @@
 ## Fly the same sortie using the native and interpreted scene hosts.
 import vmath
+import paddy/common
 from windy/common import KeyA, KeyD, KeyW, KeyS, KeyLeftShift, KeyZ, KeySpace,
   KeyX, KeyP, KeyT, KeyC, KeyG, KeyH, Key1, Key2, Key3, MouseLeft, MouseRight,
   MouseMiddle, KeyQ, KeyE, KeyF, KeyLeft, KeyRight, KeyUp, KeyDown
@@ -157,6 +158,101 @@ proc checkRoll(interpreted: bool) =
   vm.step(FrameInput(dtMilli: 250))
   doAssert vm.field("bore").numbers[0] > 60
 
+func mask(key: GamepadButton): uint64 =
+  1'u64 shl key.ord
+
+proc checkController(interpreted: bool) =
+  let vm = stickVm(interpreted)
+  defer: vm.close()
+  # Exercise a sparse DirectInput slot as well as an XInput-style pad.
+  var pad = Gamepad(id: 5)
+  const up = when defined(macosx): 1'f else: -1'f
+  template tick(ms: int) =
+    vm.step(FrameInput(dtMilli: ms.int64, gamepads: @[pad]))
+  pad.axes[GamepadLStickX.ord] = 0.06
+  pad.axes[GamepadLStickY.ord] = 0.07
+  pad.axes[GamepadRStickY.ord] = 0.1
+  vm.graph.pointerX = 663
+  tick(220)
+  doAssert vm.field("gun").numbers[0] > 5 and vm.stats[0] == 241.2'f
+  doAssert vm.field("hasPad").integer == 1
+  # The inner zone aims without steering. Full deflection turns the jet.
+  pad.axes[GamepadLStickX.ord] = -0.23
+  pad.axes[GamepadLStickY.ord] = 0
+  tick(150)
+  doAssert vm.field("gun").numbers[0] < -5 and vm.field("bore").numbers[0] == 0
+  pad.axes[GamepadLStickX.ord] = 1
+  tick(320)
+  doAssert vm.field("bore").numbers[0] > 85
+  pad.axes[GamepadLStickX.ord] = 0
+  tick(10)
+  doAssert vm.field("gun") == vm.field("bore")
+  pad.axes[GamepadLStickY.ord] = up
+  tick(350)
+  doAssert vm.stats[1] > 118 and vm.field("bore").numbers[1] > vm.stats[1]+100
+  let heading = vm.field("bore").numbers[0]
+  vm.step(FrameInput(dtMilli: 200))
+  doAssert vm.field("gun") == vm.field("bore") and vm.field("bore").numbers[0] == heading
+  doAssert vm.field("hasPad").integer == 0
+  vm.graph.pointerX = 610
+  vm.step(FrameInput(dtMilli: 10))
+  doAssert vm.field("gun").numbers[0] < heading-5
+
+  # The right stick provides proportional rudder and throttle.
+  pad = Gamepad(id: 5)
+  pad.axes[GamepadRStickX.ord] = -0.6
+  pad.axes[GamepadRStickY.ord] = up*0.56
+  tick(400)
+  doAssert vm.field("bore").numbers[0] < heading-15
+  doAssert abs(vm.stats[0]-270) < 0.1
+  pad = Gamepad(id: 5, buttons: mask(GamepadA))
+  tick(700)
+  doAssert vm.stats[0] >= 431 and vm.field("boost").integer == 1
+  pad.buttons = mask(GamepadB)
+  tick(1000)
+  doAssert vm.stats[0] < 185 and vm.field("boost").integer == 0
+  pad.buttons = mask(GamepadDown)
+  tick(400)
+  doAssert vm.stats[0] < 220
+  pad = Gamepad(id: 5, pressed: mask(GamepadStart))
+  let before = vm.stats
+  tick(20)
+  doAssert vm.field("status").integer == 1
+  pad.pressed = 0
+  pad.buttons = mask(GamepadStart) or mask(GamepadUp)
+  tick(400)
+  doAssert vm.stats == before
+  pad.pressed = mask(GamepadStart)
+  tick(200)
+  doAssert vm.field("status").integer == 0 and vm.stats[0] > before[0]
+
+proc checkPadCombat(interpreted: bool) =
+  let vm = stickVm(interpreted)
+  defer: vm.close()
+  var pad = Gamepad(id: 1)
+  pad.pressures[GamepadR2.ord] = 0.8
+  pad.axes[GamepadLTrigger.ord] = 0.7
+  # Both triggers can be tapped between simulation steps.
+  vm.step(FrameInput(dtMilli: 4, gamepads: @[pad]))
+  vm.step(FrameInput(dtMilli: 6))
+  doAssert vm.weapons[0] == 3 and vm.weapons[2] > 0
+  vm.step(FrameInput(dtMilli: 840, gamepads: @[pad]))
+  doAssert vm.weapons[0] == 1 and vm.weapons[2] > 0 and vm.kills > 0
+  vm.step(FrameInput(dtMilli: 400))
+  doAssert vm.weapons[0] == 1 and vm.weapons[2] == 0
+  pad = Gamepad(id: 1, buttons: mask(GamepadR2) or mask(GamepadL2))
+  vm.step(FrameInput(dtMilli: 10, gamepads: @[pad]))
+  doAssert vm.weapons[0] == 0 and vm.weapons[2] > 0
+  for side in [GamepadL1,GamepadR1]:
+    pad = Gamepad(id: 1, pressed: mask(side), buttons: mask(side))
+    vm.step(FrameInput(dtMilli: 440, gamepads: @[pad]))
+    let x = vm.field("drift",true).numbers[0]
+    if side == GamepadL1: doAssert x < -11.9
+    else: doAssert x > 11.9
+    pad.pressed = 0
+    vm.step(FrameInput(dtMilli: 600, gamepads: @[pad]))
+    doAssert vm.field("drift",true).numbers[0] == 0
+
 proc checkWeapons(interpreted: bool) =
   let vm = initNiftyVm(Game, interpreted = interpreted)
   defer: vm.close()
@@ -201,13 +297,21 @@ proc checkMission(interpreted, demo: bool) =
   let final = vm.scene.camera
   vm.step(FrameInput(dtMilli: 500, down: {KeyD, KeySpace}))
   doAssert vm.scene.camera == final
+  let meshes = vm.bundle.shaders.materials.geometries.len
+  vm.step(FrameInput(dtMilli: 20, gamepads: @[Gamepad(id: 1, pressed: mask(GamepadStart))]))
+  doAssert vm.field("status").integer == 0 and vm.field("demo").integer == 0
+  doAssert vm.kills == 0 and vm.field("battle").numbers[0] == 1
+  doAssert vm.stats == [241.2'f, 112, 10, 0] and vm.weapons[0] == 4
+  doAssert vm.bundle.shaders.materials.geometries.len == meshes
 
 for interpreted in [false, true]:
   checkFlight(interpreted)
   checkMouse(interpreted)
   checkLoop(interpreted)
   checkRoll(interpreted)
+  checkController(interpreted)
+  checkPadCombat(interpreted)
   checkWeapons(interpreted)
   checkMission(interpreted, false)
   checkMission(interpreted, true)
-echo "Kosen Strike mouse flight, loops, rolls, post-processing, weapons and three waves passed"
+echo "Kosen Strike mouse and controller flight, loops, rolls, weapons and three waves passed"

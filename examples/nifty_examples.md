@@ -182,6 +182,9 @@ No art pack is required.
 ## Kōsen Strike
 
 [Fly a twin-engine fighter](nifty_kosen/README.md) over a chain of islands.
+On a [game controller](nifty_kosen/README.md#fly-with-a-controller), use
+the left stick to fly, the right stick for rudder and throttle, the
+triggers to fire and the bumpers to roll.
 Move the mouse to aim and steer. Left-click to fire the Gatling gun,
 right-click to launch a rocket and middle-click to barrel roll. Press
 **F** to center the stick. Use **A/D** for rudder, **W/S** for throttle

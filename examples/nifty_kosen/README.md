@@ -54,6 +54,34 @@ The Gatling gun leads a target close to the sight. Once a round leaves
 the barrel, turning has no effect on its path. The side tapes show speed
 in km/h and altitude in meters.
 
+## Fly with a controller
+
+The desktop player uses [Paddy](https://github.com/treeform/paddy) and
+selects the first connected controller. Rebuild the player if your copy
+predates gamepad support. Press **F6** to scan again after connecting
+or reconnecting a controller.
+
+| Controller | Action |
+| --- | --- |
+| **Left stick** | Aim near the center. Push farther to bank, turn or pitch. Push up to climb. |
+| **Right stick** | Move horizontally for rudder and vertically for throttle. Up increases speed. |
+| **D-pad** | Apply full rudder left or right, or adjust throttle up or down. |
+| **RT / R2** or **X** | Fire the Gatling gun. |
+| **LT / L2** or **Y** | Launch rockets. |
+| **LB / L1** and **RB / R1** | Barrel roll left or right. |
+| **A** and **B** | Hold for boost or airbrake, respectively. |
+| **Start / Menu** | Pause, resume or retry a finished mission. |
+
+Release the left stick to center the sight and hold your heading. The
+stick takes over from the mouse when it leaves the dead zone. You can go
+back to mouse aiming by releasing the stick and moving the mouse.
+
+In [the flight code](game/flight.nifty), `import paddy` exposes the
+current frame's controller inputs to Nifty. `firstGamepad()` gives the
+slot to pass to `gamepadAxis`, `gamepadDown` and `gamepadPressed`.
+Stick values range from −1000 to 1000 with positive Y down. A missing
+controller returns neutral input, so the same code runs without a pad.
+
 ## Study the rendering
 
 Pause with **P**, then use **G** to compare the same silhouette at all

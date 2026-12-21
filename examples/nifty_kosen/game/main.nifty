@@ -5,6 +5,7 @@ import polyworld_scene
 import polyworld_materials
 import vmath
 import windy
+import paddy
 import pixie
 
 const Isles = 40
@@ -324,14 +325,21 @@ thread main() =
   if setupFrame:
     setup()
   else:
-    if buttonPressed(KeyP): paused = not paused
+    let slot = firstGamepad()
+    let pauseToggle = buttonPressed(KeyP) or gamepadPressed(slot,GamepadStart)
+    if ended() and gamepadPressed(slot,GamepadStart):
+      start()
+      palette = 0
+      cinematic = false
+      hidden = false
+    elif pauseToggle: paused = not paused
     if buttonPressed(KeyT): assisted = not assisted
     if buttonPressed(KeyH): hidden = not hidden
     if buttonPressed(KeyC): cinematic = not cinematic
     if buttonPressed(KeyG): resolution = (resolution+1)%3
-    readStick()
+    readStick(slot,pauseToggle)
     let previous = stage
-    if not paused and dtMilli >= 0 and dtMilli <= 1000: advance(dtMilli)
+    if not paused and dtMilli >= 0 and dtMilli <= 1000: advance(dtMilli,slot)
     if stage != previous and stage > 0: palette = stage-1
     if buttonPressed(Key1): palette = 0
     if buttonPressed(Key2): palette = 1
@@ -342,6 +350,7 @@ thread main() =
     follow()
     drawEffects()
     instruments()
+    finish.uniforms.hasPad = gamepadConnected(slot)
     var divisor = 2
     if resolution == 1: divisor = 3
     if resolution == 2: divisor = 1

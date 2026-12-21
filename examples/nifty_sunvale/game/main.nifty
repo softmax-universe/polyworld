@@ -2,6 +2,7 @@ import polyworld_scene
 import polyworld_materials
 import windy
 import paddy
+import menu
 import pixie
 import vmath
 
@@ -15,6 +16,7 @@ const FarSurface = staticText("far_surface.png")
 const Clouds = staticText("clouds.png")
 const Crowns = staticText("crowns.png")
 const Traveler = staticText("traveler.png")
+const MenuTexture = staticText("menu.png")
 const WalkMap = staticText("walk.png")
 
 # Sea level is 24.3. At 23 the shoulders reach the waterline.
@@ -234,7 +236,6 @@ proc follow(dt: 0 .. 60) =
   let sn = unit(sinMilli(walker.yaw))
   let cs = unit(cosMilli(walker.yaw))
   let target = followY + 1720
-  zoom = bound(zoom - unit(mouseScrollMilli) * 3 / 4, 4500, FarZoom)
   # Swing the boom up over nearby terraces. Relax it gradually after
   # clearing an obstacle. Tree cutaways are handled by the ray tracer.
   clearance = bound(clearance - dt * 3, 0, 1250)
@@ -275,15 +276,52 @@ proc movement(pad: int): Stick =
   if walking: return stick(x, y, 0)
   return Stick(x, y)
 
-proc update(dt: 0 .. 60) =
-  let pad = firstGamepad()
+# An idle controller in an earlier Paddy slot must not mask the one in use.
+# Prefer the first active slot if a device reports via two backends.
+proc inputPad(): int =
+  let first = firstGamepad()
+  if first < 0: return first
+  for slot in 0 ..< MaxGamepads:
+    if gamepadConnected(slot):
+      let move = stick(gamepadAxis(slot, GamepadLStickX), gamepadAxis(slot, GamepadLStickY), 160)
+      let look = stick(gamepadAxis(slot, GamepadRStickX), gamepadAxis(slot, GamepadRStickY), 180)
+      if move.x != 0 or move.y != 0 or look.x != 0 or look.y != 0: return slot
+      if gamepadAxis(slot, GamepadRTrigger) >= 250: return slot
+      for key in GamepadA .. GamepadRight:
+        if gamepadPressed(slot, key) or gamepadDown(slot, key): return slot
+  return first
+
+proc switchTravel() =
+  if walking:
+    pilot = View(walker.x, bound(walker.y + 3000, 26500, 440000), walker.z, walker.yaw, walker.pitch)
+  walking = not walking
+
+proc fly(dt: 0 .. 60, forward: Unit, side: Unit, sprint: bool, pad: int) =
+  valley.uniforms.actor = vec4(0.0, 0.0, 0.0, 0.0)
+  let sn = unit(sinMilli(pilot.yaw))
+  let cs = unit(cosMilli(pilot.yaw))
+  let dx = sn * unit(cosMilli(pilot.pitch)) / 1000
+  let dz = -cs * unit(cosMilli(pilot.pitch)) / 1000
+  let dy = unit(sinMilli(pilot.pitch))
+  if dt > 0:
+    var lift: -1 .. 1 = 0
+    if buttonDown(KeySpace) or buttonDown(KeyE) or gamepadDown(pad, GamepadR1): lift = 1
+    if buttonDown(KeyQ) or gamepadDown(pad, GamepadL1): lift = -1
+    var speed: 34 .. 34 * SprintFactor = 34
+    if sprint: speed = 34 * SprintFactor
+    let step = dt * speed
+    pilot.x = bound(pilot.x + (dx * forward + cs * side) * step / 1000000, 1000, 1279000)
+    pilot.y = bound(pilot.y + (dy * forward + lift * 1000000) * step / 1000000, 26500, 440000)
+    pilot.z = bound(pilot.z + (dz * forward + sn * side) * step / 1000000, 1000, 1279000)
+  camera.position = Vec3(pilot.x, pilot.y, pilot.z)
+  camera.lookAt(pilot.x + dx, pilot.y + dy, pilot.z + dz)
+
+proc update(dt: 0 .. 60, pad: int) =
   let look = stick(gamepadAxis(pad, GamepadRStickX), gamepadAxis(pad, GamepadRStickY), 180)
   if buttonPressed(MouseRight): discard captureMouse()
   if mouseCaptured() != 0 and not buttonDown(MouseRight): discard releaseMouse()
   if buttonPressed(KeyF) or gamepadPressed(pad, GamepadY):
-    if walking:
-      pilot = View(walker.x, bound(walker.y + 3000, 26500, 440000), walker.z, walker.yaw, walker.pitch)
-    walking = not walking
+    switchTravel()
   if buttonPressed(Key7): resetWalker()
   if buttonPressed(Key1): flyTo(View(642000, 80000, 861000, 43, -193))
   if buttonPressed(Key2): flyTo(View(755000, 61000, 742000, -990, -200))
@@ -319,33 +357,20 @@ proc update(dt: 0 .. 60) =
     else: walker.pitch = pitch
     let sn = unit(sinMilli(walker.yaw))
     let cs = unit(cosMilli(walker.yaw))
+    zoom = bound(zoom - unit(mouseScrollMilli) * 3 / 4, 4500, FarZoom)
     if gamepadDown(pad, GamepadUp): zoom = bound(zoom - dt * 5, 4500, FarZoom)
     if gamepadDown(pad, GamepadDown): zoom = bound(zoom + dt * 5, 4500, FarZoom)
     let jump = buttonPressed(KeySpace) or gamepadPressed(pad, GamepadB)
     walk(dt, (sn * forward + cs * side) / 1000, (sn * side - cs * forward) / 1000, sprint, jump)
     follow(dt)
   else:
-    valley.uniforms.actor = vec4(0.0, 0.0, 0.0, 0.0)
     pilot.yaw = wrapAngle(yaw)
     if pitch < -1530: pilot.pitch = -1530
     elif pitch > 1530: pilot.pitch = 1530
     else: pilot.pitch = pitch
-    let sn = unit(sinMilli(pilot.yaw))
-    let cs = unit(cosMilli(pilot.yaw))
-    let dx = sn * unit(cosMilli(pilot.pitch)) / 1000
-    let dz = -cs * unit(cosMilli(pilot.pitch)) / 1000
-    let dy = unit(sinMilli(pilot.pitch))
-    var lift: -1 .. 1 = 0
-    if buttonDown(KeySpace) or buttonDown(KeyE) or gamepadDown(pad, GamepadR1): lift = 1
-    if buttonDown(KeyQ) or gamepadDown(pad, GamepadL1): lift = -1
-    var speed: 34 .. 34 * SprintFactor = 34
-    if sprint: speed = 34 * SprintFactor
-    let step = dt * speed
-    pilot.x = bound(pilot.x + (dx * forward + cs * side) * step / 1000000, 1000, 1279000)
-    pilot.y = bound(pilot.y + (dy * forward + lift * 1000000) * step / 1000000, 26500, 440000)
-    pilot.z = bound(pilot.z + (dz * forward + sn * side) * step / 1000000, 1000, 1279000)
-    camera.position = Vec3(pilot.x, pilot.y, pilot.z)
-    camera.lookAt(pilot.x + dx, pilot.y + dy, pilot.z + dz)
+    fly(dt, forward, side, sprint, pad)
+
+proc showSky() =
   if sunset: valley.uniforms.dusk = 1.0
   else: valley.uniforms.dusk = 0.0
   valley.uniforms.time = float64(timeMilli) / 1000.0
@@ -366,15 +391,29 @@ thread main() =
     valley.uniforms.cloudMap = loadTexture(Clouds)
     valley.uniforms.crowns = loadTexture(Crowns)
     valley.uniforms.traveler = loadTexture(Traveler)
+    valley.uniforms.menuArt = loadTexture(MenuTexture)
     heights = loadImage(WalkMap)
     resetWalker()
+    follow(0)
     let screen = newBufferGeometry(3, 0)
     screen.setVertexPosition(0, vec3(-1.0, -1.0, 0.0))
     screen.setVertexPosition(1, vec3(3.0, -1.0, 0.0))
     screen.setVertexPosition(2, vec3(-1.0, 3.0, 0.0))
     scene.root.add(newMesh(screen, valley))
   else:
-    if dtMilli < 0: update(0)
-    elif dtMilli > 60: update(60)
-    else: update(dtMilli)
+    let pad = inputPad()
+    let box = layout()
+    let action = navigate(pad, box)
+    if action == PlayFrame:
+      var dt: 0 .. 60 = 0
+      if dtMilli > 60: dt = 60
+      elif dtMilli >= 0: dt = dtMilli
+      update(dt, pad)
+    elif action == SwitchTravel:
+      switchTravel()
+      if walking: follow(0)
+      else: fly(0, 0, 0, false, pad)
+    elif action == SwitchLight: sunset = not sunset
+    showSky()
+    publishMenu(valley, box)
     scene.render(camera)

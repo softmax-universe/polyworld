@@ -1,5 +1,6 @@
 {
   "title": "Sunvale",
   "api": "scene",
+  "handlesEscape": true,
   "entry": "main.nifty"
 }

@@ -1,7 +1,7 @@
 ## Bake the static Sunvale island into byte-exact column and lighting textures.
 import std/[algorithm, math, random]
 when isMainModule:
-  import traveler
+  import traveler, menuart
   import std/os
   from pixie/fileformats/png import encodePng
 
@@ -545,3 +545,4 @@ when isMainModule:
   save("clouds.png", world.clouds, SkySize)
   save("walk.png", world.walkMap(), Size div 2)
   save("traveler.png", traveler(), AtlasWidth)
+  save("menu.png", menuArt(), MenuWidth)

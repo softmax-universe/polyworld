@@ -1,7 +1,8 @@
 shader valley:
   proc vertex(position: Vec3, viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
               columns: Uniform[Sampler2D], actor: Uniform[Vec4], frameShift: Uniform[float32],
-              direction: var Vec3, origin: var Vec3) =
+              direction: var Vec3, origin: var Vec3, screenUV: var Vec2) =
+    screenUV = vec2(0.5 + position.x * 0.5, 0.5 - position.y * 0.5)
     let axes = transpose(mat3(viewMatrix))
     # Shift the frustum up without changing the orbit or flight views.
     let y = position.y + frameShift * actor.w
@@ -656,12 +657,38 @@ shader valley:
       rgb = clouds(start, ray).rgb
     return rgb
 
-  proc fragment(direction: Vec3, origin: Vec3, columns: Uniform[Sampler2D],
+  # One pixel-art sheet holds the crest, pairs of 24-pixel button strips,
+  # two control cards and two footers. Only shade it while paused.
+  func pauseMenu(rgb: Vec3, uv: Vec2): Vec3 =
+    let fade = 1.0 - smoothstep(0.05, 0.72, uv.x)
+    let scene = mix(rgb, vec3(0.025,0.074,0.16), 0.12 + 0.64 * fade)
+    let p = floor((uv - menuRect.xy) * menuRect.zw)
+    if p.x < 0.0 or p.x >= 144.0 or p.y < 0.0 or p.y >= 204.0: return scene
+    var y = p.y
+    if y >= 184.0:
+      y = 688.0 + 20.0 * menuState.w + y - 184.0
+    elif y >= 64.0:
+      if menuState.x > 1.5:
+        y = 448.0 + (menuState.x - 2.0) * 120.0 + y - 64.0
+      else:
+        let row = floor((y - 64.0) / 24.0)
+        var kind = 0.0
+        if row == 1.0: kind = 2.0 - actor.w
+        elif row == 2.0: kind = 3.0 + dusk
+        elif row == 3.0: kind = 5.0
+        elif row == 4.0: kind = 6.0 + menuState.z
+        y = y + (2.0 * kind - row) * 24.0
+        if menuState.y == row: y = y + 24.0
+    let ink = texelFetch(menuArt, ivec2(int(p.x),int(y)), 0)
+    return mix(scene,ink.rgb,ink.a)
+
+  proc fragment(direction: Vec3, origin: Vec3, screenUV: Vec2, columns: Uniform[Sampler2D],
                 surface: Uniform[Sampler2D], bounds: Uniform[Sampler2D],
                 models: Uniform[Sampler2D], cover: Uniform[Sampler2D],
                 farColumns: Uniform[Sampler2D], farSurface: Uniform[Sampler2D],
                 cloudMap: Uniform[Sampler2D], crowns: Uniform[Sampler2D],
                 traveler: Uniform[Sampler2D], actor: Uniform[Vec4], motion: Uniform[Vec3], pose: Uniform[Vec2],
+                menuArt: Uniform[Sampler2D], menuRect: Uniform[Vec4], menuState: Uniform[Vec4],
                 dusk: Uniform[float32], time: Uniform[float32], color: var Vec4) =
     # The terrain is ray cast inside the fragment stage, so hardware
     # multisampling alone won't catch the silhouettes of distant blocks.
@@ -673,4 +700,6 @@ shader valley:
       let offset = if i < 2: dx * 0.375 + dy * 0.125 else: dx * 0.125 - dy * 0.375
       rgb = rgb + landscape(origin, normalize(direction + side * offset))
     let grain = (hash(gl_FragCoord.xy) - 0.5) / 255.0
-    color = vec4(rgb * 0.25 + grain, 1.0)
+    rgb = rgb * 0.25 + grain
+    if menuState.x > 0.5: rgb = pauseMenu(rgb, screenUV)
+    color = vec4(rgb, 1.0)

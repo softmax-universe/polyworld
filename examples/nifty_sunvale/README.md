@@ -16,7 +16,14 @@ nim c --nimcache:tmp/cache_polyworld_nifty --out:tmp/polyworld_nifty tools/polyw
 On Windows, run `tmp\polyworld_nifty.exe examples\nifty_sunvale\game`.
 See the [Nifty examples](../nifty_examples.md) for dependency setup.
 
-Sunvale uses the first controller detected by Paddy. Connect it before
+Press **Escape** or **Start** to pause. Use the arrow keys, left stick or
+D-pad to move through the menu, **Enter** or **A** to select and **Escape**
+or **B** to go back. You can also click the buttons. Choose **Controls**
+and press left or right to switch between keyboard and gamepad bindings.
+The light switch previews the new sky while paused. Select **Quit game**
+twice to exit.
+
+Sunvale uses the first active controller detected by Paddy. Connect it before
 launch or press **F6** to rescan. Tilt the left stick a little to creep or
 push it farther to walk at full speed. You can use the keyboard and mouse
 at the same time. Holding **WASD** takes priority over the left stick.
@@ -39,7 +46,7 @@ The same boost takes free flight from 34 to 68 tiles per second.
 | River bend / treetops / high ridge / water level | — | **1 / 2 / 3 / 4** |
 | Inspect patches of grass and stones on the riverbank | — | **5** |
 | Look up at the voxel clouds over the river bend | — | **6** |
-| Release the mouse or close the player | — | **Escape** |
+| Pause or resume | **Start** | **Escape** |
 
 Start at maximum zoom distance with Rook about a fifth of the way up the
 screen. Zoom in to center him for a closer view. The camera lifts over
@@ -117,8 +124,9 @@ highest branch down. The renderer handles up to three separate runs per
 column. The generator checks this limit when baking a new map. Ordinary
 columns need no extra texture fetch.
 
-After changing the courier, seed or terrain formulas, regenerate the assets
-and restart the example.
+[menuart.nim](menuart.nim) draws the title, icons, labels and controls
+into a single pixel-art sheet. After changing the menu art, courier, seed
+or terrain formulas, regenerate the assets and restart the example.
 
 ```sh
 nim c -r --nimcache:tmp/cache_sunvale_gen --out:tmp/generate_sunvale examples/nifty_sunvale/generate.nim
@@ -162,7 +170,9 @@ heights. It checks empty sky distances across the grid seams and exercises
 walking, sprinting, jumps at different frame rates, swimming, camera
 controls, flight, the wind clock and the light switch in both VM backends.
 Paddy snapshots cover stick drift, partial and diagonal movement, camera
-control, running, jumping, flight and disconnects.
+control, running, jumping, flight, disconnects and an idle first pad.
+Menu tests exercise pause and resume, control cards, resized pointer
+targets, travel and lighting changes, and quit confirmation.
 
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_sunvale --out:tmp/test_nifty_sunvale tests/test_nifty_sunvale.nim

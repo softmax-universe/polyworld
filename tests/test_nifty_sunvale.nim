@@ -1,10 +1,11 @@
 ## Check the generated columns, traversal bounds and third-person and flight controls.
 from windy/common import Key1, Key2, Key3, Key4, Key5, Key6, Key7, KeyF, KeyW, KeyS, KeyD, KeyA, KeyT,
-  KeySpace, KeyQ, KeyLeftShift, KeyRight, KeyUp, MouseRight
+  KeySpace, KeyQ, KeyLeftShift, KeyRight, KeyUp, KeyDown, KeyEscape, KeyEnter, MouseRight, MouseLeft
+from vmath import ivec2
 from std/math import hypot
 import paddy/common
 import polyworld/[niftyvm, niftypack, niftymaterials]
-import ../examples/nifty_sunvale/[generate, traveler]
+import ../examples/nifty_sunvale/[generate, traveler, menuart]
 
 proc checkCover(island: World, lib: MaterialLibrary) =
   let
@@ -198,7 +199,13 @@ proc checkIsland(vm: NiftyVm) =
     island = generate()
     lib = vm.bundle.shaders.materials
     stride = Size div Tile
-  doAssert lib.textures.len == 10
+  doAssert lib.textures.len == 11
+  let
+    menu = lib.textures[10]
+    sheet = menuArt()
+  doAssert menu.width == MenuWidth and menu.data.len == sheet.len
+  for i, pixel in menu.data:
+    doAssert [pixel.r, pixel.g, pixel.b, pixel.a] == sheet[i]
   let
     atlas = lib.textures[9]
     model = traveler()
@@ -499,6 +506,10 @@ proc checkController(vm: NiftyVm) =
     pad.axes[GamepadLStickY.ord] = up
     step()
     doAssert vm.scene.camera == walk
+    if id == 5:
+      reset()
+      vm.step(FrameInput(dtMilli: 50, gamepads: @[Gamepad(id: 0), pad]))
+      doAssert vm.scene.camera == walk # An idle earlier slot can't block movement.
     vm.step(FrameInput(dtMilli: 50)) # Unplugging stops movement immediately.
     doAssert vm.scene.camera == walk
 
@@ -566,6 +577,97 @@ proc checkController(vm: NiftyVm) =
     step()
     doAssert vm.scene.camera == moved
 
+proc checkMenu(vm: NiftyVm) =
+  doAssert vm.bundle.manifest.handlesEscape
+  let lib = vm.bundle.shaders.materials
+  let m = lib.instances[0]
+  proc field(name: string, index = 0): float32 =
+    for i, f in lib.definitions[m.definition].fields:
+      if f.name == name: return m.values[i].numbers[index]
+    raiseAssert "Missing uniform " & name
+  template page(): float32 = field("menuState")
+  template row(): float32 = field("menuState", 1)
+  template press(button: GamepadButton) =
+    vm.step(FrameInput(dtMilli: 40, gamepads: @[Gamepad(id: 0),
+      Gamepad(id: 5, pressed: 1'u64 shl button.ord)]))
+  vm.graphics.viewport = ivec2(960, 540)
+  vm.step(FrameInput(pressed: {Key7}))
+  let start = vm.scene.camera
+  doAssert page() == 0
+  vm.step(FrameInput(pressed: {KeyEscape}, captured: true))
+  doAssert vm.graph.captureRequest == EndCapture and page() == 1 and row() == 0
+  vm.step(FrameInput(dtMilli: 50, down: {KeyW, KeyRight}, pressed: {KeyF, KeyT}, mouseScrollMilli: 1000))
+  doAssert vm.scene.camera == start and field("dusk") == 0 and field("actor", 3) == 1
+  vm.step(FrameInput(pressed: {KeySpace}, dtMilli: 50))
+  doAssert page() == 0 and vm.scene.camera == start and field("pose") == 0
+
+  # Stick held on entry must cross neutral before it can move the cursor.
+  var pad = Gamepad(id: 5, pressed: 1'u64 shl GamepadStart.ord)
+  pad.axes[GamepadLStickY.ord] = when defined(macosx): -1'f else: 1'f
+  template stick() = vm.step(FrameInput(dtMilli: 50, gamepads: @[pad]))
+  stick()
+  pad.pressed = 0
+  stick()
+  doAssert page() == 1 and row() == 0 and field("menuState", 3) == 1
+  vm.step(FrameInput(gamepads: @[Gamepad(id: 5)]))
+  stick()
+  stick()
+  doAssert row() == 1 and vm.scene.camera == start
+  press(GamepadDown)
+  press(GamepadA)
+  doAssert page() == 1 and field("dusk") == 1 and row() == 2
+  press(GamepadDown)
+  press(GamepadA)
+  doAssert page() == 3
+  press(GamepadLeft)
+  doAssert page() == 2
+  press(GamepadA)
+  doAssert page() == 3
+  press(GamepadB)
+  doAssert page() == 1 and row() == 3
+  press(GamepadB)
+  doAssert page() == 0 and vm.scene.camera == start and field("pose") == 0
+
+  # Swap travel modes at the same spot. The on-foot view must survive
+  # entering the menu from flight and returning to Rook.
+  press(GamepadStart)
+  press(GamepadDown)
+  press(GamepadA)
+  doAssert page() == 0 and field("actor", 3) == 0
+  vm.step(FrameInput(pressed: {KeyEscape}))
+  vm.step(FrameInput(pressed: {KeyDown}))
+  vm.step(FrameInput(pressed: {KeyEnter}))
+  doAssert page() == 0 and vm.scene.camera == start
+
+  # The hit boxes track resizes, including the centered portrait layout.
+  vm.step(FrameInput(pressed: {KeyEscape}))
+  vm.graph.pointerX = 200
+  vm.graph.pointerY = 314
+  vm.step(FrameInput(pressed: {MouseLeft}))
+  doAssert page() == 1 and row() == 2 and field("dusk") == 0
+  vm.graphics.viewport = ivec2(480, 650)
+  vm.graph.pointerX = 240
+  vm.graph.pointerY = 415
+  vm.step(FrameInput(pressed: {MouseLeft}))
+  doAssert page() == 2
+  vm.graph.pointerY = 508
+  vm.graph.pointerX = 320
+  vm.step(FrameInput(pressed: {MouseLeft}))
+  doAssert page() == 1 and row() == 3
+  vm.step(FrameInput(pressed: {KeyDown}))
+  vm.step(FrameInput(pressed: {KeyEnter}))
+  doAssert not vm.graph.closeRequested and field("menuState", 2) == 1
+  press(GamepadB)
+  doAssert page() == 1 and field("menuState", 2) == 0
+  press(GamepadA)
+  press(GamepadDown)
+  doAssert row() == 0 and field("menuState", 2) == 0
+  press(GamepadUp)
+  press(GamepadA)
+  doAssert not vm.graph.closeRequested
+  press(GamepadA)
+  doAssert vm.graph.closeRequested
+
 for interpreted in [false, true]:
   let vm = initNiftyVm(Game, interpreted = interpreted)
   defer: vm.close()
@@ -573,4 +675,5 @@ for interpreted in [false, true]:
   checkWalker(vm)
   checkFlight(vm)
   checkController(vm)
-echo "Sunvale clouds, ground cover, terrain LOD, tile bounds, lighting, walking, jumping, swimming, flight and Paddy controls passed"
+  checkMenu(vm)
+echo "Sunvale terrain, clouds, lighting, walking, jumping, swimming, flight, Paddy and pause menu passed"

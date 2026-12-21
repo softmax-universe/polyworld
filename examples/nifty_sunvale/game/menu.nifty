@@ -1,0 +1,145 @@
+import host
+import paddy
+import windy
+import pixie
+import vmath
+import polyworld_materials
+
+const PlayFrame = 0
+const PauseFrame = 1
+const SwitchTravel = 2
+const SwitchLight = 3
+
+type Pixel = 0 .. 32768
+type MenuRow = 0 .. 4
+object Layout =
+  width: Pixel
+  height: Pixel
+  left: Pixel
+  top: Pixel
+  scale: 1 .. 32768
+
+# Page 0 is gameplay. Pages 2 and 3 are the two control cards.
+var page: 0 .. 3
+var row: MenuRow
+var confirmQuit: bool
+var padHints: bool
+var stickLatch: bool
+var lastPointer: IVec2
+
+func pixel(n: int): Pixel =
+  if n < 0: return 0
+  if n > 32768: return 32768
+  return n
+
+# Share the pixel grid between the shader and the pointer. Scale in
+# hundredths, staying at integer zoom unless even 1x would clip the menu.
+proc layout(): Layout =
+  let view = viewportSize()
+  let w = pixel(view.x)
+  let h = pixel(view.y)
+  if w < 1 or h < 1: return Layout(960, 540, 60, 66, 200)
+  var fit = h * 100 / 220
+  if w * 100 / 160 < fit: fit = w * 100 / 160
+  var scale: 1 .. 32768 = 1
+  if fit >= 100: scale = fit / 100 * 100
+  elif w >= 144 and h >= 204: scale = 100
+  elif fit > 0: scale = fit
+  var left = w / 16
+  if w < 260 * scale / 100: left = (w - 144 * scale / 100) / 2
+  return Layout(w, h, pixel(left), pixel((h - 204 * scale / 100) / 2), scale)
+
+proc publishMenu(material: ShaderMaterial[ValleyUniforms], box: Layout) =
+  var confirm = 0.0
+  var pad = 0.0
+  if confirmQuit: confirm = 1.0
+  if padHints: pad = 1.0
+  material.uniforms.menuState = vec4(float64(page),float64(row),confirm,pad)
+  if page > 0:
+    material.uniforms.menuRect = vec4(float64(box.left) / float64(box.width), float64(box.top) / float64(box.height),
+                                      float64(box.width * 100) / float64(box.scale), float64(box.height * 100) / float64(box.scale))
+
+func hitRow(x: int, y: int): -1 .. 4 =
+  if x < 4 or x >= 140 or y < 64 or y >= 184: return -1
+  return (y - 64) / 24
+
+# Consume the whole frame on both entry and exit. In particular, accepting
+# with Space or backing out with B must never launch a jump.
+proc navigate(slot: int, box: Layout): 0 .. 3 =
+  let start = gamepadPressed(slot,GamepadStart)
+  let back = gamepadPressed(slot,GamepadB)
+  # Steam's desktop bindings can send Escape alongside the jump button.
+  let escape = buttonPressed(KeyEscape) and not back and not gamepadDown(slot,GamepadB)
+  var axis = gamepadAxis(slot,GamepadLStickY)
+  if page > 1: axis = gamepadAxis(slot,GamepadLStickX)
+  let pointer = ivec2(hudPointerX(),hudPointerY())
+  if page == 0:
+    if not start and not escape: return PlayFrame
+    if mouseCaptured() != 0: discard releaseMouse()
+    page = 1
+    row = 0
+    confirmQuit = false
+    padHints = start
+    stickLatch = axis < -280 or axis > 280
+    lastPointer = pointer
+    return PauseFrame
+
+  let a = gamepadPressed(slot,GamepadA)
+  let click = buttonPressed(MouseLeft) and not a
+  let x = (pixel(pointer.x) - box.left) * 100 / box.scale
+  let y = (pixel(pointer.y) - box.top) * 100 / box.scale
+  let footer = click and y >= 184 and y < 204 and x >= 4 and x < 140
+  if start or back or escape or (footer and x >= 81):
+    if start: page = 0
+    elif page > 1: page = 1
+    elif confirmQuit: confirmQuit = false
+    else: page = 0
+    return PauseFrame
+
+  let moved = pointer.x != lastPointer.x or pointer.y != lastPointer.y
+  lastPointer = pointer
+  var up = gamepadPressed(slot,GamepadUp)
+  var down = gamepadPressed(slot,GamepadDown)
+  if axis > -280 and axis < 280: stickLatch = false
+  if not stickLatch and (axis < -550 or axis > 550):
+    up = axis < 0
+    down = axis > 0
+    stickLatch = true
+  let side = gamepadPressed(slot,GamepadLeft) or gamepadPressed(slot,GamepadRight)
+  let enter = buttonPressed(KeyEnter) or buttonPressed(KeySpace) or footer
+  let prev = buttonPressed(KeyUp) or buttonPressed(KeyW)
+  let next = buttonPressed(KeyDown) or buttonPressed(KeyS)
+  let arrows = buttonPressed(KeyLeft) or buttonPressed(KeyRight)
+  if up or down or side or a: padHints = true
+  elif prev or next or arrows or click or enter or not gamepadConnected(slot): padHints = false
+
+  if page > 1:
+    if a or enter or up or down or side or arrows or (click and x >= 4 and x < 140 and y >= 64 and y < 84):
+      if page == 2: page = 3
+      else: page = 2
+    elif click: page = 1
+    return PauseFrame
+
+  let before = row
+  let hit = hitRow(x,y)
+  if up or prev:
+    if row == 0: row = 4
+    else: row = row - 1
+  elif down or next:
+    if row == 4: row = 0
+    else: row = row + 1
+  elif hit >= 0 and (click or (moved and not stickLatch and not a)):
+    row = hit
+  if row != before: confirmQuit = false
+  if a or enter or (click and hit >= 0):
+    if row == 0: page = 0
+    elif row == 1:
+      page = 0
+      return SwitchTravel
+    elif row == 2: return SwitchLight
+    elif row == 3:
+      if padHints: page = 3
+      else: page = 2
+    elif confirmQuit: discard requestWindowClose()
+    else: confirmQuit = true
+  return PauseFrame

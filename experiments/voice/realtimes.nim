@@ -2,8 +2,13 @@ import
   std/[base64, deques, json, strutils, times],
   jsony
 
+const WindyTransport = defined(windows) and not defined(ssl)
+
 when defined(emscripten):
   import browsertransport
+elif WindyTransport:
+  import std/[os, uri]
+  import windy except splitWhitespace, strip
 else:
   import std/[asyncdispatch, httpclient, os, sha1, sysrand, uri], ws
 
@@ -46,6 +51,10 @@ type
     onAudioStart*, onSpeechStart*, onSpeechStop*, onInputCommit*: proc()
     when defined(emscripten):
       browserHandle: cint
+    elif WindyTransport:
+      request: HttpRequestHandle
+      channel: WebSocketHandle
+      lastWrite: string
     else:
       socket: WebSocket
       http: AsyncHttpClient
@@ -72,6 +81,17 @@ proc stopTransport(client: VoiceClient) =
     let handle = client.browserHandle
     client.browserHandle = 0
     browserVoiceClose(handle)
+  elif WindyTransport:
+    client.request.onResponse = nil
+    client.request.onError = nil
+    client.request.cancel()
+    client.request = HttpRequestHandle(0)
+    client.channel.onMessage = nil
+    client.channel.onClose = nil
+    client.channel.onError = nil
+    client.channel.close()
+    client.channel = WebSocketHandle(0)
+    client.lastWrite = ""
   else:
     let
       socket = client.socket
@@ -160,7 +180,7 @@ proc sessionEvent*(client: VoiceClient): JsonNode =
     }
   }
 
-when not defined(emscripten):
+when not defined(emscripten) and not WindyTransport:
   proc flush(client: VoiceClient, generation: int) {.async.} =
     ## Serializes queued writes so audio and turn events cannot overtake each other.
     let socket = client.socket
@@ -194,16 +214,18 @@ proc emit(client: VoiceClient, event: JsonNode) =
     if not browserVoiceSend(client.browserHandle, message.cstring):
       client.fail("Network cannot keep up with voice. Reconnect to continue.")
   else:
-    if client.socket == nil or client.socket.readyState != Open:
-      return
+    when not WindyTransport:
+      if client.socket == nil or client.socket.readyState != Open:
+        return
     if client.queuedBytes + message.len > MaxQueuedBytes:
       client.fail("Network cannot keep up with audio. Reconnect to try again.")
       return
     client.outgoing.addLast(message)
     client.queuedBytes += message.len
-    if not client.writing:
-      client.writing = true
-      asyncCheck client.flush(client.generation)
+    when not WindyTransport:
+      if not client.writing:
+        client.writing = true
+        asyncCheck client.flush(client.generation)
 
 proc entry(client: VoiceClient, id: string, role: TranscriptRole): int =
   ## Finds or creates a transcript entry with bounded conversation history.
@@ -489,7 +511,53 @@ proc disconnect*(client: VoiceClient) =
   client.suppressedResponse = ""
   client.pendingResponses.clear()
 
-when not defined(emscripten):
+when WindyTransport:
+  proc run(client: VoiceClient, generation: int, apiKey: string) =
+    # Windows players use Windy's Schannel transport. As in the browser,
+    # only a short-lived session secret goes into the WebSocket handshake.
+    let session = %*{"session": {"type": "realtime", "model": client.model,
+      "audio": {"output": {"voice": client.voice}}}}
+    client.request = startHttpRequest(
+      "https://api.openai.com/v1/realtime/client_secrets", "POST", @[
+        HttpHeader(key: "Authorization", value: "Bearer " & apiKey),
+        HttpHeader(key: "Content-Type", value: "application/json")
+      ], $session)
+    client.request.onError = proc(message: string) =
+      if generation == client.generation:
+        client.fail("Could not request a voice session.")
+    client.request.onResponse = proc(response: HttpResponse) =
+      if generation != client.generation: return
+      if response.code notin 200..299:
+        client.fail("Voice session returned HTTP " & $response.code)
+        return
+      var secret: string
+      try:
+        secret = response.body.fromJson(JsonNode){"value"}.getStr()
+      except CatchableError:
+        discard
+      if secret.len == 0:
+        client.fail("Missing temporary voice session token.")
+        return
+      client.channel = openWebSocket(
+        "wss://api.openai.com/v1/realtime?model=" & encodeUrl(client.model),
+        protocols = ["realtime", "openai-insecure-api-key." & secret])
+      client.channel.onError = proc(message: string) =
+        if generation == client.generation: client.fail("Voice connection lost.")
+      client.channel.onClose = proc() =
+        if generation == client.generation: client.fail("Voice connection closed.")
+      client.channel.onMessage = proc(message: string, kind: WebSocketMessageKind) =
+        if generation != client.generation: return
+        try:
+          if kind != Utf8Message or message.len > MaxQueuedBytes:
+            client.fail("Unexpected voice message.")
+          else:
+            client.receiveEvent(message)
+        except CatchableError:
+          client.fail("Invalid voice event.")
+      # Windy owns the native request. Release the closures after the upgrade.
+      client.request.onError = nil
+      client.request.onResponse = nil
+elif not defined(emscripten):
   proc run(
     client: VoiceClient, generation: int, apiKey: string,
     endpoint = "https://api.openai.com/v1/realtime"
@@ -571,7 +639,10 @@ proc connect*(client: VoiceClient, apiKey = "") =
     else:
       let resolvedKey = key(apiKey)
       if not client.testMode:
-        asyncCheck client.run(client.generation, resolvedKey)
+        when WindyTransport:
+          client.run(client.generation, resolvedKey)
+        else:
+          asyncCheck client.run(client.generation, resolvedKey)
   except CatchableError as error:
     client.fail(error.msg)
 
@@ -596,6 +667,13 @@ proc poll*(client: VoiceClient) =
           client.fail(detail)
     except CatchableError as error:
       client.fail("Invalid voice event: " & client.safeDetail(error.msg))
+  elif WindyTransport:
+    # Windy's pollEvents delivers incoming messages. Serialize writes across
+    # frames since WinHTTP allows only one outstanding send.
+    if client.outgoing.len > 0:
+      client.lastWrite = client.outgoing.popFirst()
+      client.queuedBytes -= client.lastWrite.len
+      client.channel.send(client.lastWrite)
   else:
     if hasPendingOperations():
       asyncdispatch.poll(0)

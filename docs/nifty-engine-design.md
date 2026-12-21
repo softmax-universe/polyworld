@@ -111,8 +111,12 @@ The player draws `finish` at window resolution before the UI. A plain
 `scene.render(camera)` on the next frame skips the pass.
 
 Create `finish` like any other ShaderMaterial. Declare
-`sceneColor: Uniform[Sampler2D]` to receive the RGBA16F world image. This
+`sceneColor: Uniform[Sampler2D]` for the RGBA16F world image and/or
+`sceneDepth: Uniform[Sampler2D]` for the matching depth buffer. Either
 reserved sampler identifies a post-process shader and has no script setter.
+Depth uses nearest filtering. Its red channel holds OpenGL window depth from
+0 to 1, which is nonlinear with perspective projection. Both textures follow
+the selected world resolution, including after a resize.
 The player supplies a full-screen triangle with clip-space `position` and
 bottom-left-origin `uv`. Use `texture(sceneColor, st)` for linear sampling
 or `texelFetch` for exact pixels. Values above 1.0 survive until this pass,

@@ -15,7 +15,7 @@ type
     gpu: ShaderProgram
     vertex, fragment: string
     matrices: array[MatrixNames.len, GLint]
-    sceneUnit: int
+    sceneUnit, depthUnit: int
     locations: seq[GLint]
   MaterialRenderer* = object
     shaders: GameShaders
@@ -77,6 +77,7 @@ proc link(d: MaterialDef, vertex, fragment: string): MeshPass =
     let gpu = newProgram(vertex, fragment, layout)
     result = MeshPass(gpu: gpu, vertex: vertex, fragment: fragment)
     result.sceneUnit = gpu.samplerUnits.getOrDefault("sceneColor", -1)
+    result.depthUnit = gpu.samplerUnits.getOrDefault("sceneDepth", -1)
     for name in gpu.attributes.keys:
       if name notin ["position", "normal", "uv"] and not name.startsWith("gl_"):
         gpu.destroy()
@@ -159,6 +160,8 @@ proc drawPass(r: MaterialRenderer, token: int, mesh: MeshBuffers, model, view,
       else: raiseAssert "unvalidated material type"
     if post and pass.sceneUnit >= 0:
       pass.gpu.samplers[pass.sceneUnit].image = r.world.color
+    if post and pass.depthUnit >= 0:
+      pass.gpu.samplers[pass.depthUnit].image = r.world.depth
     let state = if post: DrawState() else: DrawState(depthTest: true, depthWrite: true, cull: CullBack)
     pass.gpu.draw(mesh.vertices, mesh.count, state, indices = mesh.indices, index32 = index32)
 

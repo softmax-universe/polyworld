@@ -50,9 +50,9 @@ proc definitions(stages: openArray[ShaderSource]): seq[MaterialDef] =
         if u.kind != gMat4 or u.arrayLen != 0:
           raise newException(ScriptError, u.name & " must be Uniform[Mat4]")
         continue
-      if u.name == "sceneColor":
+      if u.name in ["sceneColor", "sceneDepth"]:
         if u.kind != gSampler2D or u.arrayLen != 0:
-          raise newException(ScriptError, "sceneColor must be Uniform[Sampler2D]")
+          raise newException(ScriptError, u.name & " must be Uniform[Sampler2D]")
         result[^1].post = true
         continue
       if u.name == "materialToken":
@@ -145,7 +145,7 @@ proc instance*(lib: MaterialLibrary, token: int64): MaterialInstance =
 proc checkPass*(lib: MaterialLibrary, token: int64, post: bool) =
   let m = lib.instance(token)
   if lib.definitions[m.definition].post != post:
-    raise newException(ScriptError, "Declare sceneColor only on a post-process material")
+    raise newException(ScriptError, "Declare sceneColor or sceneDepth only on a post-process material")
 
 proc create*(lib: MaterialLibrary, shader: int64): int64 =
   if lib != nil:

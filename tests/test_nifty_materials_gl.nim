@@ -175,9 +175,9 @@ shader finish:
   proc vertex(position: Vec3, uv: Vec2, st: var Vec2) =
     st = uv
     gl_Position = vec4(position, 1.0)
-  proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], color: var Vec4) =
+  proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], sceneDepth: Uniform[Sampler2D], color: var Vec4) =
     let red = texture(sceneColor, st).r
-    color = vec4(0.0, float32(textureSize(sceneColor, 0).x)/64.0, red*0.25, 1.0)
+    color = vec4(texture(sceneDepth, st).r, float32(textureSize(sceneColor, 0).x)/64.0, red*0.25, 1.0)
 """
   writeFile(dir / "main.nifty", script
     .replace("thread main", "var finish: ShaderMaterial[FinishUniforms]\nthread main")
@@ -186,9 +186,7 @@ shader finish:
       scene.renderPost(camera, finish, 2)
     else:
       scene.render(camera)"""))
-  let withPost = edit(shader & post)
-  doAssert withPost.ok, withPost.error
-  for side in [32, 16, 32]:
+  proc drawPost(side: int): array[4, uint8] =
     vm.step(FrameInput(timeMilli: 2000))
     doAssert vm.scene.postDivisor == 2
     bindFrameTarget(target.framebuffer)
@@ -197,14 +195,39 @@ shader finish:
     glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
     renderer.drawMaterial(vm.scene.commands[0], mat4(), mat4())
     renderer.finishPost(vm.scene.postMaterial, mat4(), mat4())
-    var p: array[4, uint8]
-    glReadPixels(32, 32, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p[0].addr)
+    glReadPixels(32, 32, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, result[0].addr)
     doAssert glGetError() == GL_NO_ERROR
-    doAssert p[0] == 0 and abs(p[1].int - side*4) <= 1 and p[2] in 127'u8..128'u8, $p
+
+  let withPost = edit(shader & post)
+  doAssert withPost.ok, withPost.error
+  for side in [32, 16, 32]:
+    var p = drawPost(side)
+    # The triangle lies at NDC z=0. The corner sees the depth clear value.
+    doAssert p[0] in 127'u8..128'u8 and abs(p[1].int - side*4) <= 1 and p[2] in 127'u8..128'u8, $p
+    glReadPixels(1, 62, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p[0].addr)
+    doAssert p[0] == 255, $p
   vm.step(FrameInput())
   doAssert vm.scene.postMaterial == 0
-  doAssert not edit(shader & post.replace("Sampler2D", "Vec3").replace("texture(sceneColor, st).r", "sceneColor.r")
-    .replace("float32(textureSize(sceneColor, 0).x)", "1.0")).ok
-  echo "HDR scene colour, post-process resizing and per-frame selection passed"
+  # Each attachment also works alone, without a script setter or VM rebuild.
+  let colorOnly = edit(shader & post.replace("sceneDepth: Uniform[Sampler2D], ", "")
+    .replace("texture(sceneDepth, st).r", "0.0"))
+  doAssert colorOnly.ok and colorOnly.reusedRuntime, colorOnly.error
+  let rgb = drawPost(32)
+  doAssert rgb[0] == 0 and rgb[2] in 127'u8..128'u8, $rgb
+  let depthOnly = edit(shader & post.replace("sceneColor: Uniform[Sampler2D], ", "")
+    .replace("sceneColor", "sceneDepth"))
+  doAssert depthOnly.ok and depthOnly.reusedRuntime, depthOnly.error
+  let depth = drawPost(32)
+  doAssert depth[0] in 127'u8..128'u8 and depth[2] == 32, $depth
+  for name in ["sceneColor", "sceneDepth"]:
+    var bad = post.replace(name & ": Uniform[Sampler2D]", name & ": Uniform[Vec3]")
+    if name == "sceneColor":
+      bad = bad.replace("texture(sceneColor, st).r", "sceneColor.r")
+        .replace("float32(textureSize(sceneColor, 0).x)", "1.0")
+    else:
+      bad = bad.replace("texture(sceneDepth, st).r", "sceneDepth.r")
+    let invalid = edit(shader & bad)
+    doAssert not invalid.ok and name in invalid.error, invalid.error
+  echo "HDR scene colour, depth sampling, post-process resizing and per-frame selection passed"
 
 main()

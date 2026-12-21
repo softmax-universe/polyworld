@@ -26,27 +26,26 @@ proc backdrop(): Node =
   street.uniforms.crossing = loadTexture(Crossing)
   return newMesh(triangle, street)
 
-func reveal(t: 0 .. 4000): 0 .. 1000 =
-  # Ease the camera out of the close-up as the hand reaches the hilt.
-  if t <= 1490: return 0
-  if t >= 2090: return 1000
-  let u = (t - 1490) * 1000 / 600
+func ease(t: 0 .. 4000, start: 0 .. 4000, duration: 1 .. 4000): 0 .. 1000 =
+  if t <= start: return 0
+  if t >= start + duration: return 1000
+  let u = (t - start) * 1000 / duration
+  if u <= 0: return 0
+  if u >= 1000: return 1000
   let amount = u * u * (3000 - 2 * u) / 1000000
   if amount < 0: return 0
   if amount > 1000: return 1000
   return amount
 
 proc frameShot(t: 0 .. 4000) =
-  let wide = reveal(t)
-  if t < 3033:
-    let pull = t * 1000 / (t + 360)
-    let x = 9 - pull / 62 - wide * 105 / 1000
-    let y = 1516 + pull / 90 - t / 50 - wide * 93 / 1000
-    let z = 397 + pull * 31 / 100 + t / 12 + wide * (1830 + t / 4) / 1000
-    camera.position = Vec3(x, y, z)
-  else:
-    let dt = t - 3033
-    camera.position = Vec3(0, 1290 - dt / 7, 4310 - dt / 5)
+  let wide = ease(t, 1490, 600)
+  let turn = ease(t, 2340, 800)
+  let pan = ease(t, 3260, 620)
+  let pull = t * 1000 / (t + 360)
+  let x = 9 - pull / 62 - wide * 105 / 1000 + turn * 195 / 1000 - pan * 1090 / 1000
+  let y = 1516 + pull / 90 - t / 50 - wide * 93 / 1000 - turn * 480 / 1000 - pan * 190 / 1000
+  let z = 397 + pull * 31 / 100 + t / 12 + wide * (1830 + t / 4) / 1000 + turn * 1290 / 1000 - pan * 740 / 1000
+  camera.position = Vec3(x, y, z)
 
   # Preserve the tip of the sword when the desktop narrows the window.
   let size = viewportSize()

@@ -1,8 +1,9 @@
 # Ember | First Light
 
 A four-second, silent sword flourish. Ember opens her eyes, draws the blade
-over her shoulder, turns in the air and holds the last pose. Playback begins
-on the first frame. **F5** replays the shot and **Escape** exits.
+over her shoulder, spins through a backhand cut and sinks into a low lunge.
+Playback begins on the first frame. **F5** replays the shot and **Escape**
+exits.
 
 ## Run
 
@@ -40,12 +41,12 @@ to `tmp/nifty_sword/katana.glb`. The character and game packages stay under
 
 ## How it works
 
-- [motion.nim](motion.nim) animates the reach and draw in one shot.
-  The [katana](katana.nim) rests against Ember’s back until her fingers
-  close around the hilt at 1.85 seconds. The camera cuts to the lunge at
-  3.033 seconds. Two-bone inverse kinematics places the elbows and planted
-  feet. During the spin each knee bends around a single hinge, letting
-  the trailing heel fold up behind the hip.
+- [motion.nim](motion.nim) blends the reach and draw into a full turn
+  from a [Kimodo motion take](spin.txt). The [katana](katana.nim) rests
+  against Ember's back until she grips it at 1.85 seconds. As she steps
+  through the turn, the forearm guides the blade and her free arm opens
+  for balance. Two-bone inverse kinematics plants the boots as she settles.
+  [shadows.nim](shadows.nim) bakes the boot shadows into the same clip.
 - [expressions.nim](expressions.nim) keys Ember's eyelids and mouth corners
   as her smile settles into a focused look. The skeleton and facial motion
   share one four-second glTF clip.
@@ -66,3 +67,22 @@ After packing, check the native source version and interpreted zip together.
 ```sh
 nim c -r --nimcache:tmp/cache_test_sword -o:tmp/test_sword examples/nifty_sword/test_sword.nim
 ```
+
+## Regenerate the motion (optional)
+
+Packing and playback use the checked-in take and require no neural network.
+[generate_take.py](generate_take.py) uses the same PyTorch, Kimodo SOMA RP
+v1.2 and Qwen adapter setup as [Impact Soccer](../nifty_impact/README.md#optional-motion-generation).
+From the repository root with that environment active, run
+
+```sh
+python examples/nifty_sword/generate_take.py --seeds 28
+```
+
+The selected take was `tmp/nifty_sword/candidates/spin28_0.txt` from the
+first prompt, generated on CPU in float32. Keep the full batch and prompt
+order to reproduce the noise. [take.nim](take.nim) reads all 72 frames
+at 30 Hz in Impact's 22-joint format. The turn, step and weight shift
+come from this take. The packer retimes the stroke, adjusts the grip and
+gaze, and widens the landing for Ember's proportions. Review those contacts
+and the trail timing before substituting a different take.

@@ -4,8 +4,8 @@ import std/math, gltf, pixie, vmath
 import katana, motion
 
 const
-  Start = 3635
-  Finish = 3940
+  Start = 3430
+  Finish = 3810
   Segments = 32
   Rows = 10
   Frames = (Finish - Start) div CutStep

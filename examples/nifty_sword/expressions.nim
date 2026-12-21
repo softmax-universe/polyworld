@@ -6,7 +6,7 @@ const
   # Ember's resting mouth curves up. Press the corners flat as the eyes
   # open, then down slightly as she settles her gaze before the draw.
   Shapes = ["EYE_Close", "MTH_Angry"]
-  Keys: array[13, tuple[time: float32, weights: array[Shapes.len, float32]]] = [
+  Keys: array[17, tuple[time: float32, weights: array[Shapes.len, float32]]] = [
     (0.000'f, [1.00'f, 0.16]),
     (0.233'f, [1.00'f, 0.26]),
     (0.267'f, [0.95'f, 0.29]),
@@ -19,7 +19,11 @@ const
     (1.333'f, [0.00'f, 0.76]),
     (1.600'f, [0.00'f, 0.84]),
     (1.766'f, [0.00'f, 0.86]),
-    (4.000'f, [0.00'f, 0.86])]
+    (2.400'f, [0.00'f, 0.86]),
+    (2.860'f, [0.13'f, 0.92]),
+    (3.480'f, [0.17'f, 0.95]),
+    (3.620'f, [0.24'f, 1.00]),
+    (4.000'f, [0.15'f, 0.95])]
 
 proc addExpressions*(path: string, face: FacePlayer) =
   let

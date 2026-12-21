@@ -5,6 +5,7 @@ definePass StationWorldPass, "stationWorld", false, @[
   field("aggregate", gSampler2D),
   field("albedo", gSampler2D),
   field("ao", gFloat),
+  field("aoOn", gBool),
   field("bank", gSampler2D),
   field("capturing", gBool),
   field("cutoff", gFloat),
@@ -17,6 +18,7 @@ definePass StationWorldPass, "stationWorld", false, @[
   field("hasOrm", gBool),
   field("invVP", gMat4),
   field("lightVP", gMat4),
+  field("lightingOnly", gBool),
   field("litWindows", gBool),
   field("litter", gSampler2D),
   field("metal", gFloat),
@@ -25,6 +27,7 @@ definePass StationWorldPass, "stationWorld", false, @[
   field("moss", gSampler2D),
   field("motionTime", gFloat),
   field("normalMap", gSampler2D),
+  field("normalMapsOn", gBool),
   field("nose", gFloat),
   field("offset", gVec3),
   field("opacity", gFloat),
@@ -37,6 +40,8 @@ definePass StationWorldPass, "stationWorld", false, @[
   field("roughness", gFloat),
   field("rust", gSampler2D),
   field("scuffs", gSampler2D),
+  field("shadowsOn", gBool),
+  field("showNormals", gBool),
   field("strength", gFloat),
   field("sun", gVec3),
   field("sunDepth", gShadow),
@@ -47,6 +52,7 @@ definePass StationWorldPass, "stationWorld", false, @[
   field("transit", gVec4),
   field("vp", gMat4),
   field("windowLight", gSampler2D),
+  field("wireframe", gBool),
 ]
 
 definePass StationDepthPass, "stationDepth", false, @[
@@ -73,6 +79,7 @@ definePass StationSkyPass, "stationSky", false, @[
 ]
 
 definePass StationFilmPass, "stationFilm", false, @[
+  field("aoOn", gBool),
   field("blur0", gSampler2D),
   field("blur1", gSampler2D),
   field("blur2", gSampler2D),
@@ -80,6 +87,7 @@ definePass StationFilmPass, "stationFilm", false, @[
   field("blur4", gSampler2D),
   field("crossing", gBool),
   field("depthMap", gSampler2D),
+  field("effectsOn", gBool),
   field("eye", gVec3),
   field("frame", gSampler2D),
   field("invVP", gMat4),
@@ -88,11 +96,14 @@ definePass StationFilmPass, "stationFilm", false, @[
   field("motionTime", gFloat),
   field("occlusion", gSampler2D),
   field("panorama", gSampler2D),
+  field("rawView", gBool),
+  field("shadowsOn", gBool),
   field("sun", gVec3),
   field("sunDepth", gShadow),
   field("time", gFloat),
   field("transit", gVec4),
   field("vp", gMat4),
+  field("waterOn", gBool),
 ]
 
 definePass StationTemporalPass, "stationTemporal", false, @[
@@ -126,6 +137,7 @@ definePass StationPrefilterPass, "stationPrefilter", false, @[
 ]
 
 definePass StationWaterPass, "stationWater", false, @[
+  field("aoOn", gBool),
   field("bank", gSampler2D),
   field("depthMap", gSampler2D),
   field("environment", gSamplerCube),
@@ -138,6 +150,7 @@ definePass StationWaterPass, "stationWater", false, @[
   field("motionTime", gFloat),
   field("occlusion", gSampler2D),
   field("panorama", gSampler2D),
+  field("shadowsOn", gBool),
   field("steps", gVec3, arrayLen = 6),
   field("sun", gVec3),
   field("sunDepth", gShadow),

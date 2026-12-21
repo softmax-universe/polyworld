@@ -18,6 +18,18 @@ proc beginSubWindow(title: int, shown: var bool, x: int, y: int, w: int, h: int)
 proc endSubWindow() =
   discard endPanel()
 
+proc checkBox(label: int, current: var bool) =
+  current = silkyControl(0, label, current)
+
+proc radioButton(label: int, selected: bool): bool =
+  return silkyControl(1, label, selected)
+
+proc button(label: int): bool =
+  return silkyControl(2, label, false)
+
+proc separator() =
+  discard silkyControl(3, 0, false)
+
 # A range-typed game variable supplies the same bounds to Silky and the checker.
 proc scrubber(label: int, current: var $T) =
   let edited = silkyScrub(label, current, $T.lo, $T.hi)

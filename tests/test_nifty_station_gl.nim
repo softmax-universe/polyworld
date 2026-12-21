@@ -86,7 +86,7 @@ proc main() =
     doAssert visible > shot.data.len div 3, name
     if last != nil: doAssert different > shot.data.len div 5, name
     last = shot
-    if name.len == 0: return
+    if name.len == 0 or "--check-only" in commandLineParams(): return
     shot.writeFile("tmp/livetest/" & name & ".png")
     let view = vm.scene.camera.cameraMatrices(size).view
     var elements: array[16, float32]
@@ -96,12 +96,74 @@ proc main() =
            "fov": vm.scene.camera.fov}))
     echo "Rendered ", name
 
+  proc checkDebugViews() =
+    # Freeze the camera, motion and train so differences come from the controls.
+    let s = vm.station
+    let saved = s.rendering
+    defer: s.rendering = saved
+    proc draw(settings: StationRendering): Image =
+      s.rendering = settings
+      bindFrameTarget(target.framebuffer)
+      scene.drawStation(s, vm.bundle, vm.scene.camera, vm.scene.commands, size, target.framebuffer)
+      var polygon: array[2, GLint]
+      glGetIntegerv(GL_POLYGON_MODE, polygon[0].addr)
+      doAssert polygon[0] == GL_FILL.GLint and glIsEnabled(GL_POLYGON_OFFSET_LINE) == GL_FALSE
+      doAssert glGetError() == GL_NO_ERROR
+      readFrameImage(size.x, size.y)
+
+    proc changed(a, b: Image): int =
+      for i, p in a.data:
+        let q = b.data[i]
+        if abs(p.r.int-q.r.int) + abs(p.g.int-q.g.int) + abs(p.b.int-q.b.int) > 3:
+          inc result
+
+    var base = DefaultStationRendering
+    base.taa = false
+    let full = draw(base)
+    template verify(field: untyped, setting: untyped) =
+      block:
+        var options = base
+        options.field = setting
+        let count = changed(full, draw(options))
+        doAssert count > full.data.len div 1000, astToStr(field) & " changed " & $count & " pixels"
+    verify(shadows, false)
+    verify(ao, false)
+    verify(effects, false)
+    verify(normalMaps, false)
+    verify(taa, true)
+    if s.mode == Summer: verify(water, false)
+    verify(view, LightingOnly)
+    var options = base
+    options.view = WorldNormals
+    let normals = draw(options)
+    var unitNormals, lines, background: int
+    for p in normals.data:
+      let x = p.r.int * 2 - 255
+      let y = p.g.int * 2 - 255
+      let z = p.b.int * 2 - 255
+      if abs(x*x + y*y + z*z - 255*255) < 2000: inc unitNormals
+    doAssert unitNormals > normals.data.len div 3, $unitNormals
+    options.view = Wireframe
+    let wire = draw(options)
+    for p in wire.data:
+      if p.r < 110 and p.g > 200 and p.b > 200: inc lines
+      if p.r < 12 and p.g < 20 and p.b < 30: inc background
+    doAssert lines > 1000 and background > wire.data.len div 4, $[lines, background]
+    doAssert changed(full, draw(base)) == 0, "Debug state leaked into the regular render"
+    # Re-enable TAA after a raw view. Its first sample must start fresh.
+    let first = draw(saved)
+    discard draw(saved)
+    discard draw(options)
+    doAssert changed(first, draw(saved)) == 0, "Old TAA samples survived a view change"
+    echo "Station debug views and switches passed in ", s.mode
+
   proc idle(name: string) =
     vm.station.fps = initial
     for i in 1..12: step(i, render = true)
     checkFrame(name)
 
   idle("sunset")
+  checkDebugViews()
   for mode in [Summer, Night, Sunset]:
     vm.station.fps = initial
     let before = vm.station.transit
@@ -124,4 +186,5 @@ proc main() =
       checkFrame("sky")
     else:
       idle(if mode == Summer: "summer" else: "")
+      if mode == Summer: checkDebugViews()
 main()

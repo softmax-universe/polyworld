@@ -5,6 +5,10 @@ import vmath, niftypack
 
 type
   StationMode* = enum Sunset, Summer, Night
+  StationView* = enum FullRender, LightingOnly, WorldNormals, Wireframe
+  StationRendering* = object
+    effects*, shadows*, ao*, normalMaps*, taa*, water*: bool
+    view*: StationView
   StationTransit* = object
     ## The script selects the destination. A pair of live views share the
     ## same lens while the front moves between them.
@@ -40,12 +44,15 @@ type
     model*: StationModel
     fps*: FirstPerson
     mode*: StationMode
+    rendering*: StationRendering
     transit*: StationTransit
     seconds*: float32
     footsteps*: array[6, Vec3]
     nextFoot: int
 
 const
+  DefaultStationRendering* = StationRendering(effects: true, shadows: true,
+    ao: true, normalMaps: true, taa: true, water: true)
   PageSize = 16 * 1024 * 1024
   Radius = 0.248'f32
   Limit = vec2(3.433, 53.34)
@@ -105,7 +112,7 @@ proc loadStation*(bundle: PackBundle, path: string): Station =
   for b in model.obstacles:
     require(abs(b.x) < 500 and abs(b.z) < 500 and b.w > 0 and b.w < 50 and
             b.d > 0 and b.d < 100, "obstacle")
-  Station(prefix: prefix, model: model)
+  Station(prefix: prefix, model: model, rendering: DefaultStationRendering)
 
 proc readPages*(bundle: PackBundle, station: Station, first, size: int): string =
   ## Require exact lengths before passing any buffers to OpenGL.

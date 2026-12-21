@@ -121,6 +121,8 @@ passes only from trusted games.
 ```
 
 In Tokyo, click to look around, walk with **WASD** and press **T** to change
-eras. Press **Escape** to release the pointer, then again to exit. In Poseidon,
+eras. **F1** opens the [render debug panel](nifty_tokyo/README.md#f1-render-debug-panel)
+with effect switches and lighting, normal and wireframe views.
+Press **Escape** to release the pointer, then again to exit. In Poseidon,
 hold the right mouse button to look, fly with **WASD**, and use **1** through
 **5** to switch views. Press **H** to hide the water controls.

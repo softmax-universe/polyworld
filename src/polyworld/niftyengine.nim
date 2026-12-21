@@ -686,6 +686,24 @@ proc runEngine*(options: EngineOptions) =
       if not panel.minimized:
         body = sk.frameStart(title, panel.bodyPos, panel.bodySize)
       if not shown: -1 elif panel.minimized: 0 else: 1
+    vm.graph.control = proc(kind: PanelControl, label: string, current: bool): bool =
+      if panel == nil or panel.minimized: return current
+      result = current
+      case kind
+      of PanelSeparator:
+        let width = max(1'f32, sk.size.x - 2 * sk.theme.padding.float32)
+        sk.drawRect(sk.at + vec2(0, 2), vec2(width, 1), rgbx(73, 70, 62, 255))
+        # A divider follows the frame width and never needs horizontal scrolling.
+        sk.advance(vec2(0, 5))
+        return
+      of PanelCheckBox: silkyWidgets.checkBox(label, result)
+      of PanelRadio: silkyWidgets.radioButton(label, result, true)
+      of PanelButton:
+        silkyWidgets.button(label):
+          result = true
+        return
+      vm.uiWidgets.add UiWidgetRecord(id: vm.uiWidgets.len, windowId: vm.uiWindows.high,
+        kind: UiCheckboxWidget, label: label, checked: result)
     vm.graph.scrub = proc(label: string, current, lo, hi: int): int =
       if panel == nil or panel.minimized: return current
       let win = vm.uiWindows.high

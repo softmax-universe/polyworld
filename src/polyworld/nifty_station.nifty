@@ -8,6 +8,19 @@ object Station =
   flooded: Node
   train: Node
 
+object StationRendering =
+  effects: bool
+  shadows: bool
+  ao: bool
+  normalMaps: bool
+  taa: bool
+  water: bool
+  view: 0 .. 3
+
+proc setRendering(station: Station, options: StationRendering) =
+  discard sceneStationRendering(options.effects, options.shadows, options.ao, options.normalMaps,
+    options.taa, options.water, options.view, station.present.token)
+
 proc loadStation(path: int): Station =
   discard sceneLoadStation(path)
   let station = Station(newGroup(), Node(sceneStationLayer(0)), Node(sceneStationLayer(1)), Node(sceneStationLayer(2)))

@@ -49,6 +49,7 @@ type
     hdr, flooded, contactShadows: Surface
     history: array[2, Surface]
     bloom: array[5, Surface]
+    previousRendering: StationRendering
     previousVP: Mat4
     mode, previousMode: StationMode
     sample: int
@@ -310,7 +311,8 @@ proc drift(r: StationRenderer, d: Drifters, p: NiftyPass, vp: Mat4, eye: Vec3) =
   glBindVertexArray(d.vao)
   glDrawArraysInstanced(GL_TRIANGLES, 0, if paper: 120 else: 6, d.count)
 
-proc geometry(r: StationRenderer, layer: int, depthOnly: static bool, transparent: bool) =
+proc geometry(r: StationRenderer, layer: int, depthOnly: static bool, transparent: bool,
+              lines = false) =
   let p = when depthOnly: r.depth else: r.solid
   for b in r.batches[layer]:
     if not b.visible: continue
@@ -319,7 +321,7 @@ proc geometry(r: StationRenderer, layer: int, depthOnly: static bool, transparen
     p.uniforms.modelMatrix = b.world
     if m.twoSided: glDisable(GL_CULL_FACE)
     else: glEnable(GL_CULL_FACE)
-    if m.bias != 0:
+    if m.bias != 0 and not lines:
       glEnable(GL_POLYGON_OFFSET_FILL)
       glPolygonOffset(0, m.bias)
     p.uniforms.cutoff = m.alpha
@@ -348,7 +350,7 @@ proc geometry(r: StationRenderer, layer: int, depthOnly: static bool, transparen
     glBindVertexArray(b.vao)
     glDrawElementsInstanced(GL_TRIANGLES, m.elements.GLsizei, GL_UNSIGNED_INT, nil,
         m.instances.GLsizei)
-    if m.bias != 0: glDisable(GL_POLYGON_OFFSET_FILL)
+    if m.bias != 0 and not lines: glDisable(GL_POLYGON_OFFSET_FILL)
 
 proc begin(t: Surface) =
   glBindFramebuffer(GL_FRAMEBUFFER, t.fbo)
@@ -365,9 +367,40 @@ proc fullscreen(r: StationRenderer) =
   glDrawArrays(GL_TRIANGLES, 0, 3)
 
 proc drawView(r: StationRenderer, target: Surface, layer: int, vp: Mat4,
-              eye: Vec3) =
+              eye: Vec3, settings = DefaultStationRendering) =
+  # Environment captures always use the default material and lighting.
   target.begin()
+  let train = layer == 0 and r.nose < 420
+  let wire = settings.view == Wireframe
+  if settings.view != FullRender:
+    let bg = if settings.view == LightingOnly: vec4(0.24, 0.26, 0.29, 1)
+             else: vec4(0.025, 0.045, 0.075, 1)
+    glClearBufferfv(GL_COLOR, 0, bg[0].addr)
+  if wire:
+    # Hide rear edges. Use the same camera, sway and cutouts for both passes.
+    glUseProgram(r.depth.handle)
+    r.depth.uniforms.vp = vp
+    r.depth.uniforms.time = r.station.seconds
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE)
+    try:
+      r.geometry(layer, true, false)
+      if train: r.geometry(2, true, false)
+    finally:
+      glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)
+    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE)
+    glEnable(GL_POLYGON_OFFSET_LINE)
+    glPolygonOffset(-1, -2)
+  defer:
+    if wire:
+      glDisable(GL_POLYGON_OFFSET_LINE)
+      glPolygonMode(GL_FRONT_AND_BACK, GL_FILL)
   r.common(r.solid, vp, eye)
+  r.solid.uniforms.shadowsOn = settings.shadows
+  r.solid.uniforms.aoOn = settings.ao
+  r.solid.uniforms.normalMapsOn = settings.normalMaps
+  r.solid.uniforms.lightingOnly = settings.view == LightingOnly
+  r.solid.uniforms.showNormals = settings.view == WorldNormals
+  r.solid.uniforms.wireframe = wire
   r.solid.uniforms.nose = r.nose
   r.solid.uniforms.probes = sampler(4, r.probes[layer])
   let env = r.environments[layer]
@@ -380,20 +413,21 @@ proc drawView(r: StationRenderer, target: Surface, layer: int, vp: Mat4,
   r.solid.uniforms.rust = sampler(9, r.surfaces[txRust])
   r.solid.uniforms.litter = sampler(10, r.surfaces[txLitter])
   r.solid.uniforms.bank = sampler(11, r.surfaces[txBank])
-  let train = layer == 0 and r.nose < 420
-  r.geometry(layer, false, false)
-  if train: r.geometry(2, false, false)
-  let debris = r.mode == Night and r.station.transit.eclipse.x in 0.46'f32..13.69'f32
-  if debris: r.drift(r.tickets, r.ticketPass, vp, eye)
-  r.common(r.sky, vp, eye)
-  r.sky.uniforms.eddies = sampler(15, r.surfaces[txEddies])
-  r.fullscreen()
-  glUseProgram(r.solid.handle)
+  r.geometry(layer, false, false, wire)
+  if train: r.geometry(2, false, false, wire)
+  let debris = settings.view == FullRender and settings.effects and
+    r.mode == Night and r.station.transit.eclipse.x in 0.46'f32..13.69'f32
+  if settings.view == FullRender:
+    if debris: r.drift(r.tickets, r.ticketPass, vp, eye)
+    r.common(r.sky, vp, eye)
+    r.sky.uniforms.eddies = sampler(15, r.surfaces[txEddies])
+    r.fullscreen()
+    glUseProgram(r.solid.handle)
   glEnable(GL_BLEND)
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
   glDepthMask(GL_FALSE)
-  r.geometry(layer, false, true)
-  if train: r.geometry(2, false, true)
+  r.geometry(layer, false, true, wire)
+  if train: r.geometry(2, false, true, wire)
   if debris:
     r.drift(r.embers, r.emberPass, vp, eye)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
@@ -463,6 +497,7 @@ proc selectLighting(r: var StationRenderer, mode: StationMode) =
     r.shadows[layer].begin()
     glUseProgram(r.depth.handle)
     r.depth.uniforms.vp = r.lightVP
+    r.depth.uniforms.time = 0
     # Three.js casts the backs of front-sided solids into the shadow map.
     glCullFace(GL_FRONT)
     r.geometry(layer, true, false)
@@ -475,32 +510,40 @@ proc renderEra(r: var StationRenderer, mode: StationMode, camera, projection: Ma
   let s = r.station
   r.selectLighting(mode)
   let layer = r.layer
-  if crossing or size != r.hdr.size or r.previousMode != mode:
+  let settings = s.rendering
+  let raw = settings.view in {WorldNormals, Wireframe}
+  let water = layer == 1 and settings.water and settings.view == FullRender
+  let effects = settings.effects and settings.view == FullRender
+  let temporal = settings.taa and not crossing and not raw
+  if not temporal or size != r.hdr.size or r.previousMode != mode or r.previousRendering != settings:
     r.sample = 0
   const halton = [(0.5, 1/3), (0.25, 2/3), (0.75, 1/9), (0.125, 4/9),
                   (0.625, 7/9), (0.375, 2/9), (0.875, 5/9), (0.0625, 8/9)]
   let
     (jx, jy) = halton[r.sample mod halton.len]
-    jitter = if crossing: vec2(0) else: vec2((jx-0.5).float32, (jy-0.5).float32)/size.vec2
+    jitter = if not temporal: vec2(0) else: vec2((jx-0.5).float32, (jy-0.5).float32)/size.vec2
     vp = translate(vec3(jitter.x*2, jitter.y*2, 0))*camera
     index = r.sample mod 2
   r.hdr.resize(size)
-  r.drawView(r.hdr, layer, vp, eye)
+  r.drawView(r.hdr, layer, vp, eye, settings)
   glDisable(GL_DEPTH_TEST)
-  let halfSize = ivec2((size.x+1) div 2, (size.y+1) div 2)
-  r.contactShadows.resize(halfSize, withDepth = false, format = GL_RG16F)
-  glBindFramebuffer(GL_FRAMEBUFFER, r.contactShadows.fbo)
-  glViewport(0, 0, halfSize.x, halfSize.y)
-  glUseProgram(r.occlusion.handle)
-  r.occlusion.uniforms.projScale = vec2(1/projection[0,0], 1/projection[1,1])
-  r.occlusion.uniforms.depthMap = sampler(0, r.hdr.depth)
-  r.fullscreen()
-  glViewport(0, 0, size.x, size.y)
-  if layer == 1:
+  if settings.ao and not raw:
+    let halfSize = ivec2((size.x+1) div 2, (size.y+1) div 2)
+    r.contactShadows.resize(halfSize, withDepth = false, format = GL_RG16F)
+    glBindFramebuffer(GL_FRAMEBUFFER, r.contactShadows.fbo)
+    glViewport(0, 0, halfSize.x, halfSize.y)
+    glUseProgram(r.occlusion.handle)
+    r.occlusion.uniforms.projScale = vec2(1/projection[0,0], 1/projection[1,1])
+    r.occlusion.uniforms.depthMap = sampler(0, r.hdr.depth)
+    r.fullscreen()
+    glViewport(0, 0, size.x, size.y)
+  if water:
     # Resolve reflections before TAA so subpixel ripples accumulate with the scene.
     r.flooded.resize(size, withDepth = false)
     glBindFramebuffer(GL_FRAMEBUFFER, r.flooded.fbo)
     r.common(r.water, camera, eye)
+    r.water.uniforms.shadowsOn = settings.shadows
+    r.water.uniforms.aoOn = settings.ao
     r.water.uniforms.frame = sampler(0, r.hdr.color)
     r.water.uniforms.depthMap = sampler(1, r.hdr.depth)
     r.water.uniforms.environment = sampler(4, r.environments[layer])
@@ -510,8 +553,8 @@ proc renderEra(r: var StationRenderer, mode: StationMode, camera, projection: Ma
     r.water.uniforms.occlusion = sampler(8, r.contactShadows.color)
     r.water.uniforms.steps = s.footsteps
     r.fullscreen()
-  var radiance = if layer == 1: r.flooded.color else: r.hdr.color
-  if not crossing:
+  var radiance = if water: r.flooded.color else: r.hdr.color
+  if temporal:
     # Temporal history is only valid for a single era. During the wave
     # both passes use an identical unjittered projection, as in optics.ts.
     for t in r.history.mitems: t.resize(size, withDepth = false, format = GL_R11F_G11F_B10F)
@@ -528,23 +571,30 @@ proc renderEra(r: var StationRenderer, mode: StationMode, camera, projection: Ma
     r.fullscreen()
     r.previousVP = camera
     r.previousMode = r.mode
+    r.previousRendering = settings
     inc r.sample
     radiance = r.history[index].color
-  var source = Surface(size: size, color: radiance)
-  glUseProgram(r.blur.handle)
-  for i, t in r.bloom.mpairs:
-    t.resize(ivec2(max(1, source.size.x div 2), max(1, source.size.y div 2)),
-      withDepth = false, format = GL_R11F_G11F_B10F)
-    glBindFramebuffer(GL_FRAMEBUFFER, t.fbo)
-    glViewport(0, 0, t.size.x, t.size.y)
-    r.blur.uniforms.source = sampler(0, source.color)
-    r.blur.uniforms.first = i == 0
-    r.fullscreen()
-    source = t
+  if effects:
+    var source = Surface(size: size, color: radiance)
+    glUseProgram(r.blur.handle)
+    for i, t in r.bloom.mpairs:
+      t.resize(ivec2(max(1, source.size.x div 2), max(1, source.size.y div 2)),
+        withDepth = false, format = GL_R11F_G11F_B10F)
+      glBindFramebuffer(GL_FRAMEBUFFER, t.fbo)
+      glViewport(0, 0, t.size.x, t.size.y)
+      r.blur.uniforms.source = sampler(0, source.color)
+      r.blur.uniforms.first = i == 0
+      r.fullscreen()
+      source = t
   glBindFramebuffer(GL_FRAMEBUFFER, output)
   glViewport(0, 0, size.x, size.y)
   r.common(r.film, camera, eye)
   r.film.uniforms.crossing = crossing
+  r.film.uniforms.waterOn = water
+  r.film.uniforms.aoOn = settings.ao
+  r.film.uniforms.effectsOn = effects
+  r.film.uniforms.shadowsOn = settings.shadows
+  r.film.uniforms.rawView = raw
   r.film.uniforms.frame = sampler(0, radiance)
   r.film.uniforms.blur0 = sampler(8, r.bloom[0].color)
   r.film.uniforms.blur1 = sampler(9, r.bloom[1].color)
@@ -609,8 +659,10 @@ proc drawStation*(r: var StationRenderer, s: Station, pack: PackBundle,
   # Prepare the second probe before play so the first keypress doesn't
   # pause while six views and their specular mip levels are rendered.
   if r.environments[1] == 0: r.selectLighting(Summer)
-  if not tr.crossing:
-    r.renderEra(tr.source, camera, projection, eye, size, output, false)
+  if not tr.crossing or s.rendering.view != FullRender or not s.rendering.effects:
+    # Inspect a single era while the simulation keeps its crossing clock.
+    let era = if tr.crossing: tr.destination else: tr.source
+    r.renderEra(era, camera, projection, eye, size, output, false)
     return
   # Flooded -> intact runs the same depth field in reverse. The eclipse
   # collapse travels forward into sunset, even though both use one model.

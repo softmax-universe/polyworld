@@ -16,6 +16,30 @@ For a close look at the floating return ticket, stay near the starting point
 and aim down the platform. The eclipse lasts until the next T press. Its
 collapse restores daylight and restarts the train.
 
+## F1 render debug panel
+
+Press **F1** to free the pointer and open the panel. Press **F1** again
+to hide it and resume mouse look if it was active. Closing with the X
+leaves the pointer free. The train and the era clock keep moving. Choices
+stay active with the panel hidden. **Reset defaults** restores the full
+render with all six switches enabled.
+
+| Switch | What changes |
+| --- | --- |
+| Post effects | Bloom, light shafts, lens effects, grading, grain, drifting debris and the crossing wave. Basic tone mapping stays on. |
+| Sun shadows | Direct sunlight on the station, the train shadow, shafts and flood lighting. The baked light probes stay in place. |
+| Ambient occlusion | Material AO and the half-resolution contact pass, including through the water. |
+| Normal maps | Normal textures and procedural surface relief. Compare the two settings in World normals. |
+| Temporal AA | Camera jitter and temporal accumulation. Changing settings starts a fresh history. |
+| Flood water | The reflective water layer in the flooded 2126 station. |
+
+**Full render** applies the switches above. **Lighting only** uses neutral
+matte surfaces with direct and indirect light, retaining cutout silhouettes,
+sun shadows and screen-space AO. **World normals** maps the XYZ components
+of the shading normal to RGB. **Wireframe** draws visible triangle edges
+with a depth prepass. Normals and wireframe bypass post effects and temporal
+filtering. Inspection views show the destination immediately during a crossing.
+
 ## Run
 
 From the Polyworld root, with its Nim dependencies available, build the engine

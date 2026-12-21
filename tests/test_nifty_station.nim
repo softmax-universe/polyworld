@@ -89,6 +89,60 @@ suite "Ground-level walking":
     expect NiftyPackError:
       discard StationTexture(format: "rgba", w: high(int), h: 2, levels: 1).textureBytes()
 
+  test "F1 controls the station panel without capturing clicks or losing settings":
+    if not fileExists("tmp/tokyo_art/station.json"):
+      skip()
+    else:
+      let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"])
+      defer: vm.close()
+      var click = ""
+      var panels, ends, controls: int
+      var closed = false
+      vm.graph.panel = proc(title: string, x, y, w, h: int): int =
+        inc panels
+        if closed: -1 else: 1
+      vm.graph.endPanel = proc() = inc ends
+      vm.graph.control = proc(kind: PanelControl, label: string, current: bool): bool =
+        if kind == PanelSeparator: return false
+        inc controls
+        if click == label: not current else: current
+      vm.step(FrameInput())
+      check panels == 0
+      check vm.station.rendering == DefaultStationRendering
+      vm.step(FrameInput(captured: true, pressed: {KeyF1, MouseLeft}))
+      check vm.graph.captureRequest == EndCapture
+      check panels == 1 and ends == 1 and controls == 11
+      for label in ["Post effects", "Sun shadows", "Ambient occlusion", "Normal maps",
+                    "Temporal AA", "Flood water", "Lighting only"]:
+        click = label
+        vm.step(FrameInput(down: {KeyF1}, overUi: true, pressed: {MouseLeft}))
+        check vm.graph.captureRequest == KeepCapture
+      check vm.station.rendering == StationRendering(view: LightingOnly)
+      click = "World normals"
+      vm.step(FrameInput())
+      check vm.station.rendering.view == WorldNormals
+      click = "Wireframe"
+      vm.step(FrameInput())
+      check vm.station.rendering.view == Wireframe
+      let before = panels
+      vm.step(FrameInput(pressed: {KeyF1}))
+      check vm.graph.captureRequest == StartCapture
+      check panels == before and vm.station.rendering.view == Wireframe
+      vm.step(FrameInput(pressed: {MouseLeft}))
+      check vm.graph.captureRequest == StartCapture
+      check vm.reload().ok
+      vm.step(FrameInput())
+      check vm.station.rendering == StationRendering(view: Wireframe)
+      click = "Reset defaults"
+      vm.step(FrameInput(pressed: {KeyF1}))
+      check vm.station.rendering == DefaultStationRendering
+      closed = true
+      vm.step(FrameInput(pressed: {MouseLeft}, overUi: true))
+      check vm.graph.captureRequest == KeepCapture
+      let total = panels
+      vm.step(FrameInput())
+      check panels == total and ends == panels
+
   test "native station script and the baked pack":
     if not fileExists("tmp/tokyo_art/station.json"):
       skip()

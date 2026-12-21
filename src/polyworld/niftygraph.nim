@@ -10,6 +10,7 @@ const
   SilkyModule = staticRead("nifty_silky.nifty")
 
 type
+  PanelControl* = enum PanelCheckBox, PanelRadio, PanelButton, PanelSeparator
   CameraState* = object
     eyeX*, eyeY*, eyeZ*, targetX*, targetY*, targetZ*: float32
     up*, direction*: Vec3
@@ -101,6 +102,7 @@ type
     overUi*, captured*: bool
     captureRequest*: MouseCaptureRequest
     panel*: proc(title: string, x, y, w, h: int): int
+    control*: proc(kind: PanelControl, label: string, current: bool): bool
     scrub*: proc(label: string, current, low, high: int): int
     showNumber*: proc(label: string, number: int64)
     endPanel*: proc()
@@ -469,6 +471,16 @@ func buttonPressed(button: int): bool =
     g.panelActive = true
     if g.panel == nil: return 1
     int64(g.panel(title, a[1].int, a[2].int, a[3].int, a[4].int)))
+  host.addFunction("silkyControl", [IntValue, IntValue, BoolValue], BoolValue,
+    proc(a: openArray[Value]): Value =
+      if not g.panelActive: raise newException(ValueError, "Control outside panel")
+      g.chargeUi()
+      let kind = a[0].asInt
+      if kind notin 0'i64..high(PanelControl).ord.int64:
+        raise newException(ValueError, "Unknown panel control")
+      let label = if kind == PanelSeparator.ord: "" else: g.literal(a[1].asInt)
+      if g.control == nil: return value(a[2].asBool)
+      value(g.control(PanelControl(kind), label, a[2].asBool)))
   host.addFunction("silkyScrub", 4, proc(a: openArray[int64]): int64 =
     if not g.panelActive: raise newException(ValueError, "Scrubber outside panel")
     g.chargeUi()

@@ -119,7 +119,7 @@ type
   NiftyVm* = ref object
     station*: Station
     frameInput: FrameInput
-    stationLayers: set[0..2]
+    stationLayers: array[3, int64]
     walked: bool
     ocean*: Ocean
     oceanNode: int64
@@ -431,10 +431,21 @@ proc buildMainHost(target: BindingTarget): Host =
       0, workUnits = 1000)
     result.addFunction("sceneStationLayer", 1, proc(a: openArray[int64]): int64 =
       if not vm.inSetup or vm.station == nil or a[0] notin 0'i64..2 or
-          a[0].int in vm.stationLayers:
+          vm.stationLayers[a[0]] != 0:
         raise newException(NiftyVmError, "Invalid or duplicate station layer")
-      vm.stationLayers.incl(a[0].int)
-      graph.batchGroup(a[0].int, vm.station.model.scenes[a[0]].len), workUnits = 512)
+      result = graph.batchGroup(a[0].int, vm.station.model.scenes[a[0]].len)
+      vm.stationLayers[a[0]] = result, workUnits = 512)
+    result.addFunction("sceneStationRendering",
+      [BoolValue, BoolValue, BoolValue, BoolValue, BoolValue, BoolValue, IntValue, IntValue],
+      IntValue, proc(a: openArray[Value]): Value =
+        let view = a[6].asInt
+        if vm.station == nil or vm.stationLayers[0] == 0 or a[7].asInt != vm.stationLayers[0] or
+            view notin 0'i64..high(StationView).ord.int64:
+          raise newException(NiftyVmError, "Invalid station or render view")
+        vm.station.rendering = StationRendering(effects: a[0].asBool, shadows: a[1].asBool,
+          ao: a[2].asBool, normalMaps: a[3].asBool, taa: a[4].asBool, water: a[5].asBool,
+          view: StationView(view))
+        value(0))
     result.addQuery("sceneTrainPosition", 0, proc(a: openArray[int64]): int64 =
       if vm.station == nil: raise newException(NiftyVmError, "Load a station first")
       let z = ((vm.station.transit.railSeconds + 7) mod 58'f32) * 14.85'f32 - 180

@@ -81,6 +81,8 @@ shaderlib contacts:
     return worldAt((floor(u * size) + 0.5) / size, depthAt(u))
 
   func contactColor(color: Vec3, st: Vec2, p: Vec3): Vec3 =
+    if not aoOn:
+      return color
     let d = (vp * vec4(p, 1.0)).w
     let luma = dot(color, vec3(0.33))
     if d > 40.0 or luma >= 1.0:
@@ -231,6 +233,8 @@ shader stationWorld:
     n = normalize(n - sign(det) * (rx * dFdx(relief) + ry * dFdy(relief)) / max(abs(det), 0.000001))
 
   func visibility(n: Vec3): float32 =
+    if not shadowsOn:
+      return 1.0
     let p = pos + n * 0.008 + sun * 0.002873
     let shadow = (lightVP * vec4(p, 1.0)).xyz * 0.5 + 0.5
     var v = 1.0
@@ -269,6 +273,12 @@ shader stationWorld:
     probes: Uniform[Sampler3D],
     environment: Uniform[SamplerCube],
     capturing: Uniform[bool],
+    shadowsOn: Uniform[bool],
+    aoOn: Uniform[bool],
+    normalMapsOn: Uniform[bool],
+    lightingOnly: Uniform[bool],
+    showNormals: Uniform[bool],
+    wireframe: Uniform[bool],
     albedo: Uniform[Sampler2D],
     normalMap: Uniform[Sampler2D],
     aggregate: Uniform[Sampler2D],
@@ -299,23 +309,38 @@ shader stationWorld:
     organic: Uniform[bool],
     finish: Uniform[int],
   ) =
-    let texel = (if textured: texture(albedo, st) else: vec4(1.0))
+    # Retain cutout silhouettes, including in the untextured views.
+    let needColor = not lightingOnly and not wireframe
+    let texel = (if textured and (needColor or cutoff > 0.0): texture(albedo, st) else: vec4(1.0))
     if texel.a < cutoff:
       discardFragment()
-    var n = normalize((if gl_FrontFacing: geom else: -geom))
-    if strength != 0.0:
-      n = slopeNormal(n, (texture(normalMap, st).rg * 2.0 - 1.0) * strength)
-    var base = tint * paint.rgb * texel.rgb
-    var r = (if finish == 1: st.x else: roughness * ((if packedRoughness: texel.a else: 1.0)))
-    var m = (if finish == 1: st.y else: metal)
-    if hasOrm:
-      let rm = texture(orm, st).gb
-      r = r * (rm.x)
-      m = m * (rm.y)
-    let tile = finish == 2 or finish == 3
-    if tile:
-      paving(base, r, n)
-    patina(base, r, m, n, tile)
+    if wireframe:
+      rgb = vec4(0.35, 0.91, 0.93, 1.0)
+      return
+    let face = normalize((if gl_FrontFacing: geom else: -geom))
+    var n = face
+    var base = vec3(0.56)
+    var r = 1.0
+    var m = 0.0
+    if not lightingOnly:
+      if normalMapsOn and strength != 0.0:
+        n = slopeNormal(n, (texture(normalMap, st).rg * 2.0 - 1.0) * strength)
+      base = tint * paint.rgb * texel.rgb
+      r = (if finish == 1: st.x else: roughness * ((if packedRoughness: texel.a else: 1.0)))
+      m = (if finish == 1: st.y else: metal)
+      if hasOrm:
+        let rm = texture(orm, st).gb
+        r = r * (rm.x)
+        m = m * (rm.y)
+      let tile = finish == 2 or finish == 3
+      if tile:
+        paving(base, r, n)
+      patina(base, r, m, n, tile)
+      if not normalMapsOn:
+        n = face
+    if showNormals:
+      rgb = vec4(normalize(n) * 0.5 + 0.5, 1.0)
+      return
     let view = normalize(eye - pos)
     let halfV = normalize(view + sun)
     let nl = dot(n, sun)
@@ -341,10 +366,10 @@ shader stationWorld:
     let multi = single * avg * missing / (1.0 - avg * missing)
     let dielectric = (0.04 * ab.x + ab.y) / (1.0 - (0.04 + 0.96 / 21.0) * missing)
     var bounce = ambient * (diffuse * (1.0 - dielectric) + multi) * ((if mode == 1: 1.28 else: 1.0))
-    if not capturing:
+    if not capturing and not lightingOnly:
       let refl = normalize(mix(reflect(-view, n), n, a2))
       bounce = bounce + (textureLod(environment, refl, 5.0 * r * (2.0 - r)).rgb * single * 0.88)
-    if finish >= 5:
+    if finish >= 5 and not lightingOnly:
       let thickness = (if finish == 6: 1.04 - 0.51 * smoothstep(0.04, 0.45, texel.g) + 4.0 * (1.0 -
         smoothstep(-0.005, 0.04, texel.g - texel.r)) else: (if finish == 7: st.x else: mix(1.25, 0.4,
         fract(st.y * 2.0))))
@@ -356,9 +381,12 @@ shader stationWorld:
       bounce = bounce + (irradiance(-n) * trans * 0.46)
     let power = (if mode == 1: vec3(9.6, 9.26, 8.12) else: vec3(15.8, 9.18, 4.77))
     direct = direct * (power * visibility(n))
-    var glow = emission * paint.a * ((if paintGlow: base else: (if litWindows: texture(windowLight,
-      st).rgb else: (if emissionMap: texel.rgb else: vec3(1.0)))))
-    bounce = bounce * (mix(1.0, texel.a, ao))
+    var glow = vec3(0.0)
+    if not lightingOnly:
+      glow = emission * paint.a * ((if paintGlow: base else: (if litWindows: texture(windowLight,
+        st).rgb else: (if emissionMap: texel.rgb else: vec3(1.0)))))
+      if aoOn:
+        bounce = bounce * (mix(1.0, texel.a, ao))
     var color = direct + bounce
     if transit.x >= 0.0:
       let t = transit.x
@@ -381,6 +409,9 @@ shader stationWorld:
       shade = shade + (vec3(0.057, 0.238, 0.385) * max(0.0, dot(n, normalize(lamp + 0.0001))) * base *
         corona / (1.0 + dot(lamp, lamp) * 0.15))
       color = mix(color, shade, night) + surge * (direct * vec3(1.4, 0.96, 0.72) + base * vec3(0.63, 0.45, 0.26))
+    if lightingOnly:
+      rgb = vec4(color, opacity)
+      return
     let haze = (if mode == 1: vec3(0.255, 0.529, 0.83) else: mix(vec3(0.65, 0.556, 0.46), vec3(0.037, 0.082,
       0.106), transit.y))
     let fog = ((if mode == 1: 0.0079 else: 0.0076 + 0.003 * transit.y)) / gl_FragCoord.w
@@ -551,7 +582,23 @@ shader stationFilm:
     blur3: Uniform[Sampler2D],
     blur4: Uniform[Sampler2D],
     crossing: Uniform[bool],
+    waterOn: Uniform[bool],
+    effectsOn: Uniform[bool],
+    shadowsOn: Uniform[bool],
+    aoOn: Uniform[bool],
+    rawView: Uniform[bool],
   ) =
+    if rawView:
+      rgb = vec4(textureLod(frame, uv, 0.0).rgb, 1.0)
+      return
+    if not effectsOn:
+      var linear = textureLod(frame, uv, 0.0).rgb
+      if not waterOn and aoOn:
+        linear = contactColor(linear, uv, surfaceAt(uv))
+      let mapped = filmic(linear * ((if mode == 1: 1.15 else: 1.08)))
+      rgb = vec4(mix(12.92 * mapped, 1.055 * pow(mapped, vec3(1.0 / 2.4)) - 0.055,
+        step(vec3(0.0031308), mapped)), 1.0)
+      return
     let lens = uv * 2.0 - 1.0
     let r2 = dot(lens, lens)
     var u = lens * (0.935 + r2 * 0.032) * 0.5 + 0.5
@@ -574,7 +621,7 @@ shader stationFilm:
     let d = length(p - eye)
     let jitter = noise(gl_FragCoord.xy)
     var c = vec3(textureLod(frame, u + ca, 0.0).r, textureLod(frame, u, 0.0).g, textureLod(frame, u - ca, 0.0).b)
-    if mode != 1:
+    if not waterOn:
       c = contactColor(c, u, p)
     let flare = texture(blur0, u).rgb * 0.25 + texture(blur1, u).rgb * 0.23 + texture(blur2, u).rgb * 0.22 +
       texture(blur3, u).rgb * 0.3 + texture(blur4, u).rgb * 0.35
@@ -582,8 +629,11 @@ shader stationFilm:
     let mask = transit.y * (1.0 - smoothstep(0.099, 0.143, length(ray - center) / max(0.001, transit.z)))
     var lit = 0.0
     let len = min(39.0, d)
-    for i in 0 ..< 20:
-      lit = lit + (shadeAt(eye + ray * ((float32(i) + jitter) * len / 20.0)))
+    if shadowsOn:
+      for i in 0 ..< 20:
+        lit = lit + (shadeAt(eye + ray * ((float32(i) + jitter) * len / 20.0)))
+    else:
+      lit = 20.0
     let phase = 1.0 / (0.056 + max(0.0, 1.0 - dot(ray, sun)))
     var beam = ((if mode == 1: vec3(0.94, 0.98, 0.89) * 0.82 else: vec3(1.0, 0.557, 0.187))) * lit * 0.05 *
       len * (0.00052 + phase * 0.0004)
@@ -602,7 +652,7 @@ shader stationFilm:
     tone = max(vec3(0.0), tone)
     let encoded = mix(12.92 * tone, 1.055 * pow(tone, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), tone))
     let grain = noise(gl_FragCoord.xy + fract(time * 13.0) * 243.0) - 0.5
-    let depth = (if mode == 1: textureLod(frame, u, 0.0).a else: max(1.0, (vp * vec4(p, 1.0)).w))
+    let depth = (if waterOn: textureLod(frame, u, 0.0).a else: max(1.0, (vp * vec4(p, 1.0)).w))
     rgb = vec4(((if crossing: tone else: encoded)) + grain * (((if mode == 1: 0.016 else: 0.025)) - luma *
       0.012), (if crossing: depth else: 1.0))
 
@@ -860,7 +910,7 @@ shader stationWater:
     let trace = (if reflected.y > 0.0: traceWater(hit, reflected) else: vec3(0.0))
     let mirror = mix(textureLod(environment, reflected, 0.95).rgb, textureLod(frame, trace.xy, 0.0).rgb, trace.z)
     let fresnel = 0.024 + 0.957 * pow(1.0 - clamp(dot(n, -ray), 0.0, 1.0), 4.7)
-    let lit = shadeAt(hit + vec3(0.0, 0.019, 0.0))
+    let lit = (if shadowsOn: shadeAt(hit + vec3(0.0, 0.019, 0.0)) else: 1.0)
     var result: Vec3
     if channel:
       let refracted = refract(ray, n, 0.751)
@@ -875,8 +925,8 @@ shader stationWater:
       let drift = vec2(0.019, -0.031) * time
       let a = textureLod(waves, q + drift, 0.0).b
       let b = textureLod(waves, q.yx * 1.38 - drift * 0.81, 0.0).b
-      let shimmer = min(2.6, (a * b * 1.8 + (a + b) * 0.54) * 1.43) * shadeAt(bottom + vec3(0.0, 0.045,
-        0.0)) * smoothstep(0.0, 0.34, depth)
+      let bedLight = (if shadowsOn: shadeAt(bottom + vec3(0.0, 0.045, 0.0)) else: 1.0)
+      let shimmer = min(2.6, (a * b * 1.8 + (a + b) * 0.54) * 1.43) * bedLight * smoothstep(0.0, 0.34, depth)
       let bed = base * (0.93 + shimmer)
       let transmit = exp(-vec3(0.66, 0.28, 0.19) * depth / max(-refracted.y, 0.3))
       var scatter = mix(vec3(0.009, 0.153, 0.205), vec3(0.016, 0.47, 0.54), lit)
@@ -907,6 +957,8 @@ shader stationWater:
     depthMap: Uniform[Sampler2D],
     vp: Uniform[Mat4],
     occlusion: Uniform[Sampler2D],
+    shadowsOn: Uniform[bool],
+    aoOn: Uniform[bool],
     waves: Uniform[Sampler2D],
     bank: Uniform[Sampler2D],
     erosion: Uniform[Sampler2D],

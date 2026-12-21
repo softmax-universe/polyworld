@@ -2,13 +2,61 @@ import polyworld_scene
 import shaders
 import polyworld_station
 import windy
+import silky
 
 const Pack = staticText("tokyo_art:station.json")
+const Panel = staticText("Render debug  [F1]")
+const EffectsLabel = staticText("Post effects")
+const ShadowsLabel = staticText("Sun shadows")
+const AoLabel = staticText("Ambient occlusion")
+const NormalsLabel = staticText("Normal maps")
+const TaaLabel = staticText("Temporal AA")
+const WaterLabel = staticText("Flood water")
+const FullLabel = staticText("Full render")
+const LightingLabel = staticText("Lighting only")
+const WorldLabel = staticText("World normals")
+const WireLabel = staticText("Wireframe")
+const ResetLabel = staticText("Reset defaults")
+var showDebug: bool
+var resumeLook: bool
+var effects: bool
+var shadows: bool
+var ao: bool
+var normalMaps: bool
+var taa: bool
+var water: bool
+var view: 0 .. 3
 var world: Scene
 var camera: PerspectiveCamera
 var platform: Station
 # 2026 sunset, 2126 summer, 2026 night
 var mode: 0 .. 2
+
+proc resetRendering() =
+  effects = true
+  shadows = true
+  ao = true
+  normalMaps = true
+  taa = true
+  water = true
+  view = 0
+
+proc debugPanel() =
+  if beginSubWindow(Panel, showDebug, 20, 20, 254, 452):
+    checkBox(EffectsLabel, effects)
+    checkBox(ShadowsLabel, shadows)
+    checkBox(AoLabel, ao)
+    checkBox(NormalsLabel, normalMaps)
+    checkBox(TaaLabel, taa)
+    checkBox(WaterLabel, water)
+    separator()
+    if radioButton(FullLabel, view == 0): view = 0
+    if radioButton(LightingLabel, view == 1): view = 1
+    if radioButton(WorldLabel, view == 2): view = 2
+    if radioButton(WireLabel, view == 3): view = 3
+    separator()
+    if button(ResetLabel): resetRendering()
+  endSubWindow()
 
 thread main() =
   if setupFrame:
@@ -21,9 +69,20 @@ thread main() =
     # The original FPS lens adds 134 mrad to the controller pitch of -170.
     firstPerson(2360, 10260, 46, -36)
     mode = 0
+    resetRendering()
   else:
-    if buttonPressed(MouseLeft):
+    if buttonPressed(KeyF1):
+      showDebug = not showDebug
+      if showDebug:
+        resumeLook = mouseCaptured() != 0
+        if resumeLook: discard releaseMouse()
+      elif resumeLook:
+        discard captureMouse()
+    elif not showDebug and buttonPressed(MouseLeft) and pointerOverUi() == 0:
       discard captureMouse()
+    if showDebug:
+      debugPanel()
+    platform.rendering = StationRendering(effects, shadows, ao, normalMaps, taa, water, view)
     if buttonPressed(KeyT):
       if mode == 2:
         mode = 0

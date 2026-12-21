@@ -13,7 +13,8 @@ proc sceneTime(lib: MaterialLibrary): float32 =
     if field.name == "time":
       result = material.values[i].numbers[0]
       for m in lib.instances:
-        doAssert m.values[i].numbers[0] == result
+        if m.definition == material.definition:
+          doAssert m.values[i].numbers[0] == result
       return
   raiseAssert "Missing animation time"
 
@@ -28,7 +29,7 @@ proc checkNavigation(vm: NiftyVm) =
     let cam = vm.scene.camera.cameraMatrices(size)
     let (o, ray) = mouseRay(vec2(vm.graph.pointerX.float32, vm.graph.pointerY.float32),
       size.vec2, cam.projection * cam.view)
-    let hit = pickSurfacePoint(o, ray)
+    let hit = vm.terrain.pickTerrain(o, ray)
     let p = if hit.hit: hit.position else: underCursor()
     (valid, round(p.x * 1000).int64, round(p.z * 1000).int64)
   defer: vm.graph.pickGround = nil
@@ -184,7 +185,9 @@ proc checkAgents(vm: NiftyVm) =
     layer = vm.terrain.geometry[0]
     lib = vm.bundle.shaders.materials
     mask = lib.textures[^1]
-  doAssert layer.width == 64 and layer.depth == 48
+  const density = 4
+  doAssert vm.terrain.cellsPerMeter == density
+  doAssert layer.width == 256 and layer.depth == 192
   doAssert mask.width == layer.width and mask.height == layer.depth
   var reachable = 0
   for i, tile in layer.tiles:
@@ -195,16 +198,18 @@ proc checkAgents(vm: NiftyVm) =
     doAssert (mask.data[i].g > 0) == tile.exists
     if open:
       inc reachable
-      doAssert findTilePath(0,33,33,0,x,z).len > 0
-  proc walkable(x,z: int): bool =
-    worldWalkable(0, x + GridTiles div 2, z + GridTiles div 2)
-  doAssert reachable > 660
+  proc walkable(x,z: float32): bool =
+    isWalkable(0, floor((x+32)*density).int, floor((z+32)*density).int)
+  proc elevation(x,z: float32): float32 =
+    groundHeight(x*density,z*density)
+  doAssert reachable > 660*density*density, $reachable
   doAssert not walkable(-2,1) # well
   doAssert not walkable(-1,-2) # brazier
-  doAssert not walkable(-5,-2) # tree
+  doAssert not walkable(-4.25,-1.25) # trunk
+  doAssert walkable(-3.125,-1.375) # open beside the trunk in a previously blocked cell
   doAssert not walkable(12,-9) # void
-  doAssert walkable(1,-4) and groundHeight(1.5,-3.5) in 0.7'f32..1.0'f32
-  doAssert groundHeight(1.5,-8.5) > groundHeight(1.5,-5.5)
+  doAssert walkable(1,-4) and elevation(1.5,-3.5) in 0.7'f32..1.0'f32
+  doAssert elevation(1.5,-8.5) > elevation(1.5,-5.5)
 
   proc uniform(name: string): MaterialValue =
     for i, f in lib.definitions[lib.instances[0].definition].fields:
@@ -216,8 +221,8 @@ proc checkAgents(vm: NiftyVm) =
     for c in vm.scene.commands:
       if c.kind == DrawCharacterCmd:
         let p = vec3(c.charX,c.charY,c.charZ)
-        doAssert walkable(floor(p.x).int, floor(p.z).int)
-        doAssert abs(p.y-groundHeight(p.x,p.z)) < 0.002
+        doAssert walkable(p.x,p.z), $p
+        doAssert abs(p.y-elevation(p.x,p.z)) < 0.002
         doAssert c.charAssetId == (if count == 0: 0 else: 1)
         result[count] = p
         inc count
@@ -278,6 +283,11 @@ proc checkAgents(vm: NiftyVm) =
         break
     doAssert arrived, $goal & " stopped at " & $previous[0]
   for travel in farthest: doAssert travel > 9
+  # Enter the previously blocked metre at the side of the ash tree.
+  target = (true,-3125,-1375)
+  vm.step(FrameInput(dtMilli: 50, pressed: {MouseLeft}))
+  for tick in 0..<70: vm.step(FrameInput(dtMilli: 50))
+  doAssert dist(actors()[0].xz,vec2(-3.125,-1.375)) < 0.01, $actors()[0]
   vm.step(FrameInput(dtMilli: 30))
   doAssert uniform("destination").numbers[1] < -10
 
@@ -377,6 +387,72 @@ proc checkMage(interpreted: bool) =
   doAssert aimed.kind == Fireball and dist(aimed.target.xz, vec2(aim[0],aim[2])) < 0.01
   doAssert value("sight")[1] < -10
 
+proc checkGuards(interpreted: bool) =
+  let vm = initNiftyVm("examples/nifty_sanctum/game", interpreted = interpreted)
+  defer: vm.close()
+  let lib = vm.bundle.shaders.materials
+  proc advance(n: int) =
+    for i in 0..<n: vm.step(FrameInput(dtMilli: 50))
+  proc visibleBars(): int =
+    for c in vm.scene.commands:
+      if c.kind == DrawBufferGeometryCmd and
+          lib.definitions[lib.instance(c.meshMaterial).definition].name == "vitality":
+        inc result
+  proc modelAt(p: Vec2, asset: int): int =
+    for c in vm.scene.commands:
+      if c.kind == DrawCharacterCmd and c.charAssetId == asset and
+          dist(p, vec2(c.charX,c.charZ)) < 0.02:
+        return c.charClip
+    -1
+  proc health(): float32 =
+    for m in lib.instances:
+      let d = lib.definitions[m.definition]
+      if d.name == "vitality":
+        for i, f in d.fields:
+          if f.name == "health": return m.values[i].numbers[0]
+    raiseAssert "Missing health material"
+
+  # Stationary sentries let the player walk right through the fallen guard
+  # and occupy the spawn for a full respawn interval.
+  vm.graph.control = proc(kind: PanelControl, label: string, current: bool): bool =
+    if label == "Patrols": return false
+    current
+  vm.step(FrameInput(pressed: {KeyF1}))
+  vm.step(FrameInput(pressed: {KeyF1}))
+  let start = vec2(3.46,0.26)
+  doAssert visibleBars() == 3 and health() == 1 and modelAt(start,1) == 0
+  # A click at shoulder height must hit the guard even if the ground ray
+  # missed. Hidden guards cannot intercept a subsequent cast.
+  vm.graph.pointerX = 700
+  vm.graph.pointerY = 300
+  vm.graph.projectPoint = proc(x,y,z: int64): ProjectedPoint =
+    (x == 3460 and z == 260, 700'i64, 400-y div 15)
+  vm.graph.pickGround = proc(): GroundHit = (false,0,0)
+  for remaining in [60,20,0]:
+    vm.step(FrameInput(dtMilli: 50, pressed: {MouseRight}))
+    advance(4)
+    doAssert vm.effects.requests.len == 1 and vm.effects.requests[0].kind == Fireball
+    doAssert dist(vm.effects.requests[0].target.xz,start) < 0.01
+    advance(6)
+    if remaining > 0:
+      doAssert abs(health()*100 - remaining.float32) < 0.001
+      doAssert visibleBars() == 3 and modelAt(start,1) == 2
+      advance(14)
+  doAssert visibleBars() == 2 and modelAt(start,1) == 3
+  advance(14)
+  vm.step(FrameInput(dtMilli: 50, pressed: {MouseRight}))
+  doAssert modelAt(vec2(1.38,1.69),0) == 0
+  vm.graph.pickGround = proc(): GroundHit = (true,3460,260)
+  vm.step(FrameInput(dtMilli: 50, pressed: {MouseLeft}))
+  advance(30)
+  doAssert modelAt(start,0) == 0
+  advance(130)
+  doAssert modelAt(start,1) == -1 and visibleBars() == 2
+  vm.graph.pickGround = proc(): GroundHit = (true,1380,1690)
+  vm.step(FrameInput(dtMilli: 50, pressed: {MouseLeft}))
+  advance(16)
+  doAssert modelAt(start,1) == 0 and visibleBars() == 3 and health() == 1
+
 proc exercise(interpreted: bool) =
   let vm = initNiftyVm("examples/nifty_sanctum/game", interpreted = interpreted)
   defer: vm.close()
@@ -411,5 +487,6 @@ proc exercise(interpreted: bool) =
 
 for interpreted in [false, true]:
   checkMage(interpreted)
+  checkGuards(interpreted)
   exercise(interpreted)
 echo "Cinderwake Sanctum navigation, spells, Paddy controls, animation and cameras passed"

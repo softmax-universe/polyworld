@@ -32,6 +32,9 @@ proc newTexture(image: Image): Texture =
 proc loadTexture(path: int): Texture =
   return Texture(materialLoadTexture(path))
 
+proc characterMaterial(node: Node, material: ShaderMaterial[$T]) =
+  discard materialCharacter(node.token, material.uniforms.materialToken)
+
 # Run a full-screen shader on this frame's HDR world colour before the UI.
 proc renderPost(scene: Scene, camera: PerspectiveCamera, material: ShaderMaterial[$T], divisor: int) =
   scene.render(camera)

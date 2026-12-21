@@ -3,6 +3,7 @@ import std/[tables, strutils]
 import vmath, passapi
 from nifty/glsltypes import ShaderStage, ShaderSource, GType
 import ../../[niftymaterials, niftypack, niftygraph]
+from ../passes/meshes import ModelLayout
 
 type
   MeshBuffers = object
@@ -74,12 +75,16 @@ proc link(d: MaterialDef, vertex, fragment: string): MeshPass =
     VertexAttribute(name: "normal", format: Float3, offset: offsetOf(MeshVertex, normal)),
     VertexAttribute(name: "uv", format: Float2, offset: offsetOf(MeshVertex, uv))])
   try:
-    let gpu = newProgram(vertex, fragment, layout)
+    let inputs = if d.character: ModelLayout else: layout
+    let gpu = newProgram(vertex, fragment, inputs)
     result = MeshPass(gpu: gpu, vertex: vertex, fragment: fragment)
     result.sceneUnit = gpu.samplerUnits.getOrDefault("sceneColor", -1)
     result.depthUnit = gpu.samplerUnits.getOrDefault("sceneDepth", -1)
     for name in gpu.attributes.keys:
-      if name notin ["position", "normal", "uv"] and not name.startsWith("gl_"):
+      var known = name.startsWith("gl_")
+      for attr in inputs.attributes:
+        if attr.name == name: known = true
+      if not known:
         gpu.destroy()
         raise newException(NiftyPackError, d.name & ": unsupported geometry input " & name)
     for i, name in MatrixNames:
@@ -131,6 +136,25 @@ proc linkMaterials*(r: var MaterialRenderer, shaders: GameShaders) =
 
 proc matrix(loc: GLint, v: Mat4) {.inline.} =
   glUniformMatrix4fv(loc, 1, GL_FALSE, cast[ptr GLfloat](v.addr))
+
+proc characterProgram*(r: MaterialRenderer, token: int): ShaderProgram =
+  ## The regular model draw fills in the pose and material of each glTF
+  ## primitive. Supply the script's scene uniforms on the same program.
+  let m = r.shaders.materials.instance(token)
+  let definition = r.shaders.materials.definitions[m.definition]
+  doAssert definition.character
+  result = r.passes[m.definition].gpu
+  for i, field in definition.fields:
+    let v = m.values[i]
+    let n = v.numbers
+    case field.kind
+    of glsltypes.gSampler2D: result.bindTexture(field.name, r.resources.textures[v.integer-1])
+    of glsltypes.gInt, glsltypes.gBool: result.setUniform(field.name, v.integer)
+    of glsltypes.gFloat: result.setUniform(field.name, n[0])
+    of glsltypes.gVec2: result.setUniform(field.name, vec2(n[0],n[1]))
+    of glsltypes.gVec3: result.setUniform(field.name, vec3(n[0],n[1],n[2]))
+    of glsltypes.gVec4: result.setUniform(field.name, vec4(n[0],n[1],n[2],n[3]))
+    else: raiseAssert "unvalidated character material type"
 
 proc drawPass(r: MaterialRenderer, token: int, mesh: MeshBuffers, model, view,
               projection: Mat4, index32, post: bool) =

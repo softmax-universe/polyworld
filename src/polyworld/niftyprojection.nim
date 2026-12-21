@@ -8,7 +8,7 @@ import nifty2d, niftygraph, niftymaterials, niftyterrain, pathing
 type Charge = proc(work: int64)
 
 proc project(layer: QuadLayer, commands: seq[DrawCommand], lib: MaterialLibrary,
-             padding, headroom, maxRise: float32, charge: Charge) =
+             density, padding, headroom, maxRise: float32, charge: Charge) =
   let
     w = layer.width
     d = layer.depth
@@ -20,8 +20,8 @@ proc project(layer: QuadLayer, commands: seq[DrawCommand], lib: MaterialLibrary,
   template samples(lo, hi, body: untyped) =
     block:
       let
-        a = lo - origin
-        b = hi - origin
+        a = lo * density - origin
+        b = hi * density - origin
       if a.x <= w.float32 and a.y <= d.float32 and b.x >= 0 and b.y >= 0:
         let
           x0 = ceil(max(0'f32, a.x)).int
@@ -32,7 +32,7 @@ proc project(layer: QuadLayer, commands: seq[DrawCommand], lib: MaterialLibrary,
         for z in z0..z1:
           for x in x0..x1:
             let
-              pos {.inject.} = origin + vec2(x.float32, z.float32)
+              pos {.inject.} = (origin + vec2(x.float32, z.float32)) / density
               index {.inject.} = z*w+x
             body
 
@@ -180,7 +180,7 @@ proc installProjection*(host: var Host, graph: SceneGraph, terrain: ScriptTerrai
     charge(MaxSceneNodes + ground.tiles.len * 8)
     var commands: seq[DrawCommand]
     graph.submit(a[0], commands)
-    project(ground, commands, lib, a[2].float32/1000, a[3].float32/1000,
+    project(ground, commands, lib, terrain.cellsPerMeter.float32, a[2].float32/1000, a[3].float32/1000,
       a[4].float32/1000, charge)
     0)
   host.addFunction("terrainKeepRegion", 3, proc(a: openArray[int64]): int64 =
@@ -192,6 +192,13 @@ proc installProjection*(host: var Host, graph: SceneGraph, terrain: ScriptTerrai
     l.keepRegion(a[1].int,a[2].int)
     0)
   # Snapshot the final Pathy walkability, including blocked and missing tiles.
+  host.addFunction("terrainCellCount", 2, proc(a: openArray[int64]): int64 =
+    let l = layer(a[0])
+    terrain.activate()
+    charge(l.tiles.len)
+    for i, tile in l.tiles:
+      if tile.exists and isWalkable(a[0].int, i mod l.width, i div l.width) == (a[1] != 0):
+        inc result)
   host.addFunction("terrainMask", 2, proc(a: openArray[int64]): int64 =
     discard setupLibrary()
     let l = layer(a[0])

@@ -54,7 +54,7 @@ type
       boxSx*, boxSy*, boxSz*: float32
       boxR*, boxG*, boxB*: uint8
     of DrawCharacterCmd:
-      charAssetId*: int
+      charAssetId*, charMaterial*: int
       charX*, charY*, charZ*: float32
       charYaw*: float32
       charClip*: int
@@ -571,3 +571,7 @@ proc assetId*(g: SceneGraph, id: int64): int =
   let n = g.node(id)
   if n.kind == MeshNode and n.primitive.kind == DrawCharacterCmd: return n.primitive.charAssetId
   -1
+
+proc setCharacterMaterial*(g: SceneGraph, id, material: int64) =
+  if g.assetId(id) < 0: raise newException(ValueError, "Expected an animated model")
+  g.node(id).primitive.charMaterial = material.int

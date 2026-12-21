@@ -25,6 +25,7 @@ type
     next: int
   ScriptTerrain* = ref object
     geometry*: seq[QuadLayer]
+    subdivisions: int # Projected ground only. Pathy operates in cell coordinates.
     palette*: array[4, int]
     ready*: bool
     cells, revision, searchesLeft: int
@@ -43,17 +44,28 @@ proc activate*(t: ScriptTerrain) =
   if not t.ready: raise newException(ValueError, "Finish terrain before using navigation")
   installImmutableLayers(t.geometry)
 
+proc cellsPerMeter*(t: ScriptTerrain): int {.inline.} = max(1, t.subdivisions)
+proc spacing(t: ScriptTerrain): int {.inline.} = Mm div t.cellsPerMeter
+
+proc pickTerrain*(t: ScriptTerrain, origin, ray: Vec3): tuple[hit: bool, position: Vec3] =
+  ## Keep heights in metres. Only XZ are subdivided.
+  t.activate()
+  let scale = vec3(t.cellsPerMeter.float32, 1, t.cellsPerMeter.float32)
+  result = pickSurfacePoint(origin * scale, ray * scale)
+  result.position = result.position / scale
+
 proc cell(t: ScriptTerrain, p: Waypoint): PathTile =
   let
     l = t.geometry[p.layer]
-    x = floorDiv(p.pos.x + Origin * Mm, Mm) - l.originX
-    z = floorDiv(p.pos.z + Origin * Mm, Mm) - l.originZ
+    x = floorDiv(p.pos.x, t.spacing) + Origin - l.originX
+    z = floorDiv(p.pos.z, t.spacing) + Origin - l.originZ
   PathTile(layer: p.layer.int32, x: x.int32, z: z.int32)
 
 proc center(t: ScriptTerrain, c: PathTile): Waypoint =
   let l = t.geometry[c.layer]
-  (((l.originX + c.x.int - Origin) * Mm + 500,
-    (l.originZ + c.z.int - Origin) * Mm + 500), c.layer.int)
+  let step = t.spacing
+  (((l.originX + c.x.int - Origin) * step + step div 2,
+    (l.originZ + c.z.int - Origin) * step + step div 2), c.layer.int)
 
 proc resolve(t: ScriptTerrain, pos: Position, preferred = -1): Waypoint =
   result = (pos, -1)
@@ -64,18 +76,48 @@ proc resolve(t: ScriptTerrain, pos: Position, preferred = -1): Waypoint =
     if not isWalkable(i, c.x, c.z): continue
     if i == preferred: return (pos, i)
     var h: float32
-    if layerHeight(i, pos.x.float32 / Mm, pos.z.float32 / Mm, h) and h > highest:
+    if layerHeight(i, pos.x.float32 / t.spacing.float32, pos.z.float32 / t.spacing.float32, h) and h > highest:
       highest = h
       result.layer = i
 
 proc precise(t: ScriptTerrain, a, b: Waypoint, walkable: PathWalkable = nil): bool =
+  let step = t.spacing
   a.layer >= 0 and b.layer >= 0 and lineClear(t.cell(a), t.cell(b),
-    ((a.pos.x + Origin * Mm).int64, (a.pos.z + Origin * Mm).int64),
-    ((b.pos.x + Origin * Mm).int64, (b.pos.z + Origin * Mm).int64), Mm, walkable)
+    ((a.pos.x + Origin * step).int64, (a.pos.z + Origin * step).int64),
+    ((b.pos.x + Origin * step).int64, (b.pos.z + Origin * step).int64), step, walkable)
+
+proc footprint(t: ScriptTerrain, p: Waypoint, radius: int): bool =
+  if p.layer < 0: return false
+  let first = t.cell(((p.pos.x-radius, p.pos.z-radius), p.layer))
+  let last = t.cell(((p.pos.x+radius, p.pos.z+radius), p.layer))
+  let l = t.geometry[p.layer]
+  for z in first.z..last.z:
+    for x in first.x..last.x:
+      if not isWalkable(p.layer, x, z): return false
+      if t.subdivisions > 1:
+        let tile = l.tiles[z.int*l.width+x.int]
+        if (x < last.x and not tile.connectedEast) or (z < last.z and not tile.connectedSouth):
+          return false
+  true
 
 proc terrainClear(t: ScriptTerrain, a, b: Waypoint, radius: int): bool =
+  # Pathy's search checks thousands of stationary candidate footprints.
+  if t.subdivisions > 1 and a == b: return t.footprint(a,radius)
   if not t.precise(a, b): return false
   if radius == 0: return true
+  if t.subdivisions > 1:
+    # On fine ground the swept box can span several cells. Trace its
+    # perimeter at intervals no wider than one cell so even a thin pier
+    # between the corner rays stops a character.
+    let segments = (2*radius+t.spacing-1) div t.spacing
+    for i in 0..<segments:
+      let u = (2*radius*i) div segments - radius
+      for offset in [(u,-radius),(radius,u),(-u,radius),(-radius,-u)]:
+        let start: Waypoint = ((a.pos.x+offset[0], a.pos.z+offset[1]), a.layer)
+        let finish: Waypoint = ((b.pos.x+offset[0], b.pos.z+offset[1]), b.layer)
+        if not t.precise(start, finish) or not t.precise(a, start) or not t.precise(b, finish):
+          return false
+    return true
   for offset in [(-radius, -radius), (radius, -radius), (-radius, radius), (radius, radius)]:
     let
       start = t.resolve((a.pos.x + offset[0], a.pos.z + offset[1]), a.layer)
@@ -111,22 +153,22 @@ proc intersects(box: Blocker, a, b: Position, radius: int): bool =
 # Pathy visits the actual floor of each tile along the ray, even when the
 # endpoints are both on land and the intervening cells belong to a bridge.
 type BlockTrace = object
-  layer, originX, originZ, left, top, right, bottom: int
+  layer, originX, originZ, left, top, right, bottom, step: int
   a, b: Position
 var trace {.threadvar.}: BlockTrace
 proc outsideBlock(layer, x, z: int): bool =
   if layer != trace.layer: return true
-  let left = (trace.originX+x-Origin)*Mm
-  let top = (trace.originZ+z-Origin)*Mm
+  let left = (trace.originX+x-Origin)*trace.step
+  let top = (trace.originZ+z-Origin)*trace.step
   not intersects(trace.a, trace.b, max(trace.left, left-1), max(trace.top, top-1),
-    min(trace.right, left+Mm+1), min(trace.bottom, top+Mm+1))
+    min(trace.right, left+trace.step+1), min(trace.bottom, top+trace.step+1))
 
 proc clear(t: ScriptTerrain, a, b: Waypoint, radius: int): bool =
   for box in t.blocks:
     if box.half == 0 or box.layer < 0 or not box.intersects(a.pos, b.pos, radius): continue
     let r = box.half + radius
     let l = t.geometry[box.layer]
-    trace = BlockTrace(layer: box.layer, originX: l.originX, originZ: l.originZ,
+    trace = BlockTrace(layer: box.layer, originX: l.originX, originZ: l.originZ, step: t.spacing,
       left: box.pos.x-r, top: box.pos.z-r, right: box.pos.x+r, bottom: box.pos.z+r, a: a.pos, b: b.pos)
     if not t.precise(a, b, outsideBlock): return false
   t.terrainClear(a, b, radius)
@@ -210,11 +252,12 @@ proc nearbyGoal(t: ScriptTerrain, origin, requested: Waypoint, radius: int): Way
   if t.clear(result, result, radius): return
   var best = (int64.high, int64.high)
   result = (requested.pos, -1)
-  let bx = floorDiv(requested.pos.x, Mm)*Mm + Mm div 2
-  let bz = floorDiv(requested.pos.z, Mm)*Mm + Mm div 2
+  let step = t.spacing
+  let bx = floorDiv(requested.pos.x, step)*step + step div 2
+  let bz = floorDiv(requested.pos.z, step)*step + step div 2
   for dz in -3..3:
     for dx in -3..3:
-      let pos: Position = (bx+dx*Mm, bz+dz*Mm)
+      let pos: Position = (bx+dx*step, bz+dz*step)
       let q = if requested.layer < 0: t.resolve(pos) else: (pos, requested.layer)
       let cost = (distance2(pos, requested.pos), distance2(pos, origin.pos))
       if cost < best and t.clear(q, q, radius):
@@ -328,7 +371,10 @@ proc advance(t: ScriptTerrain, id: int, destination: Waypoint, stride: int,
     let gap = u.radius + other.radius
     if not other.moving and distance(goal.pos, other.at.pos) < gap and distance(u.at.pos,
         goal.pos) <= gap+stride: return true
-    if other.moving and u.waiting < 8:
+    # On a narrow projected stair give one mover priority to go round.
+    # Otherwise both sidestep together and can repeatedly wait nose to nose.
+    let wait = if t.subdivisions == 1: 8 elif id < blocker: 0 else: 3
+    if other.moving and u.waiting < wait:
       inc u.waiting
       return false
     aim = t.avoid(id, blocker, u.leg)
@@ -364,6 +410,7 @@ proc installTerrain*(t: ScriptTerrain, host: var Host, setup: proc(): bool, char
     0)
   host.addFunction("terrainNewLayer", 5, proc(a: openArray[int64]): int64 =
     editing()
+    if t.subdivisions > 1: raise newException(ValueError, "Subdivided ground uses a single projected layer")
     let x = checked(a[0], -Origin, Origin-1)
     let z = checked(a[1], -Origin, Origin-1)
     let w = checked(a[2], 1, Origin-x)
@@ -375,6 +422,23 @@ proc installTerrain*(t: ScriptTerrain, host: var Host, setup: proc(): bool, char
     t.geometry.add QuadLayer(originX: x+Origin, originZ: z+Origin, width: w, depth: d,
       slab: mode == 1, water: mode == 2, tiles: newSeq[Tile](w*d))
     t.cells += w*d)
+  host.addFunction("terrainProjectedLayer", 5, proc(a: openArray[int64]): int64 =
+    # The retained meshes supply the visible surface. Keep ordinary terrain
+    # generation and all gameplay coordinates in their original units.
+    editing()
+    let x = checked(a[0], -Origin, Origin-1)
+    let z = checked(a[1], -Origin, Origin-1)
+    let n = checked(a[4], 2, 4)
+    let w = checked(a[2], 1, Origin-x)*n
+    let d = checked(a[3], 1, Origin-z)*n
+    if n notin [2,4] or t.geometry.len != 0 or w*d > 4*MaxCells:
+      raise newException(ValueError, "Invalid projected ground size")
+    charge((w*d).int64)
+    t.subdivisions = n
+    t.geometry.add QuadLayer(originX: x*n+Origin, originZ: z*n+Origin, width: w, depth: d,
+      tiles: newSeq[Tile](w*d))
+    t.cells = w*d
+    0)
   host.addFunction("terrainRect", 8, proc(a: openArray[int64]): int64 =
     editing()
     let l = t.geometry[layerId(a[0])]
@@ -431,8 +495,8 @@ proc installTerrain*(t: ScriptTerrain, host: var Host, setup: proc(): bool, char
   host.addQuery("terrainSurface", 3, proc(a: openArray[int64]): int64 =
     t.activate()
     if a[0] notin -Origin*Mm .. Origin*Mm or a[1] notin -Origin*Mm .. Origin*Mm: return 0
-    let x = a[0].float32 / Mm
-    let z = a[1].float32 / Mm
+    let x = a[0].float32 / t.spacing.float32
+    let z = a[1].float32 / t.spacing.float32
     var height: float32
     if a[2] < 0: height = surfaceHeight(x, z, includeWater = a[2] == -2)
     else: discard layerHeight(layerId(a[2]), x, z, height)
@@ -445,13 +509,7 @@ proc installTerrain*(t: ScriptTerrain, host: var Host, setup: proc(): bool, char
     let p = endpoint(a[0], a[1], a[3])
     let r = checked(a[2], 0, 8000)
     # Check every cell under the footprint; corners alone miss interior holes.
-    if p.layer < 0: return 0
-    let first = t.cell(((p.pos.x-r, p.pos.z-r), p.layer))
-    let last = t.cell(((p.pos.x+r, p.pos.z+r), p.layer))
-    for z in first.z..last.z:
-      for x in first.x..last.x:
-        if not isWalkable(p.layer, x, z): return 0
-    1, workUnits = 300)
+    t.footprint(p,r).int64, workUnits = 300)
   host.addQuery("terrainLine", 7, proc(a: openArray[int64]): int64 =
     t.activate()
     t.clear(endpoint(a[0], a[1], a[2]), endpoint(a[3], a[4], a[5]), checked(a[6], 0, 2000)).int64,

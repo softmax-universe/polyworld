@@ -142,6 +142,7 @@ type
     assetStamp: string
     statusFilePath: string
     setupInputs: Table[string, seq[string]]
+    finishSetup: bool
     lastReload*: ReloadResult
     assets*: seq[AssetRecord]
     uiWindows*: seq[UiWindowRecord]
@@ -465,8 +466,17 @@ proc buildMainHost(target: BindingTarget): Host =
       proc(work: int64) = vm.mainRuntime.chargeWork(work))
     result.addFunction("sceneTerrain", 0, proc(a: openArray[int64]): int64 =
       if not vm.terrain.ready: raise newException(NiftyVmError, "Bake terrain before creating its scene node")
+      if vm.terrain.cellsPerMeter != 1:
+        raise newException(NiftyVmError, "Subdivided navigation uses the original scene meshes for display")
       graph.primitive(DrawCommand(kind: DrawTerrainCmd)))
     result.addData("setupFrame", false)
+    # A level may need a second metered pass over the finished geometry.
+    # The normal frame limit still applies to each pass, including reloads.
+    result.addFunction("requestSetupPass", 0, proc(a: openArray[int64]): int64 =
+      if not vm.inSetup or vm.finishSetup:
+        raise newException(NiftyVmError, "Only one extra setup pass is available")
+      vm.finishSetup = true
+      0)
     const StationModule = staticRead("nifty_station.nifty")
     result.addModule("polyworld_station", StationModule)
     result.addFunction("sceneLoadStation", 1, proc(a: openArray[int64]): int64 =
@@ -876,6 +886,9 @@ proc loadGame(gameZipPath: string, artPackPaths: openArray[string], limits: Limi
       result.inSetup = true
       result.mainRuntime.setData("setupFrame", true)
       discard result.mainRuntime.run()
+      if result.finishSetup:
+        result.mainRuntime.restart()
+        discard result.mainRuntime.run()
       bundle.shaders.materials.checkTextures()
       if result.graph.panelActive: raise newException(NiftyVmError, "Missing endPanel in setup")
       result.mainRuntime.restart()

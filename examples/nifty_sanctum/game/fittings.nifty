@@ -29,6 +29,7 @@ type Radius = 1 .. 6000
 
 var parent: Node
 var surfaces: array[FinishCount, ShaderMaterial[SanctumUniforms]]
+var outfitLight: ShaderMaterial[VestmentUniforms]
 var column: BufferGeometry
 var point: BufferGeometry
 var flare: BufferGeometry

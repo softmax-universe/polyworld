@@ -31,6 +31,10 @@ type
     blended: seq[ToonBlend]
     shadowGeometry: Table[pointer, ShadowGeometry]
 
+proc swapSurfaceProgram*(ctx: ToonContext, program: var ShaderProgram) =
+  ## Borrow a material program for a draw, then swap back before reload.
+  swap(ctx.shader, program)
+
 proc setSurfaceProgram*(ctx: ToonContext, program: ShaderProgram) =
   ## Takes ownership of a program with ModelLayout and the Toon uniforms.
   ## Games can pair ToonVertSrc with their own Shady fragment.

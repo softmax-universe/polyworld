@@ -17,7 +17,7 @@ type
   MaterialDef* = object
     id*: int64
     name*: string
-    post*: bool
+    post*, character*: bool
     fields*: seq[ShaderUniform]
   MaterialValue* = object
     integer*: int32
@@ -40,12 +40,36 @@ type
     instances*: seq[MaterialInstance]
 
 proc definitions(stages: openArray[ShaderSource]): seq[MaterialDef] =
+  # Only stages using the model renderer's transform opt into skinning.
+  # Existing mesh materials may have unrelated names such as toonColor.
+  var characters: seq[int64]
+  for stage in stages:
+    if stage.file == MaterialPath and stage.stage == shaderVertex:
+      for u in stage.uniforms:
+        if u.name == "toonModel": characters.add stage.id
   for stage in stages:
     if stage.file != MaterialPath: continue
     if result.len == 0 or result[^1].id != stage.id:
       if result.len >= MaxShaders: raise newException(ScriptError, "Too many material shaders")
-      result.add MaterialDef(id: stage.id, name: stage.name)
+      result.add MaterialDef(id: stage.id, name: stage.name, character: stage.id in characters)
     for u in stage.uniforms:
+      # The character renderer owns these per-pose and per-primitive
+      # uniforms. They must never become script-writable slots.
+      if result[^1].character and u.name.startsWith("toon"):
+        let expected = case u.name
+          of "toonModel", "toonView", "toonProj", "toonJointMatrices": gMat4
+          of "toonNormalMatrix": gMat3
+          of "toonUseSkinning": gBool
+          of "toonBaseColorTexture", "toonEmissiveTexture": gSampler2D
+          of "toonBaseColorFactor": gVec4
+          of "toonEmissiveFactor", "toonCameraPosition": gVec3
+          of "toonAlphaCutoff": gFloat
+          else: raise newException(ScriptError, "Unknown character uniform " & u.name)
+        if u.kind != expected or u.arrayLen != (if u.name == "toonJointMatrices": 128 else: 0):
+          raise newException(ScriptError, "Wrong character uniform type for " & u.name)
+        continue
+      if result[^1].character and (u.name in MatrixNames or u.name in ["sceneColor","sceneDepth"]):
+        raise newException(ScriptError, "Character materials use toonModel, toonView and toonProj")
       if u.name in MatrixNames:
         if u.kind != gMat4 or u.arrayLen != 0:
           raise newException(ScriptError, u.name & " must be Uniform[Mat4]")
@@ -142,8 +166,10 @@ proc instance*(lib: MaterialLibrary, token: int64): MaterialInstance =
     raise newException(ScriptError, "Invalid ShaderMaterial handle")
   lib.instances[token.int-1]
 
-proc checkPass*(lib: MaterialLibrary, token: int64, post: bool) =
+proc checkPass*(lib: MaterialLibrary, token: int64, post: bool, character = false) =
   let m = lib.instance(token)
+  if lib.definitions[m.definition].character != character:
+    raise newException(ScriptError, "Character materials require a skinned model")
   if lib.definitions[m.definition].post != post:
     raise newException(ScriptError, "Declare sceneColor or sceneDepth only on a post-process material")
 

@@ -60,12 +60,36 @@ proc padTarget(pad: InputPad): IVec2 =
   var target = offset(hero.pos,ivec2(sn(hero.yaw),cs(hero.yaw)),Reach)
   var best: 0 .. Reach = Reach
   for i in 1 ..< Count:
+    if units[i].hp == 0: continue
     let p = units[i].pos
     let gap = dist(hero.pos,p)
     if gap >= 0 and gap < best and clearShot(hero.pos,p):
       best = gap
       target = p
   return target
+
+# Pointing at a model's upper body often picks the paving far behind it.
+# Give the projected figure and its bar priority over that floor hit.
+proc cursorGuard(): ActorId =
+  let x = hudPointerX()
+  let y = hudPointerY()
+  var selected: ActorId
+  var nearest = 100000
+  for i in 1 ..< Count:
+    let a = units[i]
+    if a.hp == 0: continue
+    let feet = worldToScreen(a.pos.x,a.height,a.pos.y)
+    let head = worldToScreen(a.pos.x,a.height+2000,a.pos.y)
+    if not feet.visible or not head.visible: continue
+    let top = component(head.y)
+    let bottom = component(feet.y)
+    let half = 5 + (bottom-top)/4
+    if y < top-10 or y > bottom+3: continue
+    let gap = dist(ivec2(x,y),ivec2((component(head.x)+component(feet.x))/2,y))
+    if gap <= half and gap < nearest and clearShot(units[0].pos,a.pos):
+      nearest = gap
+      selected = i
+  return selected
 
 proc beginSpell(camera: PerspectiveCamera, pad: InputPad) =
   let onMap = pointerOverUi() == 0 and not buttonDown(MouseMiddle)
@@ -76,9 +100,12 @@ proc beginSpell(camera: PerspectiveCamera, pad: InputPad) =
   var aim: IVec2
   if fire or cold:
     camera.useCamera()
-    let hit = pointerOnGround()
-    if not hit.valid or hit.x < -100000 or hit.x > 100000 or hit.z < -100000 or hit.z > 100000: return
-    aim = ivec2(hit.x,hit.z)
+    let guard = cursorGuard()
+    if guard > 0: aim = units[guard].pos
+    else:
+      let hit = pointerOnGround()
+      if not hit.valid or hit.x < -100000 or hit.x > 100000 or hit.z < -100000 or hit.z > 100000: return
+      aim = ivec2(hit.x,hit.z)
   else:
     aim = padTarget(pad)
   spell.aim = traceShot(a,aim)
@@ -98,6 +125,7 @@ proc launch() =
   # Catch the first patrol in the line of fire, including a shot aimed
   # at the ground just behind a moving target.
   for i in 1 ..< Count:
+    if units[i].hp == 0: continue
     let p = units[i].pos
     let toUnit = sub(p,a)
     let along = component(dot(toUnit,dir)/1000)
@@ -134,9 +162,8 @@ proc strike() =
     discard emitParticleSpan(HeatEmbers,p.x,spell.low,p.y,p.x+radius,spell.low,p.y)
   for i in 1 ..< Count:
     let q = units[i].pos
-    if dist(p,q) <= radius and clearShot(p,q):
-      units[i].actionMs = 330
-      if spell.frost: units[i].frozenMs = 1950
+    if units[i].hp > 0 and dist(p,q) <= radius and clearShot(p,q):
+      hitGuard(i,spell.frost)
   spell.phase = Impact
   spell.age = 0
 
@@ -172,6 +199,8 @@ proc magic(camera: PerspectiveCamera, pad: InputPad, dt: FrameMs) =
     wave = (float64(spell.age)+1.0)/550.0
     lamp = vec4(float64(endPoint.x)*0.001,float64(spell.low+335)*0.001,
       float64(endPoint.y)*0.001,5.5*(1.0-wave)*(1.0-wave))
+  outfitLight.uniforms.orb = lamp
+  outfitLight.uniforms.sorcery = vec4(hue.x,hue.y,hue.z,wave)
   for i in 0 ..< FinishCount:
     surfaces[i].uniforms.orb = lamp
     surfaces[i].uniforms.sorcery = vec4(hue.x,hue.y,hue.z,wave)

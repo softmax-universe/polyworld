@@ -48,6 +48,10 @@ proc checkSize(lib: MaterialLibrary, width, height: int) =
 proc installGeometry*(host: var Host, graph: SceneGraph, graphics: Graphics2D,
     setupLibrary: proc(): MaterialLibrary, charge: proc(work: int64),
     readAsset: proc(path: string): string) =
+  host.addFunction("materialCharacter", 2, proc(a: openArray[int64]): int64 =
+    setupLibrary().checkPass(a[1], false, character = true)
+    graph.setCharacterMaterial(a[0], a[1])
+    0)
   host.addFunction("materialImage", 1, proc(a: openArray[int64]): int64 =
     let lib = setupLibrary()
     let img = graphics.surfaceImage(a[0])

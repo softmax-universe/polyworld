@@ -2,7 +2,7 @@
 ## Run separately from the windowless VM tests on a machine with OpenGL.
 import std/[os, tempfiles]
 import opengl, vmath, windy
-import polyworld/[niftypack, niftyvm, renderer, viewers]
+import polyworld/[niftypack, niftyvm, renderer, viewers, characters, toon, niftymaterials]
 import polyworld/backends/opengl/niftymeshes
 
 proc main() =
@@ -26,6 +26,56 @@ proc main() =
     gpu.close()
     target.destroyFrameTarget()
   gpu.linkMaterials(vm.bundle.shaders)
+
+  # Isolate the actual skinned fragments from scenery, particles and
+  # animation. Change just the local spell light in the material.
+  proc checkCharacters() =
+    let scene = newCharacterScene(window)
+    scene.useToonShading()
+    vm.step(FrameInput(pressed: {KeyH}))
+    let cam = cameraMatrices(vm.scene.camera,size)
+    scene.toon.view = cam.view
+    scene.toon.proj = cam.projection
+    scene.toon.cameraPosition = cam.eye
+    let lib = vm.bundle.shaders.materials
+    var checked: set[0..1]
+    for item in vm.scene.commands:
+      if item.kind != DrawCharacterCmd or item.charAssetId in checked: continue
+      let cmd = item
+      let id = cmd.charAssetId
+      doAssert cmd.charMaterial != 0 and id in 0..1
+      let m = lib.instance(cmd.charMaterial)
+      let model = loadCharacterModel(vm.assets[id].file,vm.assets[id].scale)
+      model.fitCharacterHeight(vm.assets[id].scale,0)
+      proc draw(power: float32, cold: bool): seq[array[4,uint8]] =
+        for i, field in lib.definitions[m.definition].fields:
+          if field.name == "orb":
+            m.values[i].numbers = [cmd.charX+0.45'f, cmd.charY+1.6'f, cmd.charZ+0.7'f, power]
+          elif field.name == "sorcery":
+            m.values[i].numbers = if cold: [0.058'f,0.542'f,1'f,0'f] else: [1'f,0.207'f,0.027'f,0'f]
+        var program = gpu.characterProgram(cmd.charMaterial)
+        scene.toon.swapSurfaceProgram(program)
+        defer: scene.toon.swapSurfaceProgram(program)
+        bindFrameTarget(target.framebuffer)
+        glViewport(0,0,size.x,size.y)
+        glClearColor(0,0,0,0)
+        glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+        scene.drawCharacter(model,cmd.matrixWorld,0,0)
+        result.setLen(size.x*size.y)
+        glReadPixels(0,0,size.x,size.y,GL_RGBA,GL_UNSIGNED_BYTE,result[0].addr)
+        doAssert glGetError() == GL_NO_ERROR
+      let dark = draw(0,false)
+      let warm = draw(2,false)
+      let frost = draw(2,true)
+      var orange, blue: int
+      for i, pixel in dark:
+        if pixel[3] < 128: continue
+        if warm[i][0].int > max(pixel[0],frost[i][0]).int+15: inc orange
+        if frost[i][2].int > max(pixel[2],warm[i][2]).int+15: inc blue
+      doAssert orange > 75 and blue > 75, $id & " lit pixels " & $orange & " / " & $blue
+      checked.incl id
+    doAssert checked == {0..1}
+  checkCharacters()
 
   # One-based material handles from the creation order in fittings.nifty.
   const

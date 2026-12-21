@@ -683,8 +683,7 @@ proc runEngine*(options: EngineOptions) =
       let camera = cameraMatrices(vm.scene.camera, window.size)
       let (origin, ray) = mouseRay(window.mousePos.vec2, window.size.vec2, camera.projection * camera.view)
       if vm.terrain.ready:
-        vm.terrain.activate()
-        let hit = pickSurfacePoint(origin, ray)
+        let hit = vm.terrain.pickTerrain(origin, ray)
         if hit.hit: return (true, round(hit.position.x*1000).int64, round(hit.position.z*1000).int64)
         # Continue the camera drag on the reference plane beyond the map edge.
       if abs(ray.y) < 0.0001: return
@@ -1005,6 +1004,12 @@ proc runEngine*(options: EngineOptions) =
           let clipIdx =
             if model.clips.len > 0: cmd.charClip mod model.clips.len
             else: 0
+          when DesktopGL:
+            var saved = if cmd.charMaterial != 0: materials.characterProgram(cmd.charMaterial) else: nil
+            if cmd.charMaterial != 0: scene.toon.swapSurfaceProgram(saved)
+          defer:
+            when DesktopGL:
+              if cmd.charMaterial != 0: scene.toon.swapSurfaceProgram(saved)
           scene.drawCharacter(
             model,
             cmd.matrixWorld,

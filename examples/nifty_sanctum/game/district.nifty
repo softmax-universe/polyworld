@@ -549,6 +549,10 @@ proc buildDistrict(root: Node) =
   slab(Abyss,0,-8130,-9400,380000,260,380000,0)
   let map = loadTexture(DistrictPath)
   let lamps = newTexture(fires)
+  outfitLight.uniforms.lamps = lamps
+  outfitLight.uniforms.districtMap = map
+  outfitLight.uniforms.fireCount = fireCount
+  outfitLight.uniforms.glowCount = glowCount
   for i in 0 ..< FinishCount:
     surfaces[i].uniforms.lamps = lamps
     surfaces[i].uniforms.districtMap = map

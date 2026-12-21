@@ -2,9 +2,14 @@
 
 Guide Ember through a rainy cathedral district. Three Briar patrols roam
 the loops between the sunken crypt and the rooftop belfry. Cast fireballs
-or ice shards to light the wet stone. Both spells make nearby patrols recoil.
-Frost also slows them for about two seconds. Patrols have no health bar and
-recover after each hit.
+or ice shards to light the wet stone. Aim at a guard, her health bar or the
+ground nearby. A guard has 100 health. Fire deals 40 damage and frost deals
+30, with a wider blast and a two-second slow. Gold shows the latest loss
+on the red bar. Both spells make surviving guards recoil.
+
+A fallen guard stops blocking movement and receiving hits immediately.
+She returns to her post at full health after eight seconds, or as soon as
+the spot clears if someone is standing there.
 
 With a Paddy controller, tilt the left stick to walk and push further to
 jog. Aim with the right stick or release it to target the nearest visible
@@ -88,8 +93,8 @@ elevation and the room center for rain and lighting.
 
 ### Navigation
 
-[actors.nifty](game/actors.nifty) projects the assembled scene onto one
-64 by 48 Polyworld ground layer at setup. Each one-metre cell casts a ray
+[actors.nifty](game/actors.nifty) projects the assembled scene onto a
+256 by 192 Polyworld ground layer. Each 25 cm cell casts a ray
 down against the world-space triangles of meshes tagged with
 `walkableFloor()`. Use `paving` for floor meshes and `landing` for boxes.
 These include the accessible roof terraces, stairs and platforms. Leave
@@ -97,7 +102,12 @@ overhead structures untagged. Mark obstacles with `solid` or `barrier` to
 block their rotated footprints below head height. After editing geometry,
 reload the scene to rebuild the grid.
 
-The terrain joins neighboring hits within 790 mm and averages their shared
+The first setup pass builds the scenery. A second pass uses
+`terrainProjectedLayer(-32,-32,64,48,4)` to cover the same 64 by 48 metres
+at four samples per metre on each axis. Each pass runs under the usual
+script work limit. Movement and cursor positions stay in millimetres.
+
+The terrain joins neighboring hits within 350 mm and averages their shared
 corner heights. Stairs become ramps for movement. A single layer can carry
 only one floor at a given X/Z position. The engine removes isolated pockets
 before baking and snapshots Pathy's walkability for the material overlay.
@@ -115,6 +125,12 @@ the current click order with short steps that slide along obstacles.
 Polyworld terrain, then checks for patrols along its path. The material
 shader tracks one active spell from the casting pose through flight and
 impact, including reflected highlights on wet ground.
+
+The `vestment` character material in [materials.nifty](game/materials.nifty)
+skins positions and normals with the glTF joint palette. It uses the same
+moon direction, shelter map, shadow texture, flickering braziers, glass lamps
+and spell light as the district. The `vitality` material faces the camera
+and respects scene depth so walls hide the bars.
 
 [main.nifty](game/main.nifty) builds the original courtyard and controls the
 camera. [fittings.nifty](game/fittings.nifty) and [masonry.nifty](game/masonry.nifty)
@@ -144,8 +160,9 @@ nim c -r --nimcache:tmp/cache_sanctum -o:tmp/bake_shadows examples/nifty_sanctum
 
 The first check runs both loops with patrols in the native VM and the
 interpreter. It compares the debug mask with the terrain and checks
-movement, simulated Paddy input, spell hits and camera controls. The OpenGL
-check measures spell lighting on the entrance steps, then samples the paving,
+movement, simulated Paddy input, spell hits, death, respawning and camera
+controls. The OpenGL check measures spell lighting on both skinned models
+and the entrance steps, then samples the paving,
 curved stair and sheltered surfaces at two different times.
 
 ```sh

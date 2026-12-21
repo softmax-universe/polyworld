@@ -349,6 +349,8 @@ proc setup() =
     surfaces[i] = newSanctumMaterial()
     surfaces[i].uniforms.kind = i
     surfaces[i].uniforms.shadows = shade
+  outfitLight = newVestmentMaterial()
+  outfitLight.uniforms.shadows = shade
   column = drum(12, 1.0, 1.0)
   point = drum(8, 1.0, 0.04)
   flare = drum(12, 0.56, 1.0)
@@ -372,7 +374,6 @@ proc setup() =
   litter()
   buildDistrict(scene.root)
   portcullis.visible = false
-  populate(scene)
 
 var azimuth: -700 .. 940
 var elevation: 0 .. 1260
@@ -538,6 +539,7 @@ proc frameCamera() =
   portcullis.visible = focus.z > -3980 and (hero.pos.y > -1180 or hero.pos.x < -1350 or hero.pos.x > 4700)
   let pos = camera.position
   let eye = vec3(float64(pos.x) * 0.001, float64(pos.y) * 0.001, float64(pos.z) * 0.001)
+  outfitLight.uniforms.time = float64(elapsed) * 0.001
   for i in 0 ..< FinishCount:
     surfaces[i].uniforms.time = float64(elapsed) * 0.001
     surfaces[i].uniforms.eye = eye
@@ -545,8 +547,12 @@ proc frameCamera() =
 
 thread main() =
   if setupFrame:
-    setup()
-    wideView()
+    if not scene.root.isValid():
+      setup()
+      wideView()
+      discard requestSetupPass()
+    else:
+      populate(scene)
   else:
     if buttonPressed(KeySpace): paused = not paused
     let dt = dtMilli

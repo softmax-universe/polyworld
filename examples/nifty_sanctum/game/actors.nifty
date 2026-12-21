@@ -2,6 +2,7 @@ import host
 import polyworld_scene
 import polyworld_terrain
 import polyworld_materials
+import polyworld_particles
 import fittings
 import pixie
 import vmath
@@ -15,6 +16,7 @@ const IdleName = staticText("Idle_Loop")
 const WalkName = staticText("Walk_Loop")
 const CastName = staticText("Spell_Simple_Shoot")
 const HitName = staticText("Hit_Chest")
+const FallName = staticText("Death01")
 const JogName = staticText("Jog_Fwd_Loop")
 const PanelTitle = staticText("Sanctum  /  Navigation")
 const GridTitle = staticText("Polyworld terrain grid")
@@ -26,14 +28,28 @@ const AgentTitle = staticText("Terrain agents")
 const WalkLabel = staticText("Walkable (teal)")
 const BlockLabel = staticText("Blocked (red)")
 const BodyRadius = 252
+const CellsPerMeter = 4
+const CellMm = 1000 / CellsPerMeter
+const MapCells = 64 * 48 * CellsPerMeter * CellsPerMeter
 const Count = 4
+const RespawnMs = 8000
+const FallMs = 2400
 type ActorId = 0 .. Count-1
+type GuardId = 1 .. Count-1
 
 object Actor =
   model: Node
   rest: Clip
   run: Clip
   action: Clip
+  fall: Clip
+  bar: Node
+  gauge: ShaderMaterial[VitalityUniforms]
+  hp: 0 .. 100
+  lost: 0 .. 100
+  flashMs: 0 .. 500
+  deadMs: 0 .. RespawnMs
+  watchMs: 0 .. 6000
   actionMs: 0 .. 500
   frozenMs: 0 .. 2000
   pos: IVec2
@@ -47,12 +63,12 @@ object Actor =
   stuck: 0 .. 2000
 
 var units: array[Count, Actor]
+var strip: BufferGeometry
 var walk: Clip
 var direct: bool
 var panelOpen: bool
-var mask: Image
-var walkCells: 0 .. 3072
-var blockCells: 0 .. 3072
+var walkCells: 0 .. MapCells
+var blockCells: 0 .. MapCells
 var grid: bool
 var patrols: bool
 var follow: bool
@@ -63,6 +79,7 @@ var cooldown: 0 .. 100
 
 proc spawn(scene: Scene, i: ActorId, a: IVec2, b: IVec2) =
   var actor: Actor
+  actor.hp = 100
   if i == 0:
     actor.model = loadModel(Ember,1980)
     actor.rest = actor.model.clip(IdleName)
@@ -73,8 +90,16 @@ proc spawn(scene: Scene, i: ActorId, a: IVec2, b: IVec2) =
     actor.model = loadModel(Briar,1800)
     actor.rest = actor.model.clip(IdleName)
     actor.action = actor.model.clip(HitName)
+    actor.fall = actor.model.clip(FallName)
+    actor.gauge = newVitalityMaterial()
+    actor.bar = newMesh(strip,actor.gauge)
+    scene.root.add(actor.bar)
+    if i == 1:
+      actor.watchMs = 6000
+      actor.yaw = -930
     actor.moving = true
   actor.run = actor.model.clip(JogName)
+  actor.model.characterMaterial(outfitLight)
   scene.root.add(actor.model)
   actor.pos = a
   actor.start = a
@@ -85,12 +110,12 @@ proc spawn(scene: Scene, i: ActorId, a: IVec2, b: IVec2) =
 
 proc populate(scene: Scene) =
   let start = ivec2(1380,1690)
-  let ground = terrainNewLayer(-32,-32,64,48,GroundLayer)
-  scene.projectTerrain(ground,180,1650,790)
+  let ground = terrainProjectedLayer(-32,-32,64,48,CellsPerMeter)
+  scene.projectTerrain(ground,60,1650,350)
   # Keep only cells connected to the spawn on this single ground layer.
-  discard terrainKeepRegion(ground,(start.x+32000)/1000,(start.y+32000)/1000)
+  discard terrainKeepRegion(ground,(start.x+32000)/CellMm,(start.y+32000)/CellMm)
   discard terrainBake()
-  mask = newImage(64,48)
+  let mask = newImage(64*CellsPerMeter,48*CellsPerMeter)
   discard terrainMask(ground,mask.token)
   let tiles = newTexture(mask)
   for i in 0 ..< FinishCount:
@@ -99,20 +124,25 @@ proc populate(scene: Scene) =
   patrols = true
   follow = true
   discard navReset()
+  strip = newBufferGeometry(4,6)
+  strip.setVertexPosition(0,vec3(-0.5,0.0,0.0))
+  strip.setVertexPosition(1,vec3(0.5,0.0,0.0))
+  strip.setVertexPosition(2,vec3(0.5,1.0,0.0))
+  strip.setVertexPosition(3,vec3(-0.5,1.0,0.0))
+  for j in 0 ..< 3:
+    strip.setIndex(j,j)
+    strip.setIndex(3+j,(j+2)%4)
   spawn(scene,0,start,start)
-  spawn(scene,1,ivec2(4650,1350),ivec2(20500,4400))
+  spawn(scene,1,ivec2(3460,260),ivec2(20500,4400))
   spawn(scene,2,ivec2(-16400,2430),ivec2(-5620,1560))
   spawn(scene,3,ivec2(-2360,-17500),ivec2(18250,-20600))
 
-# Read the same mask as the overlay once when the inspector first opens.
+# Count the baked cells just once, including only projected floor.
 proc countCells() =
-  for z in 0 ..< 48:
-    for x in 0 ..< 64:
-      let color = pixiePixel(mask.token,x,z)
-      if color >= 16777216 and walkCells < 3072:
-        walkCells = walkCells+1
-      elif color >= 65536 and blockCells < 3072:
-        blockCells = blockCells+1
+  let openCells = terrainCellCount(GroundLayer,1)
+  let blocked = terrainCellCount(GroundLayer,0)
+  if openCells >= 0 and openCells <= MapCells: walkCells = openCells
+  if blocked >= 0 and blocked <= MapCells: blockCells = blocked
 
 proc debugMenu(pad: InputPad) =
   findHero = buttonPressed(KeyH) or pad.center
@@ -130,7 +160,10 @@ proc debugMenu(pad: InputPad) =
       numberLabel(WalkLabel,walkCells)
       numberLabel(BlockLabel,blockCells)
       numberLabel(HeightTitle,units[0].height)
-      numberLabel(AgentTitle,Count)
+      var active: 0 .. Count
+      for i in 0 ..< Count:
+        if units[i].hp > 0 and active < Count: active = active+1
+      numberLabel(AgentTitle,active)
     endSubWindow()
   if findHero:
     follow = true
@@ -155,17 +188,67 @@ proc command(camera: PerspectiveCamera, dt: 0 .. 100) =
   var goal = ivec2(hit.x,hit.z)
   # Show the snapped destination when the actor's feet would clip a wall.
   if terrainFootprint(goal.x,goal.y,BodyRadius,GroundLayer) == 0:
-    goal = ivec2((goal.x+32000)/1000*1000-31500,(goal.y+32000)/1000*1000-31500)
+    goal = ivec2((goal.x+32000)/CellMm*CellMm-32000+CellMm/2,
+                 (goal.y+32000)/CellMm*CellMm-32000+CellMm/2)
   if not pressed and dist(goal,units[0].goal) < 125: return
   freeLook = false
   units[0].goal = goal
   units[0].moving = true
   units[0].stuck = 0
 
+proc hitGuard(i: GuardId, frost: bool) =
+  var a = units[i]
+  if a.hp == 0: return
+  let damage = if frost: 30 else: 40
+  a.watchMs = 0
+  if a.hp <= damage:
+    a.hp = 0
+    a.deadMs = RespawnMs
+    a.moving = false
+    a.actionMs = 0
+    a.frozenMs = 0
+    a.flashMs = 0
+    a.bar.visible = false
+  else:
+    a.hp = a.hp-damage
+    a.lost = damage
+    a.flashMs = 500
+    a.actionMs = 330
+    if frost: a.frozenMs = 1950
+  units[i] = a
+
+proc recover(i: GuardId, dt: FrameMs) =
+  var a = units[i]
+  if a.deadMs > dt:
+    a.deadMs = a.deadMs-dt
+    let age = RespawnMs-a.deadMs
+    if age < FallMs: a.model.sample(a.fall,age)
+    elif age < 3500: a.model.sample(a.fall,FallMs-1)
+    else: a.model.visible = false
+    units[i] = a
+    return
+  # Retry in place if the hero or a patrol occupies the spawn.
+  for j in 0 ..< Count:
+    if units[j].hp > 0 and dist(units[j].pos,a.start) < BodyRadius*2+100: return
+  a.pos = a.start
+  a.height = terrainHeight(a.pos.x,a.pos.y,GroundLayer)
+  a.goal = a.finish
+  a.stuck = 0
+  a.watchMs = 1500
+  a.moving = true
+  a.model.visible = true
+  a.hp = 100
+  a.deadMs = 0
+  a.clock = 0
+  units[i] = a
+  discard emitParticleBurst(MendingAura,a.pos.x,a.height,a.pos.y)
+
 proc advance(i: ActorId, dt: FrameMs, pad: InputPad) =
   var a = units[i]
   let prev = a.pos
-  let enabled = (i == 0 or patrols) and a.actionMs == 0
+  let enabled = (i == 0 or patrols) and a.actionMs == 0 and a.watchMs == 0
+  if a.watchMs <= dt: a.watchMs = 0
+  else: a.watchMs = a.watchMs-dt
   var speed: 0 .. 5000 = 1880
   if i == 0:
     speed = 4670
@@ -215,10 +298,18 @@ proc advance(i: ActorId, dt: FrameMs, pad: InputPad) =
     a.model.sample(a.rest,a.clock)
   a.model.position = Vec3(a.pos.x,a.height,a.pos.y)
   a.model.yaw = a.yaw
+  if i > 0:
+    a.bar.visible = true
+    a.bar.position = Vec3(a.pos.x,a.height+1950,a.pos.y)
+    a.gauge.uniforms.health = float64(a.hp)*0.01
+    a.gauge.uniforms.loss = float64(a.lost*a.flashMs)*0.00002
+    if a.flashMs <= dt: a.flashMs = 0
+    else: a.flashMs = a.flashMs-dt
   units[i] = a
 
 proc foot(i: ActorId): UniformVec3 =
   let a = units[i]
+  if a.hp == 0 and a.deadMs <= RespawnMs-3500: return vec3(0.0,-50.0,0.0)
   return vec3(float64(a.pos.x)*0.001,float64(a.height)*0.001,float64(a.pos.y)*0.001)
 
 proc updateActors(camera: PerspectiveCamera, dt: FrameMs, pad: InputPad) =
@@ -234,12 +325,16 @@ proc updateActors(camera: PerspectiveCamera, dt: FrameMs, pad: InputPad) =
     command(camera,dt)
   discard navBeginTick()
   for i in 0 ..< Count:
+    if i > 0 and units[i].hp == 0: recover(i,dt)
     let a = units[i]
+    if a.hp == 0:
+      discard navPlace(i,a.pos.x,a.pos.y,GroundLayer,0,0)
+      continue
     var mobile = 0
-    if a.moving and a.actionMs == 0 and (i == 0 or patrols): mobile = 1
+    if a.moving and a.actionMs == 0 and a.watchMs == 0 and (i == 0 or patrols): mobile = 1
     discard navPlace(i,a.pos.x,a.pos.y,GroundLayer,BodyRadius,mobile)
   for i in 0 ..< Count:
-    advance(i,dt,pad)
+    if units[i].hp > 0: advance(i,dt,pad)
   let dest = units[0].goal
   let hero = foot(0)
   let east = foot(1)

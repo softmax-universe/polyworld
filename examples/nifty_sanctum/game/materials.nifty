@@ -1,4 +1,142 @@
+shaderlib lightSources:
+  func flicker(t: float32): float32 =
+    return 1.0 + 0.057 * sin(t * 10.2) + 0.068 * sin(t * 6.48) + 0.032 * sin(t * 21.04)
+
+  func sunbeam(): Vec3 =
+    return normalize(vec3(-0.74, 1.0, -0.86))
+
+  func flameColor(t: float32): Vec3 =
+    return vec3(1.0, 0.365, 0.089) * flicker(t)
+
+  func lampPosition(hi: Vec3, lo: Vec3): Vec3 =
+    return (hi + lo*0.005)*255.0 - vec3(32.0,4.0,32.0)
+
+  func glassPosition(bulb: Vec3): Vec3 =
+    return bulb * vec3(0.25,0.0625,0.25) - vec3(32.0,4.0,32.0)
+
+  func pulseGlass(t: float32, i: int, r2: float32): float32 =
+    return (1.0 + 0.16 * sin(2.6*t + float32(i))) * (1.0 - smoothstep(28.0,100.0,r2))
+
+  func spellFalloff(r2: float32): float32 =
+    return (1.0-smoothstep(9.0,30.0,r2))/(0.46+r2)
+
+  func leftBrazier(): Vec3 =
+    return vec3(-0.92, 1.65, -1.28)
+
+  func rightBrazier(): Vec3 =
+    return vec3(4.22, 1.65, -1.28)
+
+# Character normals follow the same skin matrices as the animated mesh.
+shader vestment:
+  include lightSources
+  proc vertex(vertexPosition: Vec3, vertexNormal: Vec3, vertexColor: Vec4,
+              vertexUV: Vec2, vertexJoints: UVec4, vertexWeights: Vec4,
+              toonUseSkinning: Uniform[bool], toonJointMatrices: Uniform[array[128, Mat4]],
+              toonModel: Uniform[Mat4], toonNormalMatrix: Uniform[Mat3],
+              toonView: Uniform[Mat4], toonProj: Uniform[Mat4],
+              pos: var Vec3, norm: var Vec3, st: var Vec2, paint: var Vec4) =
+    var skin = mat4(1.0)
+    if toonUseSkinning:
+      skin = vertexWeights.x * toonJointMatrices[int(vertexJoints.x)] +
+             vertexWeights.y * toonJointMatrices[int(vertexJoints.y)] +
+             vertexWeights.z * toonJointMatrices[int(vertexJoints.z)] +
+             vertexWeights.w * toonJointMatrices[int(vertexJoints.w)]
+    pos = (toonModel * (skin * vec4(vertexPosition,1.0))).xyz
+    norm = normalize(toonNormalMatrix * (skin * vec4(vertexNormal,0.0)).xyz)
+    paint = vertexColor
+    st = vertexUV
+    gl_Position = toonProj * (toonView * vec4(pos,1.0))
+
+  # Wrap light around cloth and keep a narrow colored highlight on dark hair.
+  func response(dir: Vec3, n: Vec3, v: Vec3, dye: Vec3): Vec3 =
+    let diffuse = max(0.0,0.25+0.75*dot(n,dir))
+    let spec = pow(max(dot(n,normalize(dir+v)),0.0),32.0)
+    let rim = pow(1.0-clamp(abs(dot(v,n)),0.0,1.0),3.0)
+    return dye*diffuse + vec3(0.105*spec + 0.16*rim*diffuse)
+
+  func warmLight(d: Vec3, n: Vec3, v: Vec3, dye: Vec3, t: float32, shade: float32): Vec3 =
+    let range2 = dot(d,d)
+    let reach = (1.0-smoothstep(49.0,100.0,range2))*(1.0-shade*0.93)
+    return response(normalize(d),n,v,dye)*flameColor(t)*4.75*reach/(range2+0.34)
+
+  proc fragment(pos: Vec3, norm: Vec3, st: Vec2, paint: Vec4,
+                toonBaseColorTexture: Uniform[Sampler2D], toonBaseColorFactor: Uniform[Vec4],
+                toonAlphaCutoff: Uniform[float32], toonCameraPosition: Uniform[Vec3],
+                toonEmissiveTexture: Uniform[Sampler2D], toonEmissiveFactor: Uniform[Vec3],
+                time: Uniform[float32], districtMap: Uniform[Sampler2D], shadows: Uniform[Sampler2D],
+                lamps: Uniform[Sampler2D], fireCount: Uniform[int], glowCount: Uniform[int],
+                orb: Uniform[Vec4], sorcery: Uniform[Vec4], color: var Vec4) =
+    let skin = texture(toonBaseColorTexture,st)*toonBaseColorFactor*paint
+    if skin.a < toonAlphaCutoff: discardFragment()
+    let uv = (pos.xz+32.0)/vec2(64.0,48.0)
+    let zone = texture(districtMap,uv)
+    let shade = texture(shadows,uv)
+    let v = normalize(toonCameraPosition-pos)
+    var n = normalize(norm)
+    if dot(n,v) < 0.0: n = -n
+    let dye = skin.rgb*skin.rgb
+    let sky = vec3(0.21,0.29,0.435)*(0.75 + 0.25*n.y)
+    let moon = vec3(0.30,0.47,0.65)*(1.0-shade.r*0.92)
+    let edge = pow(1.0-clamp(dot(v,n),0.0,1.0),4.0)
+    var light = (sky*(dye+vec3(0.17*edge)) + moon*response(sunbeam(),n,v,dye))*(1.0-0.64*zone.r)
+    light = light + warmLight(leftBrazier()-pos,n,v,dye,time,shade.g)
+    light = light + warmLight(rightBrazier()-pos,n,v,dye,time+3.0,shade.b)
+    for i in 0 ..< 16:
+      if i >= fireCount: break
+      let high = texelFetch(lamps,ivec2(i,0),0).rgb
+      let low = texelFetch(lamps,ivec2(i,1),0).rgb
+      let lamp = lampPosition(high,low)
+      let d = lamp-pos
+      if dot(d,d) < 100.0:
+        let occ = mix(shade.g,shade.b,step(zone.b*63.75-32.0,lamp.x))
+        light = light + warmLight(d,n,v,dye,time+float32(i)*1.71,occ)
+    for i in 0 ..< 16:
+      if i >= glowCount: break
+      let d = glassPosition(texelFetch(lamps,ivec2(i,2),0).rgb*255.0)-pos
+      let range2 = dot(d,d)
+      if range2 < 100.0:
+        let pulse = pulseGlass(time,i,range2)*6.9/(0.5+range2)
+        light = light + vec3(0.038,0.53,0.83)*pulse*response(normalize(d),n,v,dye)
+    let well = vec3(-1.69,1.63,1.57)-pos
+    light = light + vec3(0.008,0.57,0.74)*response(normalize(well),n,v,dye)/(0.5+dot(well,well))
+    let gate = vec3(1.65,2.68,-5.27)-pos
+    light = light + vec3(0.06,0.38,0.53)*response(normalize(gate),n,v,dye)*exp(-0.42*length(gate))
+    if orb.w > 0.0:
+      let d = orb.xyz-pos
+      let flash = sorcery.rgb*orb.w*spellFalloff(dot(d,d))
+      light = light + flash*(response(normalize(d),n,v,dye)*5.0+dye*0.35)
+    let emissive = texture(toonEmissiveTexture,st).rgb*toonEmissiveFactor
+    color = vec4(sqrt(1.0-exp(-light*1.23))+emissive,skin.a)
+
+# A camera-facing strip, depth tested with the characters. Keep the
+# frame legible when zoomed out and leave the overview uncluttered.
+shader vitality:
+  proc vertex(position: Vec3, modelViewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
+              point: var Vec2) =
+    point = position.xy
+    let head = modelViewMatrix[3]
+    let size = clamp(-head.z*0.045,0.55,1.4)
+    gl_Position = projectionMatrix * (head+vec4(point*vec2(size,size*0.139),0.0,0.0))
+
+  proc fragment(point: Vec2, health: Uniform[float32], loss: Uniform[float32],
+                color: var Vec4) =
+    let edge = abs(point.y-0.5)*2.0
+    let x = point.x+0.5
+    let border = min(min(x,1.0-x)*14.4,1.0-edge)
+    let bronze = vec3(0.73,0.53,0.31)
+    var rgb = vec3(0.058,0.025,0.031)
+    if border > 0.13: rgb = bronze*(1.21-0.58*point.y)
+    if border > 0.33:
+      let amount = (x-0.024)/0.952
+      rgb = vec3(0.125,0.042,0.044)
+      if amount < health+loss: rgb = vec3(1.0,0.68,0.27)
+      if amount < health:
+        rgb = mix(vec3(0.54,0.031,0.055),vec3(1.0,0.21,0.14),point.y)
+        if point.y > 0.63: rgb = rgb + vec3(0.18,0.17,0.13)
+    color = vec4(rgb,1.0)
+
 shader sanctum:
+  include lightSources
   proc vertex(position: Vec3, uv: Vec2, modelMatrix: Uniform[Mat4],
               modelViewProjectionMatrix: Uniform[Mat4], p: var Vec3, st: var Vec2,
               origin: var Vec3, screen: var Vec3) =
@@ -26,9 +164,6 @@ shader sanctum:
 
   func stone(q: Vec2): float32 =
     return noise(q) * 0.47 + noise(q * 2.27) * 0.28 + noise(q * 5.12) * 0.16 + noise(q * 13.2) * 0.09
-
-  func flicker(t: float32): float32 =
-    return 1.0 + 0.057 * sin(t * 10.2) + 0.068 * sin(t * 6.48) + 0.032 * sin(t * 21.04)
 
   func glow(v: Vec3, toLight: Vec3, scale: float32): float32 =
     let d = length(toLight - v * max(dot(toLight, v), 0.0)) * scale
@@ -77,8 +212,7 @@ shader sanctum:
                visible: float32, t: float32): Vec3 =
     let l = normalize(toLight)
     let d = dot(toLight, toLight)
-    let power = flicker(t)
-    let warm = vec3(1.0, 0.365, 0.089) * power
+    let warm = flameColor(t)
     let diffuse = (0.075 + max(dot(n, l), 0.0)) * 4.75 * albedo
     let spec = max(dot(reflect(-v, n), l), 0.0)
     let shine = pow(spec, 16.0) * 1.09 + pow(spec, 137.0) * 4.65
@@ -308,7 +442,7 @@ shader sanctum:
       albedo = albedo * (1.0 - 0.37 * wet)
       wetShine = outside * smoothstep(0.16,0.67,gloss) * (0.75 + pit * 0.31)
     albedo = albedo * (0.41 + patina * 0.74 + grit * 0.29 + pit * 0.17)
-    let moon = normalize(vec3(-0.74, 1.0, -0.86))
+    let moon = sunbeam()
     let sky = vec3(0.028, 0.052, 0.093) * (0.59 + n.y * 0.36)
     let direct = vec3(0.063, 0.136, 0.202) * (1.0 - shade.r * 0.92) * max(dot(n,moon), 0.0)
     let mirror = reflect(-v,n)
@@ -321,7 +455,7 @@ shader sanctum:
       if i >= fireCount: break
       let high = texelFetch(lamps,ivec2(i,0),0).rgb
       let low = texelFetch(lamps,ivec2(i,1),0).rgb
-      let d = (high + low*0.005)*255.0 - vec3(32.0,4.0,32.0) - p
+      let d = lampPosition(high,low) - p
       if dot(d,d) < 100.0 or dot(d - v*dot(d,v),d - v*dot(d,v)) < 4.0:
         let occluded = mix(shade.g,shade.b,step(zone.b*63.75 - 32.0,p.x+d.x))
         let reach = 1.0 - smoothstep(49.0,100.0,dot(d,d))
@@ -329,8 +463,8 @@ shader sanctum:
         light = light + brazier(d,v,n,albedo,gloss,visible,time + float32(i)*1.71)
         if wetShine > 0.0:
           reflectedFire = max(reflectedFire,reflection(d-flameOffset,mirror) * visible)
-    let l = vec3(-0.92, 1.65, -1.28) - p
-    let r = vec3(4.22, 1.65, -1.28) - p
+    let l = leftBrazier() - p
+    let r = rightBrazier() - p
     light = light + brazier(l, v, n, albedo, gloss, 1.0 - shade.g * 0.95, time)
     light = light + brazier(r, v, n, albedo, gloss, 1.0 - shade.b * 0.95, time + 3.0)
     if wetShine > 0.0:
@@ -368,10 +502,10 @@ shader sanctum:
     for i in 0 ..< 16:
       if i >= glowCount: break
       let bulb = texelFetch(lamps,ivec2(i,2),0).rgb * 255.0
-      let d = bulb * vec3(0.25,0.0625,0.25) - vec3(32.0,4.0,32.0) - p
+      let d = glassPosition(bulb) - p
       let r2 = dot(d,d)
       if r2 < 100.0:
-        let pulse = (1.0 + 0.16 * sin(2.6*time + float32(i))) * (1.0 - smoothstep(28.0,100.0,r2))
+        let pulse = pulseGlass(time,i,r2)
         let bounce = albedo * max(dot(n,normalize(d)),0.0) * 6.9 / (0.5+r2)
         let glint = (if wetShine > 0.0: wetShine * reflection(d,mirror) else: 0.0)
         light = light + vec3(0.038,0.53,0.83) * pulse * (0.36 * glow(v,d,2.1) + bounce + glint)
@@ -383,7 +517,7 @@ shader sanctum:
       let aim = ray / sqrt(0.0001+range2)
       let flash = sorcery.rgb * orb.w
       let incidence = max(0.0,dot(n,aim))
-      let falloff = (1.0-smoothstep(9.0,30.0,range2))/(0.46+range2)
+      let falloff = spellFalloff(range2)
       let glint = pow(sat(dot(mirror,aim)),23.0)
       light = light + flash*falloff*(albedo*(6.8*incidence+0.55) + (0.17+3.0*wetShine)*glint)
       if dot(v,ray) > 0.0:
@@ -415,13 +549,15 @@ shader sanctum:
       let shadow = contact(p-mage) + contact(p-eastGuard) + contact(p-westGuard) + contact(p-northGuard)
       result = result * (1.0 - sat(shadow)*0.78)
       if showGrid == 1:
-        let cell = floor(p.xz) + 32.0
-        if cell.x >= 0.0 and cell.x < 64.0 and cell.y >= 0.0 and cell.y < 48.0:
+        let size = textureSize(traversal,0)
+        let coord = (p.xz+32.0)*vec2(size)/vec2(64.0,48.0)
+        let cell = floor(coord)
+        if cell.x >= 0.0 and cell.x < float32(size.x) and cell.y >= 0.0 and cell.y < float32(size.y):
           let nav = texelFetch(traversal,ivec2(int(cell.x),int(cell.y)),0).rgb
           let h = (nav.b * 255.0 - 128.0) * 0.125
           if nav.g > 0.5 and abs(p.y-h) < 0.83:
-            let edge = abs(fract(p.xz)-0.5)
-            let stroke = smoothstep(0.475,0.498,max(edge.x,edge.y))
+            let edge = abs(fract(coord)-0.5)
+            let stroke = smoothstep(0.438,0.496,max(edge.x,edge.y))
             let ink = mix(vec3(1.0,0.23,0.12),vec3(0.14,0.86,0.77),nav.r)
             result = mix(result,ink,0.19 + 0.56*stroke)
       if sight.y > -10.0:

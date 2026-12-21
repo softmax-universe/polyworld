@@ -30,7 +30,7 @@ proc bake(name: string, clips: openArray[string]) =
   for (node, children) in wardrobe: node.nodes = children
 
 bake("Ember", ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Spell_Simple_Shoot"])
-bake("Briar", ["Idle_Loop", "Jog_Fwd_Loop", "Hit_Chest"])
+bake("Briar", ["Idle_Loop", "Jog_Fwd_Loop", "Hit_Chest", "Death01"])
 
 var credits = library.profile
 credits.name = "Ember and Briar from Polyworld Anime"

@@ -25,8 +25,37 @@ shader valley:
     return mix(mix(hash(i), hash(i + vec2(1,0)), w.x),
                mix(hash(i + vec2(0,1)), hash(i + 1.0), w.x), w.y)
 
-  func column(cell: Vec2): Vec4 =
-    return floor(texelFetch(columns, ivec2(clamp(cell, vec2(0.0), vec2(1279.0))), 0) * 255.0 + 0.5)
+  # All rays, including reflections, choose the same resolution for
+  # a given tile. Morph heights before switching to eight-block steps.
+  func tileInfo(cell: Vec2): Vec4 =
+    return texelFetch(bounds, ivec2(clamp(cell / 8.0, vec2(0.0), vec2(159.0))), 0) * 255.0
+
+  func lodAt(cell: Vec2, h: float32): float32 =
+    let center = floor(cell / 8.0) * 8.0 + 4.0
+    return smoothstep(376.0, 528.0, length(vec3(center, h) - origin.xzy))
+
+  func column(cell: Vec2, lod: float32): Vec4 =
+    let index = ivec2(clamp(cell, vec2(0.0), vec2(1279.0)))
+    var fine = vec4(0.0)
+    if lod < 1.0:
+      fine = texelFetch(columns, index, 0) * 255.0
+    if lod <= 0.0: return floor(fine + 0.5)
+    var coarse = texelFetch(farColumns, index / 8, 0) * 255.0
+    if lod >= 1.0: return floor(coarse + 0.5)
+    # Grow or shrink an absent interval from the ground, never from y=0.
+    if fine.a < 0.5: fine.ba = vec2(fine.r)
+    if coarse.a < 0.5: coarse.ba = vec2(coarse.r)
+    if fine.g > 0.0: coarse.g = coarse.r
+    return mix(floor(fine + 0.5), floor(coarse + 0.5), lod)
+
+  func terrainAt(cell: Vec2): Vec4 =
+    return column(cell, lodAt(cell, tileInfo(cell).a))
+
+  func shadowAt(uv: Vec2, lod: float32): Vec2 =
+    if lod <= 0.0: return textureLod(surface, uv, 0.0).ba * 255.0
+    let far = textureLod(farSurface, uv, 0.0).ba * 255.0
+    if lod >= 1.0: return far
+    return mix(textureLod(surface, uv, 0.0).ba * 255.0, far, lod)
 
   # Each plot points at one occupied terrain column and one 8x8 model.
   # Keep blades, stones and leaves on the same sub-grid as their shadows.
@@ -57,22 +86,24 @@ shader valley:
     var cell = floor(eye.xz * 8.0) * 0.125
     var dist = 0.0
     var n = vec3(0.0)
-    var inside = occupied(column(cell), eye.y)
+    var inside = occupied(terrainAt(cell), eye.y)
     let fall = min(0.0, ray.y) / max(0.000001, max(abs(ray.x), abs(ray.z)))
     for i in 0 ..< 4096:
       if dist >= limit or min(cell.x,cell.y) < 0.0 or max(cell.x,cell.y) >= 1280.0: break
-      let heights = texelFetch(bounds, ivec2(cell) / 8, 0).rgb * 255.0
+      let heights = tileInfo(cell)
       let y = eye.y + ray.y * dist
-      if y > 231.0 and ray.y >= 0.0: break
+      if y > 233.0 and ray.y >= 0.0: break
       var span = 1.0
       var c = vec4(0.0)
-      # Allow one extra block above the old height bounds for ground cover.
+      # Allow one extra block above the height bounds for ground cover.
       if y + fall * 128.0 > heights.b + 1.0: span = 128.0
       elif y + fall * 32.0 > heights.g + 1.0: span = 32.0
       elif y + fall * 8.0 > heights.r + 1.0: span = 8.0
       else:
-        c = column(cell)
-        if y >= c.r and y + fall < c.r + 1.0 and detailFade(cell, c.r) > 0.0:
+        let lod = lodAt(cell, heights.a)
+        c = column(cell, lod)
+        if lod >= 1.0: span = 8.0
+        elif y >= c.r and y + fall < c.r + 1.0 and detailFade(cell, c.r) > 0.0:
           let model = modelAt(cell)
           if model > 0.0:
             span = 0.125
@@ -82,7 +113,7 @@ shader valley:
       let edge = low + inc * span
       let end = (edge - eye.xz) * inv.xz
       let exit = min(end.x, end.y)
-      if span < 2.0:
+      if c.r > 0.0:
         let solid = occupied(c, y)
         if not solid: inside = false
         if solid and not inside: return vec4(dist, n)
@@ -165,7 +196,7 @@ shader valley:
     let jitter = hash(gl_FragCoord.xy)
     for i in 0 ..< 16:
       let q = eye + (p - eye) * ((float32(i) + jitter) / 16.0)
-      let shade = textureLod(surface, q.xz / 1280.0, 0.0).a * 255.0
+      let shade = shadowAt(q.xz / 1280.0, lodAt(q.xz, tileInfo(q.xz).a)).y
       let valley = 1.0 - smoothstep(48.0, 88.0, q.y)
       mist = mist + valley * (0.045 + 0.955 * smoothstep(shade - 2.0, shade + 6.0, q.y))
     let shafts = (1.0 - exp(-mist * t * 0.00078)) * smoothstep(15.0, 175.0, t) * (0.29 + scatter * 0.71)
@@ -174,18 +205,18 @@ shader valley:
 
   func contact(cell: Vec3, offset: Vec3, distance: float32): float32 =
     let neighbor = cell + offset
-    if not occupied(column(neighbor.xz), neighbor.y): return 0.0
+    if not occupied(terrainAt(neighbor.xz), neighbor.y): return 0.0
     return 1.0 - smoothstep(0.0, 0.88, distance)
 
-  func occlusion(p: Vec3, n: Vec3, voxel: Vec3): float32 =
-    let outside = voxel + vec3(0.5) + n
+  func occlusion(p: Vec3, n: Vec3, voxel: Vec3, scale: float32): float32 =
+    let outside = voxel + (vec3(0.5) + n) * scale
     let u = vec3(abs(n.y) + abs(n.z), 0.0, abs(n.x))
     let v = abs(cross(n, u))
-    let f = p - voxel
+    let f = (p - voxel) / scale
     let a = dot(f, u)
     let b = dot(f, v)
-    let shade = contact(outside, -u, a) + contact(outside, u, 1.0 - a) +
-      contact(outside, -v, b) + contact(outside, v, 1.0 - b)
+    let shade = contact(outside, -u * scale, a) + contact(outside, u * scale, 1.0 - a) +
+      contact(outside, -v * scale, b) + contact(outside, v * scale, 1.0 - b)
     return exp(-0.49 * shade)
 
   func coverShadow(p: Vec3, open: float32): float32 =
@@ -201,7 +232,7 @@ shader valley:
       let cell = base * 5.0 + plot.xy
       let local = p.xz - cell
       if min(local.x,local.y) < -1.0 or max(local.x,local.y) >= 2.0: continue
-      let uv = (local * 8.0 + vec2(8.0, 8.0 + 24.0 * (plot.z - 1.0))) / vec2(24.0, 1152.0)
+      let uv = (local * 8.0 + vec2(8.0, 8.0 + 24.0 * (plot.z - 1.0))) / vec2(textureSize(models, 0))
       let shade = textureLod(models, uv, 0.0).ba
       return 1.0 - (0.32 * shade.x + 0.38 * shade.y * open) * detailFade(cell, plot.w)
     return 1.0
@@ -218,21 +249,32 @@ shader valley:
     return leaves * (0.64 + height * 0.085)
 
   func shadeBlock(p: Vec3, n: Vec3): Vec3 =
-    let voxel = floor(p - n * 0.002)
-    let c = column(voxel.xz)
-    let data = texelFetch(surface, ivec2(voxel.xz), 0) * 255.0
+    let inside = p - n * 0.002
+    let lod = lodAt(inside.xz, tileInfo(inside.xz).a)
+    let scale = if lod >= 1.0: 8.0 else: 1.0
+    let voxel = floor(inside / scale) * scale
+    let c = column(voxel.xz, lod)
+    var data = vec2(0.0)
+    if lod < 1.0: data = texelFetch(surface, ivec2(voxel.xz), 0).rg * 255.0
+    if lod > 0.0:
+      let far = texelFetch(farSurface, ivec2(voxel.xz) / 8, 0).rg * 255.0
+      if far.r > 15.0 and data.r > 15.0: data.r = mix(data.r, far.r, lod)
+      elif lod >= 0.5: data.r = far.r
+      if data.g == 0.0: data.g = far.g
+      elif far.g > 0.0: data.g = mix(data.g, far.g, lod)
     let soil = data.r
-    let leaf = voxel.y >= c.b and voxel.y < c.a
-    let wood = not leaf and voxel.y >= c.r and voxel.y < c.g
-    let small = voxel.y >= c.r and not leaf and not wood
+    let leaf = inside.y >= c.b and inside.y < c.a
+    let wood = not leaf and inside.y >= c.r and inside.y < c.g
+    var model = 0.0
+    if lod <= 0.0 and inside.y >= c.r and not leaf and not wood: model = modelAt(voxel.xz)
+    let small = model > 0.0
     var contactLight = 1.0
-    let shade = textureLod(surface, (p.xz - n.xz * 0.35) / 1280.0, 0.0).ba * 255.0
+    let shade = shadowAt((p.xz - n.xz * 0.35 * scale) / 1280.0, lod)
     let horizon = mix(shade.x, shade.y, dusk)
     let open = smoothstep(-1.3, 1.8, p.y - horizon + 0.8)
     let variation = hash(voxel.xz + voxel.y * 0.073)
     var albedo = mix(vec3(0.12, 0.76, 0.48), vec3(0.69, 0.94, 0.23), soil / 120.0)
     if small:
-      let model = modelAt(voxel.xz)
       let sprig = sprout(model, p.xz - n.xz * 0.002)
       let level = floor((p.y - n.y * 0.002 - c.r) * 8.0)
       albedo = groundCover(model, sprig, level, n)
@@ -247,7 +289,7 @@ shader valley:
       albedo = vec3(1.0, 0.87, 0.57)
     elif soil < 2.5:
       albedo = vec3(1.0, 0.725, 0.27)
-    elif soil < 3.5 or voxel.y < c.r - 2.5:
+    elif soil < 3.5 or voxel.y < c.r - 2.5 * scale:
       albedo = mix(vec3(0.60, 0.62, 0.76), vec3(0.81, 0.81, 0.91), 0.5 + 0.5 * sin(voxel.y * 0.32))
     elif soil < 4.5:
       albedo = vec3(0.95, 0.98, 1.0)
@@ -262,23 +304,25 @@ shader valley:
     let skyLight = ambient * (0.74 + top * 0.29 + n.x * 0.14 - n.z * 0.085)
     let direct = key * open * (lambert * 0.54 + top * mix(0.265, 0.49, dusk) + 0.09)
     var light = albedo * (skyLight + direct)
-    if not small and not leaf and soil < 2.5: light = light + vec3(0.17, 0.075, 0.0) * (1.0 - dusk)
-    if not leaf and c.a > p.y: light = light * 0.71
+    if not small and not leaf and not wood and soil < 2.5: light = light + vec3(0.17, 0.075, 0.0) * (1.0 - dusk)
+    if not leaf and c.a > c.b and c.a > p.y: light = light * 0.71
     if leaf: light = light + vec3(0.15, 0.19, 0.025) * (1.0 - 0.74 * dusk) * open * (0.35 + 0.65 * top)
     let bounce = mix(vec3(0.015, 0.025, 0.058), vec3(0.034, 0.022, 0.102), dusk)
     if not small:
-      contactLight = occlusion(p, n, voxel)
+      contactLight = occlusion(p, n, voxel, scale)
       if n.y > 0.0 and not leaf and not wood and detailFade(p.xz, c.r) > 0.0:
         contactLight = contactLight * coverShadow(p, open)
     return (light + bounce) * contactLight
 
   func river(p: Vec3, ray: Vec3): Vec3 =
-    let depth = 24.3 - column(floor(p.xz)).r
+    let cell = clamp(p.xz, vec2(0.0), vec2(1279.0))
+    let lod = lodAt(cell, tileInfo(cell).a)
+    let depth = 24.3 - column(cell, lod).r
     let ripples = noise(p.xz * vec2(0.38, 1.8) + vec2(time * 0.54, time * 0.71)) - 0.5
     let n = normalize(vec3(ripples * 0.08, 1.0, ripples * 0.056))
     let mirrored = reflect(ray, n)
     let r = vec3(mirrored.x, max(0.002, mirrored.y), mirrored.z)
-    let a = textureLod(surface, p.xz / 1280.0, 0.0).ba * 255.0
+    let a = shadowAt(p.xz / 1280.0, lod)
     let light = 1.0 - smoothstep(24.0, 28.0, mix(a.x, a.y, dusk))
     let shallow = mix(vec3(0.18, 0.86, 0.8), vec3(0.015, 0.34, 0.74), smoothstep(0.1, 9.0, depth))
     let base = mix(shallow, vec3(0.19, 0.12, 0.34), dusk) * (0.64 + 0.36 * light)
@@ -312,6 +356,7 @@ shader valley:
   proc fragment(direction: Vec3, origin: Vec3, columns: Uniform[Sampler2D],
                 surface: Uniform[Sampler2D], bounds: Uniform[Sampler2D],
                 models: Uniform[Sampler2D], cover: Uniform[Sampler2D],
+                farColumns: Uniform[Sampler2D], farSurface: Uniform[Sampler2D],
                 dusk: Uniform[float32], time: Uniform[float32], color: var Vec4) =
     # The terrain is ray cast inside the fragment stage, so hardware
     # multisampling alone won't catch the silhouettes of distant blocks.

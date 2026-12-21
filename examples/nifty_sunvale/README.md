@@ -52,7 +52,9 @@ Keep the RGB values even when alpha is zero.
 | --- | --- | --- | --- | --- |
 | `columns.png` | Ground height | Trunk top | Canopy base | Canopy top |
 | `surface.png` | Ground palette | Leaf palette | Day shadow height | Sunset shadow height |
-| `bounds.png` | 8 × 8 maximum height | 32 × 32 maximum | 128 × 128 maximum | Unused |
+| `bounds.png` | 8 × 8 maximum height | 32 × 32 maximum | 128 × 128 maximum | Coarse ground height |
+| `far_columns.png` | Coarse ground height | Unused | Forest base | Forest top |
+| `far_surface.png` | Ground palette | Leaf palette | Day shadow height | Sunset shadow height |
 | `cover.png` | Plot X offset | Plot Z offset | Model number | Ground height |
 | `models.png` | Height in eighths | Tint | Contact shade | Cast shadow |
 
@@ -72,6 +74,13 @@ block. Within a column it intersects ground and wood, then the separate
 canopy interval. This leaves open space under the branches. The first face
 hit gives the normal for lighting. Neighbouring blocks darken the corners.
 
+At 376 blocks from the camera, the terrain begins blending toward a
+160 × 160 grid. Each coarse tile averages the original 64 columns, uses
+a majority vote for the shoreline and groups dense foliage into blocks.
+From 528 blocks out, the renderer steps through 8 × 8 × 8 voxels. Reflections
+use the same camera distance as the primary rays, so both see the same
+shoreline. The height bounds cover both resolutions.
+
 Each lighting preset uses a sweep across the columns to find the altitude
 where a point emerges from shadow. The daytime key light sits higher than
 the visible disc to keep shadows short. At sunset the shader also samples
@@ -80,8 +89,9 @@ traces a second ray for the reflected silhouettes.
 
 ## Check
 
-The test regenerates the island, checks the packed data and tile bounds,
-and exercises the camera and light switch in both VM backends.
+The test regenerates the island and checks the packed data, grass spacing,
+model footprints, tile bounds and coarse shoreline. It exercises the camera
+and light switch in both VM backends.
 
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_sunvale --out:tmp/test_nifty_sunvale tests/test_nifty_sunvale.nim

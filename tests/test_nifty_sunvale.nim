@@ -50,13 +50,47 @@ proc checkCover(island: World, lib: MaterialLibrary) =
     doAssert solid > 0
   echo "Ground cover counts ", counts
 
+proc checkDistantTerrain(island: World, lib: MaterialLibrary) =
+  const stride = Size div Tile
+  let
+    columns = lib.textures[5]
+    surface = lib.textures[6]
+    bounds = lib.textures[2]
+  doAssert columns.width == stride and columns.height == stride
+  doAssert surface.width == stride and surface.height == stride
+  var woods, water = 0
+  for i, c in island.farColumns:
+    let
+      s = island.farSurface[i]
+      pixel = columns.data[i]
+      look = surface.data[i]
+      tile = bounds.data[i]
+    doAssert [pixel.r, pixel.g, pixel.b, pixel.a] == [c.ground, c.wood, c.bottom, c.crown]
+    doAssert [look.r, look.g, look.b, look.a] == [s.soil, s.leaves, s.day, s.dusk]
+    doAssert c.ground > 0 and c.ground mod 8 == 0 and c.wood == 0
+    doAssert tile.a == c.ground and tile.r >= max(c.ground, c.crown)
+    if c.crown != 0:
+      doAssert c.bottom == c.ground and c.crown mod 8 == 0 and c.crown > c.bottom
+      doAssert s.leaves > 0 and c.ground > Sea
+      inc woods
+    # Check the coastline decision against all 64 source columns.
+    var dry = 0
+    for z in 0..<Tile:
+      for x in 0..<Tile:
+        let j = (i div stride * Tile + z) * Size + i mod stride * Tile + x
+        if island.columns[j].ground > Sea: inc dry
+    doAssert (c.ground > Sea) == (dry > 32)
+    if c.ground <= Sea: inc water
+  doAssert woods > 100 and water > 100
+
 proc checkIsland(vm: NiftyVm) =
   let
     island = generate()
     lib = vm.bundle.shaders.materials
     stride = Size div Tile
-  doAssert lib.textures.len == 5
+  doAssert lib.textures.len == 7
   checkCover(island, lib)
+  checkDistantTerrain(island, lib)
   let
     columns = lib.textures[0]
     surface = lib.textures[1]
@@ -141,4 +175,4 @@ for interpreted in [false, true]:
   defer: vm.close()
   if not interpreted: checkIsland(vm)
   checkFlight(vm)
-echo "Sunvale terrain, tile bounds, lighting presets and flight controls passed"
+echo "Sunvale ground cover, terrain LOD, tile bounds, lighting presets and flight controls passed"

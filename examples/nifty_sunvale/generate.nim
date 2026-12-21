@@ -29,7 +29,9 @@ type
     models*: seq[Sprout]
     columns*: seq[Column]
     surfaces*: seq[Surface]
-    bounds*: seq[array[3, uint8]]
+    farColumns*: seq[Column]
+    farSurface*: seq[Surface]
+    bounds*: seq[array[4, uint8]]
 
 func blend(a, b, f: float): float = a + (b - a) * f
 
@@ -145,19 +147,73 @@ proc tree(world: var World, rng: var Rand, x, z: int) =
 
 func peak(c: Column): uint8 = max(c.ground, max(c.wood, c.crown))
 
-proc bakeSun(world: var World, slope, rise: float, sunset: bool) =
+proc bakeSun(columns: openArray[Column], surfaces: var seq[Surface], scale: int) =
   # Shear each scanline into light space and carry the highest shadow
   # forward. Store its absolute altitude so faces and mist share the light.
-  for start in 0 ..< Size + int(ceil(slope * Size.float)):
-    var shadow = 0.0
-    for z in 0..<Size:
-      let x = start - int(round(z.float * slope))
-      if x >= Size: continue
-      if x < 0: break
-      let i = z * Size + x
-      if sunset: world.surfaces[i].dusk = uint8(round(shadow))
-      else: world.surfaces[i].day = uint8(round(shadow))
-      shadow = max(0.0, max(shadow, world.columns[i].peak.float) - rise)
+  let stride = Size div scale
+  for (slope, rise, sunset) in [(0.42, 0.96, false), (0.13, 0.078, true)]:
+    for start in 0 ..< stride + int(ceil(slope * stride.float)):
+      var shadow = 0.0
+      for z in 0..<stride:
+        let x = start - int(round(z.float * slope))
+        if x >= stride: continue
+        if x < 0: break
+        let i = z * stride + x
+        if sunset: surfaces[i].dusk = uint8(round(shadow))
+        else: surfaces[i].day = uint8(round(shadow))
+        shadow = max(0.0, max(shadow, columns[i].peak.float) - rise * scale.float)
+
+proc downsample(world: var World) =
+  # Aggregate the whole footprint, including the share of dry land.
+  # A single tap at the center would lose thin river bends and tree lines.
+  const
+    Stride = Size div Tile
+    Count = Tile * Tile
+  func snap(sum, n: int): int =
+    ((sum + n * Tile div 2) div (n * Tile)) * Tile
+  world.farColumns.setLen(Stride * Stride)
+  world.farSurface.setLen(Stride * Stride)
+  for z in 0..<Stride:
+    for x in 0..<Stride:
+      var
+        ground, land, grass, grassTone, leaves, leafTone, top: int
+        soil: array[5, int]
+      for dz in 0..<Tile:
+        for dx in 0..<Tile:
+          let
+            i = (z * Tile + dz) * Size + x * Tile + dx
+            c = world.columns[i]
+            s = world.surfaces[i]
+          ground += c.ground.int
+          if c.ground > Sea: inc land
+          if s.soil >= 16:
+            inc grass
+            grassTone += s.soil.int
+          else:
+            inc soil[s.soil]
+          if c.crown != 0:
+            inc leaves
+            top += c.crown.int
+            leafTone += s.leaves.int
+      let
+        j = z * Stride + x
+        c = addr world.farColumns[j]
+        s = addr world.farSurface[j]
+        h = snap(ground, Count)
+      if land * 2 > Count: c.ground = max(Sea + Tile, h).uint8
+      else: c.ground = min(Sea, h).uint8
+      var dominant = 1
+      for material in 2..4:
+        if soil[material] > soil[dominant]: dominant = material
+      if grass > soil[dominant]: s.soil = (grassTone div grass).uint8
+      else: s.soil = dominant.uint8
+      # Forests become solid masses of foliage, anchored to the new
+      # terrace instead of leaving floating crowns and oversized trunks.
+      if leaves >= Count div 4 and c.ground > Sea:
+        c.bottom = c.ground
+        c.crown = max(c.ground.int + Tile, snap(top, leaves)).uint8
+        s.leaves = (leafTone div leaves).uint8
+  bakeSun(world.farColumns, world.farSurface, Tile)
 
 func kind*(model: uint8): CoverKind =
   CoverKind((model.int - 1) div Variants)
@@ -296,12 +352,14 @@ proc generate*(): World =
       if flat: result.tree(rng, u, v)
   result.scatter()
   result.makeModels()
-  result.bakeSun(0.42, 0.96, false)
-  result.bakeSun(0.13, 0.078, true)
+  bakeSun(result.columns, result.surfaces, 1)
+  result.downsample()
   # Store three conservative maxima per 8x8 tile, so a ray can skip
   # 128, 32 or 8 columns based on a single texture lookup.
   let stride = Size div Tile
   result.bounds.setLen(stride * stride)
+  for i, c in result.farColumns:
+    result.bounds[i][3] = c.ground
   for channel, span in [Tile, 32, 128]:
     for z in countup(0, Size - 1, span):
       for x in countup(0, Size - 1, span):
@@ -309,6 +367,10 @@ proc generate*(): World =
         for j in z..<z + span:
           for i in x..<x + span:
             high = max(high, result.columns[j * Size + i].peak)
+        # Culling must be conservative at both endpoints of the LOD blend.
+        for j in countup(z, z + span - 1, Tile):
+          for i in countup(x, x + span - 1, Tile):
+            high = max(high, result.farColumns[j div Tile * stride + i div Tile].peak)
         for j in countup(z, z + span - 1, Tile):
           for i in countup(x, x + span - 1, Tile):
             result.bounds[j div Tile * stride + i div Tile][channel] = high
@@ -322,3 +384,5 @@ when isMainModule:
   save("bounds.png", world.bounds, Size div Tile)
   save("cover.png", world.cover, Plots)
   save("models.png", world.models, 24)
+  save("far_columns.png", world.farColumns, Size div Tile)
+  save("far_surface.png", world.farSurface, Size div Tile)

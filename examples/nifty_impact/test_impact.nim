@@ -56,6 +56,42 @@ proc checkWaist(root: Node) =
     for v in elastic: inner = max(inner,dot(v,axis))
     doAssert outer - inner > 0.002, "Waistband too close to jersey at " & $angle
 
+proc checkMotion(root: Node) =
+  # Check the actual exported rig, including conversion back to local axes.
+  for clip in root.animations:
+    for c in clip.channels:
+      doAssert c.times[0] == 0 and abs(c.times[^1]-clip.duration) < 0.001
+      for i,q in c.valuesQuat:
+        doAssert abs(length(q)-1) < 0.001
+        if i > 0: doAssert dot(q,c.valuesQuat[i-1]) >= 0
+      if clip.name in ["Guard","Walk","Sprint_Loop","Rally"]:
+        if c.path == AnimRotation:
+          doAssert abs(dot(c.valuesQuat[0],c.valuesQuat[^1])) > 0.9999
+        elif c.path == AnimTranslation:
+          doAssert length(c.valuesVec3[0]-c.valuesVec3[^1]) < 0.0001
+
+  proc joint(clip, ms: int, name: string): Vec3 =
+    root.resetToBase()
+    applyClipAt(root.animations[clip], ms.float32/1000)
+    root.updateTransforms()
+    for n in root.walkNodes:
+      if n.name == "J_Bip_" & name: return n.mat.pos
+    raise newException(ValueError,"No joint " & name)
+
+  let support = joint(1,80,"L_Foot")
+  for ms in countup(80,280,20):
+    let foot = joint(1,ms,"L_Foot")
+    doAssert length(foot.xz-support.xz) < 0.003
+  let strike = joint(1,160,"R_Foot")
+  doAssert strike.z in 0.16'f..0.32'f and strike.y < 0.23
+  doAssert joint(1,80,"R_Foot").z < -0.20
+  doAssert joint(1,220,"R_Foot").z > strike.z+0.2
+  doAssert joint(2,100,"R_Hand").z > 0.55
+  doAssert joint(8,400,"C_Head").y < 0.24
+  doAssert joint(8,860,"C_Head").y > 1.3
+  root.resetToBase()
+  root.updateTransforms()
+
 proc checkGame(interpreted: bool) =
   let vm =
     if interpreted: initNiftyVm(Packed / "impact.zip", interpreted = true)
@@ -66,9 +102,11 @@ proc checkGame(interpreted: bool) =
   for asset in vm.assets:
     let root = asset.file.root
     checkWaist(root)
-    doAssert root.animations.len == 12
+    doAssert root.animations.len == 13
+    doAssert root.animations[12].name == "Walk"
     doAssert root.animations[7].name == "Comet"
     doAssert root.animations[8].name == "Tumble"
+    checkMotion(root)
     var parts: HashSet[string]
     for n in root.walkNodes:
       if n.mesh == nil: continue
@@ -88,6 +126,11 @@ proc checkGame(interpreted: bool) =
   proc actors(): int =
     for cmd in vm.scene.commands:
       if cmd.kind == DrawCharacterCmd: inc result
+
+  proc soraPose(): DrawCommand =
+    for cmd in vm.scene.commands:
+      if cmd.kind == DrawCharacterCmd and cmd.charAssetId == 0: return cmd
+    raise newException(ValueError, "Missing Sora")
 
   proc finishValue(name: string, component = 0): float32 =
     let lib = vm.bundle.shaders.materials
@@ -117,7 +160,11 @@ proc checkGame(interpreted: bool) =
   play({KeyJ}, {KeyS}, 8)
   doAssert stats[6] == 0
   play({}, {KeyS}, 12)
+  doAssert soraPose().charClip == 1 and soraPose().charFromClip == 0
+  doAssert soraPose().charFromWeight > 0 and soraPose().charFromWeight < 1
   for tick in 2..8: play()
+  doAssert soraPose().charFromWeight == 0
+  doAssert abs(soraPose().charAnimTime-0.16) < 0.001
   doAssert stats[0] == 2 and stats[1] == 10, $stats
   for tick in 9..21: play()
   doAssert stats[1] == 2, $stats
@@ -182,10 +229,12 @@ proc checkGame(interpreted: bool) =
   frame()
   let walk = sora()
   doAssert walk.x - start.x in 0.051'f..0.055'f and walk.z == start.z
+  doAssert soraPose().charClip == 12
   pad.axes[GamepadLStickX.int] = 1
   pad.pressures[GamepadL2.int] = 0.8
   frame()
   doAssert sora().x - walk.x in 0.147'f..0.149'f
+  doAssert soraPose().charClip == 10 and soraPose().charFromClip == 12
   pad = Gamepad(id: 0)
   press(GamepadStart)
   frame()

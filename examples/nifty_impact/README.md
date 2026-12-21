@@ -54,8 +54,8 @@ The Nim packer uses the female library from the adjacent
 [Polyworld Anime](https://github.com/treeform/polyworld_anime) checkout.
 Tested with revision `611b2d3`. Keep the Git LFS assets available locally.
 Refresh the dependencies from `nimby.lock` and rebuild the desktop player
-for [Paddy](../../docs/nifty-engine-design.md#controllers-import-paddy)
-and the `sceneDepth` post-process sampler. On Linux the player links to
+for [Paddy](../../docs/nifty-engine-design.md#controllers-import-paddy),
+`sampleBlend` and the `sceneDepth` post-process sampler. On Linux the player links to
 libudev and libevdev.
 
 ```sh
@@ -84,10 +84,12 @@ Both modes replay synthetic Paddy snapshots through the same
   to the same hip joint. It blends the shirt into the original spine weights
   and the shorts into each thigh. The cuffs and leg bands are printed directly
   on the fabric. Only the collar keeps raised trim.
-- [motion.nim](motion.nim) generates eleven action clips by converting
-  absolute joint orientations to parent-local tracks. The generator's
-  Quaternius sprint supplies locomotion. [league.nifty](game/league.nifty)
-  owns the 20 ms simulation, including jump trajectories and impact timing.
+- [motion.nim](motion.nim) retargets the [selected motion takes](moves/)
+  to the anime skeleton and bakes 13 clips into each GLB. The match drives
+  travel and airtime. Foot speed follows distance travelled, and the
+  [scene](game/stadium.nifty) blends outgoing and incoming poses with
+  `node.sampleBlend`. The kick reaches the ball on simulation tick 8,
+  punches connect on tick 5 and Comet releases on tick 16.
 - [stadium.nifty](game/stadium.nifty) keeps the same sideline heading as
   the camera follows the play. [materials.nifty](game/materials.nifty)
   draws grass, field markings, contact shadows, spectators, goal nets and
@@ -102,3 +104,37 @@ Both modes replay synthetic Paddy snapshots through the same
 - Generated GLBs, textures, the zip and the library's credits and license stay
   under `tmp/nifty_impact`. The packer uses the repository's IBM Plex Sans
   font for raster lettering. This example is silent.
+
+## Tuning motion
+
+Run the packer without `--reuse` after changing poses or retiming contacts.
+The checked-in takes let the packer run offline with Nim. For fast inspection
+use **C** and **H** to watch the active player up close with the HUD hidden.
+
+Each row of a take contains a 30 Hz source frame index, hip position in
+millimetres, then 22 global XYZW quaternions scaled by 10,000 in the
+`Bones` order of [motion.nim](motion.nim). The source faces +Z with Y up.
+The packer aligns the support foot, removes forward travel, blends loop seams
+and converts rotations to joint-local tracks at 20 ms intervals. The
+`remap` points pair match milliseconds with source frames.
+
+### Optional motion generation
+
+The takes were generated with [Kimodo](https://github.com/nv-tlabs/kimodo/tree/e1c219c99b4b94ba48be1fb6a1cbc64ecee4c954)
+using [SOMA RP v1.2](https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2)
+and the [Qwen encoder adapter](https://github.com/ubaada/kimodo-qwen-adapter/tree/9d78389a1478e1e622adf80adf9448e449cb5973).
+[generate_takes.py](generate_takes.py) records the prompts, batches, random
+seeds and frame selections. Only this optional step needs PyTorch.
+
+Use a Python 3.11 environment with Kimodo and the adapter on `PYTHONPATH`.
+The original run used CPU float32, PyTorch 2.8, Transformers 5.1, PEFT 0.18
+and SciPy. From the repository root, generate a batch of candidates with
+
+```sh
+python examples/nifty_impact/generate_takes.py --batch 86
+```
+
+The number at the end of a take name identifies its batch. Omit `--batch`
+for all six batches. The script writes to `tmp/nifty_impact/candidates`.
+Review the timing and limb contacts before copying a new take to `moves/`.
+Different devices and library versions can change the generated movement.

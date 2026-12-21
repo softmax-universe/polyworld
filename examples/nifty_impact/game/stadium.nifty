@@ -26,13 +26,14 @@ const TumbleClip = staticText("Tumble")
 const RallyClip = staticText("Rally")
 const BurstClip = staticText("Burst")
 const SprintClip = staticText("Sprint_Loop")
+const WalkClip = staticText("Walk")
 const Fans = staticText("fans.png")
 const Boards = staticText("signs.png")
 const Lettering = staticText("type.png")
 
 object Actor =
   node: Node
-  clips: array[12,Clip]
+  clips: array[13,Clip]
 
 object Ground =
   pitch: ShaderMaterial[PitchUniforms]
@@ -67,6 +68,7 @@ proc player(i: Slot): Actor =
   a.clips[Rally] = a.node.clip(RallyClip)
   a.clips[Burst] = a.node.clip(BurstClip)
   a.clips[Run] = a.node.clip(SprintClip)
+  a.clips[Walk] = a.node.clip(WalkClip)
   return a
 
 proc soccerBall(): Node =
@@ -181,6 +183,7 @@ proc teamPhoto(team: 0 .. 1, time: Clock): Match =
     photo.players[i].x = place*908
     photo.players[i].z = -place*place*94
     photo.players[i].yaw = -place*183
+    photo.players[i].facing = photo.players[i].yaw
     if side(i) != team: photo.players[i].x = 30000
   return photo
 
@@ -251,21 +254,31 @@ proc drawGame(scene: Scene, camera: PerspectiveCamera, g: Ground, m: Match, paus
     let a = g.actors[i]
     let p = m.players[i]
     a.node.visible = not lineup or side(i) == side(m.active)
-    var move = p.move
-    var t: Value = val(p.age*20)
-    a.node.position = Vec3(p.x,lift(p),p.z)
-    a.node.rotation = Vec3(0,p.yaw,0)
+    var move = p.clip
+    var t: Value = p.clipTime
+    var height = lift(p)
+    a.node.rotation = Vec3(0,p.facing,0)
     if move == Guard: t = (m.poseTime+i*357)%1600
     if lineup and (i == 1 or i == 6):
       move = Rally
       t = val(396+val(sinMilli(m.poseTime*4))/12)
-    if move == Run: t = p.stride
-    if move == Leap: t = val(720-p.air*20)
     if m.goal > 0 or m.over:
+      # The match freezes on the goal frame. Let airborne players land
+      # and blend out of the last kick or tumble before celebrating.
+      height = 0
+      if m.goal > 80: height = val(lift(p)*(m.goal-80)/12)
       move = Guard
       t = (m.poseTime+i*139)%1600
       if (m.goal > 0 and side(i) == m.scored) or (m.over and m.score[side(i)] > m.score[1-side(i)]):
         move = Rally
-        t = (m.poseTime+i*71)%720
-    a.node.sample(a.clips[move],t)
+        t = (m.poseTime+i*71)%1200
+    a.node.position = Vec3(p.x,height,p.z)
+    if m.goal > 80:
+      a.node.sampleBlend(a.clips[p.clip],p.clipTime,a.clips[move],t,(92-m.goal)*1000/12)
+    elif p.fade > 0 and p.fadeLength > 0 and m.goal == 0 and not m.over:
+      let u = 1000-p.fade*1000/p.fadeLength
+      let mix = u*u*(3000-2*u)/1000000
+      a.node.sampleBlend(a.clips[p.fromClip],p.fromTime,a.clips[move],t,mix)
+    else:
+      a.node.sample(a.clips[move],t)
   scene.renderPost(camera,g.finish,1)

@@ -11,7 +11,7 @@ type Slot = 0 .. 9
 type Holder = 0 .. 10
 type Value = -100000 .. 100000
 type Clock = 0 .. 100000
-type Action = 0 .. 11
+type Action = 0 .. 12
 const Guard = 0
 const Kick = 1
 const Jab = 2
@@ -24,6 +24,7 @@ const Tumble = 8
 const Rally = 9
 const Run = 10
 const Burst = 11
+const Walk = 12
 
 object Input =
   # Milliscale travel and independent, normalized right-stick direction.
@@ -51,6 +52,14 @@ object Player =
   lock: Clock
   safe: Clock
   stride: Clock
+  walking: bool
+  facing: Value
+  clip: Action
+  clipTime: Value
+  fromClip: Action
+  fromTime: Value
+  fade: 0 .. 8
+  fadeLength: 0 .. 8
   target: Holder
   aim: Value
 
@@ -125,6 +134,7 @@ proc formation(m: var Match, team: 0 .. 1) =
     var p: Player
     let d = attackDir(i)
     p.yaw = d*1280
+    p.facing = p.yaw
     p.stride = i*119
     p.target = Free
     if i % 5 == 0:
@@ -375,7 +385,12 @@ proc advance(m: var Match, i: Slot, vx: Value, vz: Value, pace: Clock) =
       p.yaw = val(p.yaw+limit((turn-p.yaw+9425)%6283-3142,-480,480))
       p.yaw = val((p.yaw+9425)%6283-3142)
       p.move = Run
-      p.stride = (p.stride+pace/5)%667
+      # Keep the same foot forward through gait changes. One cycle per
+      # stride, measured in distance travelled rather than elapsed time.
+      p.walking = pace < 56 or (p.walking and pace < 64)
+      var strideLength = 3120
+      if p.walking: strideLength = 1540
+      p.stride = (p.stride+pace*1000/strideLength)%1000
     else:
       p.dx = 0
       p.dz = 0
@@ -497,8 +512,8 @@ proc ballStep(m: var Match) =
     b.z = limit(p.z+val(cosMilli(p.yaw))*534/1000,-6960,6960)
     b.y = val(218+lift(p))
     if p.move == Run:
-      b.y = val(b.y+39-39*val(cosMilli(p.stride*19))/1000)
-      b.spin = (b.spin+470)%6283
+      b.y = val(b.y+39-39*val(cosMilli(p.stride*12566/1000))/1000)
+      b.spin = (b.spin+dist(p.dx,p.dz)*1000/208)%6283
     m.ball = b
     return
   b.flight = elapsed(b.flight)
@@ -567,6 +582,27 @@ proc ballStep(m: var Match) =
             catch(m,i)
             return
 
+proc animate(p: var Player, clock: Clock, i: Slot) =
+  # The simulation can re-aim instantly. Rotate the visible player along
+  # the short arc, completing the turn before a five-tick jab connects.
+  let turn = limit((p.yaw-p.facing+9425)%6283-3142,-680,680)
+  p.facing = val((p.facing+turn+9425)%6283-3142)
+  var clip = p.move
+  if clip == Run and p.walking: clip = Walk
+  if p.clip != clip:
+    p.fromClip = p.clip
+    p.fromTime = p.clipTime
+    p.clip = clip
+    p.fadeLength = 4
+    if clip == Run or clip == Guard or clip == Walk: p.fadeLength = 6
+    if clip == Jab or clip == Shove or clip == Hook: p.fadeLength = 3
+    p.fade = p.fadeLength
+  if p.fade > 0: p.fade = p.fade-1
+  p.clipTime = limit(p.age*20,0,2000)
+  if clip == Guard: p.clipTime = (clock+i*357)%1600
+  if clip == Run or clip == Walk: p.clipTime = p.stride
+  if clip == Leap: p.clipTime = limit(720-p.air*20,0,720)
+
 proc tick(m: var Match, input: Input) =
   m.poseTime = (m.poseTime+20)%96000
   if m.over: return
@@ -609,4 +645,6 @@ proc tick(m: var Match, input: Input) =
       else: cpu(m,i,red)
   separate(m)
   ballStep(m)
+  for i in 0 ..< 10:
+    animate(m.players[i],m.poseTime,i)
   if m.ticks >= Length and m.goal == 0: m.over = true

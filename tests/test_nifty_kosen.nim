@@ -1,7 +1,8 @@
 ## Fly the same sortie using the native and interpreted scene hosts.
 import vmath
 from windy/common import KeyA, KeyD, KeyW, KeyS, KeyLeftShift, KeyZ, KeySpace,
-  KeyX, KeyP, KeyT, KeyC, KeyG, KeyH, Key1, Key2, Key3, MouseLeft, MouseRight
+  KeyX, KeyP, KeyT, KeyC, KeyG, KeyH, Key1, Key2, Key3, MouseLeft, MouseRight,
+  MouseMiddle, KeyQ, KeyE, KeyF, KeyLeft, KeyRight, KeyUp, KeyDown
 import polyworld/[niftyvm, niftypack, niftymaterials]
 
 const Game = "examples/nifty_kosen/game"
@@ -31,9 +32,14 @@ proc checkFlight(interpreted: bool) =
   doAssert vm.scene.postDivisor == 2 and vm.field("hud").integer == 1
   doAssert vm.weapons[0] == 4 and vm.stats[2] == 10
   doAssert vm.field("hostile1").numbers[3] == 3
-  vm.step(FrameInput(dtMilli: 400, down: {KeyD, KeyW, KeyLeftShift}))
-  doAssert vm.scene.camera.direction.x > initial.direction.x and vm.stats[0] > 300, $(vm.scene.camera, vm.stats)
-  doAssert vm.stats[1] > 115 and vm.scene.camera != initial
+  vm.step(FrameInput(dtMilli: 400, down: {KeyD, KeyW}))
+  let cruise = vm.stats[0]
+  doAssert vm.scene.camera.direction.x > initial.direction.x and cruise > 290
+  doAssert vm.stats[1] == 112 and vm.scene.camera != initial
+  vm.step(FrameInput(dtMilli: 600, down: {KeyLeftShift}))
+  doAssert vm.stats[0] > 430 and vm.stats[1] == 112
+  vm.step(FrameInput(dtMilli: 600))
+  doAssert vm.stats[0] == cruise
   let
     before = vm.scene.camera
     drift = vm.field("drift", true)
@@ -45,10 +51,12 @@ proc checkFlight(interpreted: bool) =
   vm.step(FrameInput(pressed: {KeyG,Key3,KeyC,KeyH}))
   doAssert vm.scene.camera != before and vm.scene.postDivisor == 1
   doAssert vm.field("palette", true).integer == 2
-  vm.step(FrameInput(pressed: {KeyP,KeyG,KeyC,Key1}, dtMilli: 700, down: {KeyA,KeyS,KeyZ}))
-  # The initial half-turn from full climb to full dive takes 710 ms.
-  vm.step(FrameInput(dtMilli: 920, down: {KeyA,KeyS,KeyZ}))
-  doAssert vm.stats[0] < 140 and vm.stats[1] < 116, $vm.stats
+  vm.step(FrameInput(pressed: {KeyP,KeyG,KeyC,Key1}, dtMilli: 700, down: {KeyA,KeyS}))
+  doAssert vm.stats[0] < 210 and vm.stats[1] == 112
+  doAssert vm.scene.camera.direction.x < -0.2
+  vm.step(FrameInput(dtMilli: 400, down: {KeyZ, KeyRight, KeyUp}))
+  doAssert vm.stats[0] < 140 and vm.stats[1] > 115, $vm.stats
+  vm.step(FrameInput(dtMilli: 400, down: {KeyLeft, KeyDown}))
   doAssert vm.scene.postDivisor == 2 and vm.field("hud").integer == 1
   doAssert vm.field("palette", true).integer == 0
   vm.step(FrameInput(pressed: {KeyT}, dtMilli: 10))
@@ -56,6 +64,98 @@ proc checkFlight(interpreted: bool) =
   vm.step(FrameInput(down: {KeyD}, dtMilli: 10))
   doAssert vm.field("demo").integer == 0
   doAssert vm.bundle.shaders.materials == lib and lib.geometries.len == meshes
+
+proc stickVm(interpreted: bool): NiftyVm =
+  result = initNiftyVm(Game, interpreted = interpreted)
+  result.graphics.viewport = ivec2(1280,720)
+  result.graph.pointerX = 640
+  result.graph.pointerY = 287
+  result.step(FrameInput(dtMilli: 10))
+
+proc checkMouse(interpreted: bool) =
+  let vm = stickVm(interpreted)
+  defer: vm.close()
+  # Fine cursor movements adjust convergence without yawing the nose.
+  vm.graph.pointerX = 664
+  vm.step(FrameInput(dtMilli: 250))
+  doAssert vm.field("gun").numbers[0] > 6 and vm.field("bore").numbers[0] == 0
+  # Aim at a contact to the right, outside the old gun cone.
+  vm.graph.pointerX = 791
+  vm.graph.pointerY = 255
+  vm.step(FrameInput(dtMilli: 10, pressed: {MouseLeft}))
+  doAssert vm.field("hostile2").numbers[3] == 3
+  doAssert vm.field("gun").numbers[0] > 40
+  vm.step(FrameInput(dtMilli: 200, captured: true, down: {MouseLeft}))
+  doAssert vm.scene.camera.direction.x > 0.1
+  vm.step(FrameInput(dtMilli: 10, captured: true, mouseDeltaXMilli: -210000))
+  doAssert vm.field("gun").numbers[0] < vm.field("bore").numbers[0]
+  vm.step(FrameInput(dtMilli: 500, captured: true, pressed: {KeyF}))
+  doAssert vm.field("gun") == vm.field("bore")
+  doAssert vm.stats[3] > 0
+  vm.step(FrameInput(dtMilli: 10, captured: true, mouseDeltaYMilli: -160000))
+  doAssert vm.field("gun").numbers[1] > vm.field("bore").numbers[1]+35
+  vm.step(FrameInput(dtMilli: 10))
+  doAssert vm.field("gun") == vm.field("bore")
+  vm.graphics.viewport = ivec2(960,540)
+  vm.step(FrameInput(dtMilli: 20))
+  doAssert vm.field("gun") == vm.field("bore")
+
+proc checkLoop(interpreted: bool) =
+  let vm = stickVm(interpreted)
+  defer: vm.close()
+  vm.graph.pointerY = 50
+  for step in 1..349:
+    let before = vm.scene.camera
+    vm.step(FrameInput(dtMilli: 10))
+    let cam = vm.scene.camera
+    doAssert dot(before.direction, cam.direction) > 0.998
+    doAssert dot(before.up, cam.up) > 0.998
+    if step == 87:
+      # Centre at vertical and keep climbing well past the old ceiling.
+      vm.graph.pointerY = 287
+      for i in 0..<2:
+        vm.step(FrameInput(dtMilli: 1000, down: {KeyLeftShift}))
+      doAssert vm.field("bore").numbers[1] > vm.stats[1]+174
+      doAssert vm.stats[1] > 340
+      vm.graph.pointerY = 50
+    if step == 175: doAssert cam.up.y < -0.98 and cam.direction.z > 0.98
+    if step == 262: doAssert cam.direction.y < -0.98
+  doAssert vm.scene.camera.up.y > 0.98 and vm.scene.camera.direction.z < -0.98
+
+proc checkRoll(interpreted: bool) =
+  let vm = stickVm(interpreted)
+  defer: vm.close()
+  for key in [MouseMiddle,KeyQ,KeyE]:
+    vm.step(FrameInput(dtMilli: 4, pressed: {key}))
+    vm.step(FrameInput(dtMilli: 236, down: {key}))
+    let tilt = vm.field("engineR").numbers[1]-vm.field("engineL").numbers[1]
+    if key == KeyQ: doAssert tilt > 3
+    else: doAssert tilt < -3
+    vm.step(FrameInput(dtMilli: 200, down: {key}))
+    doAssert vm.field("engineR").numbers[0] < -1.9
+    doAssert abs(vm.field("drift",true).numbers[0]) > 11.9
+    doAssert vm.scene.camera.up.y > 0.98
+    vm.step(FrameInput(dtMilli: 440, down: {key}))
+    doAssert vm.field("engineR").numbers[0] > 1.9
+    doAssert vm.field("drift",true).numbers[0] == 0 and vm.stats[1] == 112
+
+  # A leftward mouse roll works while flying straight up. Releasing the
+  # stick preserves the heading, and yaw still works at the top of a loop.
+  vm.graph.pointerY = 50
+  vm.step(FrameInput(dtMilli: 870))
+  let atVertical = vm.stats[1]
+  vm.graph.pointerY = 287
+  vm.graph.pointerX = 620
+  vm.step(FrameInput(dtMilli: 440, pressed: {MouseMiddle}))
+  doAssert vm.field("drift",true).numbers[0] < -11.9
+  doAssert vm.scene.camera.direction.y > 0.98
+  vm.step(FrameInput(dtMilli: 440))
+  doAssert vm.field("drift",true).numbers[0] == 0
+  # A vertical 0.88 s roll at 67 m/s should gain 58.96 m.
+  doAssert abs(vm.stats[1]-atVertical-58.96) < 0.2, $vm.stats
+  vm.graph.pointerX = 880
+  vm.step(FrameInput(dtMilli: 250))
+  doAssert vm.field("bore").numbers[0] > 60
 
 proc checkWeapons(interpreted: bool) =
   let vm = initNiftyVm(Game, interpreted = interpreted)
@@ -104,7 +204,10 @@ proc checkMission(interpreted, demo: bool) =
 
 for interpreted in [false, true]:
   checkFlight(interpreted)
+  checkMouse(interpreted)
+  checkLoop(interpreted)
+  checkRoll(interpreted)
   checkWeapons(interpreted)
   checkMission(interpreted, false)
   checkMission(interpreted, true)
-echo "Kosen Strike flight, post-processing, weapons, damage and three waves passed"
+echo "Kosen Strike mouse flight, loops, rolls, post-processing, weapons and three waves passed"

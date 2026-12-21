@@ -279,7 +279,7 @@ shader display:
                  0.39*exp(-abs(p.y)*426.0-abs(p.x)*19.0))
 
   func marker(font: Sampler2D, base: Vec3, pixel: Vec2, canvas: Vec2, jet: Vec4,
-              vp: Mat4): Vec3 =
+              vp: Mat4, sight: Vec2): Vec3 =
     if jet.w < 0.5: return base
     let clip = vp*vec4(jet.xyz,1.0)
     let offset = clip.xy*vec2(0.5,-0.5)*canvas/max(1.0,clip.w)
@@ -302,7 +302,11 @@ shader display:
       let edge = abs(max(p.x,p.y)-box)
       if edge < 1.46 and min(p.x,p.y) > box-6.0:
         return (if edge < 0.86: gold else: dim)
-      let t = q-vec2(-11.0,max(24.0,box*0.72+4.0))
+      # Keep the range tag clear of the moving gun sight.
+      var drop = max(24.0,box*0.72+4.0)
+      let aim = sight-center
+      if abs(aim.x) < 35.0 and abs(aim.y-drop-3.5) < 27.0: drop = aim.y+25.0
+      let t = q-vec2(-11.0,drop)
       if abs(t.x-11.0) < 13.0 and abs(t.y-3.5) < 5.0:
         if digits(font,t,clip.w,3.0) or label(font,t-vec2(18,0),vec4(22,-1,-1,-1)): return gold
         return mix(base,dim,0.68)
@@ -359,7 +363,9 @@ shader display:
       if y >= -17.0 and y < 9.0:
         col = mix(src,dark,0.72)
         let m = vec2((if left: x-18.0 else: 53.0-x),y)
-        if digits(font,vec2(m.x-5.0,y+3.0)/1.5,value,3.0): col = white
+        if value >= 999.5:
+          if digits(font,vec2(m.x-4.0,y+3.0)/1.24,value,4.0): col = white
+        elif digits(font,vec2(m.x-5.0,y+3.0)/1.5,value,3.0): col = white
         if left and label(font,m-vec2(8,-13),vec4(28,25,13,-1)): col = (if boost: gold else: mint)
         if not left and label(font,m-vec2(8,-13),vec4(10,21,29,-1)): col = mint
       if x > 50.0 and abs(y) < 54.0-x: col = white
@@ -395,7 +401,8 @@ shader display:
                 viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
                 stats: Uniform[Vec4], battle: Uniform[Vec4], weapon: Uniform[Vec4],
                 hostile0: Uniform[Vec4], hostile1: Uniform[Vec4],
-                hostile2: Uniform[Vec4], hostile3: Uniform[Vec4], gun: Uniform[Vec3],
+                hostile2: Uniform[Vec4], hostile3: Uniform[Vec4],
+                gun: Uniform[Vec3], bore: Uniform[Vec3],
                 engineL: Uniform[Vec3], engineR: Uniform[Vec3], muzzle: Uniform[Vec3],
                 status: Uniform[int], demo: Uniform[bool], hud: Uniform[bool],
                 boost: Uniform[bool], clock: Uniform[float32], color: var Vec4) =
@@ -429,17 +436,39 @@ shader display:
     if weapon.z > 0.0:
       col = col+glare(st,vp,muzzle,aspect,vec3(1.72,0.77,0.106))*weapon.z*weapon.z
     if hud:
-      col = marker(atlas,col,pixel,canvas,hostile0,vp)
-      col = marker(atlas,col,pixel,canvas,hostile1,vp)
-      col = marker(atlas,col,pixel,canvas,hostile2,vp)
-      col = marker(atlas,col,pixel,canvas,hostile3,vp)
+      col = marker(atlas,col,pixel,canvas,hostile0,vp,center)
+      col = marker(atlas,col,pixel,canvas,hostile1,vp,center)
+      col = marker(atlas,col,pixel,canvas,hostile2,vp,center)
+      col = marker(atlas,col,pixel,canvas,hostile3,vp,center)
+      # The dot and segmented ring follow the guns. A fixed neutral
+      # mark and a two-tone tether show steering authority at a glance.
+      let origin = vp*vec4(bore,1.0)
+      let neutral = (origin.xy/max(0.1,origin.w)*vec2(0.5,-0.5)+0.5)*canvas
+      let offset = pixel-neutral
+      let arm = center-neutral
+      let extent = length(arm)
+      let cyan = vec3(0.29,1.0,0.945)
+      let ink = (if extent >= 106.0: amber else: cyan)
+      if extent > 3.0:
+        let radius = length(offset)
+        let along = dot(offset,arm)/extent
+        let across = abs(offset.x*arm.y-offset.y*arm.x)/extent
+        let arc = abs(radius-108.0)
+        if arc < 0.94 and (min(abs(offset.x),abs(offset.y)) < 17.0 or along > 102.0):
+          col = mix(col,(if arc < 0.48: ink else: dark),0.69)
+        if along > 5.0 and along < extent-9.0 and across < 1.14 and mod(along,5.0) < 3.2:
+          col = mix(col,(if across < 0.56: ink else: dark),0.9)
+        let hub = abs(radius-4.0)
+        if hub < 1.2: col = (if hub < 0.63: cyan else: dark)
+        if radius < 1.5: col = dark
       let q = abs(pixel-center)
       let r = length(q)
       let crosshair = min(q.x,q.y)
       let ring = abs(r-16.0-weapon.z*1.5)
-      if (r > 12.0 and r < 22.0 and crosshair < 1.0) or (ring < 1.05 and crosshair < 7.0) or r < 1.85:
-        col = mix(dark,white,0.94)
-        if (ring > 0.58 and crosshair > 0.56) or (r > 1.0 and r < 2.0): col = mix(col, dark, 0.68)
+      if (r > 11.5 and r < 22.5 and crosshair < 1.38) or (ring < 1.42 and crosshair < 7.5) or r < 2.12:
+        col = mix(col,dark,0.87)
+      if (r > 12.0 and r < 22.0 and crosshair < 0.72) or (ring < 0.75 and crosshair < 7.0): col = white
+      if r < 1.35: col = ink
       col = readouts(col,atlas,pixel,canvas,stats,weapon,battle,demo,boost)
     if status != 0 or (hud and battle.z > 0.0):
       let p = pixel-canvas*0.5

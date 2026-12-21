@@ -1,5 +1,6 @@
 import host
 import windy
+import pixie
 
 # The simulation advances in 10 ms steps. Coordinates are millimetres and
 # bearings are milliradians clockwise from -Z. Aircraft and projectiles
@@ -55,6 +56,21 @@ var ammo: array[Arsenal,Shot]
 var bursts: array[Rivals,Blast]
 var drift: V
 var speed: 0 .. 120000
+var throttle: 36200 .. 92000
+# The pilot's unbanked reference frame travels with the nose, including
+# through vertical. Lean and the barrel roll animate around this frame.
+var nose: V
+var wing: V
+var frameRoll: Angle
+var lean: Angle
+var rollSide: Stick
+var rollTime: 0 .. 880
+var rollOffset: V
+var stickPos: V
+var pointer: V
+var windowSize: V
+var captured: bool
+var piloting: bool
 var ticks: Clock
 var stage: 0 .. Stages
 var tally: 0 .. 999999
@@ -208,41 +224,151 @@ proc wave() =
 
 proc start() =
   player.p = v(0,112000,0)
-  player.bank = -485
+  nose = v(0,0,-1000000)
+  wing = v(1000000,0,0)
+  lean = -485
+  player.bank = lean
+  throttle = 67000
   speed = 67000
   lock = 1
   closest = 1
   for i in 0 ..< Rivals: bursts[i].age = 2000
   wave()
 
-proc fly(turn: Stick, climb: Stick, slow: bool) =
-  var goal: 36200 .. 108000 = 67000
-  if boost: goal = 108000
+# Keep the steering axes at one million units so small mouse inputs
+# accumulate even when each step is much less than a milliradian.
+func unit(a: V, scale: Scalar): V =
+  let d = length(a)
+  if d <= 0: return v(0,0,0)
+  return v(a.x*scale/d,a.y*scale/d,a.z*scale/d)
+
+func crossAxis(a: V, b: V): V =
+  return v((a.y*b.z-a.z*b.y)/1000000,
+           (a.z*b.x-a.x*b.z)/1000000,
+           (a.x*b.y-a.y*b.x)/1000000)
+
+proc resetAxes() =
+  nose = scaled(forward(player.yaw,player.pitch),1000000)
+  wing = v(cosine(player.yaw)*1000,0,sine(player.yaw)*1000)
+  frameRoll = 0
+
+func microStep(a: V, amount: Scalar): V =
+  return v(a.x*amount/1000000,a.y*amount/1000000,a.z*amount/1000000)
+
+proc steer(yawStep: Scalar, pitchStep: Scalar) =
+  # Rotate about local up and right. Only the final pose needs Euler
+  # angles, so changing heading at the top of a loop never flips the view.
+  let up = crossAxis(wing,nose)
+  let turn = microStep(wing,yawStep)
+  let climb = microStep(up,pitchStep)
+  nose = unit(add(nose,add(turn,climb)),1000000)
+  wing = unit(crossAxis(nose,up),1000000)
+  if length(v(nose.x,0,nose.z)) > 100:
+    player.yaw = heading(nose)
+  player.pitch = elevation(nose)
+  let east = v(cosine(player.yaw)*1000,0,sine(player.yaw)*1000)
+  let vertical = crossAxis(east,nose)
+  frameRoll = wrap(bound(atan2Milli(dot(wing,vertical),dot(wing,east))))
+  # Ease residual tilt away during ordinary upright turns. Preserve
+  # inverted flight and avoid any levelling near the poles.
+  if frameRoll > -1400 and frameRoll < 1400 and player.pitch > -1170 and player.pitch < 1170:
+    frameRoll = approach(frameRoll,0,11)
+    wing = add(scaled(east,cosine(frameRoll)),scaled(vertical,sine(frameRoll)))
+
+proc cockpit(): Fighter =
+  var f = player
+  f.bank = wrap(frameRoll+lean/5)
+  return f
+
+proc chaseDistance(): Scalar =
+  let size = viewportSize()
+  var distance = 26700+(speed-67000)/12
+  if size.x > 0 and size.x <= 32000 and size.y > size.x and size.y <= 32000:
+    distance = bound(distance*size.y/size.x)
+    if distance > 55000: distance = 55000
+  return distance
+
+proc chaseEye(): V =
+  let distance = chaseDistance()
+  var height = 8030
+  if distance > 31200: height = distance*8030/26700
+  return sub(socket(cockpit(),0,bound(height),distance),scaled(rollOffset,350))
+
+proc sightPoint(): V =
+  # With a 52 degree vertical lens and 139 mrad down tilt, a full stick
+  # spans 30% of the window height on a plane 175 m ahead of the jet.
+  let span = (175000+chaseDistance())*293/1000
+  let lift = stickPos.y*span/1000
+  return socket(cockpit(),bound(stickPos.x*span/1000),bound(lift*990/1000),bound(-175000-lift*139/1000))
+
+proc barrelRoll(): V =
+  let last = rollOffset
+  var spin: Angle = 0
+  if rollSide != 0:
+    if rollTime >= 870:
+      rollTime = 0
+      rollSide = 0
+      rollOffset = v(0,0,0)
+    else:
+      rollTime = rollTime+10
+      let t = rollTime*1000/880
+      let phase = t*t*(3000-2*t)*6283/1000000000
+      spin = wrap(bound(-rollSide*phase))
+      # A real helical dodge moves the hitbox, muzzle and wake together.
+      var axis = player
+      axis.bank = frameRoll
+      axis.p = v(0,0,0)
+      rollOffset = socket(axis,rollSide*6*(1000-cosine(phase)),6*sine(phase),0)
+  player.bank = wrap(frameRoll+lean+spin)
+  return sub(rollOffset,last)
+
+proc fly(rudder: Stick, climb: Stick, power: Stick, slow: bool) =
+  if power > 0:
+    if throttle < 91600: throttle = throttle+400
+    else: throttle = 92000
+  if power < 0:
+    if throttle > 36600: throttle = throttle-400
+    else: throttle = 36200
+  var goal: 36200 .. 120000 = throttle
+  if boost: goal = 120000
   if slow: goal = 36200
-  if speed+550 < goal: speed = speed+550
-  elif speed-550 > goal: speed = speed-550
+  if speed+700 < goal: speed = speed+700
+  elif speed-700 > goal: speed = speed-700
   else: speed = goal
-  var roll: Angle = turn * -1080
-  var pitch: Angle = climb * 640
-  if turn == 0 and ticks < 1040 and stage == 1 and kills == 0:
-    roll = wrap(-485+ticks*485/1040)
-  var rate = turn*12
-  if slow: rate = turn*17
-  if boost: rate = turn*9
+  var bank: Angle = 0
   if assisted and closest < Rivals:
     let rel = sub(squad[closest].p,player.p)
     let a = approach(player.yaw,heading(rel),14)
-    rate = wrap(a-player.yaw)
-    roll = wrap(-rate*66)
-    pitch = approach(0,elevation(rel),500)
-  player.bank = approach(player.bank,roll,35)
-  player.yaw = wrap(player.yaw+rate)
-  # Terrain following at the lower limit and a soft ceiling.
-  if player.p.y < 83000 and pitch < 0: pitch = approach(0,pitch,190)
-  if player.p.y < 73500 and pitch < 0: pitch = 0
-  if player.p.y > 260000 and pitch > 0: pitch = 0
-  player.pitch = approach(player.pitch,pitch,18)
-  player.delta = scaled(forward(player.yaw,player.pitch),speed/100)
+    bank = wrap(-wrap(a-player.yaw)*66)
+    player.yaw = a
+    var pitch = approach(0,elevation(rel),500)
+    if player.p.y < 83000 and pitch < 0: pitch = approach(0,pitch,190)
+    if player.p.y < 73500 and pitch < 0: pitch = 0
+    player.pitch = approach(player.pitch,pitch,18)
+    resetAxes()
+  else:
+    # The first sixth of travel trims the guns without changing course.
+    let radius = length(stickPos)
+    var motion = v(0,0,0)
+    if radius > 160:
+      motion = unit(stickPos,bound((radius-160)*(radius+300)/1092))
+    let rate = 22-speed/15000
+    var lift = motion.y*18
+    if climb != 0: lift = climb*18000
+    steer(bound(motion.x*rate+rudder*9800),bound(lift))
+    bank = wrap(bound(-motion.x*11/10-rudder*210))
+    if not piloting and ticks < 1040 and stage == 1 and kills == 0:
+      bank = wrap(-485+ticks*485/1040)
+    # Terrain recovery only near the islands. Leave enough clearance
+    # for a boosted pull-out from a vertical dive.
+    let pullout = (1000-cosine(player.pitch))*speed/3000
+    if (player.pitch < 0 and player.p.y < 72000+pullout) or
+       (player.pitch > 0 and player.p.y > 9000000-pullout):
+      player.pitch = approach(player.pitch,0,46)
+      nose = scaled(forward(player.yaw,player.pitch),1000000)
+  lean = approach(lean,bank,35)
+  let dodge = barrelRoll()
+  player.delta = add(scaled(forward(player.yaw,player.pitch),speed/100),dodge)
   player.p.y = bound(player.p.y+player.delta.y)
   drift.x = wrapped(bound(drift.x+player.delta.x))
   drift.z = wrapped(bound(drift.z+player.delta.z))
@@ -268,7 +394,11 @@ proc foes(shift: V) =
   var nearest = -2000000
   lock = Rivals
   closest = Rivals
-  let forwardDir = forward(player.yaw,player.pitch)
+  # Pick the contact nearest the cursor from the chase camera, including
+  # parallax at short range. The demonstration pilot aims from the nose.
+  var eye = chaseEye()
+  if assisted: eye = player.p
+  let forwardDir = unit(sub(sightPoint(),eye),1000)
   for i in 0 ..< Rivals:
     var f = squad[i]
     if f.hp > 0:
@@ -304,8 +434,9 @@ proc foes(shift: V) =
       let to = sub(f.p,player.p)
       let distance = length(to)
       if distance > 0:
-        let alignment = dot(forwardDir,to)/distance
-        let priority = alignment*1000-distance/3
+        let alignment = dot(forwardDir,unit(sub(f.p,eye),1000))/1000
+        var priority = alignment*1000-distance/25
+        if assisted: priority = dot(forward(player.yaw,player.pitch),to)/distance*1000-distance/3
         if priority > nearest:
           nearest = priority
           closest = i
@@ -325,13 +456,16 @@ proc weapons(gun: bool, rocket: bool) =
   if gun and gunDelay == 0:
     let side = barrel%2*2-1
     let origin = socket(player,side*3320,-60,-3320)
-    var aim = sub(socket(player,0,0,-159000),origin)
+    let sight = sightPoint()
+    var aim = sub(sight,origin)
     if lock < Rivals:
       let prey = squad[lock]
       let to = sub(prey.p,player.p)
       let dist = length(to)
       # A little deflection assistance at the sight, fixed once fired.
-      if dot(to,forward(player.yaw,player.pitch)) > dist*994:
+      var eye = chaseEye()
+      if assisted: eye = player.p
+      if dot(unit(sub(prey.p,eye),1000),unit(sub(sight,eye),1000)) > 994000:
         aim = add(sub(prey.p,origin),scaled(prey.delta,bound(dist*1000/4450)))
     launch(barrel,origin,heading(aim),elevation(aim),1250,Rivals)
     barrel = (barrel+1)%Rounds
@@ -339,8 +473,9 @@ proc weapons(gun: bool, rocket: bool) =
     if kick < 32: kick = 32
   if rocket and railDelay == 0 and loaded > 0:
     let side = tube%2*2-1
-    launch(Rounds+tube,socket(player,side*5210,-650,1400),
-           wrap(player.yaw+side*340),wrap(player.pitch-134),2690,lock)
+    let origin = socket(player,side*5210,-650,1400)
+    let course = sub(sightPoint(),origin)
+    launch(Rounds+tube,origin,heading(course),elevation(course),2690,lock)
     paths[4+Rivals+tube].count = 0
     loaded = loaded-1
     tube = (tube+1)%Rockets
@@ -400,15 +535,62 @@ proc projectiles(shift: V) =
               s.life = 0
       ammo[i] = s
 
+proc readStick() =
+  let size = viewportSize()
+  let viewport = v(size.x,size.y,0)
+  let mouse = v(hudPointerX(),hudPointerY(),0)
+  let active = mouseCaptured() != 0
+  # Ten times the stick radius in logical pixels. Capture on the first
+  # shot so relative movements can continue past the window edges.
+  let radius = 3*viewport.y
+  let resized = viewport.x != windowSize.x or viewport.y != windowSize.y
+  let moved = pointer.x != mouse.x or pointer.y != mouse.y
+  if paused or ended() or buttonPressed(KeyT) or viewport.x <= 0 or radius <= 0:
+    if active: discard releaseMouse()
+    if not paused: stickPos = v(0,0,0)
+  elif resized or buttonPressed(KeyP) or buttonPressed(KeyF) or (captured and not active):
+    # Never steer from stale coordinates on focus, resize or restart.
+    stickPos = v(0,0,0)
+  elif active:
+    let dx = bound(mouseDeltaXMilli)
+    let dy = bound(mouseDeltaYMilli)
+    stickPos = add(stickPos,v(dx*10/radius,-dy*10/radius,0))
+  elif mouse.x < 0 or mouse.x >= viewport.x or mouse.y < 0 or mouse.y >= viewport.y:
+    stickPos = v(0,0,0)
+  else:
+    let shooting = buttonPressed(MouseLeft) or buttonPressed(MouseRight)
+    if moved or (shooting and (mouse.x != 0 or mouse.y != 0)):
+      stickPos = v((2*mouse.x-viewport.x)*5000/radius,
+                   (viewport.y*398-mouse.y*1000)*10/radius,0)
+    if shooting: discard captureMouse()
+  if length(stickPos) > 1000: stickPos = unit(stickPos,1000)
+  if not paused and (stickPos.x != 0 or stickPos.y != 0):
+    assisted = false
+    piloting = true
+  pointer = mouse
+  windowSize = viewport
+  captured = active
+
 proc advance(dt: 0 .. 1000) =
   var turn: Stick = 0
   var climb: Stick = 0
   if buttonDown(KeyLeft) or buttonDown(KeyA): turn = -1
   if buttonDown(KeyRight) or buttonDown(KeyD): turn = 1
-  if buttonDown(KeyUp) or buttonDown(KeyW): climb = 1
-  if buttonDown(KeyDown) or buttonDown(KeyS): climb = -1
+  if buttonDown(KeyUp): climb = 1
+  if buttonDown(KeyDown): climb = -1
+  var power: Stick = 0
+  if buttonDown(KeyW): power = 1
+  if buttonDown(KeyS): power = -1
+  if rollSide == 0:
+    if buttonPressed(MouseMiddle):
+      rollSide = 1
+      if stickPos.x < 0 or (stickPos.x == 0 and turn < 0): rollSide = -1
+    if buttonPressed(KeyQ): rollSide = -1
+    if buttonPressed(KeyE): rollSide = 1
   boost = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift)
-  if turn != 0 or climb != 0: assisted = false
+  if turn != 0 or climb != 0 or rollSide != 0:
+    assisted = false
+    piloting = true
   if buttonPressed(KeySpace) or buttonPressed(MouseLeft): gunTap = true
   if buttonPressed(KeyX) or buttonPressed(MouseRight): railTap = true
   let steps = (residual+dt)/10
@@ -416,7 +598,7 @@ proc advance(dt: 0 .. 1000) =
   for j in 0 ..< steps:
     if not ended():
       ticks = (ticks+10)%Period
-      fly(turn,climb,buttonDown(KeyZ))
+      fly(turn,climb,power,buttonDown(KeyZ))
       let shift = v(player.delta.x,0,player.delta.z)
       foes(shift)
       projectiles(shift)

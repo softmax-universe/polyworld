@@ -218,7 +218,7 @@ proc drawEffects() =
         # The exhaust starts along the engine axis. Limit its length so the
         # camera never passes through a ribbon during a tight turn.
         let side = i*2-1
-        let bend = player.bank*2
+        let bend = lean*2
         m.uniforms.a = metres(socket(player,side*1960,20,11100))
         m.uniforms.b = metres(socket(player,side*1960+bend/3,20,17300))
         m.uniforms.c = metres(socket(player,side*1960+bend,20,22500))
@@ -265,32 +265,24 @@ proc setup() =
   start()
 
 proc follow() =
-  var pan = -player.bank/5
-  var rise = 8030-player.bank*player.bank/870
-  var distance = 26700+(speed-67000)/12+player.bank*player.bank/550
+  var pan = 0
   var tilt = -139
-  var roll = player.bank/4
+  let view = cockpit()
+  var roll = view.bank
   if cinematic:
     pan = 890+sine(ticks/2)*19/10
-    rise = 9350
-    distance = 18100
     tilt = -452
-    roll = 0
-  elif ticks < 1650 and stage == 1 and kills == 0:
-    pan = pan+(1650-ticks)/24
-    distance = distance-(1650-ticks)/2
-  boom.position = mm(player.p)
+    roll = frameRoll
+  boom.position = mm(chaseEye())
   boom.rotation = Vec3(0,-player.yaw+pan,0)
-  mount.rotation = Vec3(player.pitch,0,0)
+  mount.rotation = Vec3(player.pitch,0,roll)
   let dx = kick*sine(ticks*87)/580
   let dy = kick*cosine(ticks*139)/710
-  camera.position = Vec3(dx,rise+dy,distance)
-  camera.rotation = Vec3(tilt,0,roll)
-  let size = viewportSize()
-  if size.x > 0 and size.x <= 32000 and size.y > size.x and size.y <= 32000:
-    distance = bound(distance*size.y/size.x)
-    if distance > 55000: distance = 55000
-    camera.position = Vec3(dx,rise*distance/26700+dy,distance)
+  camera.position = Vec3(dx,dy,0)
+  if cinematic:
+    boom.position = mm(player.p)
+    camera.position = Vec3(dx,9350+dy,18100)
+  camera.rotation = Vec3(tilt,0,0)
   hero.coat.uniforms.power = float64(speed)*0.000012+float64(sine(ticks*55))*0.00019
 
 proc marker(i: 0 .. Rivals-1): UniformVec4 =
@@ -312,7 +304,8 @@ proc instruments() =
   finish.uniforms.engineL = metres(nozzle(0))
   finish.uniforms.engineR = metres(nozzle(1))
   finish.uniforms.muzzle = metres(socket(player,(1-2*(barrel%2))*3320,-60,-3320))
-  finish.uniforms.gun = metres(socket(player,0,0,-175000))
+  finish.uniforms.gun = metres(sightPoint())
+  finish.uniforms.bore = metres(socket(player,0,0,-175000))
   finish.uniforms.hostile0 = marker(0)
   finish.uniforms.hostile1 = marker(1)
   finish.uniforms.hostile2 = marker(2)
@@ -336,6 +329,7 @@ thread main() =
     if buttonPressed(KeyH): hidden = not hidden
     if buttonPressed(KeyC): cinematic = not cinematic
     if buttonPressed(KeyG): resolution = (resolution+1)%3
+    readStick()
     let previous = stage
     if not paused and dtMilli >= 0 and dtMilli <= 1000: advance(dtMilli)
     if stage != previous and stage > 0: palette = stage-1

@@ -181,10 +181,12 @@ Use **3** and **4** to inspect the ships, **C** for clay shading and
 ## Kōsen Strike
 
 [Fly a twin-engine fighter](nifty_kosen/README.md) over a chain of islands.
-Use **WASD** or the arrow keys to steer, hold **Space** for the Gatling
-gun and press **X** to launch a rocket at a bracketed target. Press **T**
-for a hands-free mission. Pause with **P** and press **G** to compare
-pixel sizes while the glow and instruments stay at window resolution.
+Move the mouse to aim and steer. Left-click to fire the Gatling gun,
+right-click to launch a rocket and middle-click to barrel roll. Press
+**F** to center the stick. Use **A/D** for rudder, **W/S** for throttle
+and **Shift** for boost. Press **T** for a hands-free mission. Pause with
+**P** and press **G** to compare pixel sizes while the glow and instruments
+stay at window resolution.
 Keys **1–3** switch between sunset, daylight and night. Rebuild the desktop
 OpenGL player for the HDR post-process pass. No art pack is needed.
 

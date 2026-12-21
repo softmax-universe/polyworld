@@ -19,11 +19,28 @@ nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworl
 On Windows the executable is `tmp\polyworld_nifty.exe`. Press **T** to watch
 the autopilot fly a mission. Steering returns control to you.
 
+Move the mouse to aim. The dotted line connects the gun sight to the
+cyan ring at the jet's nose. Small movements near the ring let you aim
+without changing course. Move farther out to turn faster. The outer
+arcs turn gold at full deflection. Bring the sight back to the ring or
+press **F** to hold your current heading.
+
+Try pulling the sight straight up. Center it when the nose points
+skyward to climb vertically, or keep pulling to fly a full loop.
+Click the mouse wheel during the climb to roll. The first shot captures
+the mouse so you can keep steering at the edge of the window. Pause
+with **P** to release it.
+
 | Control | Action |
 | --- | --- |
-| **A / D** or **Left / Right** | Bank and turn. Release to level the wings. |
-| **W / S** or **Up / Down** | Climb or dive. The jet levels off near the water and at the ceiling. |
-| **Shift** / **Z** | Boost / airbrake. Slow down to turn more tightly. |
+| **Mouse** | Aim, bank and turn left or right, and pitch up or down. |
+| **Middle mouse** | Barrel roll toward the stick, or right when centered. |
+| **Q / E** | Barrel roll left / right. |
+| **A / D** or **Left / Right** | Use the rudder to yaw left / right. |
+| **W / S** | Increase / decrease throttle. Release to keep the selected speed. |
+| **Shift** / **Z** | Hold for boost / airbrake. Release to return to your throttle setting. |
+| **F** | Center the mouse stick. |
+| **Up / Down** | Pitch up / down with the keyboard. |
 | **Space** or **left mouse** | Hold for continuous Gatling fire. Ammunition is unlimited. |
 | **X** or **right mouse** | Fire a rocket. Hold to fire in succession. Each replacement takes 3.4 seconds. |
 | **1 / 2 / 3** | Select sunset, daylight or night lighting. The next wave selects its own palette. |
@@ -51,9 +68,12 @@ view.
 - [Models](game/models.nifty) builds mirrored wings, chamfered hull sections,
   polygonal clouds, islands and beacons. The normal attribute holds the
   finish ID. Screen derivatives give each triangle its flat normal.
-- [Flight](game/flight.nifty) runs in 10 ms steps and keeps horizontal
-  positions relative to the pilot. The engine exhaust follows the airframe.
-  Wingtip, enemy and rocket trails use earlier positions recorded every 90 ms.
+- [Flight](game/flight.nifty) advances the nose and wing axes in 10 ms
+  steps so the controls stay continuous through vertical and inverted
+  flight. A barrel roll moves the hitbox and weapons along a helix for
+  0.88 seconds. Wingtip, enemy and rocket trails sample positions every
+  90 ms. Automatic recovery protects the island floor and the 9 km upper
+  boundary of the flight area.
 - [Main](game/main.nifty) reuses scene nodes and geometry, rolls the chase
   camera into turns, and adds short impulses for recoil and impacts.
 

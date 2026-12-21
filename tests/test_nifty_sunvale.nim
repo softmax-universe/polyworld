@@ -1,15 +1,62 @@
 ## Check the generated columns, traversal bounds and live flight controls.
-from windy/common import Key1, Key2, Key3, Key4, KeyW, KeyS, KeyD, KeyA, KeyT,
+from windy/common import Key1, Key2, Key3, Key4, Key5, KeyW, KeyS, KeyD, KeyA, KeyT,
   KeySpace, KeyQ, KeyLeftShift, KeyRight, KeyUp, MouseRight
 import polyworld/[niftyvm, niftypack, niftymaterials]
 import ../examples/nifty_sunvale/generate
+
+proc checkCover(island: World, lib: MaterialLibrary) =
+  let
+    cover = lib.textures[3]
+    models = lib.textures[4]
+  doAssert cover.width == Plots and cover.height == Plots
+  doAssert models.width == 24 and models.height == 3 * Variants * 24
+  var
+    counts: array[CoverKind, int]
+    grass = newSeq[bool](Size * Size)
+  for i, t in island.cover:
+    let pixel = cover.data[i]
+    doAssert [pixel.r, pixel.g, pixel.b, pixel.a] == [t.x, t.z, t.model, t.ground]
+    if t.model == 0: continue
+    doAssert t.x < Plot and t.z < Plot and t.model <= 3 * Variants
+    let
+      x = i mod Plots * Plot + t.x.int
+      z = i div Plots * Plot + t.z.int
+      j = z * Size + x
+      c = island.columns[j]
+      soil = island.surfaces[j].soil
+    doAssert t.ground == c.ground and c.ground > Sea and c.wood == 0
+    doAssert soil notin [2'u8, 4]
+    inc counts[t.model.kind]
+    if t.model.kind != Rock: doAssert soil >= 16
+    if t.model.kind == Grass:
+      doAssert c.crown == 0
+      # Test the actual occupied cells, including across plot boundaries.
+      for row in max(0, z-4)..min(Size-1, z+4):
+        for col in max(0, x-4)..min(Size-1, x+4):
+          doAssert not grass[row * Size + col]
+      grass[j] = true
+  for plant in CoverKind: doAssert counts[plant] > 100
+  for model in 0..<3 * Variants:
+    var solid = 0
+    for j in 0..<24*24:
+      let
+        i = model * 24*24 + j
+        p = island.models[i]
+        pixel = models.data[i]
+      doAssert [pixel.r, pixel.g, pixel.b, pixel.a] == [p.height, p.tint, p.contact, p.shadow]
+      if p.height > 0:
+        inc solid
+        doAssert j mod 24 in 8..15 and j div 24 in 8..15 and p.height <= 8
+    doAssert solid > 0
+  echo "Ground cover counts ", counts
 
 proc checkIsland(vm: NiftyVm) =
   let
     island = generate()
     lib = vm.bundle.shaders.materials
     stride = Size div Tile
-  doAssert lib.textures.len == 3
+  doAssert lib.textures.len == 5
+  checkCover(island, lib)
   let
     columns = lib.textures[0]
     surface = lib.textures[1]
@@ -80,7 +127,7 @@ proc checkFlight(vm: NiftyVm) =
   doAssert vm.graph.captureRequest == StartCapture and vm.scene.camera.targetX < initial.targetX
   vm.step(FrameInput(captured: true))
   doAssert vm.graph.captureRequest == EndCapture
-  for key in [Key2, Key3, Key4]:
+  for key in [Key2, Key3, Key5, Key4]:
     vm.step(FrameInput(pressed: {key}))
     doAssert vm.scene.camera != initial and dusk() == 1
   for i in 0..<220:

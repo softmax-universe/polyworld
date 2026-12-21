@@ -23,6 +23,7 @@ See the [Nifty examples](../nifty_examples.md) for dependency setup.
 | **Shift** | Fly faster |
 | Hold the right mouse button and drag, or use the arrow keys | Look around |
 | **1 / 2 / 3 / 4** | River bend / treetops / high ridge / water level |
+| **5** | Inspect grass, stones and bushes beside the river |
 | **T** | Switch between daylight and sunset |
 | **Escape** | Release the mouse or close the player |
 
@@ -37,7 +38,14 @@ mountain ridges, cuts a winding river through the hills and rounds the
 elevation to whole blocks. Each grove samples the local grade before
 planting trees with overlapping ellipsoidal crowns.
 
-The three PNGs in `game/` are raw data textures. Each channel stores one byte.
+Grass grows on open meadow tiles, rocks favor banks and ledges, and bushes
+prefer the edges of groves. Each 5 × 5 plot has at most one detail. A spacing
+check across plot boundaries limits grass to one clump in any 5 × 5 area.
+The renderer subdivides occupied columns into eighths within 112 blocks
+of the camera. Each model uses an 8 × 8 footprint with one block of padding
+on every side for shadows.
+
+The PNGs in `game/` are raw data textures. Each channel stores one byte.
 Keep the RGB values even when alpha is zero.
 
 | File | Red | Green | Blue | Alpha |
@@ -45,6 +53,8 @@ Keep the RGB values even when alpha is zero.
 | `columns.png` | Ground height | Trunk top | Canopy base | Canopy top |
 | `surface.png` | Ground palette | Leaf palette | Day shadow height | Sunset shadow height |
 | `bounds.png` | 8 × 8 maximum height | 32 × 32 maximum | 128 × 128 maximum | Unused |
+| `cover.png` | Plot X offset | Plot Z offset | Model number | Ground height |
+| `models.png` | Height in eighths | Tint | Contact shade | Cast shadow |
 
 After changing the seed or terrain formulas, regenerate the maps together
 and restart the example.

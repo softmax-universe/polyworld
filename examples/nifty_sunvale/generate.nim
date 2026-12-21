@@ -8,6 +8,9 @@ const
   Size* = 1280
   Sea* = 24
   Tile* = 8
+  Plot* = 5
+  Plots* = Size div Plot
+  Variants* = 16
   Game* = "examples/nifty_sunvale/game"
   Seed = 4219
 
@@ -16,7 +19,14 @@ type
     ground*, wood*, bottom*, crown*: uint8
   Surface* = object
     soil*, leaves*, day*, dusk*: uint8
+  CoverKind* = enum Grass, Rock, Bush
+  Cover* = object
+    x*, z*, model*, ground*: uint8
+  Sprout* = object
+    height*, tint*, contact*, shadow*: uint8
   World* = object
+    cover*: seq[Cover]
+    models*: seq[Sprout]
     columns*: seq[Column]
     surfaces*: seq[Surface]
     bounds*: seq[array[3, uint8]]
@@ -149,6 +159,119 @@ proc bakeSun(world: var World, slope, rise: float, sunset: bool) =
       else: world.surfaces[i].day = uint8(round(shadow))
       shadow = max(0.0, max(shadow, world.columns[i].peak.float) - rise)
 
+func kind*(model: uint8): CoverKind =
+  CoverKind((model.int - 1) div Variants)
+
+proc makeModels(world: var World) =
+  # One 8x8 height field per model. All three axes use 1/8-block units.
+  var rng = initRand(Seed + 1)
+  for model in 1..3 * Variants:
+    var shape: array[64, Sprout]
+    let plant = kind(model.uint8)
+    case plant
+    of Grass:
+      for blade in 0..rng.rand(8..13):
+        let
+          x = rng.rand(1..6)
+          z = rng.rand(1..6)
+          d = max(abs(x.float - 3.5), abs(z.float - 3.5)).int
+          h = rng.rand(3..5) - d
+        shape[z * 8 + x] = Sprout(height: h.uint8, tint: rng.rand(55..233).uint8)
+      # A taller central blade ties the tuft together.
+      shape[27] = Sprout(height: 5, tint: 199)
+    of Rock, Bush:
+      let bush = plant == Bush
+      for lobe in 0..(if bush: 4 else: 2):
+        let
+          cx = if lobe == 0: rng.rand(3..4) else: rng.rand(1..6)
+          cz = if lobe == 0: rng.rand(3..4) else: rng.rand(1..6)
+          radius = if lobe == 0: rng.rand(2.45..3.5) else: rng.rand(1.25..2.6)
+          tall = radius * (if bush: rng.rand(1.55..2.15) else: rng.rand(0.72..1.22))
+          tint = rng.rand(24..192)
+        for z in 0..7:
+          for x in 0..7:
+            let d = 1 - float((x-cx)*(x-cx) + (z-cz)*(z-cz)) / sq(radius)
+            if d <= 0: continue
+            let
+              p = addr shape[z * 8 + x]
+              y = max(1, round(tall * sqrt(d)).int)
+            if y > p.height.int:
+              p.height = y.uint8
+              p.tint = (tint + rng.rand(40)).uint8
+              if bush and model mod 3 == 0 and rng.rand(15) == 0: p.tint = 255
+    # Pad by one block on each side so the shadow can cross onto
+    # adjacent ground at the same elevation.
+    for z in -8..15:
+      for x in -8..15:
+        var contact, shadow = 0.0
+        for v in 0..7:
+          for u in 0..7:
+            let
+              height = shape[v * 8 + u].height.float
+              dx = (x - u).float
+              dz = (z - v).float
+            if height == 0: continue
+            contact = max(contact, 1.0 - smooth(0, 3.0, sqrt(sq(dx) + sq(dz))))
+            if dz >= 0 and dz <= height:
+              shadow = max(shadow, 1.0 - smooth(0.25, 1.25, abs(dx + 0.42 * dz)))
+        var p: Sprout
+        if x in 0..7 and z in 0..7: p = shape[z * 8 + x]
+        p.contact = uint8(contact * 255)
+        p.shadow = uint8(shadow * 255)
+        world.models.add p
+
+proc scatter(world: var World) =
+  # One jittered candidate per plot. Check accepted neighbours as well,
+  # so even a sliding 5x5 window never contains two grass clumps.
+  var rng = initRand(Seed + 2)
+  world.cover.setLen(Plots * Plots)
+  for z in 0..<Plots:
+    for x in 0..<Plots:
+      let
+        i = z * Plots + x
+        u = x * Plot + rng.rand(Plot - 1)
+        v = z * Plot + rng.rand(Plot - 1)
+        j = v * Size + u
+        c = world.columns[j]
+        soil = world.surfaces[j].soil
+        h = c.ground.int
+      if h <= Sea or soil in [2'u8, 4] or c.wood != 0: continue
+      if u < 4 or v < 4 or u >= Size-4 or v >= Size-4: continue
+      var ledge, grove = false
+      for offset in [-1, 1, -Size, Size]:
+        if abs(world.columns[j + offset].ground.int - h) >= 2: ledge = true
+        if world.columns[j + offset * 4].crown != 0: grove = true
+      let chance = rng.rand(1.0)
+      var plant: CoverKind
+      if soil in [1'u8, 3] or ledge or h <= Sea + 2:
+        if chance > 0.29: continue
+        plant = Rock
+      elif grove and chance < 0.23:
+        plant = Bush
+      elif c.crown != 0:
+        continue
+      elif chance < 0.045:
+        plant = Bush
+      elif chance < 0.11:
+        plant = Rock
+      elif chance < 0.75 + noise(u.float + 172, v.float, 34) * 0.32:
+        plant = Grass
+      else:
+        continue
+      var close = false
+      for k in [i - Plots - 1, i - Plots, i - Plots + 1, i - 1]:
+        if k < 0: continue
+        let other = world.cover[k]
+        if other.model == 0: continue
+        let gap = if plant == Grass and kind(other.model) == Grass: Plot else: 3
+        if abs(u - (k mod Plots * Plot + other.x.int)) < gap and
+            abs(v - (k div Plots * Plot + other.z.int)) < gap:
+          close = true
+      if not close:
+        let model = plant.ord * Variants + rng.rand(1..Variants)
+        world.cover[i] = Cover(x: uint8(u mod Plot), z: uint8(v mod Plot),
+          model: model.uint8, ground: c.ground)
+
 proc generate*(): World =
   result.columns.setLen(Size * Size)
   result.surfaces.setLen(Size * Size)
@@ -171,6 +294,8 @@ proc generate*(): World =
       for off in [-3, 3, -3 * Size, 3 * Size]:
         if abs(result.columns[i + off].ground.int - c.ground.int) > 2: flat = false
       if flat: result.tree(rng, u, v)
+  result.scatter()
+  result.makeModels()
   result.bakeSun(0.42, 0.96, false)
   result.bakeSun(0.13, 0.078, true)
   # Store three conservative maxima per 8x8 tile, so a ray can skip
@@ -189,9 +314,11 @@ proc generate*(): World =
             result.bounds[j div Tile * stride + i div Tile][channel] = high
 
 when isMainModule:
-  proc save[T](name: string, data: seq[T], side: int) =
-    writeFile(Game / name, encodePng(side, side, sizeof(T), data[0].addr, data.len * sizeof(T)))
+  proc save[T](name: string, data: seq[T], width: int) =
+    writeFile(Game / name, encodePng(width, data.len div width, sizeof(T), data[0].addr, data.len * sizeof(T)))
   let world = generate()
   save("columns.png", world.columns, Size)
   save("surface.png", world.surfaces, Size)
   save("bounds.png", world.bounds, Size div Tile)
+  save("cover.png", world.cover, Plots)
+  save("models.png", world.models, 24)

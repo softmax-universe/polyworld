@@ -1,0 +1,157 @@
+## Kit patterns and broadcast lettering are baked once at pack time.
+import std/[os, random], pixie, vmath
+
+const
+  White = "FFFDEF"
+  Ink = "101632"
+  Volt = "DFFF40"
+  Blue = "1751E6"
+  Red = "EF244A"
+  Names = ["SORA", "NIA", "REI", "MAKO", "VIO", "RIN", "YUNA", "IKA", "JO", "KAI"]
+  Numbers = [7, 3, 11, 4, 1, 10, 8, 9, 6, 1]
+
+let face = readTypeface("experiments/voice/assets/IBMPlexSans-Regular.ttf")
+
+proc blockInk(img: Image, x,y,w,h: int, hex: string, slant = 0) =
+  let p = newPath()
+  p.moveTo((x+slant).float32, y.float32)
+  p.lineTo((x+w+slant).float32, y.float32)
+  p.lineTo((x+w).float32, (y+h).float32)
+  p.lineTo(x.float32, (y+h).float32)
+  p.closePath()
+  img.fillPath(p, parseHex(hex))
+
+proc label(img: Image, s: string, x, y, size: int, hex = White, weight = 2) =
+  let font = newFont(face)
+  font.size = size.float32
+  font.paint.color = parseHex(hex)
+  let layout = font.typeset(s, vec2(1500,240), CenterAlign, MiddleAlign)
+  var shear = mat3()
+  shear[1,0] = -0.145
+  for k in 0..weight:
+    img.fillText(layout, translate(vec2(float32(x+k-weight div 2),y.float32)) * shear * translate(vec2(-750,-120)))
+
+proc kit*(index: int, skin: string): Image =
+  let
+    home = index < 5
+    primary = if home: "184CEC" else: "FA2345"
+    dark = if home: "0D237A" else: "961333"
+    accent = if home: "4DEFFF" else: "FFB81D"
+    bottom = if home: "FAFCFF" else: "211C39"
+    trim = if home: White else: "FFDD54"
+  result = newImage(1024,512)
+  result.fill(parseHex(primary))
+  for side in [-1,1]:
+    let x = if side == 1: 364 else: 18
+    result.blockInk(x, 0, 130, 421, dark, 21*side)
+    result.blockInk(x+61, 0, 16, 419, accent, 42*side)
+    result.blockInk(x+84, 0, 8, 419, White, 42*side)
+  for j in 0..2:
+    result.blockInk(45, 53+j*13, 117, 6, trim)
+    result.blockInk(350, 53+j*13, 117, 6, trim)
+  result.blockInk(0, 420, 512, 90, trim)
+  result.blockInk(146, 123, 31, 33, White, 4)
+  result.blockInk(151, 127, 20, 24, accent, 4)
+  result.blockInk(331, 126, 15, 16, White, 10)
+  result.blockInk(350, 126, 7, 16, accent, 10)
+  result.label($Numbers[index], 256, 244, 161, dark, 15)
+  result.label($Numbers[index], 256, 242, 161, White, 10)
+  result.blockInk(512, 0, 262, 512, bottom)
+  result.blockInk(690, 0, 68, 450, primary, 21)
+  result.blockInk(688, 0, 12, 450, accent, 17)
+  result.blockInk(513, 381, 241, 12, primary)
+  # Contrast soles and three diagonal flashes down each boot.
+  result.blockInk(512, 426, 260, 86, Ink)
+  result.blockInk(512, 483, 260, 16, trim)
+  result.blockInk(512, 497, 260, 12, accent)
+  result.blockInk(512, 446, 51, 38, White, 20)
+  for j in 0..2:
+    result.blockInk(589+j*19, 451, 10, 32, accent, 19)
+  result.blockInk(776, 0, 248, 512, skin)
+  result.blockInk(776, 99, 248, 413, dark)
+  result.blockInk(776, 112, 248, 350, primary)
+  result.blockInk(776, 129, 248, 18, White)
+  result.blockInk(776, 156, 248, 7, accent)
+
+proc fillCircle(img: Image, disk: Circle, ink: Color) =
+  let p = newPath()
+  p.circle(disk)
+  img.fillPath(p, ink)
+
+proc prints*(dir: string) =
+  let a = newImage(1536,1024)
+  for i in 0..9:
+    a.label($i, i*64+32, 32, 50, White, 4)
+    a.label($Numbers[i] & "   " & Names[i], 124, 116+i*54, 33, White, 2)
+  # The finish shader addresses rectangles of the atlas in pixels.
+  a.blockInk(306,84,674,92,Ink,30)
+  a.blockInk(314,82,650,86,"222449",28)
+  a.blockInk(315,82,212,80,Blue,28)
+  a.blockInk(755,82,210,80,Red,28)
+  for i in 0..2:
+    a.blockInk(306+i*9,82,5,80,Volt,28)
+    a.blockInk(959+i*9,82,5,80,Volt,28)
+  a.label("AZURE",431,121,42,White,4)
+  a.label("FLARE",866,121,42,White,4)
+  a.label("/",655,122,45,"636693")
+  a.blockInk(545,159,195,55,Ink,18)
+  a.blockInk(554,162,176,47,Volt,16)
+  a.label(":",650,182,37,Ink,3)
+  a.blockInk(271,235,316,88,Ink,29)
+  a.blockInk(271,235,9,89,Volt,29)
+  a.blockInk(281,235,6,89,Blue,29)
+  a.blockInk(503,247,79,43,Volt,14)
+  a.label("U",550,267,32,Ink)
+  a.blockInk(306,297,249,13,"343C62",4)
+  a.blockInk(648,257,192,34,Ink,9)
+  a.label("COMET READY",750,273,24,Volt,2)
+  a.blockInk(855,257,192,34,Ink,9)
+  a.label("BURST READY",957,273,24,Volt,2)
+  for i, s in ["GOAL!", "AZURE WINS", "FLARE WINS", "DRAW", "PAUSED"]:
+    let y = i*128+399
+    a.blockInk(318,y-43,602,94,Ink,38)
+    a.blockInk(345,y-51,567,89,if i == 2: Red else: Blue,39)
+    a.blockInk(326,y+34,586,6,Volt,6)
+    a.label(s,650,y-12,73,White,6)
+  a.blockInk(10,963,1490,55,Ink,19)
+  a.label("WASD   MOVE      SHIFT   RUN      J   PASS / SWITCH      K   SHOT / JAB      L   PUSH      I   PULL      SPACE   JUMP      U   ULTIMATE",760,988,25,White,1)
+  a.label("F5   REMATCH",1220,688,31,White,2)
+  a.writeFile(dir / "type.png")
+  let signs = newImage(2048,128)
+  signs.fill(parseHex("171946"))
+  signs.blockInk(650,0,626,128,Volt,54)
+  for i in 0..2:
+    signs.blockInk(i*25,0,14,128,"30D7F2",60)
+    signs.blockInk(1960-i*25,0,14,128,Red,60)
+  signs.label("IMPACT",369,61,94,White,8)
+  signs.label("///   NIFTY",980,61,83,Ink,7)
+  signs.label("POLYWORLD",1628,63,81,White,5)
+  signs.writeFile(dir / "signs.png")
+  var rng = initRand(42)
+  let stands = newImage(2048,768)
+  stands.fill(parseHex("25274E"))
+  for row in 0..13:
+    let y = row*54
+    stands.blockInk(0,y,2048,6,"686895")
+    for seat in 0..45:
+      let x = seat*45 + rng.rand(8)
+      if seat mod 23 in 10..11:
+        stands.blockInk(x,y+26,43,3,"9290B3")
+        continue
+      let dy = rng.rand(14)
+      let shirt = rng.sample(["6662A0","9174AD","384890","394A84","ADC1E2",
+        "6CABEE","FFA58F","E16777","EEE6FF","424575","ED615F"])
+      let hair = rng.sample(["212049","413659","643A4E","A76D64","F8BD76"])
+      let skin = rng.sample(["FFCCAD","F8A886","C57972","AA6A71"])
+      stands.fillCircle(circle(vec2(float32(x+20),float32(y+dy+49)),21),parseHex(shirt))
+      stands.fillCircle(circle(vec2(float32(x+20),float32(y+dy+17)),15),parseHex(hair))
+      stands.fillCircle(circle(vec2(float32(x+20),float32(y+dy+22)),10),parseHex(skin))
+      if rng.rand(4) == 1:
+        stands.blockInk(x+4,y+dy+37,36,9,White,4)
+      if rng.rand(8) == 1:
+        stands.blockInk(x+3,y+dy+3,7,39,skin, -11)
+        stands.blockInk(x+31,y+dy+3,7,39,skin, 11)
+    if row == 4 or row == 9:
+      stands.blockInk(0,y+36,2048,15,"161836")
+      stands.blockInk(0,y+36,2048,3,"C1CFF7")
+  stands.writeFile(dir / "fans.png")

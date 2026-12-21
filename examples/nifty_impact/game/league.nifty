@@ -1,0 +1,598 @@
+import host
+import vmath
+
+# 50 Hz. Positions in mm and velocities in mm per tick.
+const End = 15500
+const Line = 7000
+const Mouth = 2940
+const Free = 10
+const Length = 4500
+type Slot = 0 .. 9
+type Holder = 0 .. 10
+type Value = -100000 .. 100000
+type Clock = 0 .. 100000
+type Action = 0 .. 11
+const Guard = 0
+const Kick = 1
+const Jab = 2
+const Shove = 3
+const Hook = 4
+const Leap = 5
+const Volley = 6
+const Comet = 7
+const Tumble = 8
+const Rally = 9
+const Run = 10
+const Burst = 11
+
+object Input =
+  x: Value
+  z: Value
+  pass: bool
+  attack: bool
+  push: bool
+  pull: bool
+  jump: bool
+  super: bool
+  fast: bool
+
+object Player =
+  x: Value
+  z: Value
+  dx: Value
+  dz: Value
+  yaw: Value
+  air: Value
+  move: Action
+  age: Clock
+  lock: Clock
+  safe: Clock
+  stride: Clock
+  target: Holder
+  aim: Value
+
+object Ball =
+  x: Value
+  z: Value
+  y: Value
+  dx: Value
+  dz: Value
+  dy: Value
+  owner: Holder
+  last: Slot
+  to: Holder
+  held: Clock
+  power: Value
+  flight: Clock
+  spin: Value
+
+object Match =
+  players: array[10, Player]
+  ball: Ball
+  active: Slot
+  score: array[2, Value]
+  energy: array[2, Value]
+  ticks: Clock
+  poseTime: Clock
+  goal: Clock
+  scored: 0 .. 1
+  flash: Clock
+  hitX: Value
+  hitZ: Value
+  hitY: Value
+  freeze: Clock
+  pulse: Clock
+  live: bool
+  over: bool
+
+func limit(n: int, lo: Value, hi: Value): Value =
+  if n < lo: return lo
+  if n > hi: return hi
+  return n
+
+func val(n: int): Value =
+  return limit(n, -100000, 100000)
+
+func side(i: Slot): 0 .. 1 =
+  if i < 5: return 0
+  return 1
+
+func attackDir(i: Slot): -1 .. 1 =
+  if i < 5: return 1
+  return -1
+
+func elapsed(t: Clock): Clock =
+  if t == 100000: return t
+  return t+1
+
+func dist(x: Value, z: Value): Value =
+  return val(vectorLength(x,z))
+
+func gap(p: Player, x: Value, z: Value): Value =
+  return dist(val(p.x-x),val(p.z-z))
+
+func lift(p: Player): Value =
+  return val(p.air * (36-p.air) * 4)
+
+func yawOf(x: Value, z: Value): Value =
+  return limit(atan2Milli(x,z), -3142, 3142)
+
+proc formation(m: var Match, team: 0 .. 1) =
+  for i in 0 ..< 10:
+    var p: Player
+    let d = attackDir(i)
+    p.yaw = d*1280
+    p.stride = i*119
+    p.target = Free
+    if i % 5 == 0:
+      p.x = -d*2750
+      p.z = -d*900
+      if side(i) == team:
+        p.x = -d*540
+        p.z = 0
+    elif i % 5 == 1:
+      p.x = -d*4160
+      p.z = -d*4260
+    elif i % 5 == 2:
+      p.x = -d*2610
+      p.z = d*3990
+    elif i % 5 == 3:
+      p.x = -d*7980
+      p.z = d*680
+    else:
+      p.x = -d*14450
+    m.players[i] = p
+  var b: Ball
+  b.y = 218
+  b.owner = team*5
+  b.last = team*5
+  m.players[team*5].safe = 41
+  b.to = Free
+  m.ball = b
+  m.active = 0
+  m.flash = 0
+  m.freeze = 0
+  m.pulse = 0
+
+proc kickoff(m: var Match) =
+  var fresh: Match
+  fresh.energy[0] = 100
+  m = fresh
+  m.energy[1] = 55
+  formation(m, 0)
+
+proc changeEnergy(m: var Match, i: Slot, amount: Value) =
+  m.energy[side(i)] = limit(m.energy[side(i)] + amount, 0, 100)
+
+proc impact(m: var Match, x: Value, y: Value, z: Value, freeze: 0 .. 6) =
+  m.pulse = 0
+  m.hitX = x
+  m.hitY = y
+  m.hitZ = z
+  m.flash = 14
+  m.freeze = freeze
+
+proc catch(m: var Match, i: Slot) =
+  if m.ball.to == i: changeEnergy(m, i, 21)
+  m.ball.owner = i
+  m.ball.to = Free
+  m.ball.power = 0
+  m.ball.held = 0
+  m.ball.dx = 0
+  m.ball.dz = 0
+  if i < 5: m.active = i
+  m.players[i].safe = 18
+
+func nearest(m: Match, team: 0 .. 1, x: Value, z: Value, skip: Holder): Slot =
+  var best: Slot = team*5
+  var near: Value = 100000
+  for j in 0 ..< 5:
+    let i = team*5+j
+    let p = m.players[i]
+    let d = gap(p,x,z)
+    if i != skip and p.move != Tumble and d < near:
+      near = d
+      best = i
+  return best
+
+func receiver(m: Match, i: Slot, x: Value, z: Value): Holder =
+  let p = m.players[i]
+  var target: Holder = Free
+  var best: Value = -100000
+  var aimX = x
+  if x == 0 and z == 0: aimX = attackDir(i)
+  for j in 0 ..< 10:
+    let q = m.players[j]
+    if i != j and side(i) == side(j) and q.move != Tumble:
+      let d = gap(q,p.x,p.z)
+      if d > 0:
+        let score = ((q.x-p.x)*aimX + (q.z-p.z)*z)*11500/d - d
+        if score > best:
+          best = val(score)
+          target = j
+  return target
+
+proc hit(m: var Match, i: Slot, j: Slot, move: Action) =
+  var p = m.players[j]
+  let a = m.players[i]
+  var dx = val(p.x-a.x)
+  var dz = val(p.z-a.z)
+  if move == Volley or move == Comet:
+    dx = m.ball.dx
+    dz = m.ball.dz
+  let d = dist(dx,dz)
+  var force: Value = 209
+  if move == Shove or move == Comet: force = 398
+  if move == Burst: force = 525
+  if move == Hook: force = -195
+  if d > 0:
+    p.dx = val(force*dx/d)
+    p.dz = val(force*dz/d)
+  p.yaw = yawOf(-dx,-dz)
+  p.air = 0
+  p.move = Tumble
+  p.age = 0
+  p.lock = 43
+  p.safe = 56
+  m.players[j] = p
+  if m.ball.owner == j:
+    if move == Hook:
+      catch(m,i)
+    else:
+      m.ball.dx = val(p.dx*2/3)
+      m.ball.dz = val(p.dz*2/3)
+      m.ball.dy = 57
+      m.ball.owner = Free
+      m.ball.last = j
+      m.ball.flight = 0
+      m.ball.to = Free
+  impact(m,p.x,980,p.z,3)
+  changeEnergy(m,i,15)
+  changeEnergy(m,j,9)
+
+proc launch(m: var Match, i: Slot) =
+  let p = m.players[i]
+  let d = attackDir(i)
+  var b = m.ball
+  b.owner = Free
+  b.flight = 0
+  b.last = i
+  b.to = p.target
+  b.x = p.x
+  b.z = p.z
+  b.y = val(280+lift(p))
+  var vx = val(d*End-p.x)
+  var vz = val(p.aim-p.z)
+  var speed: Value = 445
+  b.power = 1
+  b.dy = 60
+  if p.target < Free:
+    let q = m.players[p.target]
+    vx = val(q.x-p.x)
+    vz = val(q.z-p.z)
+    speed = 339
+    b.power = 0
+    b.dy = limit(gap(q,p.x,p.z)/165,18,95)
+    if p.target < 5: m.active = p.target
+  elif p.move == Volley:
+    speed = 558
+    b.dy = 5
+  elif p.move == Comet:
+    speed = 710
+    b.power = 2
+    b.dy = 18
+    b.y = val(b.y+530)
+  let distance = dist(vx,vz)
+  if distance > 0:
+    b.dx = val(speed*vx/distance)
+    b.dz = val(speed*vz/distance)
+    m.players[i].yaw = yawOf(vx,vz)
+  m.ball = b
+  if b.power == 2: impact(m,b.x,b.y,b.z,5)
+  elif b.power == 1: impact(m,b.x,b.y,b.z,2)
+
+proc begin(m: var Match, i: Slot, cmd: Input) =
+  var p = m.players[i]
+  if p.lock > 0: return
+  if cmd.jump and p.air == 0: p.air = 36
+  p.target = Free
+  if m.ball.owner == i and (cmd.pass or cmd.attack or (cmd.super and m.energy[side(i)] == 100)):
+    if cmd.pass: p.target = receiver(m,i,cmd.x,cmd.z)
+    p.aim = val(cmd.z*2220)
+    if cmd.z == 0:
+      p.aim = 1620
+      if m.players[9-side(i)*5].z > 0: p.aim = -1620
+    p.move = Kick
+    p.lock = 24
+    p.age = 0
+    p.yaw = yawOf(val(attackDir(i)*End-p.x),val(p.aim-p.z))
+    if p.target < Free:
+      let q = m.players[p.target]
+      p.yaw = yawOf(val(q.x-p.x),val(q.z-p.z))
+    if p.air > 0:
+      p.move = Volley
+      p.lock = 25
+    if cmd.super and m.energy[side(i)] == 100:
+      changeEnergy(m,i,-100)
+      p.move = Comet
+      p.lock = 37
+      p.air = 36
+      p.target = Free
+      p.safe = 25
+  elif cmd.super and m.energy[side(i)] == 100:
+    changeEnergy(m,i,-100)
+    p.move = Burst
+    p.lock = 33
+    p.safe = 37
+    p.age = 0
+    p.air = 0
+  elif cmd.push or cmd.pull or cmd.attack:
+    let j = nearest(m,1-side(i),p.x,p.z,Free)
+    let q = m.players[j]
+    if gap(q,p.x,p.z) < 2250: p.yaw = yawOf(val(q.x-p.x),val(q.z-p.z))
+    p.age = 0
+    p.move = Jab
+    p.lock = 16
+    if cmd.push:
+      p.move = Shove
+      p.lock = 21
+    elif cmd.pull:
+      p.move = Hook
+      p.lock = 24
+  m.players[i] = p
+
+proc advance(m: var Match, i: Slot, vx: Value, vz: Value, pace: Clock) =
+  var p = m.players[i]
+  let amount = dist(vx,vz)
+  if p.safe > 0: p.safe = p.safe-1
+  if p.air > 0: p.air = p.air-1
+  if p.lock > 0:
+    p.age = elapsed(p.age)
+    p.lock = p.lock-1
+    if p.move == Tumble:
+      p.dx = val(p.dx*89/100)
+      p.dz = val(p.dz*89/100)
+    else:
+      p.dx = val(p.dx*4/5)
+      p.dz = val(p.dz*4/5)
+  else:
+    if amount > 0:
+      p.dx = val(vx*pace/amount)
+      p.dz = val(vz*pace/amount)
+      let turn = yawOf(vx,vz)
+      p.yaw = val(p.yaw+limit((turn-p.yaw+9425)%6283-3142,-480,480))
+      p.yaw = val((p.yaw+9425)%6283-3142)
+      p.move = Run
+      p.stride = (p.stride+pace/5)%667
+    else:
+      p.dx = 0
+      p.dz = 0
+      p.move = Guard
+    if p.air > 0: p.move = Leap
+  p.x = limit(p.x+p.dx,-15350,15350)
+  p.z = limit(p.z+p.dz,-6870,6870)
+  m.players[i] = p
+  if p.move == Burst and p.age == 14:
+    for j in 0 ..< 10:
+      let q = m.players[j]
+      if side(j) != side(i) and q.move != Tumble and gap(q,p.x,p.z) < 3410 and lift(q) < 820:
+        hit(m,i,j,Burst)
+    impact(m,p.x,240,p.z,4)
+    m.pulse = 23
+  if p.move == Jab or p.move == Shove or p.move == Hook:
+    if p.age == 5:
+      for j in 0 ..< 10:
+        let q = m.players[j]
+        let range = gap(q,p.x,p.z)
+        if side(j) != side(i) and q.safe == 0 and lift(q)-lift(p) < 710 and lift(p)-lift(q) < 960:
+          let dot = (q.x-p.x)*val(sinMilli(p.yaw))+(q.z-p.z)*val(cosMilli(p.yaw))
+          if dot > 0 and (range < 1420 or (p.move == Hook and range < 1800)):
+            hit(m,i,j,p.move)
+  if m.ball.owner == i:
+    if (p.move == Comet and p.age == 16) or ((p.move == Kick or p.move == Volley) and p.age == 8):
+      launch(m,i)
+
+proc cpu(m: var Match, i: Slot, hunter: Slot) =
+  let p = m.players[i]
+  let b = m.ball
+  let d = attackDir(i)
+  let ours = b.owner < Free and b.owner/5 == i/5
+  var cmd: Input
+  var x = b.x
+  var z = b.z
+  var pace: Clock = 80
+  if b.owner == i:
+    x = d*End
+    z = 0
+    pace = 98
+    let pressure = m.players[nearest(m,1-side(i),p.x,p.z,Free)]
+    let marked = gap(pressure,p.x,p.z) < 2110
+    if i%5 == 4 or (marked and d*p.x < 4700 and b.held > 11):
+      cmd.x = d
+      cmd.pass = true
+    elif (d*p.x > 7500 or (d*p.x > 4300 and marked)) and b.held > 9:
+      cmd.attack = true
+      cmd.super = m.energy[side(i)] == 100
+    elif marked and b.held > 18:
+      cmd.push = true
+  elif i%5 == 4 and b.to != i:
+    x = -d*14400
+    z = limit(b.z*2/3,-2340,2340)
+    if b.power > 0: pace = 60
+    if gap(p,b.x,b.z) < 1490 and not ours: cmd.push = true
+  elif b.to == i:
+    x = p.x
+    z = p.z
+  elif not ours and i == hunter:
+    pace = 111
+    if b.owner < Free:
+      let q = m.players[b.owner]
+      x = limit(q.x+q.dx*5,-End,End)
+      z = limit(q.z+q.dz*5,-Line,Line)
+      if gap(q,p.x,p.z) < 1230 and q.safe == 0:
+        let choice = (i+m.ticks/26)%4
+        cmd.attack = choice < 2
+        cmd.pull = choice == 2
+        cmd.push = choice == 3
+    elif b.power == 0:
+      x = limit(b.x+b.dx*3,-End,End)
+      z = limit(b.z+b.dz*3,-Line,Line)
+  else:
+    # Two wide passing lanes, a central runner, and a covering back.
+    var offset: Value = 3600
+    if not ours: offset = -3350
+    z = val(b.z/3)
+    if i%5 == 1: z = val(z-4200*d)
+    if i%5 == 2: z = val(z+4200*d)
+    if i%5 == 3:
+      offset = -6640
+      z = val(b.z/2)
+    if i%5 == 0: offset = val(offset+1650)
+    x = limit(b.x*3/4+offset*d,-12800,12800)
+    if not ours and i%5 == 3:
+      if d*b.x < -8800: x = val(-d*12400)
+    if ours: pace = 105
+    if gap(p,x,z) < 450: pace = 55
+  begin(m,i,cmd)
+  if gap(p,x,z) < 170:
+    advance(m,i,0,0,0)
+    if m.players[i].move == Guard:
+      m.players[i].yaw = yawOf(val(b.x-p.x),val(b.z-p.z))
+  else:
+    advance(m,i,val(x-p.x),val(z-p.z),pace)
+
+proc separate(m: var Match) =
+  for i in 0 ..< 10:
+    for j in 0 ..< 10:
+      if i < j:
+        let p = m.players[i]
+        let q = m.players[j]
+        let d = gap(p,q.x,q.z)
+        if d < 740 and d > 0 and lift(p) < 550 and lift(q) < 550 and p.move != Tumble and q.move != Tumble:
+          let x = (740-d)*(q.x-p.x)/(2*d)
+          let z = (740-d)*(q.z-p.z)/(2*d)
+          m.players[i].x = limit(p.x-x,-15350,15350)
+          m.players[i].z = limit(p.z-z,-6870,6870)
+          m.players[j].x = limit(q.x+x,-15350,15350)
+          m.players[j].z = limit(q.z+z,-6870,6870)
+
+proc ballStep(m: var Match) =
+  var b = m.ball
+  if b.owner < Free:
+    let p = m.players[b.owner]
+    b.held = elapsed(b.held)
+    b.x = limit(p.x+val(sinMilli(p.yaw))*534/1000,-15460,15460)
+    b.z = limit(p.z+val(cosMilli(p.yaw))*534/1000,-6960,6960)
+    b.y = val(218+lift(p))
+    if p.move == Run:
+      b.y = val(b.y+39-39*val(cosMilli(p.stride*19))/1000)
+      b.spin = (b.spin+470)%6283
+    m.ball = b
+    return
+  b.flight = elapsed(b.flight)
+  if b.to < Free:
+    let q = m.players[b.to]
+    let distance = gap(q,b.x,b.z)
+    if distance > 0:
+      b.dx = val((q.x-b.x)*339/distance)
+      b.dz = val((q.z-b.z)*339/distance)
+    if b.flight > 65 or q.move == Tumble: b.to = Free
+  b.x = val(b.x+b.dx)
+  b.z = val(b.z+b.dz)
+  b.y = val(b.y+b.dy)
+  b.dy = val(b.dy-5)
+  b.spin = (b.spin+679)%6283
+  if b.y < 218:
+    b.y = 218
+    b.dy = val(-b.dy*53/100)
+    if b.dy < 18: b.dy = 0
+    if b.power == 0:
+      b.dx = val(b.dx*957/1000)
+      b.dz = val(b.dz*957/1000)
+  if b.z < -Line or b.z > Line:
+    b.z = limit(b.z,-Line,Line)
+    b.dz = val(-b.dz*7/10)
+    b.to = Free
+  if b.x < -End or b.x > End:
+    if b.z > -Mouth and b.z < Mouth and b.y < 2380:
+      m.scored = 0
+      if b.x < 0: m.scored = 1
+      m.score[m.scored] = val(m.score[m.scored]+1)
+      m.goal = 92
+      b.x = limit(b.x,-16500,16500)
+      m.ball = b
+      impact(m,b.x,b.y,b.z,4)
+      return
+    b.x = limit(b.x,-End,End)
+    b.dx = val(-b.dx*6/10)
+    b.power = 0
+    b.to = Free
+  m.ball = b
+  for i in 0 ..< 10:
+    let p = m.players[i]
+    if p.move != Tumble and (i != b.last or b.flight > 10):
+      let reach = gap(p,b.x,b.z)
+      let goalie = i%5 == 4
+      let rival = side(i) != side(b.last)
+      if b.y < lift(p)+1780 and b.y+400 > lift(p):
+        if b.power > 0 and rival and (reach < 742 or (goalie and reach < 1110)):
+          if goalie and b.power == 1 and reach < 955:
+            catch(m,i)
+            impact(m,p.x,b.y,p.z,2)
+            return
+          if p.safe == 0:
+            if b.power == 2:
+              hit(m,b.last,i,Comet)
+            else:
+              hit(m,b.last,i,Volley)
+              m.ball.power = 0
+              m.ball.dx = val(b.dx/2)
+              m.ball.dz = val(-b.dz/2)
+              m.ball.dy = 65
+              return
+        elif b.power == 0 and (reach < 590 or (b.to == i and reach < 820)):
+          if b.to == Free or b.to == i or rival:
+            catch(m,i)
+            return
+
+proc tick(m: var Match, input: Input) =
+  m.poseTime = (m.poseTime+20)%96000
+  if m.over: return
+  if m.freeze > 0:
+    m.freeze = m.freeze-1
+    return
+  if m.flash > 0: m.flash = m.flash-1
+  if m.pulse > 0: m.pulse = m.pulse-1
+  if m.goal > 0:
+    m.goal = m.goal-1
+    if m.goal == 0:
+      if m.score[m.scored] >= 5 or m.ticks >= Length: m.over = true
+      else: formation(m,1-m.scored)
+    return
+  if input.x != 0 or input.z != 0 or input.jump or input.attack or input.pass or input.super or input.push or input.pull:
+    m.live = true
+  if not m.live: return
+  m.ticks = elapsed(m.ticks)
+  if m.ticks%90 == 0:
+    changeEnergy(m,0,4)
+    changeEnergy(m,5,4)
+  if input.pass and m.ball.owner >= 5 and m.ball.to >= 5:
+    m.active = nearest(m,0,m.ball.x,m.ball.z,m.active)
+  # Keep a defender in reach when a loose ball leaves the current view.
+  let current = m.players[m.active]
+  if m.ball.owner >= 5 and m.ball.to >= 5 and gap(current,m.ball.x,m.ball.z) > 8200:
+    m.active = nearest(m,0,m.ball.x,m.ball.z,Free)
+  let player = m.active
+  let blue = nearest(m,0,m.ball.x,m.ball.z,player)
+  let red = nearest(m,1,m.ball.x,m.ball.z,Free)
+  begin(m,player,input)
+  var pace: Clock = 107
+  if input.fast: pace = 148
+  advance(m,player,input.x,input.z,pace)
+  for i in 0 ..< 10:
+    if i != player:
+      if i < 5: cpu(m,i,blue)
+      else: cpu(m,i,red)
+  separate(m)
+  ballStep(m)
+  if m.ticks >= Length and m.goal == 0: m.over = true

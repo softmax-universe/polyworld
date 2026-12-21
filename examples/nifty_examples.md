@@ -124,6 +124,19 @@ once from the sibling Polyworld Anime checkout.
 ./tmp/polyworld_nifty tmp/nifty_sword/sword.zip
 ```
 
+## Impact League
+
+[Play five-a-side impact soccer](nifty_impact/README.md) with two teams
+from Polyworld Anime. Move with **WASD**, pass or switch with **J**, shoot
+or jab with **K**, push with **L**, pull with **I** and jump with **Space**.
+Use **U** for a Comet shot or a defensive Burst. Press **V** to compare the
+toon scene with the post-processed frame. [Pack the roster](nifty_impact/README.md#build-the-pack-and-test)
+once before playing.
+
+```sh
+./tmp/polyworld_nifty tmp/nifty_impact/impact.zip
+```
+
 ## Breakline
 
 [Surf waves, snowboard downhill or ride dunes](nifty_breakline/README.md).

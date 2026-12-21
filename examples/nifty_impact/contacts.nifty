@@ -1,0 +1,58 @@
+# Physics scenarios for test_impact.nim. No asset loading or renderer required.
+import league
+import polyworld_scene
+
+var m: Match
+
+thread main() =
+  if not setupFrame:
+    kickoff(m)
+    var cmd: Input
+    m.ball.owner = 5
+    m.players[5].x = 480
+    m.players[5].z = 0
+    if frameIndex < 4:
+      cmd.attack = frameIndex == 0
+      cmd.push = frameIndex == 1
+      cmd.pull = frameIndex == 2
+      if frameIndex == 3:
+        m.players[5].air = 18
+        cmd.attack = true
+      begin(m,0,cmd)
+      for i in 0 ..< 5: advance(m,0,0,0,0)
+    elif frameIndex < 7:
+      m.ball.owner = Free
+      m.ball.last = 0
+      m.ball.power = 1
+      m.ball.dx = 460
+      if frameIndex == 5:
+        m.ball.power = 2
+        m.players[6].x = 1360
+        m.players[6].z = 0
+      if frameIndex == 6: m.ball.x = 13920
+      ballStep(m)
+      ballStep(m)
+    elif frameIndex == 7:
+      cmd.super = true
+      m.players[6].x = -2380
+      m.players[6].z = 20
+      begin(m,0,cmd)
+      for i in 0 ..< 14: advance(m,0,0,0,0)
+    elif frameIndex == 8:
+      m.ball.owner = Free
+      m.ball.x = End-11
+      m.ball.dx = 430
+      m.ball.y = 3100
+      ballStep(m)
+    else:
+      m.live = true
+      m.ticks = Length-1
+      tick(m,cmd)
+    discard setHudNumber(0,m.players[5].move)
+    discard setHudNumber(1,m.players[5].dx)
+    discard setHudNumber(2,m.ball.owner)
+    discard setHudNumber(3,m.ball.power)
+    discard setHudNumber(4,m.players[6].move)
+    discard setHudNumber(5,m.energy[0])
+    discard setHudNumber(6,m.ball.dx)
+    if m.over: discard setHudNumber(7,1)

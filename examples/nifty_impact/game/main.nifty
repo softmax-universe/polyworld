@@ -1,0 +1,77 @@
+import league
+import stadium
+import polyworld_scene
+import windy
+
+var m: Match
+var g: Ground
+var scene: Scene
+var camera: PerspectiveCamera
+var cmd: Input
+var carry: 0 .. 19
+var paused: bool
+var hidden: bool
+var raw: bool
+var zoom: bool
+var lineup: 0 .. 2
+var preview: Clock
+
+thread main() =
+  if setupFrame:
+    scene = newScene()
+    camera = newPerspectiveCamera(34,100,95000)
+    g = build(scene)
+    kickoff(m)
+  else:
+    if buttonPressed(KeyV): raw = not raw
+    if buttonPressed(KeyH): hidden = not hidden
+    if buttonPressed(KeyC): zoom = not zoom
+    if buttonPressed(KeyP): paused = not paused
+    if buttonPressed(Key1):
+      if lineup == 1: lineup = 0
+      else: lineup = 1
+    if buttonPressed(Key2):
+      if lineup == 2: lineup = 0
+      else: lineup = 2
+    if lineup > 0:
+      let dt = limit(dtMilli,0,100)
+      if dt > 0: preview = (preview+dt)%96000
+    elif not paused:
+      cmd.x = 0
+      cmd.z = 0
+      if buttonDown(KeyA) or buttonDown(KeyLeft): cmd.x = -1
+      if buttonDown(KeyD) or buttonDown(KeyRight): cmd.x = 1
+      if buttonDown(KeyW) or buttonDown(KeyUp): cmd.z = -1
+      if buttonDown(KeyS) or buttonDown(KeyDown): cmd.z = 1
+      cmd.fast = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift)
+      cmd.pass = cmd.pass or buttonPressed(KeyJ)
+      cmd.attack = cmd.attack or buttonPressed(KeyK)
+      cmd.push = cmd.push or buttonPressed(KeyL)
+      cmd.pull = cmd.pull or buttonPressed(KeyI)
+      cmd.jump = cmd.jump or buttonPressed(KeySpace)
+      cmd.super = cmd.super or buttonPressed(KeyU)
+      let elapsed = limit(dtMilli,0,100)+carry
+      for i in 0 ..< 5:
+        if (i+1)*20 <= elapsed:
+          tick(m,cmd)
+          follow(g,m)
+          cmd.pass = false
+          cmd.attack = false
+          cmd.push = false
+          cmd.pull = false
+          cmd.jump = false
+          cmd.super = false
+      if elapsed >= 0: carry = elapsed%20
+    if lineup > 0:
+      let photo = teamPhoto(lineup-1,preview)
+      drawGame(scene,camera,g,photo,false,true,false,true,raw)
+    else:
+      drawGame(scene,camera,g,m,paused,hidden,zoom,false,raw)
+    discard setHudNumber(0,m.active)
+    discard setHudNumber(1,m.ball.owner)
+    discard setHudNumber(2,m.ball.power)
+    discard setHudNumber(3,m.score[0])
+    discard setHudNumber(4,m.score[1])
+    discard setHudNumber(5,m.energy[0])
+    discard setHudNumber(6,m.ticks)
+    discard setHudNumber(7,m.players[m.active].move)

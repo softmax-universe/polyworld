@@ -1,0 +1,72 @@
+# Impact League
+
+An offline, single-player, five-a-side brawler. You play Azure and attack the
+right goal. Flare attacks left. Score five first or lead at the end of 90
+seconds of play. A tie stands. The clock waits for the first movement or
+action, stops for celebrations and resumes with the conceding side in possession.
+
+## Play
+
+Use the [desktop OpenGL Nifty player](../nifty_examples.md). From the Polyworld
+root, after packing once, launch either the self-contained game or the editable
+source with live reload.
+
+```sh
+./tmp/polyworld_nifty tmp/nifty_impact/impact.zip
+./tmp/polyworld_nifty examples/nifty_impact/game --art-pack tmp/nifty_impact/art --auto-reload
+```
+
+| Input | Action |
+| --- | --- |
+| WASD or arrows | Move and aim. Hold Shift to sprint. |
+| J | Pass toward the input direction. With no direction, favour a forward runner. Without the ball, switch defenders. |
+| K | Shoot at the opposite goal. Hold up or down to aim at a corner. Off the ball, throw a jab. |
+| L / I | Shove opponents away or pull one in and steal possession. |
+| Space | Jump a tackle. Press K in the air for a volley. |
+| U | Spend a full bar on a spinning Comet shot or, without possession, a radial Burst. |
+| P / F5 / Esc | Pause, restart, exit. |
+| 1 / 2 | Inspect Azure or Flare. Press the same key again to resume. |
+| C / H / V | Toggle close tracking, hide the HUD, or compare the base render with the finished frame. |
+
+Try **S + J** at kickoff. Control switches to Rei as the ball leaves Sora's
+foot. Run right with Shift, jump over the challenge and press U. Ordinary
+shots knock opponents down and lose power. Keepers can catch them. Comet can
+travel through multiple defenders. Completed passes, brawls and time restore
+energy. Shots outside the goal bounce back into play.
+
+## Build the pack and test
+
+The Nim packer uses the female library from the adjacent
+[Polyworld Anime](https://github.com/treeform/polyworld_anime) checkout.
+Tested with revision `611b2d3`. Keep the Git LFS assets available locally.
+
+```sh
+git -C ../polyworld_anime lfs pull --include="assets/female/**"
+nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworld_nifty.nim
+nim c -r --path:../polyworld_anime/src --nimcache:tmp/cache_impact_pack -o:tmp/pack_impact examples/nifty_impact/pack_impact.nim
+nim c -r --nimcache:tmp/cache_test_impact -o:tmp/test_impact examples/nifty_impact/test_impact.nim
+```
+
+Run `./tmp/pack_impact --reuse` to refresh the lettering, stadium and zip
+after script edits. Rebuild the packer and run without `--reuse` to change
+the roster, kits or animations. The [tests](test_impact.nim) exercise the
+native source game, interpreted zip and isolated [contact scenarios](contacts.nifty).
+
+## Rendering and animation
+
+- [pack_impact.nim](pack_impact.nim) fits ten looks to the female skeleton
+  using body weight, muscle, hip width, hair, eye and skin settings. The
+  scene sets individual heights. [printshop.nim](printshop.nim) draws shirt
+  numbers, trim, sock bands, boots, stadium boards and the scoreboard with Pixie.
+- [motion.nim](motion.nim) generates eleven action clips by converting
+  absolute joint orientations to parent-local tracks. The generator's
+  Quaternius sprint supplies locomotion. [league.nifty](game/league.nifty)
+  owns the 20 ms simulation, including jump trajectories and impact timing.
+- [stadium.nifty](game/stadium.nifty) keeps the same sideline heading as
+  the camera follows the play. [materials.nifty](game/materials.nifty)
+  draws grass, field markings, contact shadows, spectators, goal nets and
+  a panelled ball. The finish pass samples the toon renderer's full-resolution
+  HDR frame for outlines, colour bands, impact flashes and shot trails.
+- Generated GLBs, textures, the zip and the library's credits and license stay
+  under `tmp/nifty_impact`. The packer uses the repository's IBM Plex Sans
+  font for raster lettering. This example is silent.

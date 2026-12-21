@@ -1,0 +1,268 @@
+import league
+import polyworld_scene
+import polyworld_materials
+import pixie
+
+const Sora = staticText("0.glb")
+const Nia = staticText("1.glb")
+const Rei = staticText("2.glb")
+const Mako = staticText("3.glb")
+const Vio = staticText("4.glb")
+const Rin = staticText("5.glb")
+const Yuna = staticText("6.glb")
+const Ika = staticText("7.glb")
+const Jo = staticText("8.glb")
+const Kai = staticText("9.glb")
+const GuardClip = staticText("Guard")
+const KickClip = staticText("Kick")
+const JabClip = staticText("Jab")
+const ShoveClip = staticText("Shove")
+const HookClip = staticText("Hook")
+const LeapClip = staticText("Leap")
+const VolleyClip = staticText("Volley")
+const CometClip = staticText("Comet")
+const TumbleClip = staticText("Tumble")
+const RallyClip = staticText("Rally")
+const BurstClip = staticText("Burst")
+const SprintClip = staticText("Sprint_Loop")
+const Fans = staticText("fans.png")
+const Boards = staticText("signs.png")
+const Lettering = staticText("type.png")
+
+object Actor =
+  node: Node
+  clips: array[12,Clip]
+
+object Ground =
+  pitch: ShaderMaterial[PitchUniforms]
+  stand: ShaderMaterial[TerraceUniforms]
+  finish: ShaderMaterial[FinishUniforms]
+  actors: array[10,Actor]
+  ball: Node
+  pan: Value
+  track: Value
+
+proc player(i: Slot): Actor =
+  var a: Actor
+  if i == 0: a.node = loadModel(Sora, 1850)
+  elif i == 1: a.node = loadModel(Nia, 1790)
+  elif i == 2: a.node = loadModel(Rei, 1880)
+  elif i == 3: a.node = loadModel(Mako, 1920)
+  elif i == 4: a.node = loadModel(Vio, 1970)
+  elif i == 5: a.node = loadModel(Rin, 1840)
+  elif i == 6: a.node = loadModel(Yuna, 1740)
+  elif i == 7: a.node = loadModel(Ika, 1860)
+  elif i == 8: a.node = loadModel(Jo, 1900)
+  else: a.node = loadModel(Kai, 1950)
+  a.clips[Guard] = a.node.clip(GuardClip)
+  a.clips[Kick] = a.node.clip(KickClip)
+  a.clips[Jab] = a.node.clip(JabClip)
+  a.clips[Shove] = a.node.clip(ShoveClip)
+  a.clips[Hook] = a.node.clip(HookClip)
+  a.clips[Leap] = a.node.clip(LeapClip)
+  a.clips[Volley] = a.node.clip(VolleyClip)
+  a.clips[Comet] = a.node.clip(CometClip)
+  a.clips[Tumble] = a.node.clip(TumbleClip)
+  a.clips[Rally] = a.node.clip(RallyClip)
+  a.clips[Burst] = a.node.clip(BurstClip)
+  a.clips[Run] = a.node.clip(SprintClip)
+  return a
+
+proc soccerBall(): Node =
+  let geo = newBufferGeometry(25*17,24*16*6)
+  for j in 0 ..< 17:
+    let a = j*3142/16-1571
+    let y = float64(sinMilli(a))/1000.0
+    let r = float64(cosMilli(a))/1000.0
+    for i in 0 ..< 25:
+      let b = i*6283/24
+      let x = float64(sinMilli(b))/1000.0*r
+      let z = float64(cosMilli(b))/1000.0*r
+      let n = j*25+i
+      geo.setVertexPosition(n,vec3(x,y,z))
+      if i < 24 and j < 16:
+        let k = (j*24+i)*6
+        geo.setIndex(k,n)
+        geo.setIndex(k+1,n+1)
+        geo.setIndex(k+2,n+25)
+        geo.setIndex(k+3,n+1)
+        geo.setIndex(k+4,n+26)
+        geo.setIndex(k+5,n+25)
+  let node = newMesh(geo,newLeatherMaterial())
+  node.scale = Vec3(208,208,208)
+  return node
+
+proc pipe(parent: Node, x: int, y: int, z: int, w: int, h: int, depth: int) =
+  let n = box(w,h,depth,250,250,255)
+  n.position = Vec3(x,y,z)
+  parent.add(n)
+
+proc goal(parent: Node, d: -1 .. 1) =
+  let cord = newNetMaterial()
+  let rear = newMesh(BoxGeometry(22,2470,6000),cord)
+  rear.position = Vec3(17100*d,1220,0)
+  parent.add(rear)
+  let roof = newMesh(BoxGeometry(1600,22,6000),cord)
+  roof.position = Vec3(16300*d,2460,0)
+  parent.add(roof)
+  pipe(parent,d*15500,2460,0,118,118,6170)
+  pipe(parent,d*17100,2460,0,75,75,6080)
+  for i in 0 ..< 2:
+    let z = i*6000-3000
+    pipe(parent,d*15500,1220,z,118,2470,118)
+    pipe(parent,d*17100,1220,z,75,2470,75)
+    pipe(parent,d*16300,2460,z,1600,88,88)
+    let wing = newMesh(BoxGeometry(1600,2460,22),cord)
+    wing.position = Vec3(d*16300,1225,z)
+    parent.add(wing)
+
+proc build(scene: Scene): Ground =
+  var g: Ground
+  g.finish = newFinishMaterial()
+  g.finish.uniforms.atlas = loadTexture(Lettering)
+  g.pitch = newPitchMaterial()
+  let field = newMesh(BoxGeometry(66000,60,50000),g.pitch)
+  field.position = Vec3(0,-30,0)
+  scene.root.add(field)
+  g.stand = newTerraceMaterial()
+  g.stand.uniforms.crowd = loadTexture(Fans)
+  g.stand.uniforms.boards = loadTexture(Boards)
+  let fan = newBufferGeometry(6,12)
+  for i in 0 ..< 2:
+    let x = float64(2*i-1)*24.0
+    fan.setVertexPosition(i,vec3(x,-0.1,0.0))
+    fan.setVertexPosition(i+2,vec3(x,1.38,0.0))
+    fan.setVertexPosition(i+4,vec3(x,12.0,-11.5))
+    fan.setIndex(i*6,i*2)
+    fan.setIndex(i*6+1,i*2+1)
+    fan.setIndex(i*6+2,i*2+2)
+    fan.setIndex(i*6+3,i*2+2)
+    fan.setIndex(i*6+4,i*2+1)
+    fan.setIndex(i*6+5,i*2+3)
+  for i in 0 ..< 3:
+    let stand = newMesh(fan,g.stand)
+    if i == 0: stand.position = Vec3(0,0,-8830)
+    else:
+      let d = i*2-3
+      stand.position = Vec3(d*18750,0,0)
+      stand.rotation = Vec3(0,-1571*d,0)
+      goal(scene.root,d)
+    scene.root.add(stand)
+  g.ball = soccerBall()
+  scene.root.add(g.ball)
+  for i in 0 ..< 10:
+    g.actors[i] = player(i)
+    scene.root.add(g.actors[i].node)
+  return g
+
+func pair(a: Player,b: Player): UniformVec4 =
+  return vec4(float64(a.x)/1000.0,float64(a.z)/1000.0,float64(b.x)/1000.0,float64(b.z)/1000.0)
+
+proc follow(g: var Ground,m: Match) =
+  let b = m.ball
+  let p = m.players[m.active]
+  let x = limit(b.x+limit((p.x-b.x)/6,-1350,1350)+b.dx*5,-12400,12400)
+  let z = limit(b.z*7/10,-3150,4580)
+  g.pan = val(g.pan+(x-g.pan)/6)
+  g.track = val(g.track+(z-g.track)/9)
+
+# Optional kit inspection. Pose a copy so switching teams never mutates
+# the running game, including a pass already in flight.
+proc teamPhoto(team: 0 .. 1, time: Clock): Match =
+  var photo: Match
+  photo.active = team*5
+  photo.poseTime = time
+  photo.ball.x = -420
+  photo.ball.y = 208
+  photo.ball.z = 390
+  for i in 0 ..< 10:
+    let place = i%5-2
+    photo.players[i].x = place*908
+    photo.players[i].z = -place*place*94
+    photo.players[i].yaw = -place*183
+    if side(i) != team: photo.players[i].x = 30000
+  return photo
+
+proc drawGame(scene: Scene, camera: PerspectiveCamera, g: Ground, m: Match, paused: bool, hidden: bool, zoom: bool, lineup: bool, raw: bool) =
+  let b = m.ball
+  let active = m.players[m.active]
+  camera.position = Vec3(g.pan,6070,13100+g.track)
+  camera.lookAt(g.pan,730,g.track)
+  if zoom:
+    camera.position = Vec3(active.x,2510,active.z+4240)
+    camera.lookAt(active.x,989,active.z)
+  if lineup:
+    var distance: Value = 4350
+    let view = viewportSize()
+    if view.x > 0 and view.y > 0:
+      distance = limit(7620*view.y/view.x,4350,12400)
+    camera.position = Vec3(0,950+distance*35/100,distance)
+    camera.lookAt(0,935,0)
+  camera.useCamera()
+  let size = viewportSize()
+  if size.x > 0 and size.y > 0:
+    let w = float64(size.x)
+    let h = float64(size.y)
+    let arrow = worldToScreen(active.x,2120+lift(active),active.z)
+    let hit = worldToScreen(m.hitX,m.hitY,m.hitZ)
+    let head = worldToScreen(b.x,b.y,b.z)
+    let trail = worldToScreen(b.x-b.dx,b.y-b.dy,b.z-b.dz)
+    var mode = 0.0
+    if m.goal > 0: mode = 1.0
+    if m.over:
+      mode = 4.0
+      if m.score[0] > m.score[1]: mode = 2.0
+      if m.score[0] < m.score[1]: mode = 3.0
+    if paused: mode = 5.0
+    var hud = 1.0
+    var controls = 0.0
+    if not m.live or paused or m.ticks < 170: controls = 1.0
+    if hidden or lineup: hud = 0.0
+    var power = 0.0
+    if head.visible and trail.visible and m.goal == 0 and not m.over: power = float64(b.power)
+    var flash = 0.0
+    if hit.visible: flash = float64(m.flash)/14.0
+    var style = 1.0
+    if raw: style = 0.0
+    var defensive = 0.0
+    if b.owner != m.active: defensive = 1.0
+    var pulse = 0.0
+    if hit.visible: pulse = float64(m.pulse)/23.0
+    g.finish.uniforms.marker = vec4(float64(arrow.x)/w,float64(arrow.y)/h,style,defensive)
+    g.finish.uniforms.wave = pulse
+    g.finish.uniforms.score = vec4(float64(m.score[0]),float64(m.score[1]),float64((Length-m.ticks+49)/50),mode)
+    g.finish.uniforms.info = vec4(float64(m.active),float64(m.energy[0])/100.0,hud,controls)
+    g.finish.uniforms.burst = vec4(float64(hit.x)/w,float64(hit.y)/h,flash,power)
+    g.finish.uniforms.shot = vec4(float64(head.x)/w,float64(head.y)/h,float64(trail.x)/w,float64(trail.y)/h)
+  g.pitch.uniforms.a = pair(m.players[0],m.players[1])
+  g.pitch.uniforms.b = pair(m.players[2],m.players[3])
+  g.pitch.uniforms.c = pair(m.players[4],m.players[5])
+  g.pitch.uniforms.d = pair(m.players[6],m.players[7])
+  g.pitch.uniforms.e = pair(m.players[8],m.players[9])
+  g.pitch.uniforms.focus = vec4(float64(active.x)/1000.0,float64(active.z)/1000.0,float64(b.x)/1000.0,float64(b.z)/1000.0)
+  if lineup: g.pitch.uniforms.focus = vec4(-32.0,-32.0,-0.42,0.39)
+  g.stand.uniforms.time = float64(m.poseTime)/1000.0
+  g.ball.position = Vec3(b.x,b.y,b.z)
+  g.ball.rotation = Vec3(360,151,-b.spin)
+  for i in 0 ..< 10:
+    let a = g.actors[i]
+    let p = m.players[i]
+    a.node.visible = not lineup or side(i) == side(m.active)
+    var move = p.move
+    var t: Value = val(p.age*20)
+    a.node.position = Vec3(p.x,lift(p),p.z)
+    a.node.rotation = Vec3(0,p.yaw,0)
+    if move == Guard: t = (m.poseTime+i*357)%1600
+    if lineup and (i == 1 or i == 6):
+      move = Rally
+      t = val(396+val(sinMilli(m.poseTime*4))/12)
+    if move == Run: t = p.stride
+    if move == Leap: t = val(720-p.air*20)
+    if m.goal > 0 or m.over:
+      move = Guard
+      t = (m.poseTime+i*139)%1600
+      if (m.goal > 0 and side(i) == m.scored) or (m.over and m.score[side(i)] > m.score[1-side(i)]):
+        move = Rally
+        t = (m.poseTime+i*71)%720
+    a.node.sample(a.clips[move],t)
+  scene.renderPost(camera,g.finish,1)

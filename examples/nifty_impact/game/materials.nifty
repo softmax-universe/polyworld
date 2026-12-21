@@ -1,0 +1,248 @@
+shaderlib matchDay:
+  func noise(p: Vec2): float32 =
+    return fract(52.982 * fract(dot(p,vec2(0.06711,0.005837))))
+
+  func boundary(p: Vec2, halfSize: Vec2): float32 =
+    let d = abs(p)-halfSize
+    return min(max(d.x,d.y),0.0)+length(max(d,vec2(0.0)))
+
+  func cast(p: Vec2): float32 =
+    let u = p + vec2(0.30,0.20)
+    let q = vec2(u.x*0.85+u.y*0.53, u.y*0.85-u.x*0.53)
+    let body = 1.0-smoothstep(0.81,1.0,length(q*vec2(1.26,3.3)))
+    return body*0.31+0.38*exp(-8.1*dot(p,p))
+
+  func pair(p: Vec2, both: Vec4): float32 =
+    return cast(p-both.xy)+cast(p-both.zw)
+
+shader pitch:
+  include matchDay
+  proc vertex(position: Vec3, modelMatrix: Uniform[Mat4], modelViewProjectionMatrix: Uniform[Mat4], p: var Vec2) =
+    p = (modelMatrix*vec4(position,1.0)).xz
+    gl_Position = modelViewProjectionMatrix*vec4(position,1.0)
+
+  proc fragment(p: Vec2, a: Uniform[Vec4], b: Uniform[Vec4], c: Uniform[Vec4], d: Uniform[Vec4], e: Uniform[Vec4],
+                focus: Uniform[Vec4], color: var Vec4) =
+    let edge = boundary(p,vec2(15.5,7.0))
+    let q = abs(p)
+    let stripe = step(0.5,fract((p.x+1.55)/6.2))
+    let blades = noise(floor(p*vec2(57.0,91.0)+p.y*13.0))
+    let grass = mix(vec3(0.139,0.645,0.413),vec3(0.241,0.72,0.429),stripe)
+    let sun = smoothstep(-8.5,4.0,p.x*0.25-p.y)
+    var rgb = grass + vec3(0.11,0.07,-0.018)*sun
+    let grain = noise(floor(p*vec2(23.0,11.0)+p.y*4.0))
+    let speck = step(0.964,grain)*step(0.41,blades)
+    rgb = rgb + (blades-0.5)*0.042 + 0.026*(grain-0.5) + speck*vec3(0.052,0.047,0.013)
+    rgb = rgb+vec3(0.11,0.066,-0.036)*smoothstep(-7.0,5.0,p.x-p.y)*sun
+    let markings = min(abs(length(p)-2.91),min(q.x,length(p)-0.14))
+    let box = min(abs(boundary(vec2(q.x-15.5,p.y),vec2(4.58,4.98))),
+                  abs(boundary(vec2(q.x-15.5,p.y),vec2(1.85,3.67))))
+    let spot = length(vec2(q.x-12.18,p.y))
+    let arc = max(abs(spot-2.36),q.x-10.92)
+    let lines = min(min(box,markings),min(spot-0.083,arc))
+    let chalk = min(abs(edge),max(lines,edge))
+    let aa = clamp(fwidth(chalk)*0.65,0.004,0.056)
+    rgb = mix(rgb,vec3(0.94,1.0,0.845),1.0-smoothstep(0.048-aa,0.048+aa,chalk))
+    if edge > 1.69:
+      rgb = vec3(0.084,0.23,0.36)+step(0.93,fract(edge*1.4))*0.16
+    let canopy = p.x*0.17-p.y
+    let shade = step(6.0,canopy) + step(8.24,q.y) + step(5.43,canopy)*step(canopy,5.62)
+    rgb = rgb*(1.0-0.2*step(4.3,canopy)*step(0.96,fract(p.x*0.23+p.y*0.1)))
+    rgb = rgb*mix(vec3(1.0),vec3(0.49,0.69,0.87),min(shade,1.0))
+    let shadow = pair(p,a)+pair(p,b)+pair(p,c)+pair(p,d)+pair(p,e)
+    let ball = 1.0-smoothstep(0.18,0.245,length(p-focus.zw))
+    rgb = rgb*mix(vec3(1.0),vec3(0.06,0.22,0.38),min(0.91,shadow+0.84*ball))
+    let ring = length(p-focus.xy)
+    rgb = mix(rgb,vec3(0.063,0.128,0.22),1.0-smoothstep(0.074,0.093,abs(ring-0.638)))
+    rgb = mix(rgb,vec3(1.1,1.14,0.14),1.0-smoothstep(0.032,0.063,abs(ring-0.638)))
+    color = vec4(rgb,1.0)
+
+shader terrace:
+  include matchDay
+  proc vertex(position: Vec3, modelViewProjectionMatrix: Uniform[Mat4], p: var Vec2) =
+    p = position.xy
+    gl_Position = modelViewProjectionMatrix*vec4(position,1.0)
+
+  proc fragment(p: Vec2, crowd: Uniform[Sampler2D], boards: Uniform[Sampler2D], time: Uniform[float32], color: var Vec4) =
+    var rgb = vec3(0.09,0.13,0.25)
+    if p.y < 1.08:
+      let uv = vec2(fract(p.x/14.25+0.469),1.0-(p.y-0.095)/0.92)
+      if uv.y > 0.0 and uv.y < 1.0:
+        rgb = texture(boards,uv).rgb
+        rgb = rgb*(0.90+0.13*noise(floor(p*120.0)))
+    elif p.y < 1.18: rgb = vec3(0.5,0.72,0.9)
+    elif p.y > 1.37:
+      let x = p.x/15.6
+      let bounce = 0.003*sin(8.0*time+42.0*x+floor(p.y*2.0))
+      let uv = vec2(fract(x),fract(1.0-(p.y-1.37)/6.3+bounce))
+      let base = texture(crowd,uv).rgb
+      rgb = base*vec3(0.70,0.77,0.86)+vec3(0.087,0.128,0.26)
+      rgb = rgb*mix(1.0,0.65,step(4.37,p.y))
+      if abs(p.y-4.85)<0.22: rgb = vec3(0.18,0.23,0.392)
+    color = vec4(rgb,1.0)
+
+shader net:
+  proc vertex(position: Vec3, modelViewProjectionMatrix: Uniform[Mat4], modelMatrix: Uniform[Mat4], world: var Vec3) =
+    world = (modelMatrix*vec4(position,1.0)).xyz
+    gl_Position = modelViewProjectionMatrix*vec4(position,1.0)
+  proc fragment(world: Vec3, color: var Vec4) =
+    let axes = abs(world)
+    var uv = world.xy
+    if axes.x > 17.07: uv = world.zy
+    if axes.y > 2.43: uv = world.xz
+    let grid = abs(fract(uv*4.0+0.5)-0.5)
+    let width = max(vec2(0.030),0.5*fwidth(uv*4.0))
+    if min(grid.x/width.x,grid.y/width.y) > 1.0: discardFragment()
+    color = vec4(0.78,0.825,0.92,1.0)
+
+shader leather:
+  proc vertex(position: Vec3, modelMatrix: Uniform[Mat4], modelViewProjectionMatrix: Uniform[Mat4],
+              normal: var Vec3, local: var Vec3) =
+    normal = mat3(modelMatrix)*position
+    local = position
+    gl_Position = modelViewProjectionMatrix*vec4(position,1.0)
+  proc fragment(normal: Vec3, local: Vec3, color: var Vec4) =
+    # The twelve vertices of an icosahedron locate the black panels.
+    let n = normalize(normal)
+    let v = abs(normalize(local))
+    let centers = v*0.526+v.yzx*0.851
+    # Intersect a radial ray with the planes of a truncated icosahedron.
+    # The nearest plane wins. The next-nearest distance gives the seam.
+    let dist = max(centers.x,max(centers.y,centers.z))*0.974
+    let normals = v*0.934172+v.yzx*0.356822
+    let diagonal = dot(v,vec3(0.57735))
+    let faces = max(diagonal,max(normals.x,max(normals.y,normals.z)))
+    let seam = min(abs(faces-dist),min(abs(faces-diagonal)+abs(faces-max(normals.x,max(normals.y,normals.z))),
+      min(min(v.x,v.y),v.z)*0.72+abs(faces-diagonal)))
+    let sun = dot(n,vec3(0.48,0.72,0.5))
+    let ramp = mix(vec3(0.64,0.71,0.86),vec3(1.1,1.09,1.04),smoothstep(-0.06,0.02,sun))
+    let panels = mix(ramp*(0.83+0.17*smoothstep(0.0,0.009,seam)),vec3(0.08,0.081,0.18),smoothstep(-0.006,0.006,dist-faces))
+    color = vec4(panels+0.41*smoothstep(0.94,1.0,sun),1.0)
+
+shader finish:
+  proc vertex(position: Vec3, uv: Vec2, st: var Vec2) =
+    st = uv
+    gl_Position = vec4(position,1.0)
+  func stamp(src: Vec3, atlas: Sampler2D, p: Vec2, rect: Vec4): Vec3 =
+    if min(p.x,p.y) < 0.0 or p.x >= rect.z or p.y >= rect.w: return src
+    let tex = texture(atlas,(rect.xy+p)/vec2(1536.0,1024.0))
+    return mix(src,tex.rgb,tex.a)
+
+  func digit(src: Vec3, atlas: Sampler2D, p: Vec2, n: float32, tint: Vec3): Vec3 =
+    if max(abs(p.x),abs(p.y)) > 31.0: return src
+    let uv = (p+vec2(32.0+64.0*floor(n),32.0))/vec2(1536.0,1024.0)
+    return mix(src,tint,texture(atlas,uv).a)
+
+  func graphic(base: Vec3, atlas: Sampler2D, p: Vec2, canvas: Vec2, score: Vec4, info: Vec4, defensive: float32): Vec3 =
+    let ink = vec3(0.042,0.064,0.147)
+    let lime = vec3(0.89,1.0,0.23)
+    var rgb = base
+    let center = vec2(canvas.x*0.5,0.0)
+    let s = (p-center)*1.64
+    rgb = stamp(rgb,atlas,s+vec2(354.0,-30.0),vec4(296,76,720,147))
+    rgb = digit(rgb,atlas,s-vec2(-55,76),score.x,vec3(1.0))
+    rgb = digit(rgb,atlas,s-vec2(60,76),score.y,vec3(1.0))
+    rgb = digit(rgb,atlas,(s-vec2(-31,139))*1.5,score.z/60.0,ink)
+    rgb = digit(rgb,atlas,(s-vec2(17,139))*1.5,mod(score.z,60.0)/10.0,ink)
+    rgb = digit(rgb,atlas,(s-vec2(41,139))*1.5,mod(score.z,10.0),ink)
+
+    let plaque = (p-vec2(24.0,canvas.y-104.0))*1.37
+    rgb = stamp(rgb,atlas,plaque,vec4(263,230,358,100))
+    rgb = stamp(rgb,atlas,plaque-vec2(24,11),vec4(0,89+info.x*54.0,222,54))
+    let fuel = plaque-vec2(46.0,67.0)
+    if fuel.x > 0.0 and fuel.x < 248.0*info.y and abs(fuel.y-6.0)<6.0:
+      rgb = mix(vec3(0.18,0.88,1.0),lime,step(1.0,info.y))
+    if info.y >= 1.0:
+      rgb = stamp(rgb,atlas,plaque-vec2(150,-35),vec4(645.0+defensive*207.0,256.0,206.0,39.0))
+    if info.w > 0.0:
+      let k = max(1.42,1540.0/(canvas.x-36.0))
+      rgb = stamp(rgb,atlas,(p-vec2(center.x,canvas.y-25.0))*k+vec2(768,31),vec4(0,960,1536,63))
+    if score.w > 0.0:
+      let h = p-canvas*0.5
+      rgb = stamp(rgb,atlas,h*1.27+vec2(361,55),vec4(289,341+(score.w-1.0)*128.0,701,113))
+      if score.w > 1.0 and score.w < 5.0:
+        rgb = stamp(rgb*mix(1.0,0.54,step(abs(h.x),110.0)*step(abs(h.y-77.0),22.0)),atlas,
+                    (h-vec2(0.0,77.0))*1.4+vec2(164,29),vec4(1056,660,323,58))
+    return rgb
+
+  func flash(rgb: Vec3, p: Vec2, amount: float32): Vec3 =
+    if amount < 0.01: return rgb
+    let r = length(p)
+    let t = 1.0-amount
+    let v = p/(r+0.001)
+    let tips = pow(abs(sin(atan2(v.y,v.x+0.0001)*6.0+0.63)),9.0)
+    let star = (1.0-smoothstep(11.0,15.0,r/(1.0+tips*4.1)))*amount
+    let halo = 1.0-smoothstep(1.0,3.0+4.0*amount,abs(r-10.0-117.0*t))
+    let spark = step(0.988,abs(sin(atan2(v.y,v.x+0.0001)*8.0+1.7)))*step(85.0*t,r)*step(r,50.0+126.0*t)
+    let light = (halo*amount+star+spark*amount)*vec3(1.0,0.78,0.18)
+    return rgb+light+vec3(1.3,0.94,0.51)*amount*exp(-r*0.048)
+
+  func comet(rgb: Vec3, pixel: Vec2, head: Vec2, tail: Vec2, charge: float32): Vec3 =
+    if charge <= 0.0: return rgb
+    let p = pixel-head
+    let along = normalize(tail-head+vec2(0.002))
+    let d = vec2(dot(p,along),dot(p,vec2(-along.y,along.x)))
+    let radius = length(p)
+    let hot = step(1.5,charge)
+    let t = clamp(d.x/(110.0+156.0*hot),0.0,1.0)
+    let trail = abs(d.y+hot*sin(d.x*0.091)*6.5*t)
+    let fire = mix(vec3(1.0,0.48,0.04),vec3(0.17,0.78,1.0),hot)
+    let lit = (1.0-smoothstep(10.0,21.0,trail+20.0*t))*step(12.0,d.x)
+    let split = abs(trail-(1.0-t)*(16.0+4.0*hot))
+    let rim = step(split,1.6)*step(0.0,d.x)*step(t,0.92)
+    let flare = exp(-abs(radius-20.0)*0.095)
+    var result = rgb+fire*(0.69+hot*0.32)*(lit+rim+flare)
+    if hot > 0.0:
+      let a = atan2(p.y,p.x+0.0001)
+      let streak = pow(abs(sin(a*77.0+sin(32.0*a)*1.8)),48.0)
+      result = result+smoothstep(250.0,890.0,radius)*streak*vec3(0.61,0.88,1.0)
+    return result
+
+  proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], atlas: Uniform[Sampler2D], score: Uniform[Vec4],
+                info: Uniform[Vec4], marker: Uniform[Vec4], burst: Uniform[Vec4], shot: Uniform[Vec4], wave: Uniform[float32], color: var Vec4) =
+    let size = vec2(textureSize(sceneColor,0))
+    let texel = vec2(1.0)/size
+    let canvas = size*(900.0/size.y)
+    let p = vec2(st.x,1.0-st.y)*canvas
+    let src = texture(sceneColor,st).rgb
+    let a = texture(sceneColor,st+vec2(texel.x,0.0)).rgb
+    let b = texture(sceneColor,st-vec2(texel.x,0.0)).rgb
+    let c = texture(sceneColor,st+vec2(0.0,texel.y)).rgb
+    let d = texture(sceneColor,st-vec2(0.0,texel.y)).rgb
+    let average = (a+b+c+d)*0.25
+    let contrast = max(length(a-b),length(c-d))
+    let grass = smoothstep(0.06,0.22,src.g-max(src.b,src.r))
+    let crowd = smoothstep(0.68,0.9,st.y)
+    # Ink on the dark side of high-contrast edges. Compress light into
+    # broad cels while preserving face, hair and fabric colour differences.
+    let luma = dot(src,vec3(0.29,0.58,0.13))
+    let steps = floor(luma*6.0+0.5)/6.0
+    let bands = mix(luma,steps,0.35*(1.0-grass))
+    let line = smoothstep(0.39,0.84,contrast)*(1.0-smoothstep(0.37,0.9,luma))*(1.0-grass)
+    var rgb = mix(src,average,0.2+0.57*crowd)
+    rgb = rgb*(0.71+0.29*bands/(luma+0.014))
+    rgb = mix(rgb,vec3(0.032,0.039,0.123),line*0.81*(1.0-crowd))
+    rgb = rgb+vec3(0.033,0.015,0.056)*(1.0-luma)+vec3(0.069,0.033,0.0)*luma*luma
+    # Soft light spilling from the sunlit end of the stands.
+    rgb = rgb+vec3(0.22,0.127,0.063)*exp(-5.0*length(st-vec2(0.82,1.02)))
+    let corner = st-vec2(0.5)
+    rgb = rgb*(1.04-dot(corner,corner)*0.33)
+    if marker.z > 0.5:
+      rgb = comet(rgb,p,shot.xy*canvas,shot.zw*canvas,burst.w)
+      rgb = flash(rgb,p-burst.xy*canvas,burst.z)
+      if wave > 0.0:
+        let q = (p-burst.xy*canvas)*vec2(1.0,2.42)
+        let angle = atan2(q.y,q.x+0.001)
+        let radius = 356.0*(1.0-wave*wave)+sin(angle*21.0)*7.0
+        let r = abs(length(q)-radius)
+        let shine = 2.6*exp(-r*0.046)+0.49*exp(-r*0.009)
+        rgb = rgb+vec3(0.43,1.0,0.85)*shine*wave
+    else:
+      rgb = src
+    if info.z > 0.0:
+      let arrow = p-marker.xy*canvas
+      let triangle = max(abs(arrow.x)*0.94+arrow.y,-arrow.y-16.0)
+      rgb = mix(rgb,vec3(0.047,0.071,0.18),1.0-smoothstep(2.3,4.1,triangle))
+      rgb = mix(rgb,vec3(0.91,1.0,0.07),1.0-smoothstep(-1.0,0.5,triangle))
+      rgb = graphic(rgb,atlas,p,canvas,score,info,marker.w)
+    color = vec4(rgb,1.0)

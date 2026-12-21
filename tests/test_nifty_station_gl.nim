@@ -2,6 +2,7 @@
 import std/[os, json]
 import opengl, pixie, vmath, windy
 import silky except FrameInput
+import paddy/common
 import polyworld/[niftyvm, niftyoverlay, stations, renderer, viewers]
 import polyworld/backends/opengl/stationrenderer
 
@@ -84,11 +85,11 @@ proc main() =
   let sk = newHudUi(window, newHudSources(newHudArt()))
   var overlay: ImageOverlay
   defer: overlay.release(sk)
-  proc menuFrame(name: string, selected: StationMode) =
+  proc menuFrame(name: string, selected: StationMode, pads: seq[Gamepad] = @[]) =
     for i in 1..12:
       sk.beginGameUi(window, size)
       vm.graphics.viewport = sk.size.ivec2
-      vm.step(FrameInput(dtMilli: 16, timeMilli: (i*16).int64))
+      vm.step(FrameInput(dtMilli: 16, timeMilli: (i*16).int64, gamepads: pads))
       bindFrameTarget(target.framebuffer)
       scene.drawStation(vm.station, vm.bundle, size, target.framebuffer)
       overlay.draw(sk, vm.graphics)
@@ -103,6 +104,9 @@ proc main() =
     shot.writeFile("tmp/livetest/" & name & ".png")
     echo "Rendered ", name
   menuFrame("menu", Sunset)
+  vm.step(FrameInput(gamepads: @[Gamepad(id: 0, pressed: 1'u64 shl GamepadDown.ord)]))
+  menuFrame("menu_gamepad", Summer, @[Gamepad(id: 0)])
+  doAssert vm.graphics.placements[^2].h > 60
   vm.step(FrameInput(pressed: {Key3}))
   for i in 1..70: vm.step(FrameInput(dtMilli: 100, timeMilli: i*100))
   doAssert vm.station.transit.source == Night

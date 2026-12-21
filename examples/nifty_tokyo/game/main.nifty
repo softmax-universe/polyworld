@@ -3,6 +3,8 @@ import windy
 import pixie
 import vmath
 import bumpy
+import paddy
+import controller
 
 const Station = staticText("tokyo_art:station.json")
 const ShadePath = staticText("menu/shade.png")
@@ -17,6 +19,9 @@ const ControlsPath = staticText("menu/controls.png")
 const ResumePath = staticText("menu/resume.png")
 const CreditPath = staticText("menu/credit.png")
 const QuitPath = staticText("menu/quit.png")
+const PadControlsPath = staticText("menu/padControls.png")
+const PadResumePath = staticText("menu/padResume.png")
+const PadQuitPath = staticText("menu/padQuit.png")
 
 type Tokyo = 0 .. 2
 var mode: Tokyo
@@ -25,6 +30,7 @@ var menu: bool
 var returning: bool
 var opacity: 0 .. 255
 var pointer: IVec2
+var pointerReady: bool
 var shade: Image
 var title: Image
 var labels: array[3, Image]
@@ -33,6 +39,14 @@ var controls: Image
 var resume: Image
 var credit: Image
 var quit: Image
+var padControls: Image
+var padResume: Image
+var padQuit: Image
+var progress: Image
+var padHints: bool
+var padConnected: bool
+var stickLatch: bool
+var quitTime: 0 .. 1000
 
 proc loadMenu() =
   discard handleEscape()
@@ -48,6 +62,11 @@ proc loadMenu() =
   resume = loadPng(ResumePath)
   credit = loadPng(CreditPath)
   quit = loadPng(QuitPath)
+  padControls = loadPng(PadControlsPath)
+  padResume = loadPng(PadResumePath)
+  padQuit = loadPng(PadQuitPath)
+  progress = newImage(1, 1)
+  fill(progress, rgba(255, 173, 97, 255))
   menu = true
   opacity = 255
 
@@ -59,6 +78,7 @@ proc enter(destination: Tokyo) =
   mode = destination
   choice = destination
   menu = false
+  quitTime = 0
   discard captureMouse()
 
 proc fade() =
@@ -78,39 +98,64 @@ func place(view: IVec2, size: Component, x: Component, y: Component, w: Componen
               component((view.y - size) / 2 + y * size / 900),
               component(w * size / 900), component(h * size / 900))
 
-proc stationMenu(opening: bool) =
+proc holdToQuit(slot: int) =
+  if not gamepadDown(slot, GamepadY): quitTime = 0
+  elif gamepadPressed(slot, GamepadY) or quitTime > 0:
+    if dtMilli > 0 and dtMilli <= 100:
+      if quitTime + dtMilli >= 1000: quitTime = 1000
+      else: quitTime = quitTime + dtMilli
+
+proc stationMenu(opening: bool, slot: int, toggle: bool, axis: -1000 .. 1000) =
   let view = viewportSize()
   var size = view.y
   if size > view.x * 3 / 2: size = component(view.x * 3 / 2)
   let mouse = ivec2(hudPointerX(), hudPointerY())
-  let click = buttonPressed(MouseLeft)
-  let moved = mouse.x != pointer.x or mouse.y != pointer.y
+  let accept = gamepadPressed(slot, GamepadA)
+  let back = gamepadPressed(slot, GamepadB)
+  var up = gamepadPressed(slot, GamepadUp)
+  var down = gamepadPressed(slot, GamepadDown)
+  # One ticket per tilt. Don't navigate with the stick used to walk into pause.
+  if menu and not stickLatch and (axis < -550 or axis > 550):
+    up = axis < 0
+    down = axis > 0
+    stickLatch = true
+  let padAction = accept or back or up or down or gamepadPressed(slot, GamepadStart) or gamepadDown(slot, GamepadY)
+  # Steam can emit a mouse click along with the A button or right trigger.
+  let click = buttonPressed(MouseLeft) and not padAction and not gamepadDown(slot, GamepadR2)
+  let moved = pointerReady and (mouse.x != pointer.x or mouse.y != pointer.y)
+  let hover = moved and not stickLatch and not padAction
+  pointerReady = not opening
   pointer = mouse
+  if padAction: padHints = true
+  elif hover or click or buttonPressed(KeyUp) or buttonPressed(KeyDown) or buttonPressed(KeyW) or buttonPressed(KeyS) or
+      buttonPressed(KeyEnter) or buttonPressed(KeyT) or buttonPressed(KeyEscape):
+    padHints = false
   let exitBox = place(view, size, 376, 802, 88, 36)
   let overQuit = contains(exitBox, mouse)
   var rows: array[3, Rect]
   for i in 0 .. 2:
     rows[i] = place(view, size, 0, 362 + i * 92, 464, 82)
-    if menu and not opening and (moved or click) and contains(rows[i], mouse):
+    if menu and not opening and (hover or click) and contains(rows[i], mouse):
       choice = i
       if click: enter(choice)
   if not opening and menu:
+    holdToQuit(slot)
     let selectClick = click and contains(place(view, size, 0, 658, 130, 36), mouse)
     let walkClick = click and contains(place(view, size, 144, 658, 126, 36), mouse)
     let resumeClick = click and contains(place(view, size, 286, 658, 142, 36), mouse)
-    if buttonPressed(KeyQ) or (click and overQuit):
+    if buttonPressed(KeyQ) or (click and overQuit) or quitTime == 1000:
       discard requestClose()
-    elif returning and (buttonPressed(KeyEscape) or resumeClick):
+    elif returning and (toggle or back or resumeClick):
       enter(mode)
-    elif buttonPressed(KeyEnter) or buttonPressed(KeySpace) or walkClick:
+    elif accept or buttonPressed(KeyEnter) or buttonPressed(KeySpace) or walkClick:
       enter(choice)
     elif buttonPressed(Key1): enter(0)
     elif buttonPressed(Key2): enter(1)
     elif buttonPressed(Key3): enter(2)
-    elif buttonPressed(KeyUp) or buttonPressed(KeyW):
+    elif up or buttonPressed(KeyUp) or buttonPressed(KeyW):
       if choice == 0: choice = 2
       else: choice = choice - 1
-    elif buttonPressed(KeyDown) or buttonPressed(KeyS) or buttonPressed(KeyT) or selectClick:
+    elif down or buttonPressed(KeyDown) or buttonPressed(KeyS) or buttonPressed(KeyT) or selectClick:
       choice = nextTokyo(choice)
   if menu: discard releaseMouse()
   fade()
@@ -120,12 +165,20 @@ proc stationMenu(opening: bool) =
     for i in 0 .. 2:
       if i == choice: drawScaled(tickets[i], rows[i], opacity)
       else: drawScaled(labels[i], rows[i], opacity)
-    let keys = place(view, size, 0, 658, 464, 36)
-    if returning: drawScaled(resume, keys, opacity)
-    else: drawScaled(controls, keys, opacity)
     drawScaled(credit, place(view, size, 0, 792, 488, 56), opacity)
-    if overQuit: drawScaled(quit, exitBox, opacity)
-    else: drawScaled(quit, exitBox, opacity * 4 / 5)
+    if padHints:
+      let keys = place(view, size, 0, 658, 464, 86)
+      if returning: drawScaled(padResume, keys, opacity)
+      else: drawScaled(padControls, keys, opacity)
+      drawScaled(padQuit, place(view, size, 316, 802, 148, 36), opacity)
+      if quitTime > 0:
+        drawScaled(progress, place(view, size, 318, 842, 136 * quitTime / 1000, 3), opacity)
+    else:
+      let keys = place(view, size, 0, 658, 464, 36)
+      if returning: drawScaled(resume, keys, opacity)
+      else: drawScaled(controls, keys, opacity)
+      if overQuit: drawScaled(quit, exitBox, opacity)
+      else: drawScaled(quit, exitBox, opacity * 4 / 5)
 
 thread main() =
   if setupFrame:
@@ -135,14 +188,25 @@ thread main() =
     mode = 0
     loadMenu()
   else:
-    let opening = not menu and buttonPressed(KeyEscape)
+    let slot = inputPad()
+    if padConnected != gamepadConnected(slot):
+      padConnected = gamepadConnected(slot)
+      padHints = padConnected
+    let axis = gamepadAxis(slot, GamepadLStickY)
+    if axis > -280 and axis < 280: stickLatch = false
+    # Steam's desktop profile can send Escape with B.
+    let escape = buttonPressed(KeyEscape) and not gamepadPressed(slot, GamepadB) and not gamepadDown(slot, GamepadB)
+    let toggle = escape or gamepadPressed(slot, GamepadStart)
+    let opening = not menu and toggle
     if opening:
       menu = true
       returning = true
       choice = mode
+      stickLatch = axis < -280 or axis > 280
     if not menu:
       if buttonPressed(MouseLeft): discard captureMouse()
-      if buttonPressed(KeyT): mode = nextTokyo(mode)
-    if menu or opacity > 0: stationMenu(opening)
+      if buttonPressed(KeyT) or gamepadPressed(slot, GamepadX): mode = nextTokyo(mode)
+    if menu or opacity > 0: stationMenu(opening, slot, toggle, axis)
     if menu: idleStation(mode)
+    elif padConnected: walkWithPad(mode, slot, stickLatch)
     else: walkStation(mode)

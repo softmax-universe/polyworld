@@ -14,7 +14,7 @@ import
   nifty/scripting, paddy/common, niftypads,
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects
 from windy/common import Button, KeyC
-from vmath import vec2, x, y, z
+from vmath import Vec2, vec2, x, y, z
 import stations
 export nifty2d, niftygraph
 
@@ -425,7 +425,8 @@ proc buildMainHost(target: BindingTarget): Host =
       vm.station.spawn(milliToFloat(a[0]), milliToFloat(a[1]),
         milliToFloat(a[2]), milliToFloat(a[3]))
       0, workUnits = 500)
-    proc updateStation(mode: int64, walking: bool): int64 =
+    proc updateStation(mode: int64, walking: bool, move = vec2(0), turn = vec2(0),
+                       run = false, crouch = false): int64 =
       if vm.inSetup or vm.station == nil or vm.walked or mode notin 0'i64..2:
         raise newException(NiftyVmError, "Update once per frame with a valid station mode")
       vm.walked = true
@@ -436,10 +437,14 @@ proc buildMainHost(target: BindingTarget): Host =
       s.seconds = milliToFloat(i.timeMilli)
       s.mode = StationMode(mode)
       if walking:
-        let
+        var movement = move
+        if i.keyLeft != 0 or i.keyRight != 0 or i.keyUp != 0 or i.keyDown != 0:
           movement = vec2((i.keyRight - i.keyLeft).float32, (i.keyUp - i.keyDown).float32)
+        # Steam's desktop mapping can report the same right stick as mouse motion.
+        var mouse: Vec2
+        if turn == vec2(0):
           mouse = vec2(milliToFloat(i.mouseDeltaXMilli), milliToFloat(i.mouseDeltaYMilli))
-        s.advance(dt, movement, mouse, i.keySprint != 0, KeyC in i.down)
+        s.advance(dt, movement, mouse, run or i.keySprint != 0, crouch or KeyC in i.down, turn)
       else:
         s.idle(dt)
       let (eye, at, _) = s.lens()
@@ -448,6 +453,11 @@ proc buildMainHost(target: BindingTarget): Host =
       0
     result.addFunction("sceneWalkStation", 1, proc(a: openArray[int64]): int64 =
       updateStation(a[0], true), workUnits = 2000)
+    result.addFunction("sceneWalkStationAnalog", 7, proc(a: openArray[int64]): int64 =
+      let
+        move = vec2(milliToFloat(clamp(a[1], -1000, 1000)), milliToFloat(clamp(a[2], -1000, 1000)))
+        turn = vec2(milliToFloat(clamp(a[3], -6000, 6000)), milliToFloat(clamp(a[4], -6000, 6000)))
+      updateStation(a[0], true, move, turn, a[5] != 0, a[6] != 0), workUnits = 2000)
     result.addFunction("sceneIdleStation", 1, proc(a: openArray[int64]): int64 =
       updateStation(a[0], false), workUnits = 2000)
     result.addFunction("sceneLoadModel", 2, proc(a: openArray[int64]): int64 =

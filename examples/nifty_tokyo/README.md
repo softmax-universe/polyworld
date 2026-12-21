@@ -23,6 +23,24 @@ For a close look at the floating return ticket, stay near the starting point
 and aim down the platform. The eclipse lasts until the next T press. Its
 collapse restores daylight and restarts the train.
 
+## Gamepad
+
+Connect a controller before launch or press **F6** to rescan. The menu
+shows the controller bindings when Paddy detects a pad. Keyboard and mouse
+still work, and movement keys take priority over the left stick.
+
+| Control | Action |
+| --- | --- |
+| Left stick | Walk at a variable speed, or tilt once per ticket in the menu |
+| Right stick | Look around |
+| RT or left stick click | Hold to run |
+| LT | Hold to crouch |
+| X | Cycle through the three Tokyos |
+| Start | Return to the menu or resume walking |
+| D-pad ↑ / ↓ and A | Choose a ticket and enter |
+| B | Resume without changing the current Tokyo |
+| Y | Hold for one second in the menu to quit |
+
 ## Run
 
 From the Polyworld root, with its Nim dependencies available, build the engine
@@ -56,6 +74,11 @@ and milliradians, handles the ticket menu and manages pointer capture. The
 movement, collision and the model manifest. The station occupies the world
 pass, so there is no need to submit scene nodes. The normal Silky and Pixie
 overlays remain available.
+
+[controller.nifty](game/controller.nifty) selects an active Paddy device,
+filters both sticks and maps the triggers. Polyworld applies the requested
+turn rate over frame time and uses the same walking and collision solver for
+keyboard and controller.
 
 The menu uses transparent Pixie sprites in [game/menu](game/menu). Play
 requires no additional fonts. To revise the artwork, run
@@ -94,7 +117,8 @@ example.
 
 Run these after baking. The GL test drives a full T cycle through the native
 script and checks the rendered frames. It writes the five reference views,
-the opening menu and the eclipse menu under `tmp/livetest`.
+the opening menu, the controller prompts and the eclipse menu under
+`tmp/livetest`.
 
 ```sh
 nim c -r --nimcache:tmp/cache_station -o:tmp/test_nifty_station tests/test_nifty_station.nim

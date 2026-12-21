@@ -158,7 +158,38 @@ proc controls(resume: bool) =
   else:
     img.save("controls")
 
+proc padButton(img: Image, x, y: float32, text: string) =
+  img.stroke(disc(x, y, 13), amber, 1.6)
+  img.label(bold, 15, text, x, y+5, paper, center = true)
+
+proc padControls(resume: bool) =
+  let img = canvas(464, 86)
+  img.key(2, 58, "D-PAD")
+  img.label(sans, 16, "Select", 72, 23, paper)
+  img.padButton(165, 17, "A")
+  img.label(sans, 16, "Walk", 190, 23, paper)
+  if resume:
+    img.padButton(306, 17, "B")
+    img.label(sans, 16, "Resume", 332, 23, paper)
+  else:
+    img.key(291, 30, "")
+    for y in [12'f32, 17, 22]:
+      img.line(299, y, 313, y, paper, 1.8)
+    img.label(sans, 16, "Menu", 332, 23, paper)
+  for i in 0..1:
+    let x = [2'f32, 149][i]
+    img.stroke(box(x, 53, 34, 26, 5), muted, 1.25)
+    img.label(bold, 13, ["LT", "RT"][i], x+17, 71, paper, center = true)
+    img.label(sans, 16, ["Crouch", "Run"][i], x+46, 72, paper)
+  img.padButton(306, 66, "X")
+  img.label(sans, 16, "Switch Tokyo", 332, 72, paper)
+  img.save(if resume: "padResume" else: "padControls")
+
 proc footer() =
+  let padExit = canvas(148, 36)
+  padExit.padButton(16, 17, "Y")
+  padExit.label(sans, 16, "Hold to quit", 41, 23, paper)
+  padExit.save("padQuit")
   let exit = canvas(88, 36)
   exit.key(2, 26, "Q")
   exit.label(sans, 16, "Quit", 39, 23, paper)
@@ -177,4 +208,6 @@ for index in 0..2:
   ticket(index, true)
 controls(false)
 controls(true)
+padControls(false)
+padControls(true)
 footer()

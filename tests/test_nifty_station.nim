@@ -1,5 +1,6 @@
 import std/[os, unittest]
 import vmath
+import paddy/common
 import polyworld/[niftyvm, stations, niftypack]
 from windy/common import Button
 
@@ -186,4 +187,83 @@ suite "Ground-level walking":
         press(KeyEscape)
       check not vm.graph.closeRequested
       press(KeyQ)
+      check vm.graph.closeRequested
+
+  test "Paddy navigates tickets, walks by tilt and hands control back without drift":
+    if not fileExists("tmp/tokyo_art/station.json"):
+      skip()
+    else:
+      let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"], requireNative = true)
+      defer: vm.close()
+      vm.graphics.viewport = ivec2(1600, 900)
+      let start = vm.station.fps
+      var pad = Gamepad(id: 2)
+      const up = when defined(windows) or defined(macosx): 1'f32 else: -1'f32
+      proc tick(press: set[GamepadButton] = {}, keys: set[Button] = {},
+                held: set[GamepadButton] = {}, mouseX = 0) =
+        pad.pressed = 0
+        pad.buttons = 0
+        for key in press: pad.pressed = pad.pressed or (1'u64 shl key.ord)
+        for key in press + held: pad.buttons = pad.buttons or (1'u64 shl key.ord)
+        vm.step(FrameInput(dtMilli: 100, gamepads: @[Gamepad(id: 0), pad],
+                           mouseDeltaXMilli: mouseX, pressed: keys))
+      # A held tilt moves one ticket only, even with another idle pad present.
+      pad.axes[GamepadLStickY.ord] = -up
+      for i in 0..3: tick()
+      vm.graph.pointerX = 200
+      vm.graph.pointerY = 595
+      tick({GamepadA}, {MouseLeft})
+      check vm.graph.captureRequest == StartCapture
+      check vm.station.mode == Summer
+      tick()
+      check vm.station.fps.position == start.position
+      pad.axes[GamepadLStickY.ord] = 0.10 * up
+      pad.axes[GamepadRStickX.ord] = -0.14
+      tick()
+      check vm.station.fps.position == start.position
+      check vm.station.fps.yaw == start.yaw
+      pad.axes[GamepadLStickY.ord] = 0.5 * up
+      tick()
+      check length(vm.station.fps.velocity) in 0.3'f32..0.6'f32
+      check vm.station.fps.position.y < start.position.y
+      pad.axes[GamepadLStickY.ord] = up
+      pad.pressures[GamepadR2.ord] = 0.8
+      pad.axes[GamepadRStickX.ord] = 0.8
+      pad.axes[GamepadRStickY.ord] = 0.5 * up
+      tick(mouseX = -120000) # The Steam desktop mouse must not override stick look.
+      check length(vm.station.fps.velocity) > 2
+      check vm.station.fps.yaw < start.yaw
+      check vm.station.fps.pitch > start.pitch
+      pad.pressures[GamepadR2.ord] = 0
+      pad.axes[GamepadLTrigger.ord] = 0.9
+      tick()
+      check vm.scene.camera.eyeY < 1.35
+      let parked = vm.station.fps.position
+      tick({GamepadStart})
+      check vm.graph.captureRequest == EndCapture
+      tick()
+      check vm.station.fps.position == parked
+      tick({GamepadA})
+      check vm.station.mode == Summer # stick already deflected at pause
+      pad = Gamepad(id: 2)
+      tick({GamepadX})
+      tick(held = {GamepadX})
+      check vm.station.mode == Night
+      tick({GamepadStart})
+      tick({GamepadUp})
+      tick({GamepadB}, {KeyEscape})
+      check vm.graph.captureRequest == StartCapture
+      check vm.station.mode == Night
+      tick({GamepadStart})
+      tick({GamepadDown})
+      tick({GamepadA})
+      check vm.station.mode == Sunset
+      tick({GamepadStart})
+      tick({GamepadY})
+      for i in 1..5: tick(held = {GamepadY})
+      vm.step(FrameInput(dtMilli: 100)) # disconnect cancels a partial hold
+      check not vm.graph.closeRequested
+      check vm.graphics.placements[^2].h == 36
+      tick({GamepadY})
+      for i in 1..9: tick(held = {GamepadY})
       check vm.graph.closeRequested

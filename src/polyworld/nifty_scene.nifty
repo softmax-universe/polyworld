@@ -10,6 +10,14 @@ proc firstPerson(x: int, z: int, yaw: int, pitch: int) =
 proc walkStation(mode: int) =
   discard sceneWalkStation(mode)
 
+# Side and forward in thousandths, rightward and downward turn rates in mrad/s.
+proc walkStationAnalog(mode: int, side: int, forward: int, right: int, down: int, run: bool, low: bool) =
+  var sprint = 0
+  var crouch = 0
+  if run: sprint = 1
+  if low: crouch = 1
+  discard sceneWalkStationAnalog(mode, side, forward, right, down, sprint, crouch)
+
 proc idleStation(mode: int) =
   discard sceneIdleStation(mode)
 

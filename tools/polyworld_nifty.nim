@@ -15,6 +15,7 @@ proc printUsage() =
   echo "Options:"
   echo "  --art-pack <pack.zip>      Mount a read-only art pack zip (repeatable)"
   echo "  --interpreted              Run Nifty scripts in the interpreter"
+  echo "  --voice                    Allow V to start OpenAI duplex voice (uses microphone and API key)"
   echo "  --pid-file <path>          Write engine PID here so external tools can send SIGUSR1/SIGUSR2"
   echo "  --reload-signal <path>     Watch for a trigger file (write 'reload' or 'reset' to reload)"
   echo "  --status-file <path>       Write structured JSON reload status after startup & each reload"
@@ -46,6 +47,8 @@ proc parseCli(args: seq[string]): EngineOptions =
       explicitNative = true # Compatibility with older launch commands.
     of "--interpreted":
       result.interpreted = true
+    of "--voice":
+      result.voice = true
     of "--auto-reload":
       result.autoReload = true
     of "--pid-file":

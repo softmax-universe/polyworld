@@ -1,0 +1,18 @@
+# Values are staticText IDs. The desktop player grants a single start on V.
+object VoiceAgent =
+  name: int
+  voice: int
+  persona: int
+
+proc startDuplex(agent: VoiceAgent, brief: int, place: int, context: int) =
+  discard voiceBegin(agent.name, agent.voice, brief, agent.persona, place, context)
+
+proc voiceCue(event: int, detail: int) =
+  discard voiceEnqueue(event, detail)
+
+proc stopDuplex() =
+  discard voiceEnd()
+
+func duplexActive(): bool =
+  let state = voiceState()
+  return state >= VoiceConnecting and state <= VoiceSpeaking

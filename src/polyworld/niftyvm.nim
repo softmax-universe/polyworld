@@ -11,12 +11,12 @@
 
 import
   std/[hashes, json, math, monotimes, strutils, tables, times],
-  nifty/scripting, paddy/common, niftypads,
+  nifty/scripting, paddy/common, niftypads, niftyvoice,
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects, niftyreload
 from windy/common import Button, KeyC, KeyQ, KeyE, MouseRight
 from vmath import mat4, vec2, vec3, translate, rotateY, `*`, `-`, `/`, x, y, z, w
 import stations, oceans, niftymaterials, niftygeometry, niftyprojection
-export nifty2d, niftygraph
+export nifty2d, niftygraph, niftyvoice
 
 const
   MilliScale* = 1000.0'f32
@@ -127,6 +127,7 @@ type
     oceanNode: int64
     flew: bool
     graphics*: Graphics2D
+    voice*: VoiceChannel
     graph*: SceneGraph
     effects*: EffectQueue
     terrain*: ScriptTerrain
@@ -407,6 +408,7 @@ proc buildMainHost(target: BindingTarget): Host =
   if vm.graph != nil:
     let graph = vm.graph
     graph.installGraph(result, proc(work: int64) = vm.mainRuntime.chargeWork(work))
+    result.installVoice(vm.voice, graph)
     result.installMaterials(proc(): MaterialLibrary = vm.bundle.shaders.materials)
     proc setupLibrary(): MaterialLibrary =
       if not vm.inSetup or vm.bundle.shaders.materials == nil:
@@ -816,6 +818,7 @@ proc loadGame(gameZipPath: string, artPackPaths: openArray[string], limits: Limi
   let backend = if interpreted: InterpretScript else: nativeScriptBackend()
   result = NiftyVm(
     graphics: Graphics2D(),
+    voice: VoiceChannel(),
     gamePath: gameZipPath,
     artPackPaths: @artPackPaths,
     limits: limits,
@@ -1011,6 +1014,7 @@ proc reload*(vm: NiftyVm, preserveState = true,
     vm.ocean = candidate.ocean
     vm.oceanNode = candidate.oceanNode
     vm.graphics = candidate.graphics
+    vm.voice = candidate.voice
     vm.bundle = candidate.bundle
     vm.compiler = candidate.compiler
     vm.setupInputs = candidate.setupInputs

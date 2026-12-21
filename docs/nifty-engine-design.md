@@ -333,6 +333,52 @@ thread main() =
 [Kōsen Strike](../examples/nifty_kosen/game/flight.nifty) shows stick
 dead zones, trigger handling and how to switch between mouse and pad.
 
+#### Duplex conversations (`import voice`)
+
+The desktop player uses Polyworld's Voice Lab client for one active
+OpenAI Realtime agent. Run a trusted scene with `--voice`. The player grants
+one start on a focused **V** press. Another **V**, loss of focus, reload
+or exit closes the session even if the script omits its own stop handler.
+Benchmarks and screenshot runs have no device access. Without the flag,
+the script can still present its usual offline conversation.
+
+```nim
+import host
+import voice
+import windy
+
+const Name = staticText("Mira")
+const Sound = staticText("sage")
+const Character = staticText("A quiet orchard keeper who loves tart apples.")
+const Brief = staticText("Play a neighbor in a cozy cooking game. Keep replies short.")
+const Place = staticText("In the orchard.")
+const Context = staticText("The visitor is here to pick pears.")
+
+proc talk() =
+  if buttonPressed(KeyV):
+    if duplexActive(): stopDuplex()
+    else: startDuplex(VoiceAgent(Name, Sound, Character), Brief, Place, Context)
+  if buttonPressed(KeyQ): stopDuplex()
+```
+
+Use `staticText` IDs for all six fields. The name, voice, persona, brief,
+place and context are limited to 64, 32, 1024, 2048, 512 and 512 bytes
+respectively. The session greets the player, listens continuously and
+supports interruption. A game can call `voiceCue(event, detail)` with
+two more text IDs (512 and 256 bytes) to request a reaction. One cue can
+wait for a turn to finish. A cue during connection replaces the greeting.
+
+`voiceState()` returns `VoiceOff`, `VoiceConnecting`, `VoiceListening`,
+`VoiceHearing`, `VoiceThinking`, `VoiceSpeaking`, `VoiceDisabled`,
+`VoiceMissingKey`, `VoiceDeviceError` or `VoiceFailed`. Treat failures
+as a return to offline play. Read the agent's latest display caption
+using `voiceCaptionLength()` and zero-based `voiceCaptionByte(i)` (up to
+192 printable ASCII bytes). Scripts cannot read credentials, raw PCM or
+the player's transcript. Keep changes to game state in the script.
+
+See [Heartleaf's profiles](../examples/nifty_heartleaf/game/neighbors.nifty)
+and [setup instructions](../examples/nifty_heartleaf/README.md#talk-to-a-gnome).
+
 ### 4.3 Per-Frame Queries & Commands (`main.nifty`, all scalar `int64`)
 
 | Category | Callbacks |

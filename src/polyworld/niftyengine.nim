@@ -12,6 +12,7 @@ import
   rtscameras, screenocclusions, screenshots, shadows, toon, viewers
 import niftyterrain, pathing, quadterrain
 import niftyeffects, particles, clickmarks
+import niftyduplex
 when defined(windows):
   import niftysteampads
 const DesktopGL = not (defined(useDirectX) or defined(useVulkan) or defined(useMetal4) or defined(emscripten))
@@ -68,6 +69,7 @@ type
     reloadSignalPath*: string
     statusFilePath*: string
     autoReload*: bool
+    voice*: bool
 
   GpuAsset = object
     kind: PackAssetKind
@@ -495,6 +497,8 @@ proc runEngine*(options: EngineOptions) =
     preservedGlobals = 0, pid = pid)
 
   let wantScreenshot = options.screenshotPath.len > 0
+  let duplex = if options.voice and not wantScreenshot: newDuplexPlayer() else: nil
+  defer: duplex.close()
   if wantScreenshot:
     configureCapture(ScreenshotOptions(
       path: options.screenshotPath,
@@ -796,6 +800,8 @@ proc runEngine*(options: EngineOptions) =
     materials.linkMaterials(vm.bundle.shaders)
 
   proc performReload(preserveState: bool, reason: string) =
+    duplex.close()
+    vm.voice.resetVoice()
     proc tryShaders(shaders: GameShaders) =
       when DesktopGL:
         if shaders.materials != nil: materials.linkMaterials(shaders)
@@ -1129,7 +1135,12 @@ proc runEngine*(options: EngineOptions) =
     if vm.graph != nil:
       vm.graph.pointerX = floor(sk.mousePos.x).int
       vm.graph.pointerY = floor(sk.mousePos.y).int
+    let voiceKey = window.focused and KeyV in input.pressed
+    let stopVoice = voiceKey and vm.voice.active
+    vm.voice.canStart = duplex != nil and voiceKey and not stopVoice
     vm.step(input)
+    if stopVoice: vm.voice.resetVoice()
+    duplex.pump(vm.voice, window.focused)
     if vm.graph != nil and not wantScreenshot:
       if vm.graph.closeRequested: window.closeRequested = true
       case vm.graph.captureRequest
@@ -1146,7 +1157,8 @@ proc runEngine*(options: EngineOptions) =
         if vm.lastReloadError.len > 0: " | RELOAD ERR"
         elif vm.reloadCount > 0: &" | rev {vm.reloadCount}"
         else: ""
-      window.title = &"{vm.bundle.manifest.title} | Nifty {backendLabel(vm.mainBackend)} | script {smoothMicros:.1f} us{reloadBadge}"
+      let mic = if vm.voice.phase in VoiceListening..VoiceSpeaking: "[MIC ON - V to stop] " else: ""
+      window.title = &"{mic}{vm.bundle.manifest.title} | Nifty {backendLabel(vm.mainBackend)} | script {smoothMicros:.1f} us{reloadBadge}"
 
     drawWorld(dtMilli)
 

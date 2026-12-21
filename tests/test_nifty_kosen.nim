@@ -385,11 +385,20 @@ proc checkMission(interpreted, demo: bool) =
   else:
     doAssert vm.stats[2] == 0 and vm.field("status").integer == 2
   let final = vm.scene.camera
-  vm.step(FrameInput(dtMilli: 500, down: {KeyD, KeySpace}))
+  let resultScreen = vm.field("status").integer
+  # Reloading the current scripts with boost held must not skip the end screen.
+  let reload = vm.reload(preserveState = true)
+  doAssert reload.ok and reload.reusedRuntime, reload.error
+  vm.step(FrameInput(dtMilli: 500, down: {KeyD, KeySpace},
+                     gamepads: @[Gamepad(id: 1, buttons: mask(GamepadA))]))
+  doAssert vm.field("status").integer == resultScreen
   doAssert vm.scene.camera == final
+  vm.step(FrameInput(dtMilli: 20, gamepads: @[Gamepad(id: 1)]))
   let meshes = vm.bundle.shaders.materials.geometries.len
-  vm.step(FrameInput(dtMilli: 20, gamepads: @[Gamepad(id: 1, pressed: mask(GamepadStart))]))
+  let retry = if demo: GamepadStart else: GamepadA
+  vm.step(FrameInput(dtMilli: 20, gamepads: @[Gamepad(id: 1, pressed: mask(retry))]))
   doAssert vm.field("status").integer == 0 and vm.field("demo").integer == 0
+  doAssert vm.field("inputMode").integer == 1
   doAssert vm.kills == 0 and vm.field("battle").numbers[0] == 1
   doAssert vm.stats == [241.2'f, 112, 10, 0] and vm.weapons[0] == 4
   doAssert vm.bundle.shaders.materials.geometries.len == meshes

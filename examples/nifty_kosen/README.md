@@ -69,7 +69,8 @@ to scan and select controller steering. Look below the wave counter for
 | **RT / R2** or **X** | Fire the Gatling gun. |
 | **LT / L2** or **Y** | Launch rockets. |
 | **LB / L1** and **RB / R1** | Barrel roll left or right. |
-| **A** and **B** | Hold for boost or airbrake, respectively. |
+| **A** | Hold to boost in flight. Press again on **Shot Down** or **Sky Clear** to retry. |
+| **B** | Hold for airbrake. |
 | **Start / Menu** | Pause, resume or retry a finished mission. |
 
 Release the stick to center the sight and stop turning immediately.

@@ -326,9 +326,12 @@ thread main() =
     setup()
   else:
     let slot = firstGamepad()
-    let pauseToggle = buttonPressed(KeyP) or gamepadPressed(slot,GamepadStart)
-    if ended() and gamepadPressed(slot,GamepadStart):
+    let menuPressed = gamepadPressed(slot,GamepadStart)
+    let pauseToggle = buttonPressed(KeyP) or menuPressed
+    # A doubles as boost in flight. Holding it through a loss must not retry.
+    if ended() and (gamepadPressed(slot,GamepadA) or menuPressed):
       start()
+      padSteering = true
       palette = 0
       cinematic = false
       hidden = false

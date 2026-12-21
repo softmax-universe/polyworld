@@ -13,6 +13,7 @@ import windy
 import paddy
 
 const Density = staticText("density.png")
+const Reinforcements = staticText("reinforcements.png")
 const Relief = staticText("relief.png")
 const Flight = 1
 const Contact = 2
@@ -31,6 +32,9 @@ var camera: PerspectiveCamera
 var sky: ShaderMaterial[SpaceUniforms]
 var blue: ShaderMaterial[AlloyUniforms]
 var white: ShaderMaterial[AlloyUniforms]
+var fighterPaint: ShaderMaterial[AlloyUniforms]
+var bastionPaint: ShaderMaterial[AlloyUniforms]
+var flagship: Node
 var gunmetal: ShaderMaterial[AlloyUniforms]
 var gun: Cannon
 var pad: Controller
@@ -132,10 +136,29 @@ proc setup() =
   gunmetal.uniforms.relief = heights
   gunmetal.uniforms.moving = true
   gun.install(scout,gunmetal)
-  for i in 0 ..< Raiders:
-    ships[i] = newMesh(cruiserHull,white)
-    ships[i].scale = Vec3(Size,Size,Size)
+  ships[0] = newMesh(cruiserHull,white)
+  scene.root.add(ships[0])
+
+# A second setup pass keeps mesh construction within the per-pass work
+# budget. Both interceptors share one mesh. Only one boss can be present.
+proc setupSquadron() =
+  let heights = loadTexture(Reinforcements)
+  fighterPaint = newAlloyMaterial()
+  fighterPaint.uniforms.relief = heights
+  fighterPaint.uniforms.heavy = true
+  fighterPaint.uniforms.design = Fighter
+  fighterPaint.uniforms.throttle = 0.78
+  let wings = reinforcement(false)
+  for i in 1 ..< Raiders:
+    ships[i] = newMesh(wings,fighterPaint)
     scene.root.add(ships[i])
+  bastionPaint = newAlloyMaterial()
+  bastionPaint.uniforms.relief = heights
+  bastionPaint.uniforms.heavy = true
+  bastionPaint.uniforms.design = Boss
+  bastionPaint.uniforms.throttle = 0.68
+  flagship = newMesh(reinforcement(true),bastionPaint)
+  scene.root.add(flagship)
   installBelt(scene)
   setting = 1
   launch(Practice,setting)
@@ -242,10 +265,13 @@ proc controls() =
     elif next > 26000: zoom = 26000
     else: zoom = next
 
-proc bindThreats(mat: ShaderMaterial[$T], a: UniformVec4, b: UniformVec4, c: UniformVec4) =
+proc bindThreats(mat: ShaderMaterial[$T], a: UniformVec4, b: UniformVec4, c: UniformVec4,
+                 left: UniformVec4, right: UniformVec4) =
   mat.uniforms.shot0 = a
   mat.uniforms.shot1 = b
   mat.uniforms.shot2 = c
+  mat.uniforms.lance0 = left
+  mat.uniforms.lance1 = right
 
 proc animate() =
   let t = elapsed%Period
@@ -264,11 +290,20 @@ proc animate() =
   scout.position = Vec3(0,0,0)
   scout.visible = mode != CruiserView and (mode != Play or health > 0)
   capital.visible = mode == Contact or mode == CruiserView
+  flagship.visible = false
   for i in 0 ..< Raiders:
-    ships[i].visible = mode == Play and mission != Training and fleet[i].hp > 0
-    if ships[i].visible:
-      ships[i].position = Vec3(fleet[i].x,0,fleet[i].z)
-      ships[i].rotation = Vec3(0,fleet[i].yaw,-65)
+    ships[i].visible = false
+    let foe = fleet[i]
+    if mode == Play and mission != Training and foe.hp > 0:
+      var body = ships[i]
+      if foe.role == Boss: body = flagship
+      let size = hullSize(foe.role)
+      body.visible = true
+      body.position = Vec3(foe.x,0,foe.z)
+      body.scale = Vec3(size,size,size)
+      body.rotation = Vec3(0,foe.yaw,-65)
+      if foe.role == Fighter: body.rotation = Vec3(0,foe.yaw,wave(clockMs*2+i*3142)/5)
+      if foe.role == Boss: body.rotation = Vec3(0,foe.yaw,0)
   sky.uniforms.centers = vec4(0.0,0.0,0.0,0.0)
   white.uniforms.throttle = 0.0
   if mode == 0:
@@ -297,8 +332,8 @@ proc animate() =
     torque = pilot.jet*190/80
     power = pilot.power
     distance = 64000+zoom
-    # Leave room for the near cruiser and its warning arc on approach.
-    if mission == Combat: distance = 73000+zoom
+    # Leave room for the Bastion and its armour ring on approach.
+    if mission != Training: distance = 73000+zoom
     elevation = PlayElevation
     target = limit(pilot.z+pilot.vz/4)
     focusX = limit(pilot.x+pilot.vx/4)
@@ -323,8 +358,9 @@ proc animate() =
     sky.uniforms.health = health
     sky.uniforms.mission = mission
     sky.uniforms.lesson = lesson
-    sky.uniforms.impact = metres(impact)*2.5
-    sky.uniforms.wreck = metres(wreck)
+    sky.uniforms.damage = vec2(metres(impact)*2.5,metres(wreck))
+    sky.uniforms.squad = vec4(float64(fleet[0].role),float64(fleet[1].role),
+                              float64(fleet[2].role),float64(bossHealth()))
     sky.uniforms.kills = kills
     sky.uniforms.reverse = metres(pilot.reverse)
     bindTrail(wakeTrail)
@@ -385,23 +421,22 @@ proc animate() =
   var a: UniformVec4
   var b: UniformVec4
   var c: UniformVec4
-  if mode == Play and mission == Combat:
-    a = hazard(fleet[0],batteries[0])
-    b = hazard(fleet[1],batteries[1])
-    c = hazard(fleet[2],batteries[2])
-  bindThreats(sky,a,b,c)
-  bindThreats(blue,a,b,c)
-  bindThreats(white,a,b,c)
-  bindThreats(gunmetal,a,b,c)
-  gun.bindShots(sky)
-  gun.bindShots(blue)
-  gun.bindShots(white)
-  gun.bindShots(gunmetal)
+  var left: UniformVec4
+  var right: UniformVec4
   let sunset = mode == Play and mission == Combat
-  blue.uniforms.sunset = sunset
-  white.uniforms.sunset = sunset
-  gunmetal.uniforms.sunset = sunset
-  gunmetal.uniforms.clay = plain
+  if sunset:
+    a = threat(0)
+    b = threat(1)
+    c = threat(2)
+    left = flank(leftLance,-1)
+    right = flank(rightLance,1)
+  bindThreats(sky,a,b,c,left,right)
+  gun.bindShots(sky)
+  for paint in [blue,white,gunmetal,fighterPaint,bastionPaint]:
+    bindThreats(paint,a,b,c,left,right)
+    gun.bindShots(paint)
+    paint.uniforms.sunset = sunset
+    paint.uniforms.clay = plain
   let barrel = yaw+gun.bearing
   let mount = vec4(metres(gun.px),metres(gun.pz),
                    -metres(wave(barrel)),-metres(wave(barrel+1571)))
@@ -424,21 +459,22 @@ proc animate() =
   sky.uniforms.lateral = lateral
   blue.uniforms.lateral = lateral
   sky.uniforms.heading = vec2(metres(wave(yaw)),metres(wave(yaw+1571)))
-  sky.uniforms.bank = metres(bank)
-  sky.uniforms.heavyYaw = metres(capital.rotation.y)
+  sky.uniforms.attitude = vec2(metres(bank),metres(capital.rotation.y))
   blue.uniforms.turn = jet
   white.uniforms.turn = jet
   if mode == Play: white.uniforms.turn = 0.0
   blue.uniforms.throttle = force
-  blue.uniforms.clay = plain
-  white.uniforms.clay = plain
   if mode == Flight:
     let knots = wake(t)
     bindTrail(knots)
 
 thread main() =
   if setupFrame:
-    setup()
+    if not scene.root.isValid():
+      setup()
+      discard requestSetupPass()
+    else:
+      setupSquadron()
   else:
     controls()
     animate()

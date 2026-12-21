@@ -26,12 +26,14 @@ const Next = staticText(">")
 const KeyHelp = staticText("Arrow keys    Navigate         Enter    Select")
 const PadHelp = staticText("D-pad    Navigate         A    Select")
 const ResumeHelp = staticText("Resume your flight.")
-const StartHelp = staticText("Survive the patrol. Each kill repairs one hull segment.")
+const StartHelp = staticText("Clear three ships to draw out the Bastion.")
 const LevelHelp = staticText("Change enemy fire rate, speed and accuracy.")
 const NextHelp = staticText("New games use the selected difficulty.")
-const RangeHelp = staticText("Track moving cruisers without taking fire.")
+const RangeHelp = staticText("Face all three ship types without taking fire.")
 const TutorialHelp = staticText("Learn to thrust, drift, fire and reload.")
 const QuitHelp = staticText("Exit Slipstream.")
+const BossTitle = staticText("B A S T I O N")
+const Overdrive = staticText("BASTION    /    OVERDRIVE")
 const HullLabel = staticText("H U L L")
 const PracticeLabel = staticText("P R A C T I C E    R A N G E")
 const ThrustHelp = staticText("01    Accelerate with the left stick or Up arrow.")
@@ -112,7 +114,18 @@ proc drawCockpit(pad: bool, frozen: bool) =
   if view.x <= 0 or view.x > 32000 or view.y <= 0 or view.y > 32000: return
   if pad: hudLabel(BodyFace,PadMenu,view.x-112,18,97,193,207)
   else: hudLabel(BodyFace,KeyMenu,view.x-112,18,97,193,207)
-  if frozen: hudLabel(BodyFace,PausedTitle,view.x/2-76,21,120,225,255)
+  let hp = bossHealth()
+  if frozen:
+    var pauseY = 21
+    if hp > 0 and view.x >= 820: pauseY = 64
+    hudLabel(BodyFace,PausedTitle,view.x/2-76,pauseY,120,225,255)
+  if hp > 0:
+    var y = 12
+    if view.x < 820: y = view.y-30
+    if hp <= BossArmour/2 and mission == Combat:
+      hudLabel(BodyFace,Overdrive,view.x/2-90,y,255,120,77)
+    else:
+      hudLabel(BodyFace,BossTitle,view.x/2-42,y,255,199,108)
   if mission == Combat:
     if health <= 3: hudLabel(BodyFace,HullLabel,20,47,255,67,33)
     else: hudLabel(BodyFace,HullLabel,20,47,98,238,255)

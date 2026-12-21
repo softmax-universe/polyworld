@@ -20,22 +20,34 @@ The menu fits the window automatically. **Ctrl + minus** shrinks the UI,
 Use **Command** on macOS. These shortcuts also work during flight. The
 wheel and D-pad zoom the flight camera separately.
 
-- **New Game** starts combat in an asteroid belt. Three cruisers fly in and
-  lock onto a point marked by a dashed red line. Change course to dodge or
-  take cover behind a rock. The first asteroid straight ahead takes two hits.
-  Ramming it costs one hull segment. Tiny rocks and fragments are harmless.
-  Five hits destroy a cruiser and repair one of your nine hull segments.
-  A fresh cruiser replaces it. The counter in the upper left tracks kills.
-  Lose your last segment and you can retry from the flight deck.
+- **New Game** starts combat in an asteroid belt. Two fighters and a cruiser
+  fly in. Dashed red lines show where they plan to fire. Change course to
+  dodge or take cover behind a rock. The first asteroid straight ahead takes
+  two hits. Ramming it costs one hull segment. Tiny rocks and fragments are
+  harmless. Lose your last segment and you can retry from the flight deck.
 - **Difficulty** changes the next game. Use left and right to select
   Easy, Standard or Hard. Higher levels fire more often, send faster
   rounds and aim farther ahead of your drift.
-- **Practice Range** keeps the moving cruisers and disables their guns.
+- **Practice Range** lets you fight all three ship types with their guns disabled.
   Both training modes have clear skies and no asteroids.
 - **Flight Tutorial** starts in empty space. Accelerate, release thrust
   to coast, then take one shot. Press **E**, **X** or click the controller
   touchpad to reload. Finish the three amber targets. Each takes one hit. The
   targets never fire. Fly too far past one and it reappears ahead.
+
+## Enemy ships
+
+| Ship | Hits to destroy | How it fights |
+| --- | ---: | --- |
+| Fighter | 2 | Look for the small amber ring. Fighters bank into fast passes, then pull away. Lead them as they turn. |
+| Cruiser | 5 | Follows a wider orbit and fires a single aimed round. |
+| Bastion | 16 | Keeps its bow toward you and fires three rounds in a spread. Watch the three dashed lines and move out of their path. |
+
+Each fighter or cruiser kill repairs one hull segment. After three kills
+the Bastion takes the next vacant patrol slot. Its armour meter turns red
+at eight hits remaining, when overdrive speeds up its volleys. Destroy it
+to recover up to three hull segments. The patrol then sends another
+Bastion after three more kills. Only one can be active at a time.
 
 ## Controller
 
@@ -105,17 +117,17 @@ diagonal pair to stop the spin. The camera follows the scout with a small
 offset in the direction of travel. [Stick input](game/sticks.nifty) uses
 radial dead zones and corrects the heading for the camera tilt.
 
-The cruisers steer towards separate moving waypoints. Each live tracer
+Enemy ships steer towards separate moving waypoints. Each live tracer
 tests the rotated hull outline every 40 cm. The first contact stops the
 round. Destruction uses Polyworld's **CombatSparks**, **FireBurst**,
 **HeatEmbers** and **DebrisBurst** effects. The reactor goes first,
 followed by the bow and stern. The replacement enters 1.45 seconds later.
 Enemy cannons lock their aim 850 ms before firing. Shots travel in world
-space and can still hit after their cruiser breaks apart.
+space and can still hit after the firing ship breaks apart.
 
 The [belt](game/belt.nifty) places twelve rocks from a repeatable seed.
 It recycles distant rocks ahead of your drift and replaces broken ones
-after nine seconds. Cruisers steer around obstacles as they approach.
+after nine seconds. Each ship steers around obstacles with room for its hull.
 Both sides' rounds chip away at cover. Rocks take one to three hits and
 split into six spinning fragments. Fragments fade out after a few seconds.
 The scout bounces off rocks with a radius of at least 1.25 metres and
@@ -133,7 +145,8 @@ position derivatives and uses face UVs for panel seams and edge highlights.
 The sun stays fixed in world space. The shader traces towards it in
 ship coordinates through [relief.png](game/relief.png), which stores the
 highest surface at each XZ location. The red channel holds the scout and
-the green channel holds the cruiser. Nearby heights also darken joints
+the green channel holds the cruiser. [Reinforcements](game/reinforcements.png)
+uses the same channels for the fighter and Bastion. Nearby heights darken joints
 and recesses. This approximation suits the overhead camera. It treats
 overhangs as solid underneath. The rotating gun casts a separate
 projected shadow. Muted graphite and pearl finishes pick up colour from
@@ -175,7 +188,7 @@ hull shaders share the same tracer, flash and spark calculations.
 
 Change the light direction or paint in `materials.nifty` while paused to
 compare finishes at the same angle. After changing hull geometry, rebuild
-the height texture from the two meshes and restart with **F5**. The bake
+both height textures from the four meshes and restart with **F5**. The bake
 uses the same Nifty model code as the player.
 
 ```sh

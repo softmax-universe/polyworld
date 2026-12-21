@@ -120,6 +120,8 @@ proc main() =
   draw("deck-combat", ivec2(1536,864), 1, FrameInput(pressed: {KeyEnter}))
   checkShafts()
   draw("deck-far", ivec2(1536,864), 1, FrameInput(mouseScrollMilli: -8000))
+  draw("deck-squad", ivec2(1536,864), 1, FrameInput(pressed: {Key5}))
+  draw("deck-squad-portrait", ivec2(720,1080), 1)
   draw("deck-resume", ivec2(1536,864), 1, FrameInput(pressed: {KeyEscape}))
 
 main()

@@ -57,23 +57,31 @@ shader unlit:
 import polyworld_scene
 import polyworld_materials
 import shipyard
+var scene: Scene
 thread main() =
   if setupFrame:
-    let scene = newScene()
     let mat = newUnlitMaterial()
-    scene.root.add(newMesh(hull(false), mat))
-    scene.root.add(newMesh(hull(true), mat))
+    if not scene.root.isValid():
+      scene = newScene()
+      scene.root.add(newMesh(hull(false), mat))
+      scene.root.add(newMesh(hull(true), mat))
+      discard requestSetupPass()
+    else:
+      scene.root.add(newMesh(reinforcement(false), mat))
+      scene.root.add(newMesh(reinforcement(true), mat))
 """)
   let vm = initNiftyVm(dir)
   defer: vm.close()
   let
     img = newImage(Width, Height)
     models = vm.bundle.shaders.materials.geometries
-  img.fill(rgba(0, 0, 0, 255))
-  doAssert models.len == 2
-  for i, model in models:
-    img.rasterize(model, i == 1)
-    echo model.indices.len div 3, " triangles"
-  img.writeFile(Game / "relief.png")
+  doAssert models.len == 4
+  for i, name in ["relief.png", "reinforcements.png"]:
+    img.fill(rgba(0, 0, 0, 255))
+    for channel in 0..1:
+      let model = models[i*2+channel]
+      img.rasterize(model, channel == 1)
+      echo model.indices.len div 3, " triangles"
+    img.writeFile(Game / name)
 
 main()

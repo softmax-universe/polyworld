@@ -139,8 +139,9 @@ shader alloy:
   proc fragment(st: Vec2, p: Vec3, coat: float32, eye: Vec3, key: Vec3, world: Vec3,
                 viewMatrix: Uniform[Mat4],
                 shot0: Uniform[Vec4], shot1: Uniform[Vec4], shot2: Uniform[Vec4],
+                lance0: Uniform[Vec4], lance1: Uniform[Vec4],
                 sunset: Uniform[bool], throttle: Uniform[float32], relief: Uniform[Sampler2D], heavy: Uniform[bool],
-                moving: Uniform[bool], turn: Uniform[float32], lateral: Uniform[float32], turret: Uniform[Vec2],
+                design: Uniform[int], moving: Uniform[bool], turn: Uniform[float32], lateral: Uniform[float32], turret: Uniform[Vec2],
                 a0: Uniform[Vec4], a1: Uniform[Vec4], a2: Uniform[Vec4],
                 a3: Uniform[Vec4], a4: Uniform[Vec4], a5: Uniform[Vec4],
                 b0: Uniform[Vec4], b1: Uniform[Vec4], b2: Uniform[Vec4],
@@ -151,7 +152,7 @@ shader alloy:
     let v = normalize(eye)
     let l = normalize(key)
     let ndl = max(dot(n,l),0.0)
-    let channel = (if heavy: vec2(0.0,1.0) else: vec2(1.0,0.0))
+    let channel = (if heavy and design != 1: vec2(0.0,1.0) else: vec2(1.0,0.0))
     let texel = vec2(1.0/5.12,1.0/10.24)
     # March towards a fixed world sun in the rotating hull's coordinates.
     # Near samples catch contact shadows. Distant occluders get a wider penumbra.
@@ -199,6 +200,8 @@ shader alloy:
       paint = (if heavy: vec3(0.61,0.595,0.56) else: vec3(0.324,0.386,0.407))
     if kind == 3:
       paint = (if heavy: vec3(0.794,0.786,0.75) else: vec3(0.633,0.675,0.69))
+    if design == 1 and kind == 2: paint = vec3(0.68,0.29,0.099)
+    if design == 2 and kind == 2: paint = vec3(0.255,0.286,0.327)
     if kind == 4: paint = vec3(0.61,0.47,0.316)
     if kind == 5:
       paint = vec3(0.025,0.085,0.145)
@@ -206,6 +209,8 @@ shader alloy:
       emission = vec3(0.022,0.35,0.49)*smoothstep(0.36,0.91,mirror.y)
     if kind == 6: emission = vec3(0.29,0.72,0.91)
     if kind == 7: emission = vec3(0.99,0.485,0.156)
+    if design == 1 and kind == 5: emission = emission+vec3(0.75,0.116,0.02)
+    if design == 2 and kind == 7: emission = vec3(1.86,0.245,0.064)
     if kind == 8: emission = vec3(1.27,2.1,3.2)*throttle
     if kind == 9:
       let gill = fract(p.z*10.0)
@@ -238,7 +243,7 @@ shader alloy:
       metal = vec3(1.32,0.84,0.73)
     let diffuse = paint*(ambient + daylight*ndl*sun)
     let highlight = environment + metal*sun*(sparkle*spec+bevel*ndl*0.22)
-    let lamp = vec3(0.0,0.0,3.40)-p
+    let lamp = vec3(0.0,0.0,(if design == 1: 2.37 else: 3.40))-p
     let r = length(lamp-v*dot(lamp,v))
     let burn = jetGlow(r*0.78)*smoothstep(-1.4,0.05,dot(lamp,v))*throttle
     let bounce = vec3(0.0,0.31,0.58)*max(dot(n,normalize(lamp)),0.0)*throttle/(0.52+dot(lamp,lamp))
@@ -246,6 +251,9 @@ shader alloy:
     if heavy and throttle > 0.0:
       if kind == 8: emission = vec3(2.7,0.54,0.13)
       light = (diffuse+highlight+bounce.zyx)*ao + burn.zyx + emission
+    if design == 2:
+      let core = length(p.xz+vec2(0.0,0.34))
+      light = light+vec3(1.0,0.153,0.021)*exp(-core*2.32)
     if not moving:
       let fore = p.z < 0.0
       var offset = (if fore: 1.04 else: 1.68)
@@ -257,6 +265,7 @@ shader alloy:
     let ray = world-camera
     light = light+salvo(camera,normalize(ray),length(ray),a0,a1,a2,a3,a4,a5,b0,b1,b2,b3,b4,b5)
     light = light+redLight(world,shot0)+redLight(world,shot1)+redLight(world,shot2)
+    light = light+redLight(world,lance0)+redLight(world,lance1)
     light = marker(light,camera,normalize(ray),cursor,feed)
     if clay:
       light = vec3(0.82,0.855,0.91) * ao * (0.42+0.21*n.y+0.41*sun*ndl+0.11*rim)
@@ -384,16 +393,19 @@ shader space:
     return shadowSpan(vec3(q.x,-0.31,q.y),stepDir,light,rock.z*0.98)
 
   # In the ship's rotated, scaled frame a hull ellipsoid becomes a sphere.
-  func hullSpace(p: Vec3, axis: Vec2): Vec3 =
-    return vec3(dot(p.xz,vec2(axis.y,-axis.x)),p.y,dot(p.xz,axis))*vec3(0.64,1.22,0.32)
+  func hullSpace(p: Vec3, axis: Vec2, inverseSize: Vec3): Vec3 =
+    return vec3(dot(p.xz,vec2(axis.y,-axis.x)),p.y,dot(p.xz,axis))*inverseSize
 
-  func castHull(q: Vec2, axis: Vec2, stepDir: Vec3, light: Vec3, alive: bool): Vec2 =
+  func castHull(q: Vec2, axis: Vec2, stepDir: Vec3, light: Vec3, alive: bool, role: float32): Vec2 =
     if not alive: return vec2(-100.0,0.0)
-    let p = hullSpace(vec3(q.x,-0.18,q.y),axis)
-    return shadowSpan(p,hullSpace(stepDir,axis),normalize(hullSpace(light,axis)),1.0)
+    var scale = vec3(0.64,1.22,0.32)
+    if role == 1.0: scale = vec3(0.83,2.3,0.64)
+    if role == 2.0: scale = vec3(0.255,0.664,0.163)
+    let p = hullSpace(vec3(q.x,-0.18,q.y),axis,scale)
+    return shadowSpan(p,hullSpace(stepDir,axis,scale),normalize(hullSpace(light,axis,scale)),1.0)
 
-  func castCruiser(hit: Vec2, stepDir: Vec3, light: Vec3, foe: Vec4): Vec2 =
-    return castHull(hit-foe.xy,vec2(sin(foe.z),cos(foe.z)),stepDir,light,foe.w > 0.0)
+  func castEnemy(hit: Vec2, stepDir: Vec3, light: Vec3, foe: Vec4, role: float32): Vec2 =
+    return castHull(hit-foe.xy,vec2(sin(foe.z),cos(foe.z)),stepDir,light,foe.w > 0.0,role)
 
   func mids(a: Vec2, b: Vec2, c: Vec2, d: Vec2): Vec4 =
     return vec4(a.x,b.x,c.x,d.x)
@@ -581,32 +593,45 @@ shader space:
     let orange = vec3(1.45,0.38,0.047)
     return orange*(fade*core*fire*fire*1.68+glare)+vec3(1.0,0.83,0.54)*(core*2.85*flash+1.17*shock)
 
-  # Five armour segments stay aligned with the screen as each ship turns.
-  # Only the exhaust follows the bearing. Negative health encodes blast age.
-  func contactLight(q: Vec2, foe: Vec4, time: float32, aa: float32): Vec3 =
-    if foe.w <= 0.0: return detonation(q,-foe.w)
-    let r = length(q)
-    if r > 10.0: return vec3(0.0)
-    let engine = vec2(sin(foe.z),cos(foe.z))
-    let lamp = q-engine*3.02
-    let axial = dot(lamp,engine)
-    let width = abs(dot(lamp,vec2(engine.y,-engine.x)))
-    let flicker = 0.87+0.13*sin(35.0*time+foe.z)
+  # Each ship has an exhaust anchored to its own mesh and one arc cell
+  # per remaining hit. Negative health encodes time since destruction.
+  func plume(lamp: Vec2, axis: Vec2, flicker: float32): Vec3 =
+    let axial = dot(lamp,axis)
+    let width = abs(dot(lamp,vec2(axis.y,-axis.x)))
     let trail = exp(-abs(axial)*0.91-width*8.5)*smoothstep(-0.12,0.1,axial)
-    var light = vec3(1.0,0.26,0.089)*(trail*1.8+0.79*exp(-2.25*length(lamp)))*flicker
-    let d = abs(r-4.02)
+    return vec3(1.0,0.26,0.089)*(trail*1.8+0.79*exp(-2.25*length(lamp)))*flicker
+
+  func contactLight(q: Vec2, foe: Vec4, role: float32, time: float32, aa: float32): Vec3 =
+    let boss = role > 1.5
+    let fighter = role > 0.5 and not boss
+    let radius = (if boss: 7.84 else: (if fighter: 2.36 else: 4.02))
+    if foe.w <= 0.0: return detonation(q*(4.02/radius),-foe.w)
+    let r = length(q)
+    if r > radius+6.0: return vec3(0.0)
+    let axis = vec2(sin(foe.z),cos(foe.z))
+    let flicker = 0.87+0.13*sin(35.0*time+foe.z)
+    let tail = (if boss: 6.04 else: (if fighter: 1.56 else: 3.02))
+    let lamp = q-axis*tail
+    var light = plume(lamp,axis,flicker)
+    if boss:
+      let spread = vec2(axis.y,-axis.x)*2.72
+      light = light+plume(lamp-spread,axis,flicker)+plume(lamp+spread,axis,flicker)
+    let d = abs(r-radius)
     let a = atan2(q.x,-q.y)
     let cuts = abs(fract(a*4.46+0.5)-0.5)
     let red = vec3(1.0,0.135,0.056)
+    let gold = vec3(1.0,0.52,0.083)
+    let tint = (if boss: vec3(1.0,0.081,0.042) else: (if fighter: gold else: red))
     let rim = 1.0-smoothstep(0.023,0.023+aa,d)
     let brackets = smoothstep(0.06,0.11,cuts)*smoothstep(0.87,0.9,abs(a))
-    light = light+red*brackets*(0.49*rim+0.086*exp(-4.2*d))
+    light = light+tint*brackets*(0.49*rim+0.086*exp(-4.2*d))
     if abs(a) < 0.76:
-      let cell = (a+0.76)*5.0/1.52
+      let count = (if boss: 16.0 else: (if fighter: 2.0 else: 5.0))
+      let cell = (a+0.76)*count/1.52
       let cut = smoothstep(0.04,0.09,abs(fract(cell+0.5)-0.5))
       let power = (if cell < foe.w: 1.0 else: 0.11)
       let bar = 1.0-smoothstep(0.082,0.082+aa,d)
-      light = light+vec3(1.15,0.2,0.082)*power*cut*(bar+0.41*exp(-d*3.8))
+      light = light+tint*power*cut*(bar+0.41*exp(-d*3.8))
     return light
 
   # The small cyan chevron shows the direction of travel independently of
@@ -745,6 +770,21 @@ shader space:
     let core = 1.0-smoothstep(0.046,0.136,r)
     return tail*(red*(1.61*exp(-r*3.2)+0.5*exp(-r*1.55))+vec3(1.0,0.79,0.42)*core)
 
+  # The Bastion meter stays visible even when it is outside the view.
+  func commandPanel(base: Vec3, p: Vec2, hp: float32): Vec3 =
+    let active = (if hp <= 8.0: vec3(1.0,0.215,0.089) else: vec3(1.0,0.60,0.19))
+    var field = vec3(0.061,0.018,0.026)+base*0.18
+    let edge = 170.0-abs(p.x)-p.y*0.55
+    if edge < 3.0: field = active*0.82
+    let cell = (p.x+128.0+(p.y-40.0)*0.28)/16.0
+    if cell >= 0.0 and cell < 16.0 and abs(p.y-40.0) < 3.5:
+      if fract(cell) < 0.84:
+        field = active*(if cell < hp: 1.0 else: 0.18)
+    if abs(p.y-21.0) < 5.0:
+      let tick = abs(p.x)+p.y*0.47
+      if tick > 127.0 and tick < 141.0 and mod(tick-127.0,7.0) < 4.0: field = active
+    return field
+
   func cockpit(base: Vec3, p: Vec2, canvas: Vec2, mission: int,
                hp: int, lesson: int, flash: float32): Vec3 =
     let cyan = vec3(0.38,0.93,1.0)
@@ -770,8 +810,9 @@ shader space:
   proc fragment(ray: Vec3, eye: Vec3, screen: Vec2, time: Uniform[float32], projectionMatrix: Uniform[Mat4],
                 deck: Uniform[Vec4], page: Uniform[int], choice: Uniform[int],
                 densityMap: Uniform[Sampler2D], mission: Uniform[int], lesson: Uniform[int],
-                health: Uniform[int], impact: Uniform[float32], wreck: Uniform[float32],
+                health: Uniform[int], damage: Uniform[Vec2], squad: Uniform[Vec4],
                 shot0: Uniform[Vec4], shot1: Uniform[Vec4], shot2: Uniform[Vec4],
+                lance0: Uniform[Vec4], lance1: Uniform[Vec4],
                 mode: Uniform[int], clay: Uniform[bool], turn: Uniform[float32], heading: Uniform[Vec2],
                 centers: Uniform[Vec4], drift: Uniform[Vec2],
                 r0: Uniform[Vec4], r1: Uniform[Vec4], r2: Uniform[Vec4],
@@ -780,7 +821,7 @@ shader space:
                 r9: Uniform[Vec4], r10: Uniform[Vec4], r11: Uniform[Vec4],
                 foe0: Uniform[Vec4], foe1: Uniform[Vec4], foe2: Uniform[Vec4], kills: Uniform[int],
                 reverse: Uniform[float32], lateral: Uniform[float32],
-                mount: Uniform[Vec4], bank: Uniform[float32], heavyYaw: Uniform[float32],
+                mount: Uniform[Vec4], attitude: Uniform[Vec2],
                 a0: Uniform[Vec4], a1: Uniform[Vec4], a2: Uniform[Vec4],
                 a3: Uniform[Vec4], a4: Uniform[Vec4], a5: Uniform[Vec4],
                 b0: Uniform[Vec4], b1: Uniform[Vec4], b2: Uniform[Vec4],
@@ -789,6 +830,10 @@ shader space:
                 p0: Uniform[Vec3], p1: Uniform[Vec3], p2: Uniform[Vec3], p3: Uniform[Vec3],
                 p4: Uniform[Vec3], p5: Uniform[Vec3], p6: Uniform[Vec3], p7: Uniform[Vec3],
                 p8: Uniform[Vec3], color: var Vec4) =
+    let bank = attitude.x
+    let heavyYaw = attitude.y
+    let impact = damage.x
+    let wreck = damage.y
     # Place the backdrop between the ships and the player's 160 m sky dome.
     let clip = projectionMatrix*vec4(0.0,0.0,-135.0/length(ray),1.0)
     gl_FragDepth = clip.z/clip.w*0.5+0.5
@@ -799,7 +844,9 @@ shader space:
     # The gauge and tally are part of this pass. Reserve their small
     # screen area at near depth so crossing asteroids cannot cover them.
     let gauge = mode == 5 and mission == 0 and not clay and pixel.y < 70.0 and pixel.x+0.34*pixel.y < 244.0
-    if gauge: gl_FragDepth = 0.0
+    let panel = vec2(pixel.x-canvas.x*0.5,(if canvas.x < 820.0: canvas.y-pixel.y else: pixel.y))
+    let command = mode == 5 and not clay and squad.w > 0.0 and panel.y < 55.0 and abs(panel.x)+0.55*panel.y < 170.0
+    if gauge or command: gl_FragDepth = 0.0
     var field = vec3(0.0)
     if mode == 5 and mission == 0 and not clay:
       # Sample a finite solar disc. Nearby shadows stay crisp while
@@ -820,10 +867,10 @@ shader space:
       let s9 = castRock(hit,down,light,r9)
       let s10 = castRock(hit,down,light,r10)
       let s11 = castRock(hit,down,light,r11)
-      let scout = castHull(hit-centers.xy,heading,down,light,health > 0)
-      let h0 = castCruiser(hit,down,light,foe0)
-      let h1 = castCruiser(hit,down,light,foe1)
-      let h2 = castCruiser(hit,down,light,foe2)
+      let scout = castHull(hit-centers.xy,heading,down,light,health > 0,0.0)
+      let h0 = castEnemy(hit,down,light,foe0,squad.x)
+      let h1 = castEnemy(hit,down,light,foe1,squad.y)
+      let h2 = castEnemy(hit,down,light,foe2,squad.z)
       var flash = flashPower(hit-foe0.xy,foe0.w)+flashPower(hit-foe1.xy,foe1.w)+flashPower(hit-foe2.xy,foe2.w)
       if health <= 0: flash = flash+flashPower(hit-centers.xy,-wreck)
       field = scatter(densityMap,origin,down,uv,pixel,time,flash,
@@ -892,11 +939,12 @@ shader space:
         field = field+targetLight(point-foe1.xy,foe1,time)
         field = field+targetLight(point-foe2.xy,foe2,time)
       else:
-        field = field+contactLight(hit-foe0.xy,foe0,time,aa)
-        field = field+contactLight(hit-foe1.xy,foe1,time,aa)
-        field = field+contactLight(hit-foe2.xy,foe2,time,aa)
+        field = field+contactLight(hit-foe0.xy,foe0,squad.x,time,aa)
+        field = field+contactLight(hit-foe1.xy,foe1,squad.y,time,aa)
+        field = field+contactLight(hit-foe2.xy,foe2,squad.z,time,aa)
       if mission == 0:
         field = field+incoming(point,shot0,time)+incoming(point,shot1,time)+incoming(point,shot2,time)
+        field = field+incoming(point,lance0,time)+incoming(point,lance1,time)
       if gauge: field = field*0.24+vec3(0.012,0.027,0.047)
       field = field+score((pixel-vec2(28.0,27.0))/14.0,kills)
     field = field+salvo(eye,normalize(ray),135.0,a0,a1,a2,a3,a4,a5,b0,b1,b2,b3,b4,b5)
@@ -904,6 +952,7 @@ shader space:
       field = field+sights(eye,normalize(ray),mount,feed)
       field = marker(field,eye,normalize(ray),cursor,feed)
     if mode == 5: field = cockpit(field,pixel,canvas,mission,health,lesson,impact)
+    if command: field = commandPanel(field,panel,squad.w)
     if clay: field = vec3(0.075,0.094,0.144)+0.043*exp(-dot(uv,uv))
     let grain = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(0.06711,0.005837))))-0.5
     color = vec4(field+0.009*grain,1.0)

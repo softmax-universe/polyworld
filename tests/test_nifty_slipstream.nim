@@ -115,9 +115,12 @@ proc checkFlight(vm: NiftyVm) =
   doAssert vm.scene.commands.len == 9
   let start = vm.scene.camera
   let contact = vm.uniform(Sky,"foe0")
-  for i in 0..2:
-    doAssert vm.uniform(Sky,"foe" & $i).numbers[3] == 5
-    doAssert vm.scene.commands[Capital+i].geometryId == vm.scene.commands[Capital].geometryId
+  doAssert vm.uniform(Sky,"squad").numbers == [0'f32,1,2,16]
+  for i, hp in [5,2,16]:
+    doAssert vm.uniform(Sky,"foe" & $i).numbers[3] == hp.float32
+    doAssert vm.uniform(Capital+i,"design").integer == i
+    for j in 0..<i:
+      doAssert vm.scene.commands[Capital+i].geometryId != vm.scene.commands[Capital+j].geometryId
   vm.step(FrameInput(dtMilli: 100,mouseScrollMilli: -12000))
   doAssert vm.scene.camera.eyeY > start.eyeY*1.3
   doAssert vm.uniform(Sky,"foe0") != contact
@@ -208,7 +211,9 @@ proc checkDeck(vm: NiftyVm) =
     if stat("health") == 0 and stat("page") == 0:
       # The sky, patrol and belt remain once the scout is gone.
       doAssert vm.scene.commands.len > 4
-      doAssert vm.scene.commands[1].geometryId == vm.scene.commands[3].geometryId
+      doAssert vm.uniform(1,"design").integer == 0
+      doAssert vm.uniform(2,"design").integer == 1
+      doAssert vm.scene.commands[2].geometryId == vm.scene.commands[3].geometryId
       destroyed = true
     if stat("page") == 3: break
   doAssert warning and fired and damaged and destroyed
@@ -312,7 +317,7 @@ proc checkBelt(vm: NiftyVm) =
   doAssert data("r0")[2] == 0 and stat("kills") == 0
   doAssert vm.scene.commands.len == 9 + 11 + 6
   # Fly through the expanding fragments without taking a hit. Verify
-  # the cruisers keep clearance while following the moving scout.
+  # cruiser and fighters keep clearance while following the moving scout.
   var near = false
   for t in 1..22:
     vm.step(FrameInput(dtMilli: 100, down: {KeyUp}))
@@ -321,7 +326,7 @@ proc checkBelt(vm: NiftyVm) =
       for j in 1..11:
         let r = data("r" & $j)
         let gap = length(vec2(foe[0]-r[0],foe[1]-r[1])) - r[2]
-        doAssert gap > 2.75, $gap
+        doAssert gap > (if i == 0: 2.75 else: 1.67), $gap
         if gap < 5: near = true
   doAssert near and data("centers")[1] < first[1] and stat("health") == 9
   for t in 1..80: vm.step(FrameInput(dtMilli: 100))
@@ -352,6 +357,101 @@ proc checkBelt(vm: NiftyVm) =
     let p = data("centers")
     if length(vec2(small[0]-p[0],small[1]-p[1])) < small[2]: passed = true
   doAssert passed and data("r11") == small and stat("health") == 9
+
+proc checkBoss(vm: NiftyVm) =
+  # Replay a Standard fight using only the controller. Leave the Bastion
+  # alive at half armour long enough to see a second three-way volley.
+  template stat(name: string): untyped = vm.uniform(Sky,name).integer
+  template data(name: string): untyped = vm.uniform(Sky,name).numbers
+  template foe(i: int): untyped = data("foe" & $i)
+  for key in [KeyEscape, KeyDown, KeyEnter]:
+    vm.step(FrameInput(pressed: {key}))
+  doAssert stat("mission") == 0 and data("squad") == [0'f32,1,1,0]
+  var
+    previous: array[3,Vec2]
+    target = 1
+    flagship = -1
+    firstVolley, secondVolley, warnings, hits, sinceDeath: int
+    warned, destroyed, repaired, overdrive: bool
+  let up = when defined(windows) or defined(macosx): 1'f else: -1'f
+  for frame in 1..820:
+    let
+      classes = data("squad")
+      hullBefore = stat("health")
+      armour = classes[3].int
+    doAssert hullBefore > 0
+    if armour > 0 and flagship < 0:
+      doAssert stat("kills") >= 3 and armour == 16
+      for i in 0..2:
+        if classes[i] == 2: flagship = i
+      doAssert flagship >= 0
+    if armour in 1..8: overdrive = true
+    let
+      left = data("lance0")
+      right = data("lance1")
+      width = length(vec2(left[2],left[3]))
+    if width > 2 and not warned:
+      doAssert flagship >= 0 and length(vec2(right[2],right[3])) > 2
+      let central = data("shot" & $flagship)
+      doAssert length(vec2(central[2],central[3])) > 2
+      doAssert abs(left[0]-right[0])+abs(left[1]-right[1]) > 4
+      warned = true
+      inc warnings
+    if width in 0.99'f32 .. 1.01'f32 and warned:
+      doAssert length(vec2(right[2],right[3])) in 0.99'f32 .. 1.01'f32
+      if firstVolley == 0: firstVolley = frame
+      elif secondVolley == 0:
+        doAssert overdrive
+        secondVolley = frame
+      warned = false
+
+    # Lead the nearest target, favouring the current one until it breaks.
+    var best = 1e5'f32
+    var selected = target
+    for i in 0..2:
+      let e = foe(i)
+      if e[3] <= 0: continue
+      var rank = length(vec2(e[0],e[1]))
+      if i == target: rank -= 10
+      if classes[i] == 2: rank -= 100
+      if rank < best:
+        best = rank
+        selected = i
+    target = selected
+    var pad = Gamepad(id: 0)
+    for i in 0..2:
+      let
+        e = foe(i)
+        position = vec2(e[0],e[1])
+        travel = position-previous[i]
+      previous[i] = position
+      if i != target or e[3] <= 0: continue
+      var aim = position
+      if length(travel) < 0.86:
+        aim += travel*max(0'f32,(length(position)-2)*0.755'f32)
+      let direction = normalize(vec2(aim.x,-aim.y*0.91))
+      pad.axes[GamepadRStickX.ord] = direction.x
+      pad.axes[GamepadRStickY.ord] = up*direction.y
+      if frame > 36 and length(position) < 26.5 and not destroyed and
+          (not overdrive or secondVolley > 0):
+        pad.pressures[GamepadR2.ord] = 1
+    let dt = if frame mod 3 == 0: 34 else: 33
+    vm.step(FrameInput(dtMilli: dt,gamepads: @[pad]))
+    if armour > 0:
+      let remaining = int(data("squad")[3])
+      doAssert remaining in 0..armour
+      hits += armour-remaining
+      if remaining == 0:
+        destroyed = true
+        repaired = stat("health") == min(9,hullBefore+3)
+    if destroyed:
+      sinceDeath += dt
+      if sinceDeath > 1550: break
+  doAssert firstVolley > 0 and warnings >= 2
+  doAssert secondVolley-firstVolley in 102..106 # 3.47 s on Standard
+  doAssert destroyed and repaired and hits == 16
+  doAssert data("squad") == [0'f32,1,1,0]
+  doAssert foe(flagship)[3] > 0
 
 proc checkSticks(vm: NiftyVm) =
   # Exercise the real Paddy bridge on both the first and a nonzero slot.
@@ -550,7 +650,8 @@ proc checkPatrol(vm: NiftyVm) =
     health = hp
     if reactors == 2: break
   doAssert returned and reactors == 2 and impacts == 10
-  for i in 1..2: doAssert vm.uniform(Sky,"foe" & $i).numbers[3] == 5
+  doAssert vm.uniform(Sky,"foe1").numbers[3] == 2
+  doAssert vm.uniform(Sky,"foe2").numbers[3] == 16
   vm.step(FrameInput(pressed: {Key5}))
   doAssert vm.uniform(Sky,"kills").integer == 0
   doAssert vm.effects.requests.len == 1 and vm.effects.requests[0].op == ClearOp
@@ -561,6 +662,7 @@ proc exercise(interpreted: bool) =
   vm.graphics.viewport = ivec2(1280, 720)
   vm.checkDeck()
   vm.checkBelt()
+  vm.checkBoss()
   vm.checkFlight()
   vm.checkSticks()
   vm.checkPatrol()
@@ -571,7 +673,7 @@ proc exercise(interpreted: bool) =
     flight = vm.scene.camera
     scout = vm.scene.commands[1].geometryId
     pose = vm.scene.commands[1].matrixWorld
-  doAssert lib.textures.len == 2 and lib.geometries.len == 7
+  doAssert lib.textures.len == 3 and lib.geometries.len == 9
   doAssert vm.scene.commands.len == 6 and flight.configured
   doAssert vm.scene.commands[Port].geometryId == vm.scene.commands[Starboard].geometryId
   doAssert vm.uniform(1, "throttle").numbers[0] == 1
@@ -628,8 +730,8 @@ proc exercise(interpreted: bool) =
   vm.step(FrameInput(dtMilli: 100))
   doAssert vm.uniform(0, "drift") != before
   vm.checkGunnery()
-  doAssert vm.bundle.shaders.materials == lib and lib.geometries.len == 7
+  doAssert vm.bundle.shaders.materials == lib and lib.geometries.len == 9
 
 exercise(false)
 exercise(true)
-echo "Slipstream menu, combat, belt, tutorial, twin sticks, flight, gunnery, respawn and demo views passed"
+echo "Slipstream menu, combat, fighters, boss, belt, tutorial, twin sticks, flight, gunnery, respawn and demo views passed"

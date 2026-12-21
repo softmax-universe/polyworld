@@ -9,8 +9,23 @@ import windy
 # Positions are millimetres and velocities are millimetres per second.
 # In 10 ms a tracer travels 40 cm, even on a slow rendering frame.
 const Raiders = 3
-const Armour = 5
-const Size = 900
+const LineShip = 0
+const Fighter = 1
+const Boss = 2
+const BossArmour = 16
+const BossThreshold = 3
+type Role = 0 .. Boss
+
+func hullSize(role: Role): 600 .. 1900 =
+  if role == Fighter: return 660
+  if role == Boss: return 1800
+  return 900
+
+func armour(role: Role): 1 .. BossArmour =
+  if role == Fighter: return 2
+  if role == Boss: return BossArmour
+  return 5
+
 const ReturnDelay = 1450
 const Combat = 0
 const Practice = 1
@@ -41,22 +56,30 @@ object Raider =
   x: Scalar
   z: Scalar
   yaw: Bearing
-  hp: 0 .. Armour
+  role: Role
+  hp: 0 .. BossArmour
   timer: 0 .. ReturnDelay
 
-# One independent round per attacker. Even on Hard the firing interval
-# exceeds the flight time plus the next warning.
-object Battery =
-  delay: 0 .. 6500
-  targetX: Scalar
-  targetZ: Scalar
+object Bolt =
   x: Scalar
   z: Scalar
   dx: Scalar
   dz: Scalar
   life: 0 .. BoltLife
 
+object Battery =
+  delay: 0 .. 6500
+  targetX: Scalar
+  targetZ: Scalar
+  shot: Bolt
+
+var leftLance: Bolt
+var rightLance: Bolt
 var batteries: array[Raiders,Battery]
+# Reserve the next reinforcement after three kills. Escorted by the
+# remaining patrol, a single Bastion keeps its slot until destroyed.
+var bossSlot: 0 .. Raiders
+var progress: 0 .. BossThreshold
 var mission: Mission
 var difficulty: Difficulty
 var health: 0 .. Integrity
@@ -81,21 +104,38 @@ var parallax: UniformVec2
 func magnitude(x: Scalar, z: Scalar): Scalar =
   return limit(sqrtMilli((x*x+z*z)/1000))
 
+proc roleFor(i: Slot): Role =
+  if i == bossSlot: return Boss
+  if i == 0: return LineShip
+  return Fighter
+
 # Each foe chases a separate waypoint that orbits the player. The two
 # oscillations change the radius and angular speed throughout the pass.
 proc sector(i: Slot): Bearing =
   let phase = clockMs*6283/42000 + i*2094 - 860
+  # Stagger the range formation so the large hull and fighter tips
+  # are both in the opening view, including on narrow displays.
+  if mission == Practice and roleFor(i) == Boss:
+    return wrap(phase+643+wave(clockMs/3+i*2870)/4)
+  if roleFor(i) == Fighter:
+    let sweep = phase+wave(clockMs+i*2311)/3
+    if mission == Practice: return wrap(sweep-460)
+    return wrap(sweep)
   return wrap(phase+wave(clockMs/3+i*2870)/4)
 
 proc radius(i: Slot): Scalar =
+  if roleFor(i) == Fighter: return 12900+wave(clockMs*13/10+i*1520)*4
+  if roleFor(i) == Boss: return 15300+wave(clockMs/3+i*2400)
   return 13600+wave(clockMs/2+i*2400)*2
 
 proc enter(i: Slot, distance: Scalar) =
   let a = sector(i)
   let x = pilot.x+wave(a)*distance/1000
   let z = pilot.z-wave(a+1571)*distance/1000
-  fleet[i] = Raider(limit(x),limit(z),wrap(3141-a),Armour,0)
+  let role = roleFor(i)
+  fleet[i] = Raider(limit(x),limit(z),wrap(3141-a),role,armour(role),0)
   batteries[i].delay = 1750+i*1060
+  if role == Boss: batteries[i].delay = 1510
 
 proc launch(kind: Mission, level: Difficulty) =
   mission = kind
@@ -108,16 +148,21 @@ proc launch(kind: Mission, level: Difficulty) =
   coastTime = 0
   pilot = Pilot(0,0,0,0,0,0,0,0,0,0,0,0)
   kills = 0
+  progress = 0
+  bossSlot = Raiders
+  if kind == Practice: bossSlot = 2
   clockMs = 0
   remainderMs = 0
   parallax = vec2(0.0,0.0)
+  leftLance.life = 0
+  rightLance.life = 0
   for i in 0 ..< Raiders:
-    batteries[i].life = 0
+    batteries[i].shot.life = 0
     if mission == Combat: enter(i,29000+i*10000)
     elif mission == Practice:
       enter(i,radius(i))
-      fleet[i].yaw = wrap(-1571-sector(i))
-    else: fleet[i] = Raider(0,0,0,0,ReturnDelay)
+      if fleet[i].role != Boss: fleet[i].yaw = wrap(-1571-sector(i))
+    else: fleet[i] = Raider(0,0,0,LineShip,0,ReturnDelay)
   for j in 0 ..< 9:
     wakeTrail[j] = vec3(0.0,3.36,0.0)
     exhaust[j] = vec2(0.0,0.0)
@@ -209,7 +254,9 @@ proc avoid(i: Slot, vx: var Scalar, vz: var Scalar) =
     if t.hp == 0: continue
     let x = limit(fleet[i].x-t.x)
     let z = limit(fleet[i].z-t.z)
-    let edge = t.r+2850
+    var edge = t.r+2850
+    if fleet[i].role == Fighter: edge = t.r+1770
+    if fleet[i].role == Boss: edge = t.r+5870
     if x*x+z*z > (edge+6000)*(edge+6000): continue
     var length = magnitude(x,z)
     if length < 1: length = 1
@@ -276,14 +323,26 @@ proc pursue(i: Slot) =
   var vz = limit(dz*3/2+pilot.vz/2)
   if mission == Combat: avoid(i,vx,vz)
   let speed = magnitude(vx,vz)
-  if speed > 14500:
-    vx = limit(vx*14500/speed)
-    vz = limit(vz*14500/speed)
-  if speed > 160:
-    let goal = limit(atan2Milli(-vx,-vz))
+  let role = fleet[i].role
+  var top = 14500
+  var slew = 20
+  if role == Fighter:
+    top = 19700
+    slew = 43
+  if role == Boss:
+    # A broadside drift keeps the prow and both lances aimed at the scout.
+    top = 12400
+    if speed < 17000: top = 6700
+    slew = 11
+  if speed > top:
+    vx = limit(vx*top/speed)
+    vz = limit(vz*top/speed)
+  if speed > 160 or role == Boss:
+    var goal = limit(atan2Milli(-vx,-vz))
+    if role == Boss: goal = limit(atan2Milli(fleet[i].x-pilot.x,fleet[i].z-pilot.z))
     let delta = wrap(goal-fleet[i].yaw)
-    if delta > 20: fleet[i].yaw = wrap(fleet[i].yaw+20)
-    elif delta < -20: fleet[i].yaw = wrap(fleet[i].yaw-20)
+    if delta > slew: fleet[i].yaw = wrap(fleet[i].yaw+slew)
+    elif delta < -slew: fleet[i].yaw = wrap(fleet[i].yaw-slew)
     else: fleet[i].yaw = wrap(goal)
   fleet[i].x = limit(fleet[i].x+vx/100)
   fleet[i].z = limit(fleet[i].z+vz/100)
@@ -292,24 +351,51 @@ proc forwardAxis(): Bearing =
   if magnitude(pilot.vx,pilot.vz) < 450: return pilot.yaw
   return wrap(limit(atan2Milli(-pilot.vx,-pilot.vz)))
 
-# Hold the chosen point through the warning. The pilot can dodge by
-# changing course before the shot arrives. Higher levels lead the drift.
+# The two outboard lances bracket the central shot. Use the same
+# endpoints for the warning lines and for the actual projectile launch.
+func lane(foe: Raider, gun: Battery, side: Axis): Bolt =
+  let dx = limit(gun.targetX-foe.x)
+  let dz = limit(gun.targetZ-foe.z)
+  if side == 0: return Bolt(foe.x,foe.z,dx,dz,0)
+  let angle = limit(atan2Milli(dx,dz))
+  let x = wave(angle)
+  let z = wave(angle+1571)
+  let startX = limit(foe.x+z*side*22/10+x*3)
+  let startZ = limit(foe.z-x*side*22/10+z*3)
+  return Bolt(startX,startZ,limit(gun.targetX+z*side*46/10-startX),
+              limit(gun.targetZ-x*side*46/10-startZ),0)
+
+func ignite(line: Bolt): Bolt =
+  let axis = limit(atan2Milli(line.dx,line.dz))
+  return Bolt(line.x,line.z,wave(axis),wave(axis+1571),BoltLife)
+
+# Bolts continue to move and collide even after the firing ship is gone.
+proc advanceBolt(shot: var Bolt, effects: bool) =
+  if shot.life < 10: return
+  shot.life = shot.life-10
+  let speed = 10+difficulty*3
+  shot.x = limit(shot.x+shot.dx*speed/100)
+  shot.z = limit(shot.z+shot.dz*speed/100)
+  let dx = shot.x-pilot.x
+  let dz = shot.z-pilot.z
+  let c = wave(pilot.yaw+1571)
+  let s = wave(pilot.yaw)
+  let x = (dx*c-dz*s)/1000
+  let z = (dz*c+dx*s)/2000
+  if interceptRock(shot.x,shot.z,effects): shot.life = 0
+  elif x*x+z*z < 1822500:
+    shot.life = 0
+    hurt(shot.x,shot.z,effects)
+
+# A full bolt flight and the next 850 ms warning must fit inside
+# even the shortest firing cycle.
+func volleyDelay(level: Difficulty, overdrive: bool): 3200 .. 4850 =
+  if overdrive: return 3670-level*200
+  return 4850-level*610
+
+# Lock the chosen point through the warning, so the pilot can dodge.
 proc attack(i: Slot, gun: var Battery, effects: bool) =
-  if gun.life >= 10:
-    gun.life = gun.life-10
-    let speed = 10+difficulty*3
-    gun.x = limit(gun.x+gun.dx*speed/100)
-    gun.z = limit(gun.z+gun.dz*speed/100)
-    let dx = gun.x-pilot.x
-    let dz = gun.z-pilot.z
-    let c = wave(pilot.yaw+1571)
-    let s = wave(pilot.yaw)
-    let x = (dx*c-dz*s)/1000
-    let z = (dz*c+dx*s)/2000
-    if interceptRock(gun.x,gun.z,effects): gun.life = 0
-    elif x*x+z*z < 1822500:
-      gun.life = 0
-      hurt(gun.x,gun.z,effects)
+  advanceBolt(gun.shot,effects)
   let foe = fleet[i]
   if foe.hp == 0: return
   if gun.delay > Warning:
@@ -322,28 +408,41 @@ proc attack(i: Slot, gun: var Battery, effects: bool) =
   if gun.delay > 10:
     gun.delay = gun.delay-10
     return
-  let axis = limit(atan2Milli(gun.targetX-foe.x,gun.targetZ-foe.z))
-  gun.x = foe.x
-  gun.z = foe.z
-  gun.dx = wave(axis)
-  gun.dz = wave(axis+1571)
-  gun.life = BoltLife
+  gun.shot = ignite(lane(foe,gun,0))
   gun.delay = 5900-difficulty*1250
+  if foe.role == Boss:
+    leftLance = ignite(lane(foe,gun,-1))
+    rightLance = ignite(lane(foe,gun,1))
+    gun.delay = volleyDelay(difficulty,foe.hp <= BossArmour/2)
 
-func hazard(foe: Raider, gun: Battery): UniformVec4 =
-  if gun.life > 0:
-    return vec4(metres(gun.x),metres(gun.z),metres(gun.dx),metres(gun.dz))
+func trace(shot: Bolt): UniformVec4 =
+  return vec4(metres(shot.x),metres(shot.z),metres(shot.dx),metres(shot.dz))
+
+func hazard(foe: Raider, gun: Battery, shot: Bolt, side: Axis): UniformVec4 =
+  if shot.life > 0: return trace(shot)
   if gun.delay <= Warning and foe.hp > 0:
-    # Warning segments carry the full vector to the locked point.
-    let dx = limit(gun.targetX-foe.x)
-    let dz = limit(gun.targetZ-foe.z)
-    if magnitude(dx,dz) > 2000:
-      return vec4(metres(foe.x),metres(foe.z),metres(dx),metres(dz))
+    let line = lane(foe,gun,side)
+    # Warnings carry a full vector, live rounds a unit direction.
+    if magnitude(line.dx,line.dz) > 2000: return trace(line)
   return vec4(0.0,0.0,0.0,0.0)
+
+proc threat(i: Slot): UniformVec4 =
+  return hazard(fleet[i],batteries[i],batteries[i].shot,0)
+
+proc flank(shot: Bolt, side: Axis): UniformVec4 =
+  if shot.life > 0: return trace(shot)
+  if bossSlot < Raiders:
+    let foe = fleet[bossSlot]
+    if foe.role == Boss: return hazard(foe,batteries[bossSlot],shot,side)
+  return vec4(0.0,0.0,0.0,0.0)
+
+proc bossHealth(): 0 .. BossArmour =
+  if bossSlot < Raiders and fleet[bossSlot].role == Boss: return fleet[bossSlot].hp
+  return 0
 
 proc placeTarget(i: Slot) =
   let a = forwardAxis()+(i-1)*1030
-  fleet[i] = Raider(limit(pilot.x-wave(a)*13),limit(pilot.z-wave(a+1571)*13),0,1,0)
+  fleet[i] = Raider(limit(pilot.x-wave(a)*13),limit(pilot.z-wave(a+1571)*13),0,LineShip,1,0)
 
 proc instruct() =
   if lesson == 0:
@@ -372,12 +471,20 @@ proc teachReload(gun: Cannon) =
 # Chain Polyworld's fire and chip bursts from the reactor to the two
 # ends of the hull. The debris span scales the fragments to this ship.
 proc rupture(foe: Raider, offset: -1900 .. 1900) =
-  let x = foe.x+wave(foe.yaw)*offset/1000
-  let z = foe.z+wave(foe.yaw+1571)*offset/1000
+  var span = 2400
+  var along: Scalar = offset
+  if foe.role == Fighter:
+    span = 1150
+    along = offset/2
+  if foe.role == Boss:
+    span = 4700
+    along = offset*2
+  let x = foe.x+wave(foe.yaw)*along/1000
+  let z = foe.z+wave(foe.yaw+1571)*along/1000
   discard emitParticleBurst(FireBurst,x,460,z)
-  discard emitParticleSpan(DebrisBurst,x,350,z,x+2400,350,z)
+  discard emitParticleSpan(DebrisBurst,x,350,z,x+span,350,z)
   if offset == 0:
-    discard emitParticleSpan(HeatEmbers,x,400,z,x+2700,400,z)
+    discard emitParticleSpan(HeatEmbers,x,400,z,x+span,400,z)
 
 proc updateFoe(i: Slot, effects: bool) =
   if mission == Training: return
@@ -386,11 +493,44 @@ proc updateFoe(i: Slot, effects: bool) =
   else:
     let t = fleet[i].timer+10
     if t >= ReturnDelay:
-      enter(i,48000)
+      if roleFor(i) == Boss: enter(i,36500)
+      else: enter(i,48000)
     else:
       fleet[i].timer = t
       if effects and t == 100: rupture(fleet[i],-1900)
       if effects and t == 210: rupture(fleet[i],1900)
+      if effects and fleet[i].role == Boss and (t == 320 or t == 450):
+        rupture(fleet[i],0)
+
+# Test in model space so the broad prongs, swept wings and narrow
+# fighter nose rotate with the mesh. All distances below are millimetres.
+func insideHull(role: Role, x: Scalar, z: Scalar): bool =
+  if role == LineShip: return insideCruiser(x,z)
+  var width = x
+  if width < 0: width = limit(-width)
+  if role == Fighter:
+    if z < -2970 or z > 2430: return false
+    if width < 650 and z >= -3280+width*3: return true
+    if width > 2010 and width < 2370 and z > -340 and z < 1960: return true
+    return z < 1880 and z > width*11/10-1420 and width < 2340
+  if z < -3990 or z > 3490: return false
+  if z < -3240: return width > 950 and width < 1530
+  if z < -1180: return width < 2010+(z+1180)/4
+  if z > 2690: return width < 1890
+  return width < 2460
+
+proc creditKill(i: Slot, role: Role) =
+  if kills < 999999: kills = kills+1
+  if mission != Combat: return
+  if health < Integrity: health = health+1
+  if role == Boss:
+    bossSlot = Raiders
+    progress = 0
+    for j in 0 ..< 2:
+      if health < Integrity: health = health+1
+  elif bossSlot == Raiders and progress < BossThreshold:
+    progress = progress+1
+    if progress == BossThreshold: bossSlot = i
 
 proc collide(shot: var Round, effects: bool) =
   if shot.age == 1000 or shot.hit > 0 or shot.age == 0: return
@@ -405,35 +545,46 @@ proc collide(shot: var Round, effects: bool) =
     if foe.hp > 0:
       let u = x-foe.x
       let v = z-foe.z
-      if u*u+v*v < 18000000:
+      let size = hullSize(foe.role)
+      if u*u+v*v < 20*size*size:
         let s = wave(foe.yaw)
         let c = wave(foe.yaw+1571)
-        var hit = insideCruiser(limit((u*c-v*s)/Size),limit((v*c+u*s)/Size))
+        var hit = insideHull(foe.role,limit((u*c-v*s)/size),limit((v*c+u*s)/size))
         if mission == Training: hit = u*u+v*v <= 1960000
         if hit:
           shot.hit = travel
           if effects: discard emitParticleBurst(CombatSparks,x,shot.y,z)
           fleet[i].hp = foe.hp-1
+          if mission == Combat and foe.role == Boss and foe.hp == BossArmour/2+1:
+            # Start overdrive immediately without cutting a warning short.
+            let delay = batteries[i].delay
+            let boost = volleyDelay(difficulty,false)-volleyDelay(difficulty,true)
+            if boost > 0 and delay > Warning+boost: batteries[i].delay = delay-boost
           if foe.hp == 1:
-            if kills < 999999: kills = kills+1
-            if mission == Combat and health < Integrity: health = health+1
+            creditKill(i,foe.role)
             if effects and mission != Training: rupture(foe,0)
           return
 
 # Keep travelling indefinitely within the particle system's world bounds.
 # Translate every live position together, leaving the star drift continuous.
+proc shiftBolt(shot: var Bolt, x: Scalar, z: Scalar) =
+  shot.x = limit(shot.x-x)
+  shot.z = limit(shot.z-z)
+
 proc rebase(gun: var Cannon) =
   let x = pilot.x
   let z = pilot.z
   if x > -750000 and x < 750000 and z > -750000 and z < 750000: return
-  if mission == Combat: shiftBelt(x,z)
+  if mission == Combat:
+    shiftBelt(x,z)
+    shiftBolt(leftLance,x,z)
+    shiftBolt(rightLance,x,z)
   pilot.x = 0
   pilot.z = 0
   for i in 0 ..< Raiders:
     fleet[i].x = limit(fleet[i].x-x)
     fleet[i].z = limit(fleet[i].z-z)
-    batteries[i].x = limit(batteries[i].x-x)
-    batteries[i].z = limit(batteries[i].z-z)
+    shiftBolt(batteries[i].shot,x,z)
     batteries[i].targetX = limit(batteries[i].targetX-x)
     batteries[i].targetZ = limit(batteries[i].targetZ-z)
   for j in 0 ..< Capacity:
@@ -475,6 +626,8 @@ proc advance(gun: var Cannon, dt: Interval, effects: bool, move: Stick) =
     for j in 0 ..< Capacity:
       collide(gun.shots[j],effects)
     if mission == Combat:
+      advanceBolt(leftLance,effects)
+      advanceBolt(rightLance,effects)
       for i in 0 ..< Raiders: attack(i,batteries[i],effects)
 
 func contact(foe: Raider): UniformVec4 =

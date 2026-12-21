@@ -198,9 +198,9 @@ keys to orbit. **Space** pauses the weather and lighting.
 ## Slipstream
 
 Fly a [low-poly scout](nifty_slipstream/README.md) in a live patrol, a
-practice range or a short tutorial. New Game sends armed cruisers after
-you in a sunlit asteroid belt. Use the rocks for cover or shoot through
-them. Avoid large rocks and score kills to repair your hull. Choose
+practice range or a short tutorial. New Game sends two fighters and a
+cruiser after you. Destroy three ships to face the Bastion. Take cover
+behind asteroids or dodge its three-shot spread. Kills repair your hull. Choose
 Easy, Standard or Hard on the flight deck.
 
 Fly with the **left stick** and aim with the **right stick**. Release
@@ -210,8 +210,8 @@ opens the menu.
 
 On the keyboard, **Up** accelerates, **Down** reverses thrust
 and **Left / Right** turn the hull. Release thrust to drift. Aim with
-the mouse, hold the left button to fire and scroll to zoom. Five hits
-break a cruiser apart. Press **E** to reload early, **Space** to pause
+the mouse, hold the left button to fire and scroll to zoom.
+Press **E** to reload early, **Space** to pause
 or **Esc** for the menu. **5** starts practice. **1–4** open the demos.
 No art pack is required.
 

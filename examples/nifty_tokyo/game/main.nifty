@@ -1,9 +1,131 @@
 import polyworld_scene
 import windy
+import pixie
+import vmath
+import bumpy
 
 const Station = staticText("tokyo_art:station.json")
-# 2026 sunset, 2126 summer, 2026 night
-var mode: 0 .. 2
+const ShadePath = staticText("menu/shade.png")
+const TitlePath = staticText("menu/station.png")
+const SunsetPath = staticText("menu/Sunset.png")
+const SummerPath = staticText("menu/Summer.png")
+const EclipsePath = staticText("menu/Eclipse.png")
+const SunsetTicket = staticText("menu/SunsetTicket.png")
+const SummerTicket = staticText("menu/SummerTicket.png")
+const EclipseTicket = staticText("menu/EclipseTicket.png")
+const ControlsPath = staticText("menu/controls.png")
+const ResumePath = staticText("menu/resume.png")
+const CreditPath = staticText("menu/credit.png")
+const QuitPath = staticText("menu/quit.png")
+
+type Tokyo = 0 .. 2
+var mode: Tokyo
+var choice: Tokyo
+var menu: bool
+var returning: bool
+var opacity: 0 .. 255
+var pointer: IVec2
+var shade: Image
+var title: Image
+var labels: array[3, Image]
+var tickets: array[3, Image]
+var controls: Image
+var resume: Image
+var credit: Image
+var quit: Image
+
+proc loadMenu() =
+  discard handleEscape()
+  shade = loadPng(ShadePath)
+  title = loadPng(TitlePath)
+  labels[0] = loadPng(SunsetPath)
+  labels[1] = loadPng(SummerPath)
+  labels[2] = loadPng(EclipsePath)
+  tickets[0] = loadPng(SunsetTicket)
+  tickets[1] = loadPng(SummerTicket)
+  tickets[2] = loadPng(EclipseTicket)
+  controls = loadPng(ControlsPath)
+  resume = loadPng(ResumePath)
+  credit = loadPng(CreditPath)
+  quit = loadPng(QuitPath)
+  menu = true
+  opacity = 255
+
+func nextTokyo(current: Tokyo): Tokyo =
+  if current == 2: return 0
+  return current + 1
+
+proc enter(destination: Tokyo) =
+  mode = destination
+  choice = destination
+  menu = false
+  discard captureMouse()
+
+proc fade() =
+  # Allow reversing a fade on a quick second press of Escape.
+  var step: 1 .. 255 = 1
+  if dtMilli > 0 and dtMilli <= 100: step = dtMilli * 2
+  if menu:
+    if opacity + step >= 255: opacity = 255
+    else: opacity = opacity + step
+  else:
+    if opacity <= step: opacity = 0
+    else: opacity = opacity - step
+
+# Keep drawing and hit testing in the same logical pixels at every DPI.
+func place(view: IVec2, size: Component, x: Component, y: Component, w: Component, h: Component): Rect =
+  return rect(component(view.x / 16 + x * size / 900),
+              component((view.y - size) / 2 + y * size / 900),
+              component(w * size / 900), component(h * size / 900))
+
+proc stationMenu(opening: bool) =
+  let view = viewportSize()
+  var size = view.y
+  if size > view.x * 3 / 2: size = component(view.x * 3 / 2)
+  let mouse = ivec2(hudPointerX(), hudPointerY())
+  let click = buttonPressed(MouseLeft)
+  let moved = mouse.x != pointer.x or mouse.y != pointer.y
+  pointer = mouse
+  let exitBox = place(view, size, 376, 802, 88, 36)
+  let overQuit = contains(exitBox, mouse)
+  var rows: array[3, Rect]
+  for i in 0 .. 2:
+    rows[i] = place(view, size, 0, 362 + i * 92, 464, 82)
+    if menu and not opening and (moved or click) and contains(rows[i], mouse):
+      choice = i
+      if click: enter(choice)
+  if not opening and menu:
+    let selectClick = click and contains(place(view, size, 0, 658, 130, 36), mouse)
+    let walkClick = click and contains(place(view, size, 144, 658, 126, 36), mouse)
+    let resumeClick = click and contains(place(view, size, 286, 658, 142, 36), mouse)
+    if buttonPressed(KeyQ) or (click and overQuit):
+      discard requestClose()
+    elif returning and (buttonPressed(KeyEscape) or resumeClick):
+      enter(mode)
+    elif buttonPressed(KeyEnter) or buttonPressed(KeySpace) or walkClick:
+      enter(choice)
+    elif buttonPressed(Key1): enter(0)
+    elif buttonPressed(Key2): enter(1)
+    elif buttonPressed(Key3): enter(2)
+    elif buttonPressed(KeyUp) or buttonPressed(KeyW):
+      if choice == 0: choice = 2
+      else: choice = choice - 1
+    elif buttonPressed(KeyDown) or buttonPressed(KeyS) or buttonPressed(KeyT) or selectClick:
+      choice = nextTokyo(choice)
+  if menu: discard releaseMouse()
+  fade()
+  if opacity > 0:
+    drawScaled(shade, rect(0, 0, component(view.x / 16 + size), view.y), opacity)
+    drawScaled(title, place(view, size, 0, 112, 488, 232), opacity)
+    for i in 0 .. 2:
+      if i == choice: drawScaled(tickets[i], rows[i], opacity)
+      else: drawScaled(labels[i], rows[i], opacity)
+    let keys = place(view, size, 0, 658, 464, 36)
+    if returning: drawScaled(resume, keys, opacity)
+    else: drawScaled(controls, keys, opacity)
+    drawScaled(credit, place(view, size, 0, 792, 488, 56), opacity)
+    if overQuit: drawScaled(quit, exitBox, opacity)
+    else: drawScaled(quit, exitBox, opacity * 4 / 5)
 
 thread main() =
   if setupFrame:
@@ -11,12 +133,16 @@ thread main() =
     # The original FPS lens adds 134 mrad to the controller pitch of -170.
     firstPerson(2360, 10260, 46, -36)
     mode = 0
+    loadMenu()
   else:
-    if buttonPressed(MouseLeft):
-      discard captureMouse()
-    if buttonPressed(KeyT):
-      if mode == 2:
-        mode = 0
-      else:
-        mode = mode + 1
-    walkStation(mode)
+    let opening = not menu and buttonPressed(KeyEscape)
+    if opening:
+      menu = true
+      returning = true
+      choice = mode
+    if not menu:
+      if buttonPressed(MouseLeft): discard captureMouse()
+      if buttonPressed(KeyT): mode = nextTokyo(mode)
+    if menu or opacity > 0: stationMenu(opening)
+    if menu: idleStation(mode)
+    else: walkStation(mode)

@@ -13,6 +13,7 @@ proc main() =
   const file = "tmp/livetest/transitions.ogv"
   let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"], requireNative = true)
   defer: vm.close()
+  vm.step(FrameInput(pressed: {KeyEnter}))
   let size = ivec2(1280, 720)
   let window = newGameWindow("Kōenji station", size, vsync = false, visible = false)
   defer: window.close()

@@ -97,7 +97,7 @@ suite "Ground-level walking":
       defer: vm.close()
       check vm.station.model.obstacles.len == 31
       check vm.station.model.scenes[1].len > 50
-      vm.step(FrameInput(pressed: {MouseLeft}, dtMilli: 16))
+      vm.step(FrameInput(pressed: {KeyEnter}, dtMilli: 16))
       check vm.graph.captureRequest == StartCapture
       check vm.station.mode == Sunset
       let start = vm.station.fps.position
@@ -129,3 +129,61 @@ suite "Ground-level walking":
       vm.step(FrameInput(dtMilli: 0))
       check vm.station.fps.position == start
       check vm.station.mode == Sunset
+      check vm.graph.captureRequest == EndCapture
+
+  test "the station menu selects a destination without moving the player":
+    if not fileExists("tmp/tokyo_art/station.json"):
+      skip()
+    else:
+      let vm = initNiftyVm("examples/nifty_tokyo/game", ["tmp/tokyo_art"], requireNative = true)
+      defer: vm.close()
+      proc press(key: Button) =
+        vm.step(FrameInput(pressed: {key}, dtMilli: 80))
+      vm.graphics.viewport = ivec2(1600, 900)
+      let start = vm.station.fps.position
+      check vm.graph.handlesEscape
+      press(MouseLeft) # outside the menu
+      check vm.graph.captureRequest == EndCapture
+      check vm.graphics.placements.len == 8
+      vm.graph.pointerX = 200
+      vm.graph.pointerY = 495 # Summer
+      vm.step(FrameInput(dtMilli: 50, keyUp: 1))
+      # Keyboard focus takes priority over a stationary pointer.
+      press(KeyDown)
+      check vm.station.mode == Sunset
+      check vm.station.fps.position == start
+      press(KeyEnter)
+      check vm.station.mode == Night
+      check vm.station.transit.crossing
+      check vm.graph.captureRequest == StartCapture
+      check vm.graphics.placements[0].opacity < 255
+      vm.step(FrameInput(dtMilli: 90, keyUp: 1))
+      check vm.graphics.placements.len == 0
+      let moved = vm.station.fps.position
+      let yaw = vm.station.fps.yaw
+      let elapsed = vm.station.transit.elapsed
+      check moved != start
+      press(KeyEscape)
+      check vm.graph.captureRequest == EndCapture
+      vm.step(FrameInput(pressed: {KeyUp}, dtMilli: 80, keyUp: 1, mouseDeltaXMilli: 81000))
+      check vm.station.fps.position == moved
+      check vm.station.fps.yaw == yaw
+      check vm.station.transit.elapsed > elapsed
+      press(KeyEscape) # resume without confirming the highlighted ticket
+      check vm.station.mode == Night
+      check vm.graph.captureRequest == StartCapture
+      check vm.station.fps.position == moved
+      press(KeyEscape)
+      # Resize while open, then click each destination.
+      vm.graphics.viewport = ivec2(800, 450)
+      vm.graph.pointerX = 100
+      for destination in [Sunset, Summer, Night]:
+        vm.graph.pointerY = 201 + ord(destination) * 46
+        press(MouseLeft)
+        check vm.station.mode == destination
+        check vm.graph.captureRequest == StartCapture
+        check vm.station.fps.position == moved
+        press(KeyEscape)
+      check not vm.graph.closeRequested
+      press(KeyQ)
+      check vm.graph.closeRequested

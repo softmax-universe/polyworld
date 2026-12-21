@@ -2,9 +2,16 @@
 
 A first-person walk on the platform at Kōenji in Tokyo, adapted from
 [norio/tokyo-platform](https://github.com/norio/tokyo-platform/tree/66be30773d9e396975f0b93f82faf935b3d9e141).
-Click the window to look around. Walk with WASD or the arrow keys, hold Shift
-to run and C to crouch. Escape releases the pointer, then exits on a second
-press. R reloads the script and keeps your position. F5 resets the walk.
+
+Choose **Sunset**, **Summer** or **Eclipse** on the station menu. Click a
+ticket or use ↑ / ↓ and Enter. The number keys 1–3 also take you directly to
+a destination. Selecting a ticket captures the pointer for mouse look.
+
+Walk with WASD or the arrow keys, hold Shift to run and C to crouch. Press
+**Escape** to return to the menu. The station stays live and you keep your
+place on the platform. Pick another ticket to change the scene, or press
+Escape again to resume. Click Quit or press Q in the menu to leave.
+R reloads the script and keeps your position. F5 returns to the opening menu.
 
 T cycles through the 2026 sunset, the flooded summer of 2126 and the eclipse.
 Each crossing lasts 3.35 seconds. Walk or look around as the wave passes.
@@ -44,11 +51,17 @@ Launch from the same directory.
 ## Implementation
 
 [main.nifty](game/main.nifty) selects the pack, places the player in millimetres
-and milliradians, requests pointer capture and handles T. The
+and milliradians, handles the ticket menu and manages pointer capture. The
 [station controller and loader](../../src/polyworld/stations.nim) handle
 movement, collision and the model manifest. The station occupies the world
 pass, so there is no need to submit scene nodes. The normal Silky and Pixie
 overlays remain available.
+
+The menu uses transparent Pixie sprites in [game/menu](game/menu). Play
+requires no additional fonts. To revise the artwork, run
+`nim r --nimcache:tmp/cache_menu -o:tmp/menu_art examples/nifty_tokyo/menu_art.nim`
+on Windows with Georgia installed. The tool reads Inter and Noto Sans JP
+from the Pixie checkout at `../pixie` or `PIXIE_PATH`.
 
 The source constructs its models procedurally. [The packer](pack_tokyo.nim)
 uses the Nim JS backend to call those builders and rasterize the signs
@@ -80,7 +93,8 @@ example.
 ## Verify
 
 Run these after baking. The GL test drives a full T cycle through the native
-script, checks the rendered frames and writes five views under `tmp/livetest`.
+script and checks the rendered frames. It writes the five reference views,
+the opening menu and the eclipse menu under `tmp/livetest`.
 
 ```sh
 nim c -r --nimcache:tmp/cache_station -o:tmp/test_nifty_station tests/test_nifty_station.nim

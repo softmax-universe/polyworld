@@ -351,6 +351,12 @@ thread main() =
     drawEffects()
     instruments()
     finish.uniforms.hasPad = gamepadConnected(slot)
+    var source = 0
+    if gamepadConnected(slot):
+      if padSteering: source = 1
+      else: source = 2
+    elif padNotice > 0: source = 3
+    finish.uniforms.inputMode = source
     var divisor = 2
     if resolution == 1: divisor = 3
     if resolution == 2: divisor = 1

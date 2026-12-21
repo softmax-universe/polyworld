@@ -405,7 +405,7 @@ shader display:
                 gun: Uniform[Vec3], bore: Uniform[Vec3],
                 engineL: Uniform[Vec3], engineR: Uniform[Vec3], muzzle: Uniform[Vec3],
                 status: Uniform[int], demo: Uniform[bool], hud: Uniform[bool], hasPad: Uniform[bool],
-                boost: Uniform[bool], clock: Uniform[float32], color: var Vec4) =
+                inputMode: Uniform[int], boost: Uniform[bool], clock: Uniform[float32], color: var Vec4) =
     let size = vec2(textureSize(sceneColor,0))
     var col = texelFetch(sceneColor,ivec2(st*size),0).rgb
     var glow = vec3(0.0)
@@ -470,6 +470,14 @@ shader display:
       if (r > 12.0 and r < 22.0 and crosshair < 0.72) or (ring < 0.75 and crosshair < 7.0): col = white
       if r < 1.35: col = ink
       col = readouts(col,atlas,pixel,canvas,stats,weapon,battle,demo,boost)
+      # Identify the active steering device beside the wave counter.
+      if inputMode != 0 and not demo:
+        let pad = floor(pixel)-vec2(18,50)
+        if pad.y >= -2.0 and pad.y < 9.0 and pad.x >= -3.0 and pad.x < (if inputMode == 1: 20.0 else: 38.0):
+          col = mix(col,dark,0.82)
+          if inputMode == 1 and label(atlas,pad,vec4(25,10,13,-1)): col = cyan
+          if inputMode == 2 and (label(atlas,pad,vec4(22,24,30,28)) or label(atlas,pad-vec2(24,0),vec4(14,-1,-1,-1))): col = white
+          if inputMode == 3 and (label(atlas,pad,vec4(23,24,-1,25)) or label(atlas,pad-vec2(24,0),vec4(10,13,-1,-1))): col = amber
     if status != 0 or (hud and battle.z > 0.0):
       let p = pixel-canvas*0.5
       let q = vec2(p.x+floor(p.y*0.31),p.y)

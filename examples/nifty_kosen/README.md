@@ -57,13 +57,13 @@ in km/h and altitude in meters.
 ## Fly with a controller
 
 The desktop player uses [Paddy](https://github.com/treeform/paddy) and
-selects the first connected controller. Rebuild the player if your copy
-predates gamepad support. Press **F6** to scan again after connecting
-or reconnecting a controller.
+selects the first connected controller. Move the stick or press **F6**
+to scan and select controller steering. Look below the wave counter for
+**PAD**. **NO PAD** means the scan found no controller.
 
 | Controller | Action |
 | --- | --- |
-| **Left stick** | Aim near the center. Push farther to bank, turn or pitch. Push up to climb. |
+| **Left stick** | Steer and aim directly. Push up to climb. More travel turns the jet faster. |
 | **Right stick** | Move horizontally for rudder and vertically for throttle. Up increases speed. |
 | **D-pad** | Apply full rudder left or right, or adjust throttle up or down. |
 | **RT / R2** or **X** | Fire the Gatling gun. |
@@ -72,10 +72,12 @@ or reconnecting a controller.
 | **A** and **B** | Hold for boost or airbrake, respectively. |
 | **Start / Menu** | Pause, resume or retry a finished mission. |
 
-Release the sticks to center the sight, level the wings and ease out of
-a climb or dive. The jet keeps its new compass heading and throttle
-setting. Keep the left stick pushed up for a full loop. To switch back to
-mouse aiming and hold your pitch, release the sticks and move the mouse.
+Release the stick to center the sight and stop turning immediately.
+The wings level and the jet eases out of a climb or dive, keeping its
+new compass heading and throttle setting. Hold up for a full loop.
+While **PAD** is active, cursor motion has no effect on steering. To
+return to mouse aiming, center the sticks and press **M**. The indicator
+changes to **MOUSE**.
 
 In [the flight code](game/flight.nifty), `import paddy` exposes the
 current frame's controller inputs to Nifty. `firstGamepad()` gives the

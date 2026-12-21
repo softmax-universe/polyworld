@@ -3,7 +3,7 @@ import vmath
 import paddy/common
 from windy/common import KeyA, KeyD, KeyW, KeyS, KeyLeftShift, KeyZ, KeySpace,
   KeyX, KeyP, KeyT, KeyC, KeyG, KeyH, Key1, Key2, Key3, MouseLeft, MouseRight,
-  MouseMiddle, KeyQ, KeyE, KeyF, KeyLeft, KeyRight, KeyUp, KeyDown
+  MouseMiddle, KeyQ, KeyE, KeyF, KeyM, KeyF6, KeyLeft, KeyRight, KeyUp, KeyDown
 import polyworld/[niftyvm, niftypack, niftymaterials]
 
 const Game = "examples/nifty_kosen/game"
@@ -161,6 +161,51 @@ proc checkRoll(interpreted: bool) =
 func mask(key: GamepadButton): uint64 =
   1'u64 shl key.ord
 
+proc checkPadRelease(interpreted: bool) =
+  let vm = stickVm(interpreted)
+  defer: vm.close()
+  var pad = Gamepad(id: 0)
+  const up = when defined(windows) or defined(macosx): 1'f else: -1'f
+  vm.step(FrameInput(dtMilli: 10, pressed: {KeyF6}))
+  doAssert vm.field("inputMode").integer == 3
+  vm.step(FrameInput(dtMilli: 10, pressed: {KeyF6}, gamepads: @[pad]))
+  doAssert vm.field("inputMode").integer == 1
+  # The OS cursor can move on the same frame that the left stick springs
+  # to center. A late pointer event must not become a new turn command.
+  pad.axes[GamepadLStickX.ord] = -1
+  vm.step(FrameInput(dtMilli: 320, gamepads: @[pad]))
+  let left = vm.field("bore").numbers[0]
+  doAssert left < -80
+  pad.axes[GamepadLStickX.ord] = 0
+  vm.graph.pointerX = 200
+  vm.graph.pointerY = 60
+  vm.step(FrameInput(dtMilli: 4, gamepads: @[pad]))
+  doAssert vm.field("gun") == vm.field("bore"), "pointer event took over on stick release"
+  vm.step(FrameInput(dtMilli: 500, gamepads: @[pad]))
+  doAssert vm.field("bore").numbers[0] == left
+  # Captured relative input must not leak into an upward pad release either.
+  pad.axes[GamepadLStickY.ord] = up
+  vm.step(FrameInput(dtMilli: 300, gamepads: @[pad], captured: true))
+  let pitched = vm.field("bore").numbers[1]-vm.stats[1]
+  doAssert pitched > 80
+  pad.axes[GamepadLStickY.ord] = 0
+  for i in 0..<30:
+    vm.step(FrameInput(dtMilli: 20, gamepads: @[pad], captured: true,
+      mouseDeltaXMilli: -8000, mouseDeltaYMilli: -16000))
+    doAssert vm.field("gun") == vm.field("bore")
+    doAssert vm.field("inputMode").integer == 1
+  doAssert abs(vm.field("bore").numbers[1]-vm.stats[1]) < 0.01
+  doAssert abs(vm.field("bore").numbers[0]-left) < 0.3
+  # A full left turn must also ignore drift on the released Y axis.
+  pad.axes[GamepadLStickX.ord] = -1
+  pad.axes[GamepadLStickY.ord] = up*0.13
+  let altitude = vm.stats[1]
+  vm.step(FrameInput(dtMilli: 250, gamepads: @[pad]))
+  doAssert vm.stats[1] == altitude
+  pad.axes[GamepadLStickX.ord] = 0
+  vm.step(FrameInput(dtMilli: 10, gamepads: @[pad]))
+  doAssert vm.field("gun") == vm.field("bore")
+
 proc checkController(interpreted: bool) =
   let vm = stickVm(interpreted)
   defer: vm.close()
@@ -176,11 +221,12 @@ proc checkController(interpreted: bool) =
   tick(220)
   doAssert vm.field("gun").numbers[0] > 5 and vm.stats[0] == 241.2'f
   doAssert vm.field("hasPad").integer == 1
-  # The inner zone aims without steering. Full deflection turns the jet.
+  # Outside the hardware dead zone even a small deflection commands a
+  # small turn. It does not pass through the mouse's aim-only zone.
   pad.axes[GamepadLStickX.ord] = -0.23
   pad.axes[GamepadLStickY.ord] = 0
   tick(150)
-  doAssert vm.field("gun").numbers[0] < -5 and vm.field("bore").numbers[0] == 0
+  doAssert vm.field("gun").numbers[0] < -5 and vm.field("bore").numbers[0] < -2
   pad.axes[GamepadLStickX.ord] = 1
   tick(320)
   doAssert vm.field("bore").numbers[0] > 85
@@ -261,7 +307,9 @@ proc checkPadRecovery(interpreted: bool) =
     vm.step(FrameInput(dtMilli: 20, gamepads: @[pad]))
     doAssert dot(prev.up,vm.scene.camera.up) > 0.99
   doAssert vm.scene.camera.up.y > 0.98 and vm.scene.camera.direction.z > 0.98
-  # Mouse flight continues to hold pitch, even with a neutral pad connected.
+  # Explicit handoff enables mouse flight with a neutral pad connected.
+  vm.step(FrameInput(dtMilli: 10, gamepads: @[pad], pressed: {KeyM}))
+  doAssert vm.field("inputMode").integer == 2
   vm.graph.pointerY = 50
   vm.step(FrameInput(dtMilli: 300, gamepads: @[pad]))
   vm.graph.pointerY = 287
@@ -351,6 +399,7 @@ for interpreted in [false, true]:
   checkMouse(interpreted)
   checkLoop(interpreted)
   checkRoll(interpreted)
+  checkPadRelease(interpreted)
   checkController(interpreted)
   checkPadRecovery(interpreted)
   checkPadCombat(interpreted)

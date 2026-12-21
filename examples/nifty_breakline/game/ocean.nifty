@@ -36,12 +36,25 @@ proc droplets(): BufferGeometry =
     mesh.setVertexPosition(i * 3 + 2, vec3(0.0, 2.0, float64(i)))
   return mesh
 
-object Ocean =
+proc treeline(): BufferGeometry =
+  let mesh = newBufferGeometry(32 * 7 * 8 * 3, 0)
+  for tree in 0 ..< 32:
+    for tier in 0 ..< 7:
+      for side in 0 ..< 8:
+        let k = ((tree * 7 + tier) * 8 + side) * 3
+        mesh.setVertexPosition(k, vec3(float64(tree), float64(tier), float64(side)))
+        mesh.setVertexPosition(k + 1, vec3(float64(tree), float64(tier), float64((side + 1) % 8)))
+        mesh.setVertexPosition(k + 2, vec3(float64(tree), float64(tier), -1.0))
+  return mesh
+
+object Landscape =
+  forest: Node
+  trees: ShaderMaterial[FirsUniforms]
   spray: ShaderMaterial[SpindriftUniforms]
   sky: ShaderMaterial[SkyUniforms]
   tide: ShaderMaterial[TideUniforms]
 
-proc setupOcean(scene: Scene): Ocean =
+proc setupLandscape(scene: Scene): Landscape =
   let sky = newSkyMaterial()
   scene.root.add(newMesh(screen(), sky))
   let tide = newTideMaterial()
@@ -53,7 +66,16 @@ proc setupOcean(scene: Scene): Ocean =
       scene.root.add(tile)
   let spray = newSpindriftMaterial()
   scene.root.add(newMesh(droplets(), spray))
-  return Ocean(spray, sky, tide)
+  let forest = newGroup()
+  let trees = newFirsMaterial()
+  let row = treeline()
+  for i in 0 ..< 6:
+    for side in 0 ..< 2:
+      let pines = newMesh(row, trees)
+      pines.position = Vec3((i + 1) * (side * 2 - 1) * 1000, 0, 0)
+      forest.add(pines)
+  scene.root.add(forest)
+  return Landscape(forest, trees, spray, sky, tide)
 
 func meters(v: int): float64 =
   return float64(v) / 1000.0
@@ -61,14 +83,20 @@ func meters(v: int): float64 =
 func mark(t: Trace): UniformVec3 =
   return vec3(meters(t.x), meters(t.z), meters(t.foam))
 
-proc updateOcean(sea: Ocean, r: Ride, eye: Vec3) =
-  let u = sea.tide.uniforms
-  sea.sky.uniforms.time = meters(r.time)
+proc updateLandscape(terrain: Landscape, r: Ride, eye: Vec3) =
+  let u = terrain.tide.uniforms
+  u.level = r.level
+  terrain.forest.visible = r.level == Snow
+  if r.level == Snow:
+    terrain.trees.uniforms.origin = vec2(meters(r.x), meters(r.z))
+    terrain.trees.uniforms.eye = vec2(meters(eye.x), meters(eye.z))
+  terrain.sky.uniforms.level = r.level
+  terrain.sky.uniforms.time = meters(r.time)
   u.time = meters(r.time)
   u.origin = vec2(meters(r.x), meters(r.z))
   u.eye = vec3(meters(eye.x), meters(eye.y), meters(eye.z))
   u.heading = vec2(meters(sine(r.yaw)), meters(cosine(r.yaw)))
-  u.height = meters(r.y - surface(r.x, r.z, r.time))
+  u.height = meters(r.y - surface(r, 0, 0))
   if r.air == 0: u.contact = 1.0
   else: u.contact = 0.0
   u.w0 = mark(r.wake[0])
@@ -83,7 +111,8 @@ proc updateOcean(sea: Ocean, r: Ride, eye: Vec3) =
   u.w9 = mark(r.wake[9])
   u.w10 = mark(r.wake[10])
   u.w11 = mark(r.wake[11])
-  let mist = sea.spray.uniforms
+  let mist = terrain.spray.uniforms
+  mist.level = r.level
   mist.origin = vec2(meters(r.x), meters(r.z))
   mist.time = meters(r.time)
   mist.heading = vec2(meters(sine(r.yaw)), meters(cosine(r.yaw)))

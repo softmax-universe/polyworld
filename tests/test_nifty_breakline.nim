@@ -1,6 +1,7 @@
-## Exercise the actual surfing controls and retained materials on both backends.
+## Exercise all three runs and their retained materials on both backends.
 from windy/common import Button, KeyUp, KeyDown, KeyLeft, KeyRight, KeyW,
-  KeySpace, KeyLeftShift, KeyRightShift, KeyC, KeyH, KeyZ, KeyX
+  KeySpace, KeyLeftShift, KeyRightShift, KeyC, KeyH, KeyZ, KeyX,
+  Key1, Key2, Key3, MouseLeft
 import polyworld/[niftyvm, niftypack, niftymaterials]
 import vmath
 
@@ -16,14 +17,24 @@ proc score(vm: NiftyVm): int64 = vm.scene.hudNumbers[2]
 proc award(vm: NiftyVm): int64 = vm.scene.hudNumbers[3]
 proc yaw(vm: NiftyVm): int64 = vm.scene.hudNumbers[7]
 
-proc water(vm: NiftyVm, field: string): float32 =
+proc uniform(vm: NiftyVm, shader, field: string): MaterialValue =
   let lib = vm.bundle.shaders.materials
   for m in lib.instances:
     let definition = lib.definitions[m.definition]
-    if definition.name == "tide":
+    if definition.name == shader:
       for i, u in definition.fields:
-        if u.name == field: return m.values[i].numbers[0]
-  raiseAssert "Missing tide uniform " & field
+        if u.name == field: return m.values[i]
+  raiseAssert "Missing uniform " & shader & "." & field
+
+proc water(vm: NiftyVm, field: string): float32 =
+  vm.uniform("tide", field).numbers[0]
+
+proc checkLevel(vm: NiftyVm, level: int) =
+  for shader in ["tide", "sky", "spindrift"]:
+    doAssert vm.uniform(shader, "level").integer == level
+  doAssert vm.air == 0 and vm.award == 0
+  doAssert vm.water("time") == 0 and vm.water("contact") == 1
+  doAssert vm.uniform("tide", "w0").numbers[2] == 0
 
 proc controls(interpreted: bool) =
   let vm = initNiftyVm(Game, interpreted = interpreted)
@@ -105,6 +116,72 @@ proc trick(interpreted: bool, keys: Keys, fail = false) =
     for i in 0..<8: vm.tick()
     doAssert vm.score == landed
 
+proc levels(interpreted: bool) =
+  let vm = initNiftyVm(Game, interpreted = interpreted)
+  defer: vm.close()
+  vm.graphics.viewport = ivec2(960, 540)
+  vm.tick(pressed = {KeySpace})
+  doAssert vm.air > 0
+  let lib = vm.bundle.shaders.materials
+  let materials = lib.instances.len
+
+  # Click the Snow tab while airborne. A second selection of Snow is a no-op.
+  vm.graph.pointerX = 788
+  vm.graph.pointerY = 43
+  vm.tick(pressed = {MouseLeft}, dt = 0)
+  vm.checkLevel(1)
+  let forestCount = vm.scene.commands.len
+  vm.tick({KeyW, KeyLeftShift})
+  vm.tick(pressed = {Key2}, dt = 0)
+  doAssert vm.water("time") > 0
+  for i in 0..<26:
+    vm.tick({KeyW, KeyLeftShift})
+    if vm.air > 0: break
+  doAssert vm.uniform("tide", "origin").numbers[1] < -10
+  doAssert vm.air > 0 and vm.water("contact") == 0
+  for i in 0..<10: vm.tick({KeyDown, KeyLeft})
+  doAssert vm.water("height") > 1
+  for i in 0..<40:
+    vm.tick()
+    if vm.air == 0: break
+  let snowScore = vm.score
+  doAssert vm.air == 0 and snowScore >= 250 and snowScore == vm.award
+
+  vm.tick(pressed = {Key3}, dt = 0)
+  vm.checkLevel(2)
+  doAssert vm.score == 0 and vm.scene.commands.len < forestCount
+  vm.tick(pressed = {KeySpace})
+  for i in 0..<10: vm.tick({KeyX})
+  for i in 0..<40:
+    vm.tick()
+    if vm.air == 0: break
+  let sandScore = vm.score
+  doAssert vm.air == 0 and sandScore >= 100 and sandScore == vm.award
+
+  # A hidden HUD has no mouse targets, but all hotkeys still work.
+  vm.tick(pressed = {KeyH})
+  vm.tick(pressed = {MouseLeft})
+  doAssert vm.uniform("tide", "level").integer == 2
+  vm.tick(pressed = {Key2}, dt = 0)
+  vm.checkLevel(1)
+  doAssert vm.score == snowScore
+  vm.tick(pressed = {Key1, KeyH}, dt = 0)
+  vm.checkLevel(0)
+  doAssert vm.score == 0
+
+  # On a narrow window the selector moves under the speed display.
+  vm.graphics.viewport = ivec2(480, 360)
+  vm.graph.pointerX = 272
+  vm.graph.pointerY = 113
+  vm.tick(pressed = {MouseLeft}, dt = 0)
+  vm.checkLevel(2)
+  doAssert vm.score == sandScore
+  for i in 0..<100:
+    vm.tick({KeyW, KeyLeftShift})
+    if vm.air > 0: break
+  doAssert vm.air > 0, "Expected a launch off a dune without pressing Space"
+  doAssert vm.bundle.shaders.materials == lib and lib.instances.len == materials
+
 let coast = drive({}, 50)
 let paddle = drive({KeyUp}, 50)
 let boost = drive({KeyW, KeyLeftShift}, 50)
@@ -112,6 +189,7 @@ doAssert drive({KeyDown}, 50) < coast and coast < paddle and paddle < boost
 doAssert drive({KeyLeftShift}, 50) == coast
 doAssert drive({KeyUp, KeyRightShift}, 16) == boost
 for interpreted in [false, true]:
+  levels(interpreted)
   controls(interpreted)
   launch(interpreted)
   trick(interpreted, {KeyDown})
@@ -119,4 +197,4 @@ for interpreted in [false, true]:
   trick(interpreted, {KeyRight, KeyX})
   trick(interpreted, {KeyZ})
   trick(interpreted, {}, fail = true)
-echo "Breakline steering, waves, automatic and manual takeoff, combos and landings passed"
+echo "Breakline levels, steering, automatic and manual takeoff, combos and landings passed"

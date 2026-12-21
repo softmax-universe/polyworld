@@ -6,6 +6,10 @@ type Distance = -4000000 .. 4000000
 type Motion = -100000 .. 100000
 type Direction = -1000 .. 1000
 const Turn = 6283
+type Level = 0 .. 2
+const Water = 0
+const Snow = 1
+const Sand = 2
 
 func bound(n: int, lo: Motion, hi: Motion): Motion =
   if n < lo: return lo
@@ -34,7 +38,7 @@ func cosine(a: int): Direction =
 
 # Keep in phase with swell() in materials.nifty. A compressed leading face,
 # a long back and two crossing swells make each section break differently.
-func surface(x: Distance, z: Distance, t: Distance): Motion =
+func swell(x: Distance, z: Distance, t: Distance): Motion =
   let phase = (78 * x - 360 * t) / 1000 +
     370 * sine((73 * z + 240 * t) / 1000) / 1000 +
     155 * sine((147 * z - 340 * t) / 1000) / 1000 +
@@ -49,12 +53,35 @@ func surface(x: Distance, z: Distance, t: Distance): Motion =
     330 * sine((303 * x + 237 * z - 1260 * t) / 1000) / 1000 +
     110 * sine((671 * x - 397 * z + 2010 * t) / 1000) / 1000, -2000, 20000)
 
+# Static relief in world space. Keep these two profiles paired with the
+# terrain shader. The vertical origin follows the average downhill grade.
+func snowPark(x: Distance, z: Distance): Motion =
+  let hills = 5 * (1000 - cosine(94 * x / 1000)) +
+    21 * sine((73 * z + 46 * x) / 1000 + 460) / 10 +
+    11 * sine((143 * z - 87 * x) / 1000 - 820) / 10 +
+    46 * sine((213 * x + 193 * z) / 1000 + 1690) / 100
+  let phase = 151 * z / 1000 + 2900 + 42 * sine(132 * x / 1000) / 100
+  let lip = (1000 + cosine(phase)) / 2
+  let ramp = lip * lip * lip / 1000000
+  let size = 3200 + 16 * cosine((314 * x + 63 * z) / 1000 + 1220) / 10
+  return bound(hills + size * ramp * ramp / 1000000, -5000, 20000)
+
+func dunes(x: Distance, z: Distance): Motion =
+  let phase = (93 * z + 39 * x) / 1000 - 680 +
+    12 * sine((58 * x - 19 * z) / 1000) / 10 +
+    48 * cosine((62 * z + 27 * x) / 1000) / 100
+  let ridge = bound(sqrtMilli(1012 - cosine(phase)), 0, 1500)
+  return bound(10 * (1000 - ridge) + 21 * sine(phase) / 10 +
+    22 * sine((78 * x - 52 * z) / 1000 + 420) / 10 +
+    12 * cosine((136 * x + 119 * z) / 1000) / 10, -14000, 18000)
+
 object Trace =
   x: Motion
   z: Motion
   foam: Motion
 
 object Ride =
+  level: Level
   x: Distance
   z: Distance
   time: Distance
@@ -80,12 +107,23 @@ object Ride =
   wake: array[12, Trace]
   sample: 0 .. 7
 
-func initialRide(): Ride =
+func surface(r: Ride, dx: Motion, dz: Motion): Motion =
+  let x = wrap(r.x + dx)
+  let z = wrap(r.z + dz)
+  if r.level == Snow: return bound(snowPark(x, z) + dz * 28 / 100, -50000, 50000)
+  if r.level == Sand: return dunes(x, z)
+  return swell(x, z, r.time)
+
+func initialRide(level: Level): Ride =
   var r: Ride
-  r.x = 9900
-  r.y = surface(r.x, r.z, 0)
+  r.level = level
+  if level == Water:
+    r.x = 9900
+    r.yaw = 120
+  elif level == Sand:
+    r.yaw = -245
   r.speed = 12200
-  r.yaw = 120
+  r.y = surface(r, 0, 0)
   return r
 
 func approach(n: Motion, target: Motion, step: 0 .. 5000): Motion =
@@ -147,30 +185,48 @@ proc advance(r: var Ride, jump: bool) =
   r.banner = approach(r.banner, 0, 10)
   if r.air == 0:
     r.steer = approach(r.steer, turn * 1000, 68)
-    r.yaw = angle(r.yaw + r.steer * 22 / 1000)
+    if r.level == Snow:
+      # Edge the board across the fall line and bank back inside the trees.
+      let heading = bound(r.steer * 108 / 100 + r.x / 18, -1220, 1220)
+      r.yaw = approach(r.yaw, heading, 29)
+    else:
+      r.yaw = angle(r.yaw + r.steer * 22 / 1000)
     var pace: Motion = 11800
     if drive: pace = 16400
     if r.boosting: pace = 25500
     if brake: pace = 4900
-    # Gravity trades speed for height. Forward thrust still wins on steep faces.
-    let change = (pace - r.speed) / 58 - sine(r.pitch) * 103 / 1000
+    # Powder carries speed downhill. Sand sheds more speed on an uphill face.
+    var gravity: 103 .. 189 = 103
+    if r.level == Snow:
+      gravity = 189
+      pace = bound(15000 + (pace - 11800) - magnitude(r.steer) * 3, 3800, 26500)
+      if brake: pace = 3600
+    elif r.level == Sand:
+      gravity = 154
+    let change = (pace - r.speed) / 58 - sine(r.pitch) * gravity / 1000
     r.speed = bound(r.speed + change, 4100, 29500)
 
   let sx = sine(r.yaw)
   let cz = cosine(r.yaw)
   var stride: Motion = r.airStride
   if r.air == 0: stride = bound(r.speed * cosine(r.pitch) / 100000, 24, 315)
-  let dx = -sx * stride / 1000
+  var dx: Motion = -sx * stride / 1000
   let dz = -cz * stride / 1000
+  if r.level == Snow:
+    # Shift the vertical frame during flight too, preserving inertial motion.
+    r.y = bound(r.y - dz * 28 / 100, -25000, 80000)
+    if r.x > 16000 and dx > 0: dx = bound(dx * (22000 - r.x) / 6000, 0, 315)
+    if r.x < -16000 and dx < 0: dx = bound(dx * (22000 + r.x) / 6000, -315, 0)
   r.x = wrap(r.x + dx)
   r.z = wrap(r.z + dz)
   r.time = wrap(r.time + 10)
-  let water = surface(r.x, r.z, r.time)
-  let rise = surface(wrap(r.x - sx), wrap(r.z - cz), r.time) -
-    surface(wrap(r.x + sx), wrap(r.z + cz), r.time)
+  let ground = surface(r, 0, 0)
+  let rise = surface(r, -sx, -cz) - surface(r, sx, cz)
   let pitch = bound(atan2Milli(rise, 2000), -1320, 1320)
   # Carry the board's upward momentum over a convex lip. Space adds a pop.
-  let crest = r.speed > 14000 and r.vy > 6700 and pitch < 260 and water > 5200 and r.splash == 0
+  var crest = r.speed > 14000 and r.vy > 6700 and pitch < 260 and ground > 5200 and r.splash == 0
+  if r.level != Water:
+    crest = r.speed > 12500 and r.vy > 2300 and r.pitch > 125 and pitch <= 125 and r.splash == 0
   if r.air == 0 and (jump or crest):
     r.heldFlip = 0
     r.heldSpin = 0
@@ -184,14 +240,15 @@ proc advance(r: var Ride, jump: bool) =
     if jump:
       # Use the moving surface at the new contact point as a minimum, even
       # on the first frame before there is a velocity history.
-      let rising = bound((water - r.y) * 100, -26000, 26000)
+      let rising = bound((ground - r.y) * 100, -26000, 26000)
       if r.vy < rising: r.vy = rising
       r.vy = bound(r.vy + 8350, 6200, 33100)
     else:
       # A natural launch should not turn an existing carve into a trick.
       r.heldFlip = flip
       r.heldSpin = turn
-      r.vy = bound(r.vy, 7500, 20500)
+      if r.level == Water: r.vy = bound(r.vy, 7500, 20500)
+      else: r.vy = bound(r.vy + r.speed / 11, 4500, 16500)
   if r.air > 0:
     if flip == r.heldFlip: flip = 0
     else: r.heldFlip = 0
@@ -205,16 +262,15 @@ proc advance(r: var Ride, jump: bool) =
     r.roll = trick(r.roll, roll)
     r.air = bound(r.air + 10, 1, 10000)
     r.vy = bound(r.vy - 195, -40000, 33500)
-    r.y = bound(r.y + r.vy / 100, -5000, 65000)
+    r.y = bound(r.y + r.vy / 100, -25000, 80000)
     r.pitch = approach(r.pitch, bound(r.vy / 29, -415, 415), 24)
     r.bank = approach(r.bank, 0, 34)
-    if r.y <= water:
+    if r.y <= ground:
       land(r)
   if r.air == 0:
-    let across = surface(wrap(r.x + cz / 2), wrap(r.z - sx / 2), r.time) -
-      surface(wrap(r.x - cz / 2), wrap(r.z + sx / 2), r.time)
-    r.vy = bound((r.vy * 7 + (water - r.y) * 100) / 8, -28000, 28000)
-    r.y = water
+    let across = surface(r, cz / 2, -sx / 2) - surface(r, -cz / 2, sx / 2)
+    r.vy = bound((r.vy * 7 + (ground - r.y) * 100) / 8, -28000, 28000)
+    r.y = ground
     r.pitch = pitch
     r.bank = bound(atan2Milli(across * cosine(pitch) / 1000, 1000), -1150, 1150)
   trail(r, dx, dz)

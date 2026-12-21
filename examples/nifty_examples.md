@@ -114,11 +114,13 @@ once from the sibling Polyworld Anime checkout.
 
 ## Breakline
 
-[Surf moving waves](nifty_breakline/README.md) with the arrow keys.
-Hold **Shift + W** to boost up a wave and tap **Space** to jump. In the
-air, use **Up / Down** to flip, **Left / Right** to spin and **Z / X**
-to roll. Release before landing to finish the turn. **C** switches to a
-side view and **H** hides the HUD. No art pack is required.
+[Surf waves, snowboard downhill or ride dunes](nifty_breakline/README.md).
+Click the level tabs or press **1** for Water, **2** for Snow or **3** for
+Sand. Steer with the arrow keys, hold **Shift + W** to boost and tap
+**Space** to jump. In the air, use **Up / Down** to flip, **Left / Right**
+to spin and **Z / X** to roll. Release before landing to finish the turn.
+**C** switches to a side view and **H** hides the HUD. Each level keeps its
+own score until restart. No art pack is required.
 
 ```sh
 ./tmp/polyworld_nifty examples/nifty_breakline/game --auto-reload

@@ -4,6 +4,7 @@ import ocean
 import surf
 import pixie
 import silky
+import windy
 
 const Big = staticText("H1")
 const Bold = staticText("Bold")
@@ -21,6 +22,41 @@ const Plus = staticText("+")
 const Times = staticText("x")
 const Meters = staticText("M")
 
+const WaterLabel = staticText("Water")
+const SnowLabel = staticText("Snow")
+const SandLabel = staticText("Sand")
+const TabWidth = 100
+const TabHeight = 42
+
+func tabLeft(width: 0 .. 32000): Motion =
+  if width < 660: return 22
+  return width - 22 - 3 * TabWidth
+
+func tabTop(width: 0 .. 32000): Motion =
+  if width < 660: return 92
+  return 22
+
+proc hovered(): -1 .. 2 =
+  let width = viewportSize().x
+  if width < 0 or width > 32000: return -1
+  let x = hudPointerX()
+  let y = hudPointerY()
+  let top = tabTop(width)
+  let left = tabLeft(width)
+  if y >= top and y < top + TabHeight:
+    for i in 0 ..< 3:
+      if x >= left + TabWidth * i and x < left + TabWidth * (i + 1): return i
+  return -1
+
+proc chooseLevel(current: Level, hidden: bool): Level =
+  if buttonPressed(Key1): return Water
+  if buttonPressed(Key2): return Snow
+  if buttonPressed(Key3): return Sand
+  if not hidden and buttonPressed(MouseLeft):
+    let over = hovered()
+    if over >= 0: return over
+  return current
+
 object Display =
   panel: Node
   ink: ShaderMaterial[DashUniforms]
@@ -33,9 +69,12 @@ proc setupDisplay(scene: Scene): Display =
 
 func name(r: Ride): int =
   if r.award < 0: return Miss
-  let flip = magnitude(r.flip) > 140
-  let spin = magnitude(r.spin) > 140
-  let roll = magnitude(r.roll) > 140
+  # After touchdown only include rotations that counted towards the score.
+  var threshold = 140
+  if r.air == 0: threshold = 3141
+  let flip = magnitude(r.flip) > threshold
+  let spin = magnitude(r.spin) > threshold
+  let roll = magnitude(r.roll) > threshold
   if (flip and spin) or (flip and roll) or (spin and roll): return Combo
   if spin: return Spin
   if roll: return Roll
@@ -53,13 +92,26 @@ proc displayRide(d: Display, r: Ride, hidden: bool) =
   let speed = (r.speed * 36 + 5000) / 10000
   if speed >= 100:
     hudNumber(Big, speed, 73, 28)
-    hudText(Small, Speed, 132, 45)
+    hudText(Small, Speed, 135, 45)
   else:
     hudNumber(Big, speed, 83, 28)
     hudText(Small, Speed, 130, 45)
   hudText(Small, Points, 184, 30)
   hudNumber(Bold, r.points, 184, 45)
   d.ink.uniforms.status = 0
+  if size.x >= 0 and size.x <= 32000:
+    let left = tabLeft(size.x)
+    let top = tabTop(size.x)
+    d.ink.uniforms.tabs = vec4(float64(left), float64(top), float64(TabWidth), float64(TabHeight))
+    d.ink.uniforms.level = r.level
+    d.ink.uniforms.hover = hovered()
+    for i in 0 ..< 3:
+      let x = left + i * TabWidth
+      var label = WaterLabel
+      if i == Snow: label = SnowLabel
+      if i == Sand: label = SandLabel
+      hudNumber(Small, i + 1, x + 17, top + 11)
+      hudText(Bold, label, x + 35, top + 7)
   if r.air > 0 or (r.banner > 0 and r.award != 0):
     let x = size.x / 2
     let y = size.y - 83
@@ -71,7 +123,7 @@ proc displayRide(d: Display, r: Ride, hidden: bool) =
       hudText(Bold, name(r), x - 100, y)
       let count = turns(r.flip) + turns(r.spin) + turns(r.roll)
       if r.air > 0 and count == 0:
-        let height = r.y - surface(r.x, r.z, r.time)
+        let height = r.y - surface(r, 0, 0)
         hudNumber(Bold, (height + 500) / 1000, x + 49, y)
         hudText(Small, Meters, x + 78, y + 6)
       elif r.air > 0:

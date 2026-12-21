@@ -33,8 +33,66 @@ shaderlib weather:
     let alignment = max(dot(ray, sun()), 0.0)
     return vec3(1.0, 0.79, 0.48) * (0.18 * pow(alignment, 34.0) + 0.32 * pow(alignment, 270.0))
 
+shaderlib uplands:
+  func sunlight(level: int): Vec3 =
+    if level == 1: return normalize(vec3(0.72, 0.54, -0.65))
+    return normalize(vec3(-0.53, 0.241, -0.91))
+
+  func haze(level: int): Vec3 =
+    if level == 1: return vec3(0.74, 0.841, 0.972)
+    return vec3(0.95, 0.611, 0.417)
+
+  # Two distant ridgelines painted in direction space, beyond the playable hills.
+  func highCountry(ray: Vec3, t: float32, level: int): Vec3 =
+    let sand = level == 2
+    let az = normalize(ray.xz + vec2(0.0001))
+    let light = max(dot(ray, sunlight(level)), 0.0)
+    let y = ray.y + (if sand: 0.0 else: 0.245)
+    let low = haze(level)
+    let zenith = (if sand: vec3(0.299, 0.28, 0.562) else: vec3(0.09, 0.423, 0.785))
+    let air = (if sand: vec3(1.0, 0.76, 0.482) else: vec3(0.93, 0.94, 1.0))
+    var c = mix(air, zenith, smoothstep(-0.08, 0.51, y))
+    let clouds = storm(ray.xz * vec2(1.9, 4.3) / (max(y, 0.0) + 0.26) + t * 0.009)
+    let mist = smoothstep(0.46, 0.80, clouds) * smoothstep(0.0, 0.23, y)
+    c = mix(c, air, 0.53 * mist)
+    c = c + vec3(1.0, 0.75, 0.39) * (0.26 * pow(light, 18.0) + 0.53 * pow(light, 164.0))
+    c = c + vec3(1.0, 0.99, 0.81) * smoothstep(0.9986, 0.9988, light)
+    let distant = storm(az * 5.7 + 23.4)
+    let mid = storm(az * 7.4 - 4.7)
+    let detail = storm(az * 49.7)
+    if sand:
+      let mesa = 0.032 + 0.025 * detail + 0.03 * distant +
+        smoothstep(0.52, 0.58, distant) * (0.067 + 0.031 * smoothstep(0.49, 0.54, mid))
+      let ledge = 0.018 + 0.04 * detail + 0.081 * smoothstep(0.59, 0.67, mid)
+      if y < mesa:
+        c = mix(low, vec3(0.52, 0.233, 0.337), 0.46 + 0.037 * sin(y * 270.0 + mid * 4.8) + detail * 0.25)
+      if y < ledge:
+        c = mix(vec3(0.52, 0.26, 0.29), vec3(0.78, 0.41, 0.29), mid)
+      return mix(low, c, smoothstep(-0.095, 0.105, y))
+    let farTop = 0.056 + 0.21 * distant + 0.033 * detail
+    let top = 0.018 + 0.173 * mid + 0.03 * detail
+    let crag = storm(az * 33.0 + vec2(y * 26.0, y * 21.0)) * 0.68 + 0.32 * storm(az * 157.0 + y * 105.0)
+    if y < farTop:
+      let ice = smoothstep(0.44, 0.52, crag + y - 0.13)
+      c = mix(vec3(0.57, 0.7, 0.89), vec3(0.98, 0.975, 1.0), ice)
+      c = mix(low, c, smoothstep(-0.025, 0.21, y))
+    if y < top:
+      let face = smoothstep(0.433, 0.57, crag)
+      let snow = smoothstep(0.475, 0.535, crag + 1.02 * y - 0.11)
+      let rock = mix(vec3(0.19, 0.25, 0.413), vec3(0.40, 0.50, 0.67), face)
+      c = mix(rock, mix(vec3(0.64, 0.757, 0.92), vec3(1.0, 0.988, 0.976), face), snow)
+    return mix(low, c, smoothstep(-0.027, 0.18, y))
+
+  func fir(row: float32, cell: float32): Vec3 =
+    let seed = vec2(row, cell)
+    let x = sign(row) * (17.75 + abs(row) * 5.7 + hash(seed) * 4.86)
+    let z = cell * 8.75 + 7.24 * hash(seed + 56.99)
+    let size = 4.0 + hash(seed + 4.6) * 9.3
+    return vec3(x, size, z)
+
 shader sky:
   include weather
+  include uplands
 
   proc vertex(position: Vec3, projectionMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
               direction: var Vec3) =
@@ -42,11 +100,14 @@ shader sky:
     direction = transpose(mat3(viewMatrix)) * vec3(p.x / projectionMatrix[0][0], p.y / projectionMatrix[1][1], -1.0)
     gl_Position = vec4(p, 0.999, 1.0)
 
-  proc fragment(direction: Vec3, projectionMatrix: Uniform[Mat4], time: Uniform[float32], color: var Vec4) =
+  proc fragment(direction: Vec3, projectionMatrix: Uniform[Mat4], time: Uniform[float32], level: Uniform[int], color: var Vec4) =
     # A constant radius just inside the player's default 160 m sky dome.
     let clip = projectionMatrix * vec4(0.0, 0.0, -151.0 / length(direction), 1.0)
     gl_FragDepth = clip.z / clip.w * 0.5 + 0.5
     let ray = normalize(direction)
+    if level != 0:
+      color = vec4(highCountry(ray, time, level), 1.0)
+      return
     let light = max(dot(ray, sun()), 0.0)
     let high = max(ray.y, 0.0)
     let p = ray.xz / (high + 0.074) * 1.28 + vec2(1.7 + time * 0.014, 9.2)
@@ -73,17 +134,105 @@ shaderlib swellField:
       0.33 * sin(0.303 * x + 0.237 * z - 1.26 * t) + 0.11 * sin(0.671 * x - 0.397 * z + 2.01 * t)
     return vec3(f * f * f * h + chop, f * f * f, sin(bend))
 
+  # The z grade is relative to the rider so the endless descent stays
+  # close to the origin. All the smaller features use fixed world coordinates.
+  func snowPark(p: Vec2, dz: float32): float32 =
+    let hills = 5.0 * (1.0 - cos(0.094 * p.x)) + 2.1 * sin(0.073 * p.y + 0.046 * p.x + 0.46) +
+      1.1 * sin(0.143 * p.y - 0.087 * p.x - 0.82) + 0.46 * sin(0.213 * p.x + 0.193 * p.y + 1.69)
+    let phase = 0.151 * p.y + 2.9 + 0.42 * sin(0.132 * p.x)
+    let lip = 0.5 + 0.5 * cos(phase)
+    let ramp = lip * lip * lip
+    let size = 3.2 + 1.6 * cos(0.314 * p.x + 0.063 * p.y + 1.22)
+    return hills + size * ramp * ramp + 0.28 * dz
+
+  func dunes(p: Vec2): float32 =
+    let phase = 0.093 * p.y + 0.039 * p.x - 0.68 + 1.2 * sin(0.058 * p.x - 0.019 * p.y) +
+      0.48 * cos(0.062 * p.y + 0.027 * p.x)
+    return 10.0 * (1.0 - sqrt(1.012 - cos(phase))) + 2.1 * sin(phase) +
+      2.2 * sin(0.078 * p.x - 0.052 * p.y + 0.42) + 1.2 * cos(0.136 * p.x + 0.119 * p.y)
+
+  func relief(p: Vec2, dz: float32, level: int): float32 =
+    if level == 1: return snowPark(p, dz)
+    return dunes(p)
+
+# A row is a reusable mesh of tiered cones. Wrap the tree indices around
+# the moving origin, with size and branch variations fixed to the slope.
+shader firs:
+  include weather
+  include uplands
+  include swellField
+
+  proc vertex(position: Vec3, modelMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
+              projectionMatrix: Uniform[Mat4], origin: Uniform[Vec2], eye: Uniform[Vec2],
+              world: var Vec3, branch: var Vec3, normal: var Vec3, fog: var float32, visibility: var float32) =
+    let row = modelMatrix[3].x
+    let cell = position.x + floor((origin.y / 8.75 - position.x) / 32.0 + 0.5) * 32.0
+    let tree = fir(row, cell)
+    let center = tree.xz - origin
+    # Fade a whole tree if a wide camera swing puts it in front of the rider.
+    let closest = eye * clamp(dot(center, eye) / max(dot(eye, eye), 0.01), 0.0, 1.0)
+    visibility = smoothstep(0.4, 2.5, length(center - closest) - tree.y * 0.27)
+    let tier = position.y
+    let tip = (if position.z < 0.0: 1.0 else: 0.0)
+    let theta = max(0.0, position.z) * 0.785398 + 0.68 * tier + tree.y
+    let crown = hash(vec2(tier + 0.5, tree.z))
+    let spread = (0.268 - 0.027 * tier) * (0.94 + 0.09 * sin(theta * 3.0 + crown * 6.0))
+    let stem = tier < 0.5
+    let radius = (if stem: 0.032 else: spread) * tree.y * (1.0 - tip)
+    let bottom = (if stem: -0.19 else: 0.014 + tier * 0.117 + 0.028 * crown)
+    let h = bottom + tip * (if stem: 0.73 else: 0.425 - 0.021 * tier)
+    let at = center + radius * vec2(sin(theta), cos(theta))
+    let ground = snowPark(tree.xz, center.y)
+    world = vec3(at.x, ground + tree.y * h, at.y)
+    branch = vec3(tip, tier, crown)
+    normal = vec3(sin(theta) * (1.0 - tip), 0.42 + tip, cos(theta) * (1.0 - tip))
+    fog = smoothstep(36.0, 134.0, length(center))
+    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0)
+
+  proc fragment(world: Vec3, origin: Uniform[Vec2], branch: Vec3, normal: Vec3,
+                fog: float32, visibility: float32, color: var Vec4) =
+    if visibility < 1.0 and hash(gl_FragCoord.xy) >= visibility: discardFragment()
+    let n = normalize(normal)
+    let p = world.xz + origin
+    let tufts = storm(vec2(p.x * 2.3 + p.y * 1.7, (world.y + 0.28 * origin.y) * 1.1))
+    let sun = max(dot(n, sunlight(1)), 0.0)
+    var c = vec3(0.122, 0.147, 0.224)
+    if branch.y > 0.5:
+      let frost = smoothstep(0.29, 0.38, branch.x + 0.74 * (tufts - 0.42) + 0.15 * branch.z)
+      let needle = mix(vec3(0.027, 0.11, 0.158), vec3(0.12, 0.295, 0.307), sun)
+      let snow = mix(vec3(0.465, 0.629, 0.834), vec3(1.0, 0.985, 0.926), sun)
+      c = mix(needle, snow, frost) * (0.78 + 0.34 * tufts)
+    color = vec4(mix(c, haze(1), fog), 1.0)
+
 shader tide:
   include weather
+  include uplands
   include swellField
 
   proc vertex(position: Vec3, modelMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
               projectionMatrix: Uniform[Mat4], origin: Uniform[Vec2], time: Uniform[float32],
-              world: var Vec3, broad: var Vec3, wave: var Vec2) =
+              level: Uniform[int], world: var Vec3, broad: var Vec3, wave: var Vec2) =
     # Reuse one patch. Cubic spacing puts most triangles close to the board.
     let grid = (modelMatrix * vec4(position, 1.0)).xz
     let local = grid * (0.235 + grid * grid * 0.000079)
     let p = local + origin
+    if level != 0:
+      let h = relief(p, local.y, level)
+      let offset = vec2(0.108, 0.0)
+      let dx = relief(p - offset, local.y, level) - relief(p + offset, local.y, level)
+      let dz = relief(p - offset.yx, local.y - 0.108, level) - relief(p + offset.yx, local.y + 0.108, level)
+      broad = normalize(vec3(dx, 0.216, dz))
+      world = vec3(local.x, h, local.y)
+      let light = sunlight(level)
+      var shade = 0.0
+      for step in 1 ..< 10:
+        let distance = float32(step * step) * 0.56
+        let cast = light * distance
+        let rise = relief(p + cast.xz, local.y + cast.z, level) - h - cast.y
+        shade = max(shade, smoothstep(-0.074, 0.13, rise / distance))
+      wave = vec2(shade, h - 0.28 * local.y)
+      gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0)
+      return
     let h = swell(p, time)
     let a = vec2(0.14, 0.0)
     let dx = swell(p - a, time).x - swell(p + a, time).x
@@ -101,6 +250,8 @@ shader tide:
     let u = clamp(dot(world.xz - a.xy, v) / max(dot(v, v), 0.001), 0.0, 1.0)
     let d = length(world.xz - a.xy - v * u)
     let life = age + u / 12.0
+    if level != 0:
+      return (1.0 - smoothstep(0.128, 0.30, d)) * (1.0 - life * life) * mix(a.z, b.z, u)
     let radius = 0.27 + 1.8 * life
     let fan = 1.0 - smoothstep(0.04, radius * 0.6, abs(d - radius * 0.72))
     let churn = 1.0 - smoothstep(0.0, radius, d)
@@ -120,7 +271,55 @@ shader tide:
     w = max(w, segment(w9, w10, 0.833))
     return max(w, segment(w10, w11, 0.917))
 
-  proc fragment(world: Vec3, broad: Vec3, wave: Vec2,
+  func snowAndSand(p: Vec2, view: Vec3, dist: float32): Vec3 =
+    let n = normalize(broad)
+    let light = sunlight(level)
+    let lambert = max(dot(light, n), 0.0) * (1.0 - wave.x)
+    let reliefLight = smoothstep(0.0, 0.18, lambert)
+    let coarse = storm(p * 0.34)
+    let grain = noise(p * 36.3) - 0.5
+    let detail = 1.0 - smoothstep(8.0, 35.0, dist)
+    var ground = vec3(0.0)
+    if level == 1:
+      let glint = pow(max(dot(n, normalize(light + view)), 0.0), 15.0)
+      let drift = storm(p * vec2(1.27, 0.46) + coarse)
+      let shadow = vec3(0.47, 0.63, 0.85) + 0.11 * drift
+      let lit = mix(vec3(0.76, 0.85, 0.99), vec3(1.035, 1.02, 0.991), lambert)
+      ground = mix(shadow, lit, reliefLight) + (drift - 0.6) * 0.056
+      let crystal = smoothstep(0.36, 0.48, grain) * (0.18 + glint)
+      ground = ground + (grain * 0.066 + crystal * 0.4) * detail
+      if abs(p.x) > 3.0:
+        var shade = 0.0
+        for i in 0 ..< 4:
+          let tree = fir(sign(p.x), floor(p.y / 8.75) - float32(i))
+          let delta = p - tree.xz
+          let t = clamp(dot(delta, -light.xz) / (1.6 * tree.y), 0.0, 1.0)
+          let axis = length(delta + light.xz * (1.81 * tree.y * t))
+          let radius = tree.y * (0.28 - 0.23 * t)
+          shade = max(shade, 1.0 - smoothstep(radius * 0.32, radius * 1.35, axis + 0.48 * coarse))
+        ground = mix(ground, shadow, shade * 0.66)
+    else:
+      let bounce = clamp(dot(n, light) * 0.75 + 0.52 - 0.17 * wave.x + 0.13 * coarse, 0.0, 1.0)
+      let shade = mix(vec3(0.453, 0.17, 0.246), vec3(0.959, 0.452, 0.197), bounce)
+      let sand = mix(vec3(0.888, 0.413, 0.172), vec3(1.068, 0.842, 0.494), sqrt(lambert))
+      let ripple = 17.0 * p.y + 8.6 * p.x + 3.1 * sin(1.2 * p.x + p.y * 0.41) + coarse * 6.0
+      let waves = sin(ripple) + 0.37 * sin(2.0 * ripple + 0.48)
+      let fine = waves * 0.037 * smoothstep(0.06, 0.69, coarse) * (1.0 - smoothstep(0.55, 2.25, fwidth(ripple)))
+      ground = mix(shade, sand, reliefLight) + vec3(1.0, 0.8, 0.4) * (fine + 0.064 * (coarse - 0.5) + grain * 0.107 * detail)
+    # Packed track with raised edges, interrupted in flight.
+    var track = 0.0
+    if dist < 49.0: track = trail()
+    let trackTint = (if level == 1: vec3(0.6, 0.75, 0.931) else: vec3(0.615, 0.497, 0.504))
+    ground = mix(ground, ground * trackTint, track * 0.72) + 0.081 * sin(track * 3.14)
+    let axis = vec2(dot(world.xz, heading), dot(world.xz, vec2(-heading.y, heading.x)))
+    let contactShadow = length(axis * vec2(1.16, 3.4))
+    let shift = world.xz + light.xz * (height + 0.84) / light.y
+    let cast = vec2(dot(shift, light.xz), dot(shift, vec2(-light.z, light.x)))
+    let shadow = exp(-dot(cast, cast * vec2(0.56, 4.7)) - height * 0.28)
+    ground = ground * (1.0 - 0.61 * exp(-1.4 * contactShadow * contactShadow - 1.8 * height) - 0.32 * shadow)
+    return mix(ground, haze(level), smoothstep(32.0, 146.0, dist))
+
+  proc fragment(world: Vec3, broad: Vec3, wave: Vec2, level: Uniform[int],
                 origin: Uniform[Vec2], time: Uniform[float32], eye: Uniform[Vec3],
                 heading: Uniform[Vec2], contact: Uniform[float32], height: Uniform[float32],
                 w0: Uniform[Vec3], w1: Uniform[Vec3], w2: Uniform[Vec3], w3: Uniform[Vec3],
@@ -130,6 +329,9 @@ shader tide:
     let p = world.xz + origin
     let view = normalize(eye - world)
     let dist = length(eye - world)
+    if level != 0:
+      color = vec4(snowAndSand(p, view, dist), 1.0)
+      return
     let flow = vec2(p.x - time * 1.52, p.y + time * 0.34)
     let q = flow + vec2(0.28 * world.y, 0.21 * sin(1.4 * p.x + time))
     let ripple = noise(q * vec2(1.38, 2.31)) + 0.55 * noise(q * vec2(3.82, 6.17) - time) +
@@ -193,6 +395,10 @@ shader gear:
       p.y = p.y + p.z * p.z * (1.58 - 0.97 * p.z)
     elif design == 2:
       p.x = p.x * (1.0 + 0.24 * p.y)
+    elif design == 4:
+      # Shallow sidecut, upturned twin tips and a flat running base.
+      p.x = p.x * (0.85 + 0.24 * p.z * p.z) / sqrt(1.0 - 0.992 * p.z * p.z)
+      p.y = p.y + 3.6 * smoothstep(0.67, 1.07, abs(p.z))
     let v = modelViewMatrix * vec4(p, 1.0)
     dir = transpose(inverse(mat3(modelViewMatrix))) * normal
     eye = -v.xyz
@@ -221,6 +427,12 @@ shader gear:
       if local.y < -0.57: base = vec3(0.38, 0.025, 0.086)
     elif design == 3:
       if abs(local.y - 0.23) < 0.13 or abs(local.y - 0.53) < 0.058: base = cream
+    elif design == 4:
+      let chevron = abs(local.z) + abs(local.x) * 0.15
+      let tip = (if dye.g < 0.1: vec3(0.825, 1.0, 0.084) else: vec3(0.0, 0.94, 0.93))
+      if chevron > 0.72 or abs(chevron - 0.28) < 0.067: base = tip
+      if abs(chevron - 0.636) < 0.028: base = cream
+      if abs(local.y) < 0.073: base = vec3(0.064, 0.071, 0.149)
     let lambert = 0.57 + 0.24 * smoothstep(-0.18, 0.04, diff) + 0.33 * max(0.0, diff)
     let fill = vec3(0.045, 0.125, 0.19) * max(0.0, -n.y)
     let gleam = pow(max(dot(n, normalize(light + v)), 0.0), 38.0)
@@ -233,7 +445,7 @@ shader spindrift:
   proc vertex(position: Vec3, viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
               origin: Uniform[Vec2], time: Uniform[float32], heading: Uniform[Vec2],
               speed: Uniform[float32], flight: Uniform[float32], impact: Uniform[float32],
-              uv: var Vec2, tint: var Vec3) =
+              level: Uniform[int], uv: var Vec2, tint: var Vec3) =
     let id = position.z
     let a = hash(vec2(id, 17.53))
     let b = hash(vec2(id, 13.17))
@@ -251,6 +463,20 @@ shader spindrift:
         side * (0.21 + age * (0.55 + 1.91 * spray))
       lift = age * (1.0 - age) * (0.35 + 3.4 * spray)
       radius = (0.009 + 0.049 * d * d) * (1.0 - age) * smoothstep(flight, flight + 0.07, age)
+      if level != 0:
+        local = local * 0.79
+        radius = radius * 0.65
+        lift = lift * 0.74
+    elif level == 1:
+      # Falling flakes in a wrapping volume above the snow.
+      local = (fract(vec2(c, b) + vec2(time * 0.018, 0.0) - origin / 42.0) - 0.5) * 42.0
+      radius = (0.008 + 0.023 * d) * (1.0 - smoothstep(12.0, 21.0, length(local)))
+      lift = fract(a - time * 0.097) * 14.0
+    elif level == 2:
+      let age = fract(a + time * 0.53)
+      local = (fract(vec2(c, b) + vec2(time * 0.066, 0.0) - origin / 43.0) - 0.5) * 43.0
+      radius = 0.012 * d * sin(age * 3.14159)
+      lift = age * (1.0 - age) * 3.0 * d
     else:
       # Find the nearest lip, then loft foam from it in the wind. Anchor
       # particles along world Z so they do not follow a turning camera.
@@ -263,10 +489,13 @@ shader spindrift:
       local = vec2(x + d * 1.8 - age * 1.7, z) - origin
       lift = 0.08 + (0.45 + 3.5 * c * c) * age * (1.0 - age)
       radius = (0.01 + 0.052 * d * d) * sin(age * 3.14159) * (1.0 - smoothstep(26.0, 38.0, length(local)))
-    let center = vec3(local.x, swell(local + origin, time).x + lift, local.y)
+    let base = (if level == 0: swell(local + origin, time).x else: relief(local + origin, local.y, level))
+    let center = vec3(local.x, base + lift, local.y)
     let p = viewMatrix * vec4(center, 1.0)
     uv = position.xy
     tint = mix(vec3(0.59, 0.85, 0.94), vec3(1.0, 1.0, 0.99), d)
+    if level == 1: tint = vec3(0.965, 0.993, 1.0)
+    if level == 2: tint = mix(vec3(0.69, 0.29, 0.127), vec3(1.0, 0.84, 0.563), d)
     gl_Position = projectionMatrix * vec4(p.xyz + vec3(uv * radius, 0.0), 1.0)
 
   proc fragment(uv: Vec2, tint: Vec3, color: var Vec4) =
@@ -280,17 +509,34 @@ shader dash:
     gl_Position = vec4(position.xy, -0.99, 1.0)
 
   proc fragment(pixel: Vec2, viewport: Uniform[Vec2], speed: Uniform[float32],
-                boost: Uniform[bool], status: Uniform[int], color: var Vec4) =
+                boost: Uniform[bool], status: Uniform[int], level: Uniform[int],
+                tabs: Uniform[Vec4], hover: Uniform[int], color: var Vec4) =
     let blue = vec3(0.018, 0.089, 0.16)
-    let surf = vec3(0.063, 0.89, 0.83)
+    var surf = vec3(0.063, 0.89, 0.83)
+    if level == 1: surf = vec3(0.46, 0.8, 1.0)
+    if level == 2: surf = vec3(1.0, 0.73, 0.21)
     let warm = vec3(1.0, 0.35, 0.12)
     let p = pixel - vec2(22.0, 22.0)
     var ink = blue + vec3(0.0, 0.04, 0.055) * clamp(p.y / 58.0, 0.0, 1.0)
     let edge = p.x + 0.25 * p.y
-    if p.y >= 0.0 and p.y <= 59.0 and edge < 276.0 and p.x >= 0.0:
+    let tab = pixel - tabs.xy
+    if tab.x >= 0.0 and tab.x < 3.0 * tabs.z and tab.y >= 0.0 and tab.y < tabs.w:
+      let index = int(tab.x / tabs.z)
+      let x = tab.x - float32(index) * tabs.z
+      ink = blue
+      if index == hover: ink = vec3(0.11, 0.23, 0.32)
+      if index == level: ink = mix(blue, surf, 0.24)
+      if index == level and tab.y > tabs.w - 4.0: ink = surf
+      if x < 1.0 and index > 0: ink = vec3(0.21, 0.32, 0.38)
+      let key = max(abs(x - 21.0), abs(tab.y - 20.0))
+      if key < 10.0: ink = mix(blue, vec3(0.55), 0.23)
+      if key >= 9.0 and key < 10.0: ink = (if index == level: surf else: vec3(0.4, 0.51, 0.6))
+    elif p.y >= 0.0 and p.y <= 59.0 and edge < 276.0 and p.x >= 0.0:
       let icon = p - vec2(30.0, 29.0)
       let d = length(icon)
-      let wave = icon.y + 2.1 * sin(icon.x * 0.24)
+      var wave = icon.y + 2.1 * sin(icon.x * 0.24)
+      if level == 1: wave = icon.y + 8.0 - min(abs(icon.x + 5.0) * 1.31, 4.0 + abs(icon.x - 7.0))
+      if level == 2: wave = icon.y + 3.4 * sin(icon.x * 0.144)
       if d < 19.0:
         if wave < 1.0: ink = mix(vec3(1.0, 0.74, 0.14), warm, (icon.y + 19.0) / 20.0)
         elif wave < 4.2: ink = vec3(0.93, 0.99, 1.0)

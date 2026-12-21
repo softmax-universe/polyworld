@@ -1,8 +1,20 @@
 # Breakline
 
-Ride a moving wall of water, find a steep section and launch into a trick.
-The board always has a little forward thrust. Cut across a face to stay
-with the swell, turn into it to climb, or point down the slope to gain speed.
+Click a level in the HUD or press **1**, **2** or **3** to switch at any time.
+Changing levels returns the rider to the start of that run. Each level keeps
+its own score for the session. An unfinished trick is lost when you switch.
+
+- **1 · Water** starts you on a moving wave. Cut across the face to stay
+  with the swell or turn up the face to catch the lip.
+- **2 · Snow** sends you downhill between banks of firs. Carve across the
+  hill to slow down, then ease off the steering to point downhill again.
+  Hold **Shift + W** from the start to launch off the first snow ramp.
+- **3 · Sand** gives you room to turn in any direction. Pick up speed
+  going down one dune and carry it up the next. Hit a ridge at speed
+  to get airborne.
+
+The hills and dunes stay fixed as you ride. All three boards have a little
+forward thrust to help you climb, and share the same trick controls.
 
 From the Polyworld root, build the desktop OpenGL player with the Nifty
 revision in `nimby.lock`. The example generates all its geometry and shading
@@ -19,8 +31,9 @@ in the interpreter.
 
 ## Controls
 
-| Key | On the water | In the air |
+| Key | On the surface | In the air |
 | --- | --- | --- |
+| 1 / 2 / 3 | Water / Snow / Sand | Same |
 | Left / Right or A / D | Carve | Spin |
 | Up / Down | Drive / brake | Front flip / backflip |
 | W / S | Drive / brake | Keep your current trajectory |
@@ -28,8 +41,8 @@ in the interpreter.
 | Space | Jump | No second jump |
 | Z / X | | Roll left / right |
 | C | Switch between chase and side views | Same |
-| H | Toggle speed, score and trick display | Same |
-| F5 / Escape | Restart / exit | Same |
+| H | Toggle HUD and level tabs | Same |
+| F5 / Escape | Restart and clear scores / exit | Same |
 
 For a first trick, press **Space** as the first wave lifts you. Hold
 **Down** for about half a second and release. The rider finishes the
@@ -43,17 +56,19 @@ drive if you want to keep **Up** free for a front flip.
 
 ## How it works
 
-- [surf.nifty](game/surf.nifty) advances in 10 ms steps. It samples the water
-  under and around the board to compute pitch, bank and takeoff speed.
-- [main.nifty](game/main.nifty) samples the same waves between camera and
-  rider to keep a crest from blocking the view.
-- [ocean.nifty](game/ocean.nifty) instances one grid sixteen times.
-  [materials.nifty](game/materials.nifty) displaces it around the rider,
-  lights the water and draws the sky, spindrift, rider and instruments.
-  Keep the shader's `swell` and the simulation's `surface` in sync when
-  editing the wave profile. The wake follows recent points of contact.
-- [rider.nifty](game/rider.nifty) builds the surfer and board around a
-  shared mesh. [instruments.nifty](game/instruments.nifty) handles the HUD.
+- [surf.nifty](game/surf.nifty) advances in 10 ms steps. The board samples
+  the surface for pitch, bank and takeoff speed. Snow uses a descending
+  reference height so the rider stays near the origin on long runs.
+- [main.nifty](game/main.nifty) handles level changes and samples the
+  terrain between camera and rider to keep crests out of the way.
+- [ocean.nifty](game/ocean.nifty) instances one grid sixteen times for all
+  three surfaces. [materials.nifty](game/materials.nifty) displaces it
+  around the rider and draws a wake or tracks at recent points of contact.
+  Keep `swell`, `snowPark` and `dunes` in sync with the functions of the
+  same name in the simulation when editing the terrain.
+- [rider.nifty](game/rider.nifty) builds three riders and boards around
+  a shared mesh. [instruments.nifty](game/instruments.nifty) draws the HUD
+  and handles level selection by mouse and keyboard.
 
 Run the [control and landing tests](../../tests/test_nifty_breakline.nim)
 on both gameplay backends with one command.

@@ -24,9 +24,9 @@ proc run() =
     sleep(10)
   proc tick(down: set[Button] = {}, pressed: set[Button] = {}, ms = 16,
       samples = "") =
-    vm.voice.voiceKeys(down, pressed, true)
+    let talkHeld = vm.voice.voiceKeys(down, pressed, true)
     vm.step(FrameInput(pressed: pressed, down: down, dtMilli: ms))
-    player.pump(vm.voice, true, KeyV in down, samples)
+    player.pump(vm.voice, true, talkHeld, samples)
   proc finishReply() =
     let waitStart = getMonoTime()
     while pcm.len == 0 or vm.voice.phase != VoiceReady:

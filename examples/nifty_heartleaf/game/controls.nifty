@@ -1,0 +1,127 @@
+import paddy
+import windy
+
+type Direction = -1 .. 1
+object Controls =
+  dx: Direction
+  dy: Direction
+  tilt: 0 .. 1000
+  run: bool
+  use: bool
+  give: bool
+  talk: bool
+  padTalk: bool
+  talking: bool
+  up: bool
+  down: bool
+  accept: bool
+  back: bool
+  start: bool
+  pause: bool
+
+var input: Controls
+var padHints: bool
+var connected: bool
+var stickLatched: bool
+
+proc binding(keys: int, pad: int): int =
+  if padHints: return pad
+  return keys
+
+# Snap to the village's eight walking directions. A light tilt lets Ivan
+# approach a doorway slowly, and a diagonal never exceeds a full stride.
+proc tiltStick(c: var Controls, x: -1000 .. 1000, y: -1000 .. 1000) =
+  let radius = sqrtMilli((x * x + y * y) / 1000)
+  if radius <= 180: return
+  if radius < 1000: c.tilt = (radius - 180) * 1000 / 820
+  # The boundary between straight and diagonal is roughly 22.5 degrees.
+  if x * x * 6 > y * y:
+    if x < 0: c.dx = -1
+    else: c.dx = 1
+  if y * y * 6 > x * x:
+    if y < 0: c.dy = -1
+    else: c.dy = 1
+
+proc readControls() =
+  var c: Controls
+  var sx: -1000 .. 1000
+  var sy: -1000 .. 1000
+  var backHeld = false
+  let present = firstGamepad() >= 0
+  if present:
+    # Slots can have gaps. An idle controller must not hide the active one.
+    for slot in 0 ..< MaxGamepads:
+      if gamepadConnected(slot):
+        let x = gamepadAxis(slot, GamepadLStickX)
+        let y = gamepadAxis(slot, GamepadLStickY)
+        if x * x + y * y > sx * sx + sy * sy:
+          sx = x
+          sy = y
+        if gamepadDown(slot, GamepadLeft): c.dx = -1
+        if gamepadDown(slot, GamepadRight): c.dx = 1
+        if gamepadDown(slot, GamepadUp): c.dy = -1
+        if gamepadDown(slot, GamepadDown): c.dy = 1
+        let pressure = gamepadAxis(slot, GamepadRTrigger)
+        if pressure >= 250 or (pressure == 0 and gamepadDown(slot, GamepadR2)): c.run = true
+        if gamepadPressed(slot, GamepadUp): c.up = true
+        if gamepadPressed(slot, GamepadDown): c.down = true
+        if gamepadPressed(slot, GamepadA): c.use = true
+        if gamepadPressed(slot, GamepadB): c.back = true
+        if gamepadDown(slot, GamepadB): backHeld = true
+        if gamepadPressed(slot, GamepadX): c.give = true
+        if gamepadPressed(slot, GamepadStart): c.start = true
+        if gamepadDown(slot, GamepadY):
+          c.talking = true
+          if gamepadPressed(slot, GamepadY): c.talk = true
+
+  # Require a return to center between menu steps. Track the stick during
+  # play too, so pausing mid-stride leaves Resume selected.
+  if sy > -280 and sy < 280: stickLatched = false
+  if not stickLatched and (sy < -550 or sy > 550):
+    stickLatched = true
+    if sy < 0: c.up = true
+    else: c.down = true
+
+  let padAction = c.use or c.back or c.give or c.talk or c.start or c.up or c.down
+  let moving = c.dx != 0 or c.dy != 0 or sx * sx + sy * sy > 180 * 180
+  let leftKey = buttonDown(KeyLeft) or buttonDown(KeyA)
+  let rightKey = buttonDown(KeyRight) or buttonDown(KeyD)
+  let upKey = buttonDown(KeyUp) or buttonDown(KeyW)
+  let downKey = buttonDown(KeyDown) or buttonDown(KeyS)
+  let up = buttonPressed(KeyUp) or buttonPressed(KeyW)
+  let down = buttonPressed(KeyDown) or buttonPressed(KeyS)
+  let run = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift)
+  let act = buttonPressed(KeyE) or buttonPressed(KeySpace)
+  let share = buttonPressed(KeyG)
+  let talk = buttonPressed(KeyV) and buttonDown(KeyV)
+  let walkKeys = leftKey or rightKey or upKey or downKey
+  let menuKeys = up or down or buttonPressed(KeyEnter) or buttonPressed(KeyEscape) or buttonPressed(MouseLeft)
+  if not present: padHints = false
+  elif padAction: padHints = true
+  elif walkKeys or menuKeys or run or act or share or talk: padHints = false
+  elif not connected or moving or c.run: padHints = true
+  connected = present
+
+  if walkKeys:
+    c.dx = 0
+    c.dy = 0
+    if leftKey: c.dx = -1
+    if rightKey: c.dx = 1
+    if upKey: c.dy = -1
+    if downKey: c.dy = 1
+  c.tilt = 1000
+  if c.dx == 0 and c.dy == 0: tiltStick(c, sx, sy)
+  c.run = c.run or run
+  c.use = c.use or act
+  c.give = c.give or share
+  c.padTalk = c.talk and not talk
+  c.talk = c.talk or talk
+  c.talking = c.talking or buttonDown(KeyV)
+  c.up = c.up or up
+  c.down = c.down or down
+  c.accept = c.use or buttonPressed(KeyEnter)
+  # Steam desktop bindings can also emit Escape for B. Returning from
+  # the menu must not pause the village again on the next frame.
+  c.pause = c.start or (buttonPressed(KeyEscape) and not c.back and not backHeld)
+  c.back = c.back or buttonPressed(KeyEscape)
+  input = c

@@ -15,23 +15,29 @@ nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworl
 ./tmp/polyworld_nifty examples/nifty_heartleaf/game
 ```
 
-Choose **Play** on the signpost. Click a sign or use **W/S** or the arrow
-keys to highlight it and **Enter** to choose. **How to play** shows the
-controls. **Quit** asks for confirmation and defaults to **Stay**.
+Choose **Play** on the signpost. Use the left stick or D-pad and **A**
+to select, or **B** to go back. You can also click a sign or use **W/S**
+or the arrow keys and **Enter**. **How to play** and the village prompts
+switch to the controls you use. **Quit** asks for confirmation and defaults
+to **Stay**.
 
-Press **Esc** in the village to pause. Press it again or choose **Resume**
+Press **Start** or **Esc** to pause. Press it again or choose **Resume**
 to return to the same place with your food and friendships intact. Pausing
 stops voice playback and discards unfinished recordings. Quitting ends the
 visit. Progress lasts only while the game is running.
 
-| Input | Action |
-| --- | --- |
-| WASD or arrow keys | Walk, including diagonally. Hold Shift to run. |
-| Hold V | Talk to the named gnome. Release to send. |
-| E or Space | Pick a crop at a gold exclamation mark or use a door. |
-| G | Give food to a nearby neighbor. Each neighbor gives one heart. |
-| Esc | Pause, resume or back out of a menu page. |
-| F5 | Reset the game and return to the title screen. |
+| Gamepad | Keyboard | Action |
+| --- | --- | --- |
+| Left stick or D-pad | WASD or arrows | Walk in eight directions. Tilt lightly to slow down. |
+| Hold RT | Hold Shift | Run. |
+| Hold Y | Hold V | Talk to the named gnome. Release to send. |
+| A | E or Space | Pick a crop at a gold exclamation mark or use a door. |
+| X | G | Give food to a nearby neighbor. Each neighbor gives one heart. |
+| Start | Esc | Pause or resume. |
+| B | Esc | Back out of a menu page. |
+
+If you plug in a controller after launch, press **F6** to rescan with
+Paddy. **F5** resets the game and returns to the title screen.
 
 Each cottage opens onto the same furnished floor plan, as in the original.
 Walk to the mat by the round door at the **top** of the room to go outside.
@@ -45,14 +51,16 @@ Run the desktop player with an OpenAI API key in `OPENAI_API_KEY` or
 On Windows, put `soft_oal.dll` beside the player as described in the
 [examples guide](../nifty_examples.md).
 
-Hold **V** as soon as the village appears. Ask Yura what to pack for a
-picnic, then release **V**. Your words and his answer appear below the
-village. Keep moving while you speak. Another press interrupts the reply.
+Hold **Y** on the controller or **V** on the keyboard as soon as the village
+appears. Ask Yura what to pack for a picnic, then release the button.
+Your words and his answer appear below the village. Keep moving while
+you speak. Another press interrupts the reply.
 Outside, the nearest outdoor gnome answers. Inside, you can call the owner.
 In Ivan's own cottage, the closest gnome to the doorstep answers.
 
-The microphone records only while **V** is held. Release sends the recording
-to OpenAI for transcription and a spoken answer. A gift with **G** requests
+The microphone records only while you hold the talk button. Release sends
+the recording to OpenAI for transcription and a spoken answer. Disconnecting
+the recording controller cancels the turn. A gift with **X** or **G** requests
 a spoken reaction without recording. The game receives the caption text.
 Both actions can incur API charges. Keep recordings between 100 ms and 30
 seconds. Losing focus cancels an unfinished recording. The session closes
@@ -73,6 +81,8 @@ also works in other scene packages.
 - [menu.nifty](game/menu.nifty) keeps a separate clock for the fireflies,
   smoke and gnomes so the village stays paused. The game's `handlesEscape`
   setting sends Esc to the script.
+- [controls.nifty](game/controls.nifty) reads Paddy and keyboard input,
+  filters stick drift and tracks which button prompts to show.
 - [village.nifty](game/village.nifty) checks a foot pixel on each step
   against the current walk mask. The [landmarks](game/landmarks.nifty)
   come from the original resource rectangles.
@@ -83,7 +93,7 @@ also works in other scene packages.
 - [hud.nifty](game/hud.nifty) draws the recording meter and word-wrapped
   subtitles using Tiny5. Press **R** to reload edits to the gnomes.
 
-Run the keyboard tests from the same directory.
+Run the keyboard, simulated Paddy and voice tests from the same directory.
 
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_heartleaf -o:tmp/test_heartleaf tests/test_nifty_heartleaf.nim

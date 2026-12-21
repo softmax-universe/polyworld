@@ -7,6 +7,7 @@ import village
 import sprites
 import hud
 import neighbors
+import controls
 
 const LogoArt = staticText("art/logo.png")
 const MenuArt = staticText("art/menu.png")
@@ -24,6 +25,11 @@ const LeaveStart = staticText("Close the game?")
 const Goal = staticText("Give food to all eight neighbors to earn their hearts.")
 const Movement = staticText("WASD")
 const MovementText = staticText("Walk with WASD or the arrow keys")
+const PadMove = staticText("L stick")
+const PadMoveText = staticText("Walk with the left stick or D-pad")
+const PadRun = staticText("RT")
+const PadStart = staticText("Start")
+const Dpad = staticText("D-pad")
 const Sprint = staticText("Shift")
 const SprintText = staticText("Hold while walking to run")
 const UseText = staticText("Pick food at a gold mark or use a door")
@@ -100,7 +106,10 @@ proc activate() =
     selected = 0
 
 proc menuInput() =
-  if buttonPressed(KeyEscape):
+  if input.start:
+    enterVillage()
+    return
+  if input.back:
     if screen == Guide: showTitle(1)
     elif screen == Confirm: showTitle(0)
     elif visiting: enterVillage()
@@ -113,7 +122,15 @@ proc menuInput() =
   let moved = havePointer and (mouse.x != lastPointer.x or mouse.y != lastPointer.y)
   havePointer = true
   lastPointer = mouse
-  if (moved or click) and mouse.x >= 0 and mouse.y >= 0:
+  if input.up:
+    if selected > 0: selected = selected - 1
+    else: selected = lastRow()
+  elif input.down:
+    if selected < lastRow() and selected < 2: selected = selected + 1
+    else: selected = 0
+  elif input.accept:
+    activate()
+  elif ((moved and not stickLatched) or click) and mouse.x >= 0 and mouse.y >= 0:
     let x = (mouse.x - (size.x - 512 * zoom) / 2) / zoom
     let y = (mouse.y - (size.y - 320 * zoom) / 2) / zoom
     for i in 0 ..< 3:
@@ -121,22 +138,15 @@ proc menuInput() =
         selected = i
         if click: activate()
         return
-  if buttonPressed(KeyUp) or buttonPressed(KeyW):
-    if selected > 0: selected = selected - 1
-    else: selected = lastRow()
-  elif buttonPressed(KeyDown) or buttonPressed(KeyS):
-    if selected < lastRow() and selected < 2: selected = selected + 1
-    else: selected = 0
-  elif buttonPressed(KeyEnter) or buttonPressed(KeySpace) or buttonPressed(KeyE):
-    activate()
 
 proc updateGame(dt: 0 .. 100) =
   # Menu input and village input never run on the same frame.
+  readControls()
   if screen != Playing:
     frameView()
     menuClock = (menuClock + dt) % 60000
     menuInput()
-  elif buttonPressed(KeyEscape):
+  elif input.pause:
     discard cancelVoice()
     speaker = 0
     subtitleTime = 0
@@ -234,12 +244,19 @@ proc titleArt() =
   plank(2, QuitText)
   if top <= 52:
     let y = 320 - top - 13
-    var x = 189
-    if visiting: x = 157
-    let next = subtitleLabel(ChooseText, key(DownKey, key(UpKey, x, y), y), y, 0)
-    let tail = subtitleLabel(SelectText, key(EnterKey, component(next + 14), y), y, 0)
+    let accept = binding(EnterKey, PadUse)
+    let back = binding(EscapeText, PadBack)
+    var first = widthOf(UpKey) + widthOf(DownKey) + 20
+    if padHints: first = widthOf(Dpad) + 10
+    var span = first + widthOf(ChooseText) + widthOf(accept) + widthOf(SelectText) + 24
+    if visiting: span = span + widthOf(back) + widthOf(ResumeText) + 24
+    var x = component(CenterX - span / 2)
+    if padHints: x = key(Dpad, x, y)
+    else: x = key(DownKey, key(UpKey, x, y), y)
+    let next = subtitleLabel(ChooseText, x, y, 0)
+    let tail = subtitleLabel(SelectText, key(accept, component(next + 14), y), y, 0)
     if visiting:
-      discard subtitleLabel(ResumeText, key(EscapeText, component(tail + 14), y), y, 0)
+      discard subtitleLabel(ResumeText, key(back, component(tail + 14), y), y, 0)
 
 proc paperPanel(x: Component, y: Component, w: Component, h: Component) =
   let wide = component(w - 16)
@@ -256,7 +273,7 @@ proc paperPanel(x: Component, y: Component, w: Component, h: Component) =
 
 proc guideRow(row: 0 .. 5, binding: int, action: int) =
   let y = 122 + row * 15
-  discard key(binding, 154, y)
+  discard key(binding, component(166 - widthOf(binding) / 2), y)
   discard label(action, 192, y)
 
 proc drawMenu() =
@@ -267,12 +284,12 @@ proc drawMenu() =
     paperPanel(128, 76, 256, 144)
     bigText(GuideText, CenterX, 87, true)
     discard label(Goal, CenterX - widthOf(Goal) / 2, 106)
-    guideRow(0, Movement, MovementText)
-    guideRow(1, Sprint, SprintText)
-    guideRow(2, UseKey, UseText)
-    guideRow(3, GiftKey, ShareText)
-    guideRow(4, VoiceKey, SpeakText)
-    guideRow(5, EscapeText, PauseText)
+    guideRow(0, binding(Movement, PadMove), binding(MovementText, PadMoveText))
+    guideRow(1, binding(Sprint, PadRun), SprintText)
+    guideRow(2, binding(UseKey, PadUse), UseText)
+    guideRow(3, binding(GiftKey, PadGive), ShareText)
+    guideRow(4, binding(VoiceKey, PadTalk), SpeakText)
+    guideRow(5, binding(EscapeText, PadStart), PauseText)
     plank(0, BackText)
   else:
     paperPanel(138, 95, 236, 64)

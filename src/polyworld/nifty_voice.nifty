@@ -7,10 +7,10 @@ object VoiceAgent =
 const PlayerLine = 0
 const AgentLine = 1
 
-# Call on the V press. The host stops capture and sends on release.
+# Call on V or Paddy Y. The host stops capture and sends on release.
 proc pushToTalk(agent: VoiceAgent, brief: int, place: int, context: int) =
   discard voiceBegin(agent.name, agent.voice, brief, agent.persona, place, context)
 
-# A G press can request a spoken reaction without opening the microphone.
+# G or Paddy X can request a spoken reaction without opening the microphone.
 proc reactToGift(agent: VoiceAgent, brief: int, place: int, context: int, event: int, food: int) =
   discard voiceReact(agent.name, agent.voice, brief, agent.persona, place, context, event, food)

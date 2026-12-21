@@ -356,16 +356,17 @@ dead zones, trigger handling and how to switch between mouse and pad.
 #### Push-to-talk (`import voice`)
 
 Every interactive desktop scene can use the Voice Lab Realtime client.
-The host grants one `pushToTalk` request on a focused **V** press. It
-records while the key is held, stops the microphone on release and
-sends one utterance. Capture starts during connection setup so the
-first words are kept. A new press interrupts playback. The script never
-needs to detect a release or manage devices.
+The host grants one `pushToTalk` request on a focused **V** or Paddy
+**GamepadY** press. It records while the original button is held. Releasing
+that button stops the microphone and sends one utterance. Capture starts
+during connection setup so the first words are kept. A new press interrupts
+playback. The script never needs to detect a release or manage devices.
 
 ```nim
 import host
 import voice
 import windy
+import paddy
 
 const Name = staticText("Mira")
 const Sound = staticText("sage")
@@ -375,16 +376,17 @@ const Place = staticText("In the orchard.")
 const Context = staticText("The visitor is here to pick pears.")
 
 proc talk() =
-  if buttonPressed(KeyV):
+  if buttonPressed(KeyV) or gamepadPressed(firstGamepad(), GamepadY):
     pushToTalk(VoiceAgent(Name, Sound, Character), Brief, Place, Context)
 ```
 
 Use `staticText` IDs for all six fields. The name, voice, persona, brief,
 place and context are limited to 64, 32, 1024, 2048, 512 and 512 bytes
-respectively. On **G**, `reactToGift(agent, brief, place, context, event, food)`
-accepts two additional IDs (512 and 256 bytes) for a spoken reaction
+respectively. On **G** or **GamepadX**, the script can call
+`reactToGift(agent, brief, place, context, event, food)`. It accepts
+two additional IDs (512 and 256 bytes) for a spoken reaction
 without opening the mic. The host ignores calls without the matching
-key press. Benchmarks and screenshot runs have no voice access.
+button press. Benchmarks and screenshot runs have no voice access.
 
 - `voiceState()` reports `VoiceOff`, `VoiceRecording`, `VoiceConnecting`,
   `VoiceThinking`, `VoiceSpeaking` or `VoiceReady`. While recording,
@@ -397,7 +399,8 @@ key press. Benchmarks and screenshot runs have no voice access.
   100 ms to 30 second range. Handle `VoiceMissingKey`, `VoiceDeviceError`
   and `VoiceFailed` without blocking gameplay.
 - Switching speakers, losing focus, reloading, closing or 45 seconds
-  of inactivity ends the session. Losing focus discards unsent audio.
+  of inactivity ends the session. Losing focus or disconnecting the
+  recording controller discards unsent audio.
 - Call `discard cancelVoice()` when opening a pause menu to stop playback,
   discard any unfinished recording and close the active session.
 

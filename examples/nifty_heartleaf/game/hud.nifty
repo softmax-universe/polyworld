@@ -7,6 +7,7 @@ import village
 import dialogue
 import sprites
 import neighbors
+import controls
 
 const Paper = staticText("art/chatbanner.png")
 const Tiny = staticText("art/tiny5.png")
@@ -15,6 +16,10 @@ const House = staticText("'s cottage")
 const UseKey = staticText("E")
 const GiftKey = staticText("G")
 const VoiceKey = staticText("V")
+const PadUse = staticText("A")
+const PadGive = staticText("X")
+const PadTalk = staticText("Y")
+const PadBack = staticText("B")
 const Talk = staticText("Hold to talk to ")
 const Give = staticText("Give food")
 const Pick = staticText("Pick food")
@@ -22,12 +27,15 @@ const Enter = staticText("Visit ")
 const Leave = staticText("Go outside")
 const Recording = staticText("Recording")
 const Send = staticText("Release V to send")
+const SendPad = staticText("Release Y to send")
 const You = staticText("You")
 const Waiting = staticText("...")
 const Retry = staticText("Voice offline. Hold V to retry.")
+const RetryPad = staticText("Voice offline. Hold Y to retry.")
 const AudioError = staticText("Check microphone and speakers.")
 const KeyError = staticText("Voice needs an OpenAI key.")
 const TooShort = staticText("Hold V a little longer.")
+const TooShortPad = staticText("Hold Y a little longer.")
 const TooLong = staticText("Keep it under 30 seconds.")
 const Total = staticText(" of 8")
 const Goods = staticText("Food")
@@ -114,11 +122,23 @@ proc widthOf(text: int): 0 .. 320 =
 proc key(keyText: int, x: Component, y: Component): Component =
   let width = widthOf(keyText) + 6
   if width > 48: return x
-  canvas.blitRegion(keycap, rect(0, 0, width - 3, 12), ivec2(x, y - 3))
-  canvas.blitRegion(keycap, rect(45, 0, 3, 12), ivec2(x + width - 3, y - 3))
   var pen = component(x + 3)
+  var baseline = y
+  if keyText == PadUse or keyText == PadGive or keyText == PadTalk or keyText == PadBack:
+    var fill = rgba(55, 111, 49, 255)
+    if keyText == PadGive: fill = rgba(36, 89, 153, 255)
+    elif keyText == PadTalk: fill = rgba(174, 100, 12, 255)
+    elif keyText == PadBack: fill = rgba(167, 53, 39, 255)
+    let center = ivec2(x + width / 2, y + 3)
+    canvas.fillCircle(circle(center, 7), rgba(63, 37, 25, 255))
+    canvas.fillCircle(circle(center, 6), fill)
+    pen = component(x + 4)
+    baseline = component(y + 1)
+  else:
+    canvas.blitRegion(keycap, rect(0, 0, width - 3, 12), ivec2(x, y - 3))
+    canvas.blitRegion(keycap, rect(45, 0, 3, 12), ivec2(x + width - 3, y - 3))
   for i in 0 ..< textLength(keyText):
-    pen = component(pen + letter(textByte(keyText, i), pen, y, 6))
+    pen = component(pen + letter(textByte(keyText, i), pen, baseline, 6))
   return component(x + width + 4)
 
 proc number(value: 0 .. 99, x: int, y: int): Component =
@@ -165,21 +185,26 @@ proc prompt() =
   elif crop > 0: action = Pick
   let give = nearby != 0 and held > 0 and not folk[nearby].friend
   let who = nameOf(listener)
-  var width = component(widthOf(VoiceKey) + widthOf(Talk) + widthOf(who) + 34)
-  if action >= 0: width = component(width + widthOf(UseKey) + widthOf(action) + 23)
+  let speak = binding(VoiceKey, PadTalk)
+  let use = binding(UseKey, PadUse)
+  let share = binding(GiftKey, PadGive)
+  var width = component(widthOf(speak) + widthOf(Talk) + widthOf(who) + 34)
+  if action >= 0: width = component(width + widthOf(use) + widthOf(action) + 23)
   if suffix >= 0: width = component(width + widthOf(suffix))
-  if give: width = component(width + widthOf(GiftKey) + widthOf(Give) + 23)
+  if give: width = component(width + widthOf(share) + widthOf(Give) + 23)
   let x = component(CenterX - width / 2)
   let y = 320 - top - 28
   sign(x, y, width)
-  var pen = label(who, label(Talk, key(VoiceKey, component(x + 12), y + 7), y + 7), y + 7)
+  var pen = label(who, label(Talk, key(speak, component(x + 12), y + 7), y + 7), y + 7)
   if action >= 0:
-    pen = label(action, key(UseKey, component(pen + 13), y + 7), y + 7)
+    pen = label(action, key(use, component(pen + 13), y + 7), y + 7)
     if suffix >= 0: pen = label(suffix, pen, y + 7)
-  if give: discard label(Give, key(GiftKey, component(pen + 13), y + 7), y + 7)
+  if give: discard label(Give, key(share, component(pen + 13), y + 7), y + 7)
 
 proc recordingMeter() =
-  let w = widthOf(Recording) + widthOf(Send) + 66
+  var release = Send
+  if recordingPad: release = SendPad
+  let w = widthOf(Recording) + widthOf(release) + 66
   let x = CenterX - w / 2
   let y = 320 - top - 28
   sign(x, y, w)
@@ -191,7 +216,7 @@ proc recordingMeter() =
     if loudness > i * 10: ink = rgba(44, 116, 68, 255)
     let h = 1 + i / 3
     canvas.fillRect(rect(component(bars + 5 + i * 3), y + 10 - h, 2, h * 2 + 1), ink)
-  discard label(Send, bars + 34, y + 7)
+  discard label(release, bars + 34, y + 7)
 
 proc glyph(code: int, x: Component, y: Component, style: 0 .. 2): Component =
   if code < 32 or code > 126: return x
@@ -265,9 +290,9 @@ proc drawHud() =
   if speaker == 0 or state == VoiceOff:
     prompt()
   elif state == VoiceRecording: recordingMeter()
-  elif state == VoiceTooShort: hint(TooShort, line)
+  elif state == VoiceTooShort: hint(binding(TooShort, TooShortPad), line)
   elif state == VoiceTooLong: hint(TooLong, line)
-  elif state == VoiceFailed: hint(Retry, line)
+  elif state == VoiceFailed: hint(binding(Retry, RetryPad), line)
   elif state == VoiceMissingKey: hint(KeyError, line)
   elif state == VoiceDeviceError: hint(AudioError, line)
   else:

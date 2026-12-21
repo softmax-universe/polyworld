@@ -1,6 +1,6 @@
 ## Scene interface to the desktop player's push-to-talk channel.
-## Only a physical key edge grants one request. The host owns capture.
-import nifty/scripting, niftygraph
+## Only a physical button edge grants one request. The host owns capture.
+import nifty/scripting, niftygraph, paddy/common
 from windy/common import Button, KeyV, KeyG
 
 type
@@ -12,6 +12,7 @@ type
   VoiceChannel* = ref object
     phase*: VoicePhase
     grant: VoiceAction
+    talkSlot: int # -1 for keyboard, otherwise the Paddy slot that began this turn
     request*: VoiceAction
     agent*, instructions*, voice*, cue*, caption*, heard*: string
     level*: int
@@ -23,13 +24,30 @@ proc resetVoice*(channel: VoiceChannel, phase = VoiceOff) =
   reset(channel[])
   channel.phase = phase
 
-proc voiceKeys*(channel: VoiceChannel, down, pressed: set[Button], focused: bool) =
+proc voiceKeys*(channel: VoiceChannel, down, pressed: set[Button], focused: bool,
+    gamepads: openArray[Gamepad] = []): bool {.discardable.} =
+  ## Return whether the original talk button is still held for the audio pump.
   channel.grant = NoVoiceAction
-  if not focused or channel.phase == VoiceRecording: return
+  if not focused: return false
+  if channel.phase == VoiceRecording:
+    if channel.talkSlot < 0: return KeyV in down
+    for pad in gamepads:
+      if pad.id == channel.talkSlot: return pad.button(GamepadY)
+    # Disconnect is not a deliberate release. Drop the unsent recording.
+    channel.resetVoice()
+    return false
   if KeyV in pressed and KeyV in down:
+    channel.talkSlot = -1
     channel.grant = RecordTurn
-  elif KeyG in pressed:
-    channel.grant = GameReaction
+    return true
+  for pad in gamepads:
+    if pad.id notin 0..<MaxGamepads: continue
+    if pad.buttonPressed(GamepadY) and pad.button(GamepadY):
+      channel.talkSlot = pad.id
+      channel.grant = RecordTurn
+      return true
+    if pad.buttonPressed(GamepadX): channel.grant = GameReaction
+  if KeyG in pressed: channel.grant = GameReaction
 
 proc installVoice*(host: var Host, channel: VoiceChannel, graph: SceneGraph) =
   var source = "import host\n"
@@ -45,7 +63,9 @@ proc installVoice*(host: var Host, channel: VoiceChannel, graph: SceneGraph) =
 
   proc request(action: VoiceAction, a: openArray[int64]): int64 =
     if channel.grant != action: return 0
+    let slot = channel.talkSlot
     channel.resetVoice(if action == RecordTurn: VoiceRecording else: VoiceConnecting)
+    if action == RecordTurn: channel.talkSlot = slot
     channel.request = action
     channel.agent = field(a[0], 64)
     channel.voice = field(a[1], 32)

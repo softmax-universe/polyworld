@@ -43,6 +43,11 @@ Choose **Play**. **Esc** returns to the menu and **Resume** continues the visit.
 Hold **V** to talk to Yura and release to send. Use **WASD** or the arrows
 to walk northwest through the gate to Sasha's cottage. **Shift** runs and
 **E** harvests food or opens a door. Press **G** near a gnome to share food.
+
+With a controller, move with the **left stick** or **D-pad** and hold **RT**
+to run. **A** selects, harvests or uses a door. **X** gives food. Hold **Y**
+to talk and release to send. **Start** pauses or resumes and **B** goes back.
+
 [Voice setup](nifty_heartleaf/README.md#talk-to-a-gnome) uses the player's
 OpenAI key. The pixel art is included.
 

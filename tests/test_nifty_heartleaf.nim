@@ -1,6 +1,6 @@
-## Drive the same keys as the desktop player, including all nine round trips.
+## Drive the desktop keyboard and Paddy inputs, including all nine round trips.
 import std/[algorithm, deques, strutils]
-import pixie
+import pixie, paddy/common
 from windy/common import Button, KeyE, KeyG, KeySpace, KeyA, KeyW,
   KeyLeft, KeyRight, KeyUp, KeyDown, KeyLeftShift, KeyV, KeyEscape, KeyEnter, MouseLeft
 import polyworld/niftyvm
@@ -13,13 +13,105 @@ const
 
 type Keys = set[Button]
 
-proc tick(vm: NiftyVm, down: Keys = {}, pressed: Keys = {}, ms = 16) =
-  vm.voice.voiceKeys(down, pressed, true)
-  vm.step(FrameInput(down: down, pressed: pressed, dtMilli: ms))
+proc tick(vm: NiftyVm, down: Keys = {}, pressed: Keys = {}, ms = 16,
+    pads: seq[Gamepad] = @[]) =
+  vm.voice.voiceKeys(down, pressed, true, pads)
+  vm.step(FrameInput(down: down, pressed: pressed, dtMilli: ms, gamepads: pads))
   doAssert vm.graphics.pixelFrame.token > 0 and vm.scene.commands.len == 0
 
 proc feet(vm: NiftyVm): (int, int) =
   (vm.scene.hudNumbers[0].int, vm.scene.hudNumbers[1].int)
+
+proc controller(interpreted: bool, slot: int) =
+  let vm = initNiftyVm(Game, interpreted = interpreted)
+  defer: vm.close()
+  vm.graphics.viewport = ivec2(1248, 702)
+  template state: untyped = vm.scene.hudNumbers
+  let north = when defined(windows): (if slot < 4: 1'f else: -1'f)
+              elif defined(macosx): 1'f
+              else: -1'f
+  proc padTick(x = 0'f, y = 0'f, down: set[GamepadButton] = {},
+      press: set[GamepadButton] = {}, trigger = 0'f, keys: Keys = {}) =
+    var pad = Gamepad(id: slot)
+    pad.axes[GamepadLStickX.ord] = x
+    pad.axes[GamepadLStickY.ord] = -north * y
+    pad.pressures[GamepadR2.ord] = trigger
+    for b in down + press: pad.buttons = pad.buttons or (1'u64 shl b.ord)
+    for b in press: pad.pressed = pad.pressed or (1'u64 shl b.ord)
+    let pads = if slot == 0: @[pad] else: @[Gamepad(id: 0), pad]
+    vm.tick(pressed = keys, ms = 98, pads = pads)
+
+  padTick(y = 0.1)
+  doAssert state[4] == -1
+  for i in 0..3: padTick(y = 0.8)
+  doAssert state[4] == -2 # One selection per deflection.
+  padTick(press = {GamepadA})
+  doAssert state[4] == -4
+  padTick(press = {GamepadB})
+  doAssert state[4] == -2
+  padTick(press = {GamepadDown})
+  padTick(press = {GamepadA})
+  doAssert state[4] == -7
+  padTick(press = {GamepadB})
+  padTick(press = {GamepadA})
+  doAssert state[4] == 2 and not vm.graph.closeRequested
+  padTick(0.11, -0.1)
+  doAssert vm.feet == (244, 250)
+  padTick(y = 0.6)
+  doAssert vm.feet == (244, 254)
+  padTick(y = -0.6)
+  doAssert vm.feet == (244, 250)
+  padTick()
+  padTick(1, 1)
+  doAssert vm.feet == (249, 255)
+  padTick()
+  padTick(-1, -1)
+  doAssert vm.feet == (244, 250)
+  padTick()
+  padTick(y = 1, trigger = 0.8)
+  doAssert vm.feet == (244, 263)
+  padTick(down = {GamepadUp, GamepadR2})
+  doAssert vm.feet == (244, 250)
+  padTick(y = -1, press = {GamepadStart})
+  padTick(y = -1)
+  doAssert state[4] == -1 and vm.feet == (244, 250)
+  padTick(press = {GamepadStart})
+  doAssert state[4] == 2
+  padTick()
+
+  # Pick a crop, visit Sasha, share once and return using only the pad.
+  for i in 0..<4: padTick(x = -1)
+  for i in 0..<7: padTick(down = {GamepadUp})
+  doAssert vm.feet == (212, 194), $vm.feet
+  padTick(press = {GamepadA})
+  padTick(down = {GamepadA})
+  doAssert state[5] == 1
+  for i in 0..<2: padTick(down = {GamepadLeft})
+  padTick(y = -1)
+  let porch = vm.feet
+  padTick(press = {GamepadA})
+  padTick(down = {GamepadA, GamepadDown})
+  doAssert state[2] == 4 and state[4] == 3
+  padTick(press = {GamepadX, GamepadY})
+  doAssert state[5] == 1 and vm.voice.phase == VoiceRecording and vm.voice.agent == "Sasha"
+  padTick(down = {GamepadY}, press = {GamepadStart})
+  doAssert state[4] == -1 and vm.voice.phase == VoiceOff
+  padTick(down = {GamepadY}, press = {GamepadB})
+  padTick(down = {GamepadB, GamepadY}, keys = {KeyEscape}) # Steam desktop mapping
+  doAssert state[2] == 4 and state[4] == 3 and vm.voice.phase == VoiceOff
+  padTick(press = {GamepadX})
+  doAssert state[5] == 0 and state[6] == 1
+  doAssert vm.voice.request == GameReaction and "avocado" in vm.voice.cue
+  for i in 0..<4: padTick(y = -1, trigger = 1)
+  padTick(press = {GamepadA})
+  doAssert state[2] == 0 and vm.feet == porch
+  padTick(press = {GamepadStart})
+  padTick(press = {GamepadUp})
+  padTick(press = {GamepadA})
+  padTick(press = {GamepadDown})
+  doAssert state[4] == -8 and not vm.graph.closeRequested
+  padTick(press = {GamepadA})
+  doAssert vm.graph.closeRequested
 
 proc mainMenu(interpreted: bool) =
   let vm = initNiftyVm(Game, interpreted = interpreted)
@@ -251,8 +343,10 @@ proc makeFriends() =
 
 mainMenu(false)
 mainMenu(true)
+controller(false, 0)
+controller(true, 5)
 visit(false)
 visit(true)
 allHouses()
 makeFriends()
-echo "Heartleaf movement during speech, captions, direct gifts, eight friendships and nine visits passed"
+echo "Heartleaf keyboard, Paddy, speech, gifts, eight friendships and nine visits passed"

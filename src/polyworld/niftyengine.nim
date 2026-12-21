@@ -1149,9 +1149,10 @@ proc runEngine*(options: EngineOptions) =
     sk.beginHud(window, window.size, vm.graph, hudZoom)
     vm.graphics.viewport = sk.size.ivec2
     let recording = vm.voice.phase == VoiceRecording
-    vm.voice.voiceKeys(input.down, input.pressed, window.focused and not wantScreenshot)
+    let talkHeld = vm.voice.voiceKeys(input.down, input.pressed,
+      window.focused and not wantScreenshot, input.gamepads)
     vm.step(input)
-    duplex.pump(vm.voice, window.focused, KeyV in input.down)
+    duplex.pump(vm.voice, window.focused, talkHeld)
     if vm.graph != nil and not wantScreenshot:
       if vm.graph.closeRequested: window.closeRequested = true
       case vm.graph.captureRequest

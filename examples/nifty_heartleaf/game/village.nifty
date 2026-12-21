@@ -1,5 +1,5 @@
 import host
-import windy
+import controls
 import voice
 import pixie
 import vmath
@@ -85,12 +85,8 @@ proc walkable(p: IVec2): bool =
   return floorMask.getPixel(p).packed % 256 != 0
 
 proc walk(dt: 0 .. 100) =
-  var dx: -1 .. 1
-  var dy: -1 .. 1
-  if buttonDown(KeyLeft) or buttonDown(KeyA): dx = -1
-  if buttonDown(KeyRight) or buttonDown(KeyD): dx = 1
-  if buttonDown(KeyUp) or buttonDown(KeyW): dy = -1
-  if buttonDown(KeyDown) or buttonDown(KeyS): dy = 1
+  let dx = input.dx
+  let dy = input.dy
   folk[0].walking = false
   if dx == 0 and dy == 0:
     stride = 0
@@ -100,9 +96,9 @@ proc walk(dt: 0 .. 100) =
   elif dy < 0: folk[0].face = North
   else: folk[0].face = South
   var speed: 0 .. 140 = 82
-  if buttonDown(KeyLeftShift) or buttonDown(KeyRightShift): speed = 136
+  if input.run: speed = 136
   if dx != 0 and dy != 0: speed = speed * 7 / 10
-  let distance = stride + dt * speed
+  let distance = stride + dt * speed * input.tilt / 1000
   stride = distance % 1000
   let origin = folk[0].feet
   var p = origin
@@ -191,7 +187,6 @@ func produce(i: Plot): 0 .. 23 =
   return (i * 7 + 1) % 24
 
 proc updateVillage(dt: 0 .. 100) =
-  let act = buttonPressed(KeyE) or buttonPressed(KeySpace)
   gifted = 0
   if giftTime > dt: giftTime = giftTime - dt
   else: giftTime = 0
@@ -201,7 +196,7 @@ proc updateVillage(dt: 0 .. 100) =
   walk(dt)
   stroll()
   findAction()
-  if act:
+  if input.use:
     if door != 0:
       crossDoor()
     elif crop > 0 and held < Plots:
@@ -210,7 +205,7 @@ proc updateVillage(dt: 0 .. 100) =
       held = held + 1
       harvest = 1000
       findAction()
-  elif buttonPressed(KeyG) and not buttonDown(KeyV) and voiceState() != VoiceRecording and nearby != 0 and held > 0:
+  elif input.give and not input.talking and voiceState() != VoiceRecording and nearby != 0 and held > 0:
     if not folk[nearby].friend:
       held = held - 1
       gifted = nearby
@@ -223,6 +218,6 @@ proc updateVillage(dt: 0 .. 100) =
     let toRight = folk[0].feet.x < folk[nearby].feet.x
     if toRight: folk[nearby].face = West
     else: folk[nearby].face = East
-    if not folk[0].walking and (buttonDown(KeyV) or gifted != 0 or speaker == nearby):
+    if not folk[0].walking and (input.talking or gifted != 0 or speaker == nearby):
       if toRight: folk[0].face = East
       else: folk[0].face = West

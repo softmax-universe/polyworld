@@ -1,11 +1,11 @@
 import host
-import windy
+import controls
 import voice
 import village
 import dialogue
 import landmarks
 
-const Brief = staticText("Play a single gnome in Heartleaf, a feel-good pixel village about growing, sharing and eating food. Talk directly to Ivan, the red-capped player. Improvise in English, one short line per turn, at most 15 words. Keep greetings under 10 words. Listen and respond to what Ivan says. Make meals sound delicious. Stay in character, no narration or stage directions. Ivan can walk to gold marks and press E to harvest, visit cottages and press G nearby to share one crop per neighbor for a friendship heart. Only actual game events change food and hearts. Never claim to see or control the game.")
+const Brief = staticText("Play a single gnome in Heartleaf, a feel-good pixel village about growing, sharing and eating food. Talk directly to Ivan, the red-capped player. Improvise in English, one short line per turn, at most 15 words. Keep greetings under 10 words. Listen and respond to what Ivan says. Make meals sound delicious. Stay in character, no narration or stage directions. Ivan can harvest at gold marks or use doors with E (gamepad A), and share one crop per neighbor with G (gamepad X) for a friendship heart. Only actual game events change food and hearts. Never claim to see or control the game.")
 const Outdoors = staticText("You are outdoors on a village lane.")
 const Indoors = staticText("You are at home in your little cottage.")
 const Calling = staticText("Ivan is calling you from a cottage. You can hear him across the village.")
@@ -97,10 +97,11 @@ func foodName(index: 0 .. 23): int =
   return Crop23
 
 var subtitleTime: 0 .. 5000
+var recordingPad: bool
 
 proc updateVoice(dt: 0 .. 100) =
   let state = voiceState()
-  let talking = buttonPressed(KeyV) and buttonDown(KeyV) and state != VoiceRecording
+  let talking = input.talk and state != VoiceRecording
   if talking or gifted != 0:
     speaker = listener
     if gifted != 0: speaker = gifted
@@ -117,6 +118,7 @@ proc updateVoice(dt: 0 .. 100) =
       if friends == 8: event = LastGift
       reactToGift(neighbor(speaker), Brief, place, context, event, foodName(basket[held]))
     else:
+      recordingPad = input.padTalk
       pushToTalk(neighbor(speaker), Brief, place, context)
     subtitleTime = 5000
   elif state == VoiceOff:

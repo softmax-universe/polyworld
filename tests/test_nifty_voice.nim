@@ -1,6 +1,7 @@
-## Exercise a whole key gesture and Realtime protocol without hardware or a key.
+## Exercise keyboard and Paddy gestures and Realtime without hardware or a key.
 import std/[base64, json, os, strutils]
-import polyworld/[niftyvoice, niftyduplex]
+import polyworld/[niftyvm, niftyduplex], paddy/common
+from windy/common import Button, KeyV, KeyEnter
 import ../experiments/voice/realtimes
 
 let
@@ -116,4 +117,52 @@ doAssert channel.heard.len == 0
 third.receiveEvent("""{"type":"error","error":{"code":"test","message":"server failure"}}""")
 player.pump(channel, true, false)
 doAssert channel.phase == VoiceFailed and player.client == nil
-echo "Press, release, late connection, captions, interruption, gifts and focus loss passed"
+
+proc padVoice() =
+  let vm = initNiftyVm("examples/nifty_heartleaf/game")
+  defer: vm.close()
+  defer: player.close()
+  let voice = vm.voice
+  const y = 1'u64 shl GamepadY.ord
+  let
+    begin = Gamepad(id: 5, buttons: y, pressed: y)
+    hold = Gamepad(id: 5, buttons: y or (1'u64 shl GamepadDown.ord))
+    other = Gamepad(id: 0, buttons: y)
+    release = Gamepad(id: 5, released: y)
+  proc tick(pads: seq[Gamepad], down: set[Button] = {}, pressed: set[Button] = {},
+      focused = true, samples = "") =
+    let held = voice.voiceKeys(down, pressed, focused, pads)
+    vm.step(FrameInput(dtMilli: 16, gamepads: pads, down: down, pressed: pressed))
+    player.pump(voice, focused, held, samples)
+
+  tick(@[begin]) # No mic from a menu, on focus loss or on a held button alone.
+  tick(@[hold], pressed = {KeyEnter})
+  tick(@[hold])
+  tick(@[begin], focused = false)
+  doAssert voice.phase == VoiceOff and player.client == nil
+  tick(@[other, begin], samples = pcm)
+  doAssert voice.phase == VoiceRecording and voice.agent == "Yura"
+  let startY = vm.scene.hudNumbers[1]
+  let live = player.client
+  live.receiveEvent("""{"type":"session.created"}""")
+  live.receiveEvent("""{"type":"session.updated"}""")
+  tick(@[hold], samples = pcm)
+  doAssert voice.phase == VoiceRecording and live.testEvents.len == 1
+  doAssert vm.scene.hudNumbers[1] > startY
+  # Neither a second controller nor V can extend the original gesture.
+  tick(@[other, release], {KeyV}, {KeyV})
+  doAssert voice.phase == VoiceThinking and live.testEvents.len == 4
+  doAssert decode(parseJson(live.testEvents[1])["audio"].getStr) == pcm & pcm
+  doAssert "input_audio_buffer.commit" in live.testEvents[2]
+  tick(@[begin], samples = pcm)
+  let before = live.testEvents.len
+  tick(@[other])
+  doAssert voice.phase == VoiceOff and live.state == Disconnected
+  doAssert player.client == nil and live.testEvents.len == before
+  tick(@[other], {KeyV}, {KeyV}, samples = pcm)
+  doAssert voice.phase == VoiceRecording
+  tick(@[other])
+  doAssert voice.phase == VoiceConnecting
+
+padVoice()
+echo "Keyboard and Paddy release, disconnection, captions, interruption, gifts and focus loss passed"

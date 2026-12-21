@@ -26,8 +26,13 @@ proc readControls(cmd: var Input, pad: int, fire: bool) =
     cmd.x = val(x*strength/radius)
     cmd.z = val(z*strength/radius)
   if not (cmd.pass or cmd.attack or cmd.push or cmd.pull or cmd.super):
-    let rx = gamepadAxis(pad,GamepadRStickX)
-    let rz = gamepadAxis(pad,GamepadRStickY)
+    var rx: Value = gamepadAxis(pad,GamepadRStickX)
+    var rz: Value = gamepadAxis(pad,GamepadRStickY)
+    if buttonDown(KeyLeftControl) or buttonDown(KeyRightControl):
+      rx = cmd.x
+      rz = cmd.z
+      cmd.x = 0
+      cmd.z = 0
     let reach = dist(rx,rz)
     cmd.aimX = 0
     cmd.aimZ = 0

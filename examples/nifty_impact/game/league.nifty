@@ -12,6 +12,10 @@ type Holder = 0 .. 10
 type Value = -100000 .. 100000
 type Clock = 0 .. 100000
 type Action = 0 .. 12
+type Difficulty = 0 .. 2
+const Rookie = 0
+const Standard = 1
+const Pro = 2
 const Guard = 0
 const Kick = 1
 const Jab = 2
@@ -79,6 +83,9 @@ object Ball =
   spin: Value
 
 object Match =
+  difficulty: Difficulty
+  training: bool
+  sparring: bool
   players: array[10, Player]
   ball: Ball
   active: Slot
@@ -169,10 +176,14 @@ proc formation(m: var Match, team: 0 .. 1) =
 
 proc kickoff(m: var Match) =
   var fresh: Match
+  fresh.difficulty = Standard
   fresh.energy[0] = 100
   m = fresh
   m.energy[1] = 55
   formation(m, 0)
+
+func onPitch(m: Match, i: Slot): bool =
+  return not m.training or i == 0 or i == 2 or (i == 5 and m.sparring)
 
 proc changeEnergy(m: var Match, i: Slot, amount: Value) =
   m.energy[side(i)] = limit(m.energy[side(i)] + amount, 0, 100)
@@ -203,7 +214,7 @@ func nearest(m: Match, team: 0 .. 1, x: Value, z: Value, skip: Holder): Slot =
     let i = team*5+j
     let p = m.players[i]
     let d = gap(p,x,z)
-    if i != skip and p.move != Tumble and d < near:
+    if onPitch(m,i) and i != skip and p.move != Tumble and d < near:
       near = d
       best = i
   return best
@@ -219,7 +230,7 @@ func receiver(m: Match, i: Slot, x: Value, z: Value): Holder =
     magnitude = 1
   for j in 0 ..< 10:
     let q = m.players[j]
-    if i != j and side(i) == side(j) and q.move != Tumble:
+    if onPitch(m,j) and i != j and side(i) == side(j) and q.move != Tumble:
       let d = gap(q,p.x,p.z)
       let denom = d*magnitude
       if denom > 0:
@@ -402,7 +413,7 @@ proc advance(m: var Match, i: Slot, vx: Value, vz: Value, pace: Clock) =
   if p.move == Burst and p.age == 14:
     for j in 0 ..< 10:
       let q = m.players[j]
-      if side(j) != side(i) and q.move != Tumble and gap(q,p.x,p.z) < 3410 and lift(q) < 820:
+      if onPitch(m,j) and side(j) != side(i) and q.move != Tumble and gap(q,p.x,p.z) < 3410 and lift(q) < 820:
         hit(m,i,j,Burst)
     impact(m,p.x,240,p.z,4)
     m.pulse = 23
@@ -411,7 +422,7 @@ proc advance(m: var Match, i: Slot, vx: Value, vz: Value, pace: Clock) =
       for j in 0 ..< 10:
         let q = m.players[j]
         let range = gap(q,p.x,p.z)
-        if side(j) != side(i) and q.safe == 0 and lift(q)-lift(p) < 710 and lift(p)-lift(q) < 960:
+        if onPitch(m,j) and side(j) != side(i) and q.safe == 0 and lift(q)-lift(p) < 710 and lift(p)-lift(q) < 960:
           let dot = (q.x-p.x)*val(sinMilli(p.yaw))+(q.z-p.z)*val(cosMilli(p.yaw))
           if dot > 0 and (range < 1420 or (p.move == Hook and range < 1800)):
             hit(m,i,j,p.move)
@@ -428,18 +439,29 @@ proc cpu(m: var Match, i: Slot, hunter: Slot) =
   var x = b.x
   var z = b.z
   var pace: Clock = 80
+  # Change Flare's anticipation and decisions without changing player stats.
+  let easy = i >= 5 and m.difficulty == Rookie
+  let hard = i >= 5 and m.difficulty == Pro
+  var delay = 9
+  var lead = 5
+  if easy:
+    delay = 22
+    lead = 1
+  elif hard:
+    delay = 4
+    lead = 8
   if b.owner == i:
     x = d*End
     z = 0
     pace = 98
     let pressure = m.players[nearest(m,1-side(i),p.x,p.z,Free)]
     let marked = gap(pressure,p.x,p.z) < 2110
-    if i%5 == 4 or (marked and d*p.x < 4700 and b.held > 11):
+    if i%5 == 4 or (marked and d*p.x < 4700 and b.held > delay+2):
       cmd.x = d*1000
       cmd.pass = true
-    elif (d*p.x > 7500 or (d*p.x > 4300 and marked)) and b.held > 9:
+    elif (d*p.x > 7500 or (d*p.x > 4300 and marked)) and b.held > delay:
       cmd.attack = true
-      cmd.super = m.energy[side(i)] == 100
+      cmd.super = not easy and m.energy[side(i)] == 100
     elif marked and b.held > 18:
       cmd.push = true
   elif i%5 == 4 and b.to != i:
@@ -454,9 +476,9 @@ proc cpu(m: var Match, i: Slot, hunter: Slot) =
     pace = 111
     if b.owner < Free:
       let q = m.players[b.owner]
-      x = limit(q.x+q.dx*5,-End,End)
-      z = limit(q.z+q.dz*5,-Line,Line)
-      if gap(q,p.x,p.z) < 1230 and q.safe == 0:
+      x = limit(q.x+q.dx*lead,-End,End)
+      z = limit(q.z+q.dz*lead,-Line,Line)
+      if gap(q,p.x,p.z) < 1230 and q.safe == 0 and (not easy or m.ticks%45 < 12):
         let choice = (i+m.ticks/26)%4
         cmd.attack = choice < 2
         cmd.pull = choice == 2
@@ -480,6 +502,8 @@ proc cpu(m: var Match, i: Slot, hunter: Slot) =
       if d*b.x < -8800: x = val(-d*12400)
     if ours: pace = 105
     if gap(p,x,z) < 450: pace = 55
+  if easy: pace = pace*7/10
+  elif hard: pace = pace*6/5
   begin(m,i,cmd)
   if gap(p,x,z) < 170:
     advance(m,i,0,0,0)
@@ -491,7 +515,7 @@ proc cpu(m: var Match, i: Slot, hunter: Slot) =
 proc separate(m: var Match) =
   for i in 0 ..< 10:
     for j in 0 ..< 10:
-      if i < j:
+      if i < j and onPitch(m,i) and onPitch(m,j):
         let p = m.players[i]
         let q = m.players[j]
         let d = gap(p,q.x,q.z)
@@ -557,7 +581,7 @@ proc ballStep(m: var Match) =
   m.ball = b
   for i in 0 ..< 10:
     let p = m.players[i]
-    if p.move != Tumble and (i != b.last or b.flight > 10):
+    if onPitch(m,i) and p.move != Tumble and (i != b.last or b.flight > 10):
       let reach = gap(p,b.x,b.z)
       let goalie = i%5 == 4
       let rival = side(i) != side(b.last)
@@ -621,14 +645,16 @@ proc tick(m: var Match, input: Input) =
     m.live = true
   if not m.live: return
   m.ticks = elapsed(m.ticks)
-  if m.ticks%90 == 0:
+  if m.training:
+    m.energy[0] = 100
+  elif m.ticks%90 == 0:
     changeEnergy(m,0,4)
     changeEnergy(m,5,4)
   if input.pass and m.ball.owner >= 5 and m.ball.to >= 5:
     m.active = nearest(m,0,m.ball.x,m.ball.z,m.active)
   # Keep a defender in reach when a loose ball leaves the current view.
   let current = m.players[m.active]
-  if m.ball.owner >= 5 and m.ball.to >= 5 and gap(current,m.ball.x,m.ball.z) > 8200:
+  if not m.training and m.ball.owner >= 5 and m.ball.to >= 5 and gap(current,m.ball.x,m.ball.z) > 8200:
     m.active = nearest(m,0,m.ball.x,m.ball.z,Free)
   let player = m.active
   let blue = nearest(m,0,m.ball.x,m.ball.z,player)
@@ -640,11 +666,24 @@ proc tick(m: var Match, input: Input) =
   if strength >= 0 and strength < 1000: pace = pace*strength/1000
   advance(m,player,input.x,input.z,pace)
   for i in 0 ..< 10:
-    if i != player:
-      if i < 5: cpu(m,i,blue)
+    if i != player and onPitch(m,i):
+      if m.training:
+        # Stay available for a return pass. The sparring partner closes
+        # to striking range, never attacking or passing the ball away.
+        let p = m.players[i]
+        let a = m.players[player]
+        if i == 5 and gap(p,a.x,a.z) > 1120:
+          advance(m,i,val(a.x-p.x),val(a.z-p.z),84)
+        else:
+          advance(m,i,0,0,0)
+          if m.players[i].move == Guard:
+            m.players[i].yaw = yawOf(val(a.x-p.x),val(a.z-p.z))
+      elif i < 5: cpu(m,i,blue)
       else: cpu(m,i,red)
   separate(m)
   ballStep(m)
   for i in 0 ..< 10:
     animate(m.players[i],m.poseTime,i)
-  if m.ticks >= Length and m.goal == 0: m.over = true
+  if m.training:
+    if m.ticks >= Length: m.ticks = 0
+  elif m.ticks >= Length and m.goal == 0: m.over = true

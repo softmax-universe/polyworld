@@ -187,11 +187,41 @@ proc teamPhoto(team: 0 .. 1, time: Clock): Match =
     if side(i) != team: photo.players[i].x = 30000
   return photo
 
-proc drawGame(scene: Scene, camera: PerspectiveCamera, g: Ground, m: Match, paused: bool, hidden: bool, zoom: bool, lineup: bool, raw: bool) =
+# A live cover shot using the match rigs, at a lower lens height.
+proc cover(time: Clock): Match =
+  var photo: Match
+  photo.training = true
+  photo.sparring = true
+  photo.poseTime = time
+  photo.players[0].x = 670
+  photo.players[0].facing = -510
+  photo.players[2].x = 342
+  photo.players[2].z = -680
+  photo.players[2].facing = 350
+  photo.players[5].x = 1280
+  photo.players[5].z = -540
+  photo.players[5].facing = -770
+  photo.ball.x = 310
+  photo.ball.y = val(760+sinMilli(time*3)/23)
+  photo.ball.z = 690
+  photo.ball.spin = time%6283
+  return photo
+
+proc drawGame(scene: Scene, camera: PerspectiveCamera, g: Ground, m: Match, paused: bool, hidden: bool, zoom: bool, lineup: bool, raw: bool, poster: bool) =
   let b = m.ball
   let active = m.players[m.active]
   camera.position = Vec3(g.pan,6070,13100+g.track)
   camera.lookAt(g.pan,730,g.track)
+  if m.training:
+    camera.position = Vec3(g.pan,4950,10700+g.track)
+    camera.lookAt(g.pan,350,g.track)
+  if poster:
+    let drift = val(sinMilli(m.poseTime))/28
+    let view = viewportSize()
+    var distance: Value = 2750
+    if view.x > 0: distance = limit(4160*view.y/view.x,2750,7100)
+    camera.position = Vec3(drift,1240,distance)
+    camera.lookAt(0,1130,0)
   if zoom:
     camera.position = Vec3(active.x,2510,active.z+4240)
     camera.lookAt(active.x,989,active.z)
@@ -254,7 +284,7 @@ proc drawGame(scene: Scene, camera: PerspectiveCamera, g: Ground, m: Match, paus
   for i in 0 ..< 10:
     let a = g.actors[i]
     let p = m.players[i]
-    a.node.visible = not lineup or side(i) == side(m.active)
+    a.node.visible = onPitch(m,i) and (not lineup or side(i) == side(m.active))
     var move = p.clip
     var t: Value = p.clipTime
     var height = lift(p)

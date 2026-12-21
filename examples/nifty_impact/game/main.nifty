@@ -1,6 +1,8 @@
 import host
 import league
 import stadium
+import tutorial
+import menu
 import polyworld_scene
 import polyworld_materials
 import windy
@@ -23,6 +25,95 @@ var ink: 0 .. 2
 var zoom: bool
 var lineup: 0 .. 2
 var preview: Clock
+var front: Front
+var coach: Coaching
+
+proc resetPlay(training: bool) =
+  cmd = Input()
+  carry = 0
+  paused = false
+  lineup = 0
+  restartMs = 0
+  exitMs = 0
+  g.pan = 0
+  g.track = 0
+  if training:
+    setDrill(coach,m)
+    g.pan = val(m.players[0].x+2300)
+  else:
+    kickoff(m)
+    m.difficulty = front.difficulty
+
+proc playFrame(pad: int, dt: Value, fire: bool) =
+  let menuOpen = paused and lineup == 0
+  let start = gamepadPressed(pad,GamepadStart)
+  let b = gamepadPressed(pad,GamepadB)
+  let escape = buttonPressed(KeyEscape) and not (b or gamepadDown(pad,GamepadB))
+  let back = (b or escape) and lineup > 0
+  let leave = escape or buttonPressed(KeyM) or gamepadPressed(pad,GamepadL1)
+  if lineup == 0 and ((menuOpen and leave) or (m.over and (leave or b))):
+    home(front)
+    return
+  var click: 0 .. 4 = 0
+  if m.training and not paused and lineup == 0: click = lessonClick()
+  if buttonPressed(KeyV) or (menuOpen and gamepadPressed(pad,GamepadDown)): raw = not raw
+  if buttonPressed(KeyO) or (menuOpen and gamepadPressed(pad,GamepadUp)): ink = (ink+1)%3
+  if buttonPressed(KeyH) or (not m.training and gamepadPressed(pad,GamepadSelect)) or gamepadPressed(pad,GamepadTouchpad): hidden = not hidden
+  if buttonPressed(KeyC) or (not m.training and gamepadPressed(pad,GamepadR3)): zoom = not zoom
+  let toggle = buttonPressed(KeyP) or start or (b and paused) or escape or click == 4
+  if menuOpen and not toggle and gamepadDown(pad,GamepadX) != gamepadDown(pad,GamepadY):
+    restartMs = heldTime(pad,GamepadY,restartMs,dt)
+    exitMs = heldTime(pad,GamepadX,exitMs,dt)
+  else:
+    restartMs = 0
+    exitMs = 0
+  if exitMs == 1000: discard requestWindowClose()
+  if ((start or buttonPressed(KeyEnter)) and m.over) or restartMs == 1000:
+    resetPlay(m.training)
+    return
+  if lineup > 0 and (back or start):
+    lineup = 0
+    if start: paused = false
+  elif toggle:
+    paused = not paused
+  elif buttonPressed(Key1) or ((paused or lineup > 0) and gamepadPressed(pad,GamepadLeft)):
+    if lineup == 1: lineup = 0
+    else: lineup = 1
+  elif buttonPressed(Key2) or ((paused or lineup > 0) and gamepadPressed(pad,GamepadRight)):
+    if lineup == 2: lineup = 0
+    else: lineup = 2
+  if paused or lineup > 0 or back or start or (toggle and b):
+    cmd = Input()
+    return
+  if m.training:
+    if buttonPressed(KeyBackspace) or gamepadPressed(pad,GamepadSelect) or click == 1:
+      if coach.step > 0: coach.step = coach.step-1
+      else: home(front)
+      resetPlay(true)
+      return
+    if buttonPressed(KeyTab) or click == 2:
+      resetPlay(true)
+      return
+    if buttonPressed(KeyEnter) or gamepadPressed(pad,GamepadR3) or click == 3:
+      if coach.step == FreePlay: home(front)
+      elif coach.step < coach.cleared:
+        coach.step = coach.step+1
+        resetPlay(true)
+      return
+  readControls(cmd,pad,fire)
+  let elapsed = dt+carry
+  for i in 0 ..< 5:
+    if (i+1)*20 <= elapsed:
+      if m.training: coachTick(coach,m,cmd)
+      else: tick(m,cmd)
+      follow(g,m)
+      cmd.pass = false
+      cmd.attack = false
+      cmd.push = false
+      cmd.pull = false
+      cmd.jump = false
+      cmd.super = false
+  if elapsed >= 0: carry = elapsed%20
 
 thread main() =
   if setupFrame:
@@ -30,73 +121,49 @@ thread main() =
     camera = newPerspectiveCamera(34,100,95000)
     ink = 1
     g = build(scene)
+    front.difficulty = Standard
+    home(front)
     kickoff(m)
   else:
     let pad = firstGamepad()
     let dt = limit(dtMilli,0,100)
-    let menu = paused and lineup == 0
-    let start = gamepadPressed(pad,GamepadStart)
-    let back = gamepadPressed(pad,GamepadB) and (paused or lineup > 0)
-    if buttonPressed(KeyV) or (menu and gamepadPressed(pad,GamepadDown)): raw = not raw
-    if buttonPressed(KeyO) or (menu and gamepadPressed(pad,GamepadUp)): ink = (ink+1)%3
-    if buttonPressed(KeyH) or gamepadPressed(pad,GamepadSelect) or gamepadPressed(pad,GamepadTouchpad): hidden = not hidden
-    if buttonPressed(KeyC) or gamepadPressed(pad,GamepadR3): zoom = not zoom
+    if dt > 0: preview = (preview+dt)%96000
     let trigger = gamepadAxis(pad,GamepadRTrigger) > 200 or gamepadDown(pad,GamepadR2)
     let fire = (trigger and not triggerHeld) or gamepadPressed(pad,GamepadR2)
     triggerHeld = trigger
-    if menu and not (start or back or buttonPressed(KeyP)) and gamepadDown(pad,GamepadX) != gamepadDown(pad,GamepadY):
-      restartMs = heldTime(pad,GamepadY,restartMs,dt)
-      exitMs = heldTime(pad,GamepadX,exitMs,dt)
+    if front.open:
+      let choice = navigate(front,pad)
+      if choice != 0:
+        front.open = false
+        coach = Coaching()
+        zoom = false
+        hidden = false
+        raw = false
+        resetPlay(choice == 2)
     else:
-      restartMs = 0
-      exitMs = 0
-    if exitMs == 1000: discard requestWindowClose()
-    let restart = (start and m.over) or restartMs == 1000
-    if restart:
-      kickoff(m)
-      g.pan = 0
-      g.track = 0
-      carry = 0
-      restartMs = 0
-      paused = false
-      lineup = 0
-    elif lineup > 0 and (back or start):
-      lineup = 0
-      if start: paused = false
-    elif buttonPressed(KeyP) or start or back:
-      paused = not paused
-    elif buttonPressed(Key1) or ((paused or lineup > 0) and gamepadPressed(pad,GamepadLeft)):
-      if lineup == 1: lineup = 0
-      else: lineup = 1
-    elif buttonPressed(Key2) or ((paused or lineup > 0) and gamepadPressed(pad,GamepadRight)):
-      if lineup == 2: lineup = 0
-      else: lineup = 2
-    if paused or lineup > 0 or back or start or restart:
-      # Discard pending combat input on menu transitions, including B to go back.
-      cmd = Input()
-      if lineup > 0 and dt > 0: preview = (preview+dt)%96000
-    else:
-      readControls(cmd,pad,fire)
-      let elapsed = dt+carry
-      for i in 0 ..< 5:
-        if (i+1)*20 <= elapsed:
-          tick(m,cmd)
-          follow(g,m)
-          cmd.pass = false
-          cmd.attack = false
-          cmd.push = false
-          cmd.pull = false
-          cmd.jump = false
-          cmd.super = false
-      if elapsed >= 0: carry = elapsed%20
+      playFrame(pad,dt,fire)
+
     g.pitch.uniforms.aim = vec2(float64(cmd.aimX)/1000.0,float64(cmd.aimZ)/1000.0)
     g.finish.uniforms.ink = float64(ink)
     g.finish.uniforms.holds = vec2(float64(restartMs)/1000.0,float64(exitMs)/1000.0)
-    if lineup > 0:
+    var screen = 0.0
+    if front.open: screen = 1.0
+    elif m.training and not paused and lineup == 0: screen = 2.0
+    elif m.training and paused and lineup == 0: screen = 3.0
+    var row = float64(front.row)
+    if front.confirm: row = 3.0
+    g.finish.uniforms.homeView = vec4(screen,row,float64(front.difficulty),float64(preview)/1000.0)
+    var device = 0.0
+    if pad >= 0: device = 1.0
+    g.finish.uniforms.lesson = vec4(float64(coach.step),float64(coach.cleared),device,float64(coach.distance)/1300.0)
+    if front.open:
+      let poster = cover(preview)
+      drawGame(scene,camera,g,poster,false,true,false,false,false,true)
+    elif lineup > 0:
       let photo = teamPhoto(lineup-1,preview)
-      drawGame(scene,camera,g,photo,false,true,false,true,raw)
+      drawGame(scene,camera,g,photo,false,true,false,true,raw,false)
     else:
-      drawGame(scene,camera,g,m,paused,hidden,zoom,false,raw)
+      drawGame(scene,camera,g,m,paused,hidden,zoom,false,raw,false)
     discard setHudNumber(0,m.active)
     discard setHudNumber(1,m.ball.owner)
     discard setHudNumber(2,m.ball.power)

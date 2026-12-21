@@ -5,7 +5,7 @@ right goal. Flare attacks left. Score five first or lead at the end of 90
 seconds of play. A tie stands. The clock waits for the first movement or
 action, stops for celebrations and resumes with the conceding side in possession.
 
-## Play
+## Launch
 
 Use the [desktop OpenGL Nifty player](../nifty_examples.md). From the Polyworld
 root, after packing once, launch either the self-contained game or the editable
@@ -21,6 +21,43 @@ game window if it is in the background. Impact League uses the first Paddy
 slot and keeps keyboard controls active. On Windows, Nifty also reads the
 Steam Controller Puck directly if Paddy finds no standard gamepad.
 
+## Main menu
+
+Use the mouse, WASD, arrows, left stick or D-pad. Select **Play** or
+**Tutorial** with a click, Enter, Space, A or Start. On the Play row, click
+the difficulty arrows or press left or right. The choice carries over to
+rematches and stays selected when you return to the menu.
+
+| Match difficulty | How Flare plays |
+| --- | --- |
+| Rookie | Slower pursuit, shorter challenges and more time before shots. No CPU ultimate. |
+| Standard | The original five-a-side match. |
+| Pro | Faster pursuit, more anticipation of runs and quicker passes and shots. |
+
+To return to the menu, press **Esc** twice or **Start**, then **LB**.
+At the final whistle, Esc or LB goes directly to the menu.
+
+## Tutorial
+
+Start with Sora, Rei and a ball. The strip at the bottom shows the current
+task, both input options and the next skill. Move, aim, sprint, complete a
+pass, shoot, jump and volley. Rin joins for switching defenders, punching,
+pushing, pulling, stealing and Burst. Finish with a Comet shot into the open
+goal, then experiment in untimed free play with instant energy refills.
+
+A check mark means the action worked. Keep practising as long as you like.
+Shots reset and Rin gets back up. A missed jab or a blocked input leaves
+the drill open. Passing back and forth works just like a match.
+
+| Action | Keyboard | Controller | Mouse |
+| --- | --- | --- | --- |
+| Advance after success | Enter | R3 | Click Next |
+| Previous drill | Backspace | View / Select | Click the lesson number |
+| Reset the current setup | Tab | Pause and hold Y | Click the instruction |
+| Return from free play | Enter | R3 | Click Menu |
+
+## Match controls
+
 Press **Start / Menu** to see the controls and pause play. The guide uses
 Xbox button names and stays visible even with the match HUD turned off.
 Press **Start** or **B** to resume. In a squad view, **B** goes back and
@@ -30,27 +67,28 @@ Press **Start** or **B** to resume. In a squad view, **B** goes back and
 | --- | --- | --- |
 | WASD or arrows | Left stick or D-pad | Move. Tilt the stick partway to walk. |
 | Shift | LT or hold L3 | Sprint. |
-| Movement direction | Right stick | Aim passes and melee strikes independently of movement. Aim up or down to place a shot. |
+| Ctrl + direction | Right stick | Aim passes and melee strikes. Aim up or down to place a shot. With Ctrl held, movement keys aim in place. |
 | J | RB | Pass. Control switches to the receiver as the ball leaves your foot. On defence, switch players. |
 | K | RT or B | Shoot at the opposite goal or throw a jab off the ball. |
 | L | X or R4 | Shove an opponent away. |
 | I | LB or L5 | Pull an opponent in and steal possession. |
 | Space | A or L4 | Jump a tackle. Shoot in the air for a volley. |
 | U | Y or R5 | Spend a full bar on a spinning Comet shot or, without possession, a radial Burst. |
-| P | Start | Pause or resume. After the final whistle, press Start for a rematch. |
+| P | Start | Pause or resume. At the final whistle, press Enter or Start for a rematch. |
 | C | R3 | Toggle the close camera. |
 | H | View / Select or trackpad click | Toggle the match HUD. |
 | 1 / 2 | Pause, then D-pad left / right | Inspect Azure or Flare. |
 | O | Pause, then D-pad up | Cycle ink outlines from regular (default) to bold to off. |
 | V | Pause, then D-pad down | Compare the base render with the finished frame. |
-| F5 | Pause, then hold Y for one second | Restart the match. Release Y early to cancel. |
-| Esc | Pause, then hold X for one second | Exit the desktop player. Release X early to cancel. |
+| F5 | | Reload the game at the main menu. |
+| | Pause, then hold Y for one second | Restart the match or current drill. Release Y early to cancel. |
+| Choose Quit twice | Pause, then hold X for one second | Exit the desktop player. |
 
 L3 and R3 are stick clicks. L4, L5, R4 and R5 are optional rear grips.
 Their shortcuts let you keep both thumbs on the sticks. The Steam and
 quick-access buttons stay available to the system.
 
-Try pointing the right stick down and tapping **RB** at kickoff to pass to
+In a match, try pointing the right stick down and tapping **RB** at kickoff to pass to
 Rei while running in another direction. The yellow arrow at your feet shows
 the stick direction. Centre the right stick to aim passes with movement and
 automatically face nearby opponents in a fight. From a standstill, an
@@ -86,7 +124,9 @@ The [tests](test_impact.nim) check the exported waistband clearance and
 skin weights for all ten players. They also exercise the
 native source game, interpreted zip and isolated [contact scenarios](contacts.nifty).
 Both modes replay synthetic Paddy snapshots through the same
-[controls](game/controls.nifty) used during live play.
+[controls](game/controls.nifty) used during live play. They exercise the
+[menu](game/menu.nifty), compare Flare's opening run at all three levels,
+and complete the [tutorial](game/tutorial.nifty) on keyboard and controller.
 
 ## Rendering and animation
 

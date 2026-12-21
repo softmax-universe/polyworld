@@ -91,6 +91,52 @@ proc fillCircle(img: Image, disk: Circle, ink: Color) =
   p.circle(disk)
   img.fillPath(p, ink)
 
+proc matchDay(a: Image) =
+  # Three independent monochrome pages fit into the unused upper right
+  # of the lettering sheet. Keep the crowd resolution and texture budget.
+  let title = newImage(480,640)
+  let keys = newImage(480,640)
+  let tips = newImage(480,640)
+  title.label("IMPACT",240,54,138,White,14,0.91)
+  title.label("LEAGUE",240,158,130,White,13,0.92)
+  for i, name in ["PLAY","TUTORIAL","QUIT","EXIT GAME?"]:
+    title.label(name,151,249+i*72,50,White,4,0.96)
+  for i, name in ["ROOKIE","STANDARD","PRO"]:
+    title.label(name,396,237+i*48,28,White,2,0.92)
+  title.label("W / S   Select       A / D   Difficulty       Enter   Confirm",240,518,19,White,1,0.92)
+  title.label("D-pad   Select       Left / right   Difficulty       A   Confirm",240,558,19,White,1,0.9)
+  title.label("FIVE-A-SIDE    /    ARCADE SOCCER",240,607,24,White,2)
+  const drills = [
+    ("MOVE", "WASD   /   Left stick", "Dribble a few steps in any direction."),
+    ("AIM", "Ctrl + arrows   /   RS", "Stand still and point the yellow arrow."),
+    ("SPRINT", "Shift   /   LT", "Hold while moving to sprint."),
+    ("PASS", "J   /   RB", "Pass to Rei. You take over when you kick."),
+    ("SHOOT", "K   /   RT or B", "Shoot at the goal on the right."),
+    ("JUMP", "Space   /   A", "Jump to dodge a tackle."),
+    ("VOLLEY", "Space, K   /   A, RT", "Jump, then shoot before you land."),
+    ("SWITCH", "J   /   RB", "Switch defenders while Red has the ball."),
+    ("PUNCH", "K   /   RT or B", "Get close and land a jab without the ball."),
+    ("PUSH", "L   /   X", "Shove the red player away."),
+    ("PULL", "I   /   LB", "Hook the red player and pull her in."),
+    ("STEAL", "I   /   LB", "Pull the ball carrier to take possession."),
+    ("BURST", "U   /   Y", "Without the ball, unleash a shockwave."),
+    ("COMET", "U   /   Y", "With the ball, fire your ultimate shot."),
+    ("FREE PLAY", "All drills complete", "Mix your moves. Energy refills instantly.")]
+  for i, line in drills:
+    let y = 20+i*42
+    keys.label(line[0],105,y,32,White,3)
+    keys.label(line[1],345,y,25,White,1,0.95)
+    tips.label(line[2],240,y,23,White,1,0.95)
+  for i in 0..<title.data.len:
+    a[1056+i mod 480,i div 480] = rgbx(title.data[i].a,keys.data[i].a,tips.data[i].a,255)
+  for i, text in ["TUTORIAL","UP NEXT","ENTER   /   NEXT   >", "R3   /   NEXT   >",
+                  "ENTER   /   MENU", "R3   /   MENU", "BACKSPACE   Back", "VIEW   Back",
+                  "TAB   Reset      ESC   Pause","Reset      START   Pause", "LB    MAIN MENU", "ESC    MAIN MENU"]:
+    a.label(text,1368,1112+i*52,26,White,2,0.91)
+  # Stick click and View navigate between lessons in the tutorial.
+  a.label("Next drill",101,677,29,White,1)
+  a.label("Go back",101,737,29,White,1)
+
 proc controllerGuide(a: Image) =
   # A 1200 x 640 pause panel. The finish shader fills the hold indicators.
   const top = 1088
@@ -103,6 +149,7 @@ proc controllerGuide(a: Image) =
   a.label("PAUSED",161,top+49,60,White,5)
   a.blockInk(817,top+27,299,52,Volt,13)
   a.label("START  /  B     RESUME",973,top+51,25,Ink)
+  a.label("LB    MAIN MENU",656,top+51,25,White)
   const columns = [
     [("LS / D-PAD","Move"), ("RS","Aim"), ("LT / L3","Sprint"), ("A","Jump"), ("R3","Camera")],
     [("RB","Pass / switch"), ("RT / B","Shoot / jab"), ("X","Push"), ("LB","Pull"), ("Y","Comet / Burst")],
@@ -134,6 +181,7 @@ proc controllerGuide(a: Image) =
 
 proc prints*(dir: string) =
   let a = newImage(1536,1728)
+  a.matchDay()
   a.controllerGuide()
   for i in 0..9:
     a.label($i, i*64+32, 32, 50, White, 4)
@@ -174,7 +222,7 @@ proc prints*(dir: string) =
   a.label("LS  MOVE    RS  AIM    LT  RUN    RB  PASS    RT / B  SHOOT    A  JUMP    X  PUSH    LB  PULL    Y  ULT",635,1052,26,White,1)
   a.blockInk(1240,1031,250,47,Volt,13)
   a.label("START   CONTROLS",1370,1052,24,Ink)
-  a.label("F5   REMATCH",1220,688,31,White,2)
+  a.label("ENTER   REMATCH",1220,688,31,White,2)
   a.label("START   REMATCH",1220,752,31,White,2)
   a.writeFile(dir / "type.png")
   let signs = newImage(2048,128)

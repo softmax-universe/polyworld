@@ -142,6 +142,115 @@ shader finish:
     let uv = (p+vec2(32.0+64.0*floor(n),32.0))/vec2(textureSize(atlas,0))
     return mix(src,tint,texture(atlas,uv).a)
 
+  # The three atlas channels contain the title, drill names and instructions.
+  func lettering(atlas: Sampler2D, p: Vec2, rect: Vec4): Vec3 =
+    if min(p.x,p.y) < 0.0 or p.x >= rect.z or p.y >= rect.w: return vec3(0.0)
+    return texture(atlas,(vec2(1056,0)+rect.xy+p)/vec2(textureSize(atlas,0))).rgb
+
+  func badge(rgb: Vec3, atlas: Sampler2D, p: Vec2, index: float32): Vec3 =
+    return stamp(rgb,atlas,p+vec2(164,25),vec4(1204,1088.0+index*52.0,328,50))
+
+  func lobby(src: Vec3, atlas: Sampler2D, p: Vec2, canvas: Vec2, home: Vec4, pad: float32, player: float32): Vec3 =
+    let navy = vec3(0.039,0.059,0.16)
+    let blue = vec3(0.08,0.25,0.89)
+    let lime = vec3(0.887,1.0,0.23)
+    let white = vec3(1.0,0.99,0.946)
+    let scale = max(1.0,1400.0/canvas.x)
+    let q = (p-vec2(canvas.x*0.06,450))*scale+vec2(0,450)
+    let u = q.x+0.17*q.y
+    let dotSize = length(fract((p+vec2(p.y*0.26,0.0))/9.0)-vec2(0.5))
+    let grid = 1.0-smoothstep(0.21,0.32,dotSize)
+    let sweep = fract((p.x+0.5*p.y)/860.0-0.10*home.w)
+    let value = dot(src,vec3(0.28,0.58,0.14))
+    let crowd = mix(navy,vec3(0.12,0.48,0.99),value)+grid*0.07
+    var rgb = mix(crowd,src,smoothstep(0.05,0.75,player))
+    if u < 750.0:
+      rgb = navy+blue*(0.13+0.52*smoothstep(90.0,810.0,u))
+      rgb = rgb+blue*grid*0.12+blue*0.1*smoothstep(0.84,1.0,sweep)
+      if u > 713.0: rgb = blue
+      if u > 733.0: rgb = lime
+      if u > 742.0: rgb = navy
+    if u > 754.0 and u < 761.0: rgb = lime
+    if q.y > 858.0 and u < 920.0: rgb = mix(navy,blue,0.58)
+    if q.y > 874.0 and u < 864.0: rgb = lime
+    if q.y < 34.0 and u < 500.0: rgb = blue
+    if q.y < 34.0 and u > 502.0 and u < 537.0 and fract(u/12.0)<0.57: rgb = lime
+    # Stacked club lettering and hard offset shadows.
+    let title = (q-vec2(4,51))/1.27
+    let logo = vec4(0,0,480,213)
+    rgb = mix(rgb,navy,lettering(atlas,title-vec2(5,7),logo).r)
+    rgb = mix(rgb,mix(white,lime,step(105.0,title.y)),lettering(atlas,title,logo).r)
+    let tag = lettering(atlas,q-vec2(54,311),vec4(0,580,480,60)).r
+    rgb = mix(rgb,white,tag)
+    let index = clamp(floor((q.y-388.0)/118.0),0.0,2.0)
+    let y = q.y-388.0-index*118.0
+    let x = q.x+0.20*y
+    let focus = 1.0-step(0.5,abs(index-min(home.y,2.0)))
+    let fill = mix(navy,lime,focus)
+    let ink = mix(white,navy,focus)
+    if y >= 6.0 and y < 107.0 and x >= 4.0 and x < 615.0: rgb = navy*0.55
+    if y >= 0.0 and y < 100.0 and x >= 0.0 and x < 610.0:
+      rgb = fill
+      if x < 9.0 or (x > 14.0 and x < 19.0): rgb = mix(blue,navy,focus)
+      let name = index+step(2.5,home.y)*step(1.5,index)
+      let off = q-vec2(22,402.0+index*118.0)
+      rgb = mix(rgb,ink,lettering(atlas,off,vec4(0,214.0+72.0*name,312,72)).r)
+      if index < 0.5:
+        if x > 302.0 and x < 588.0 and abs(y-50.0)<31.0:
+          rgb = mix(blue,navy,focus)
+          let dist = abs(abs(x-445.0)-102.0+abs(y-50.0)*0.74)
+          rgb = mix(rgb,lime,1.0-smoothstep(2.5,4.5,max(dist,abs(y-50.0)-8.5)))
+          rgb = mix(rgb,white,lettering(atlas,q-vec2(351,414),vec4(312,214.0+home.z*48.0,168,48)).r)
+      else:
+        let edge = abs(x-553.0+abs(y-50.0)*0.8-4.0*focus*sin(home.w*5.0))
+        rgb = mix(rgb,ink,1.0-smoothstep(3.0,5.0,max(edge,abs(y-50.0)-13.0)))
+    let nav = lettering(atlas,(q-vec2(6,766))/1.2,vec4(0,500.0+40.0*pad,480,40))
+    return mix(rgb,white,nav.r)
+
+  func drills(base: Vec3, atlas: Sampler2D, p: Vec2, canvas: Vec2, lesson: Vec4): Vec3 =
+    let navy = vec3(0.039,0.059,0.16)
+    let blue = vec3(0.08,0.25,0.89)
+    let lime = vec3(0.887,1.0,0.23)
+    let white = vec3(1.0,0.99,0.946)
+    let scale = max(1.0,1420.0/canvas.x)
+    let q = (p-vec2(canvas.x*0.5,canvas.y))*scale
+    let stepNo = lesson.x
+    let i = min(14.0,stepNo+1.0)
+    let pad = lesson.z
+    var rgb = base
+    let tip = (p-vec2(canvas.x*0.5,0))*scale
+    if abs(tip.x)<341.0 and tip.y < 52.0:
+      rgb = badge(navy,atlas,tip-vec2(-160,26),6.0+pad)
+      rgb = badge(rgb,atlas,tip-vec2(155,26),8.0+pad)
+    if q.x < -680.0 or q.x > 680.0 or q.y < -158.0 or q.y > -16.0: return rgb
+    if q.y < -146.0:
+      let tile = (q.x+680.0)*14.0/1360.0
+      if fract(tile) > 0.965: return navy
+      if floor(tile) < lesson.y: return lime
+      if floor(tile) == stepNo: return mix(white,lime,step(fract(tile),lesson.w))
+      return vec3(0.21,0.28,0.48)
+    if q.x < -485.0:
+      rgb = badge(blue,atlas,q-vec2(-582,-110),0.0)
+      rgb = digit(rgb,atlas,(q-vec2(-606,-60))*1.15,i/10.0,white)
+      rgb = digit(rgb,atlas,(q-vec2(-575,-60))*1.15,mod(i,10.0),white)
+      if stepNo < lesson.y or stepNo == 14.0:
+        let check = q-vec2(-536.0,-58.0)
+        let bend = max(-check.x-4.0,check.x+4.0)
+        if check.x > -13.0 and check.x < 12.0 and abs(check.y+bend-9.0)<3.5: rgb = lime
+      return rgb
+    if q.x < 390.0:
+      let heading = lettering(atlas,(q-vec2(-436,-137))/1.38,vec4(0,stepNo*42.0,210,42)).g
+      let binding = lettering(atlas,(q-vec2(-56,-133))/1.24,vec4(210,stepNo*42.0,270,42)).g
+      let hint = lettering(atlas,(q-vec2(-371,-78))/1.34,vec4(0,stepNo*42.0,480,42)).b
+      return mix(mix(navy,lime,heading),white,max(hint,binding))
+    if stepNo == 14.0: return badge(blue,atlas,q-vec2(535,-80),4.0+pad)
+    let next = lettering(atlas,(q-vec2(409,-88))/1.2,vec4(0,i*42.0,210,42)).g
+    if stepNo < lesson.y:
+      rgb = badge(blue,atlas,q-vec2(535,-108),2.0+pad)
+      return mix(rgb,lime,next)
+    rgb = badge(vec3(0.105,0.145,0.315),atlas,q-vec2(535,-108),1.0)
+    return mix(rgb,white,next)
+
   func graphic(base: Vec3, atlas: Sampler2D, p: Vec2, canvas: Vec2, score: Vec4, info: Vec4, defensive: float32): Vec3 =
     let ink = vec3(0.042,0.064,0.147)
     let lime = vec3(0.89,1.0,0.23)
@@ -237,7 +346,7 @@ shader finish:
   proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], sceneDepth: Uniform[Sampler2D],
                 projectionMatrix: Uniform[Mat4], ink: Uniform[float32], atlas: Uniform[Sampler2D], score: Uniform[Vec4],
                 info: Uniform[Vec4], marker: Uniform[Vec4], burst: Uniform[Vec4], shot: Uniform[Vec4], wave: Uniform[float32],
-                holds: Uniform[Vec2], color: var Vec4) =
+                holds: Uniform[Vec2], homeView: Uniform[Vec4], lesson: Uniform[Vec4], color: var Vec4) =
     let size = vec2(textureSize(sceneColor,0))
     let texel = vec2(1.0)/size
     let canvas = size*(900.0/size.y)
@@ -281,11 +390,23 @@ shader finish:
         rgb = rgb+vec3(0.43,1.0,0.85)*shine*wave
     else:
       rgb = src
-    if info.w > 2.5:
+    if homeView.x == 1.0:
+      rgb = lobby(rgb,atlas,p,canvas,homeView,lesson.z,max(center.a,average.a))
+    elif homeView.x == 2.0:
+      rgb = drills(rgb,atlas,p,canvas,lesson)
+    elif info.w > 2.5:
       rgb = stamp(rgb,atlas,p-vec2(canvas.x*0.5-248.0,canvas.y-74.0),vec4(1032,796,496,64))
     elif score.w > 4.5 and info.w > 1.5:
       let card = (p-canvas*0.5)*max(1.0,1250.0/canvas.x)+vec2(600,320)
       rgb = stamp(rgb*0.42,atlas,card,vec4(0,1088,1200,640))
+      if homeView.x == 3.0:
+        let key = card-vec2(274,457)
+        let back = card-vec2(1050,201)
+        let navy = vec3(0.063,0.086,0.196)
+        if abs(key.x)<100.0 and abs(key.y)<26.0:
+          rgb = stamp(navy,atlas,key+vec2(101,27),vec4(0,650,202,54))
+        if abs(back.x)<100.0 and abs(back.y)<26.0:
+          rgb = stamp(navy,atlas,back+vec2(101,27),vec4(0,710,202,54))
       if abs(card.y-595.0) < 5.0:
         if card.x >= 685.0 and card.x < 685.0+222.0*holds.x: rgb = vec3(1.0,0.85,0.34)
         if card.x >= 951.0 and card.x < 951.0+222.0*holds.y: rgb = vec3(0.4,0.79,1.0)
@@ -295,4 +416,8 @@ shader finish:
       rgb = mix(rgb,vec3(0.047,0.071,0.18),1.0-smoothstep(2.3,4.1,triangle))
       rgb = mix(rgb,vec3(0.91,1.0,0.07),1.0-smoothstep(-1.0,0.5,triangle))
       rgb = graphic(rgb,atlas,p,canvas,score,info,marker.w)
+      if score.w > 1.5:
+        let help = p-canvas*0.5-vec2(0,137)
+        if abs(help.x)<146.0 and abs(help.y)<25.0:
+          rgb = badge(vec3(0.042,0.064,0.147),atlas,help,11.0-step(1.5,info.w))
     color = vec4(rgb,1.0)

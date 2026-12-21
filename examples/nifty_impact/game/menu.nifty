@@ -1,0 +1,109 @@
+import host
+import league
+import paddy
+import windy
+import pixie
+
+object Front =
+  open: bool
+  row: 0 .. 2
+  difficulty: Difficulty
+  confirm: bool
+  latch: bool
+  tracking: bool
+  px: Value
+  py: Value
+
+proc home(f: var Front) =
+  f.open = true
+  f.row = 0
+  f.tracking = false
+  f.confirm = false
+  f.latch = true
+
+# The post shader draws the same 900-high menu, with a minimum logical
+# width of 1400. Ignore a parked cursor while using a stick or keyboard.
+proc navigate(f: var Front, pad: int): 0 .. 2 =
+  let sx = gamepadAxis(pad,GamepadLStickX)
+  let sy = gamepadAxis(pad,GamepadLStickY)
+  var x: -1 .. 1 = 0
+  var y: -1 .. 1 = 0
+  if sx*sx+sy*sy < 90000: f.latch = false
+  if not f.latch and sx*sx+sy*sy > 360000:
+    f.latch = true
+    if sx*sx > sy*sy:
+      if sx < 0: x = -1
+      else: x = 1
+    elif sy < 0: y = -1
+    else: y = 1
+  if buttonPressed(KeyUp) or buttonPressed(KeyW) or gamepadPressed(pad,GamepadUp): y = -1
+  if buttonPressed(KeyDown) or buttonPressed(KeyS) or gamepadPressed(pad,GamepadDown): y = 1
+  if buttonPressed(KeyLeft) or buttonPressed(KeyA) or gamepadPressed(pad,GamepadLeft): x = -1
+  if buttonPressed(KeyRight) or buttonPressed(KeyD) or gamepadPressed(pad,GamepadRight): x = 1
+  var accept = buttonPressed(KeyEnter) or buttonPressed(KeySpace) or gamepadPressed(pad,GamepadA) or gamepadPressed(pad,GamepadStart)
+  let px = val(hudPointerX())
+  let py = val(hudPointerY())
+  let moved = f.tracking and (px != f.px or py != f.py)
+  f.px = px
+  f.py = py
+  f.tracking = true
+  if buttonPressed(KeyEscape) or gamepadPressed(pad,GamepadB):
+    f.confirm = false
+    f.row = 0
+    return 0
+  let view = viewportSize()
+  let click = buttonPressed(MouseLeft)
+  if view.x > 0 and view.y > 0 and (moved or click) and x == 0 and y == 0 and not accept and not f.latch:
+    var mx = (px*100-view.x*6)*9/view.y
+    var my = py*900/view.y
+    if view.x*900 < view.y*1400:
+      mx = (px*100-view.x*6)*14/view.x
+      my = 450+(2*py-view.y)*700/view.x
+    for i in 0 ..< 3:
+      let dy = my-388-118*i
+      let u = mx+dy/5
+      if dy >= 0 and dy < 100 and u >= 0 and u < 610:
+        if f.row != i: f.confirm = false
+        f.row = i
+        if click:
+          if i == 0 and u >= 300:
+            x = 1
+            if u < 380: x = -1
+          else: accept = true
+  if y != 0:
+    f.row = (f.row+3+y)%3
+    f.confirm = false
+  if x != 0:
+    f.row = 0
+    f.confirm = false
+    f.difficulty = (f.difficulty+3+x)%3
+  if accept:
+    if f.row == 0: return 1
+    if f.row == 1: return 2
+    if f.confirm: discard requestWindowClose()
+    f.confirm = true
+  return 0
+
+# The top shortcuts and bottom strip share the same scale as drills().
+# Back, reset, advance, pause.
+proc lessonClick(): 0 .. 4 =
+  if not buttonPressed(MouseLeft): return 0
+  let v = viewportSize()
+  if v.x <= 0 or v.y <= 0: return 0
+  let px = val(hudPointerX())
+  let py = val(hudPointerY())
+  var x = (2*px-v.x)*450/v.y
+  var y = (v.y-py)*900/v.y
+  var top = py*900/v.y
+  if v.x*900 < v.y*1420:
+    x = (2*px-v.x)*710/v.x
+    y = (v.y-py)*1420/v.x
+    top = py*1420/v.x
+  if top >= 0 and top < 52 and x >= -340 and x < 340:
+    if x < 0: return 1
+    if x < 150: return 2
+    return 4
+  if y < 16 or y > 158 or x < -680 or x > 680: return 0
+  if x < -485: return 1
+  if x >= 390: return 3
+  return 2

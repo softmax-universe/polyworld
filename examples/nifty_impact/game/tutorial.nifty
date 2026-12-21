@@ -1,0 +1,106 @@
+import league
+
+# Order matches the numbered coaching strips in printshop.nim.
+const MoveDrill = 0
+const AimDrill = 1
+const SprintDrill = 2
+const PassDrill = 3
+const ShotDrill = 4
+const JumpDrill = 5
+const VolleyDrill = 6
+const SwitchDrill = 7
+const JabDrill = 8
+const ShoveDrill = 9
+const PullDrill = 10
+const StealDrill = 11
+const BurstDrill = 12
+const CometDrill = 13
+const FreePlay = 14
+type Lesson = 0 .. 14
+
+object Coaching =
+  step: Lesson
+  cleared: Lesson
+  distance: Value
+  resetIn: Clock
+  passing: bool
+
+proc setDrill(c: var Coaching, m: var Match) =
+  c.resetIn = 0
+  c.distance = 0
+  c.passing = false
+  kickoff(m)
+  m.training = true
+  m.sparring = (c.step >= SwitchDrill and c.step <= BurstDrill) or c.step == FreePlay
+  # Keep inactive players off the procedural shadow map as well.
+  for i in 0 ..< 10:
+    if not onPitch(m,i): m.players[i].x = 30000
+    m.players[i].safe = 0
+  let shooting = c.step == ShotDrill or c.step == VolleyDrill or c.step == CometDrill
+  var x: Value = -1400
+  if shooting: x = 8700
+  m.players[0].x = x
+  m.players[0].yaw = 1571
+  m.players[0].facing = 1300
+  m.players[2].x = val(x+3760)
+  m.players[2].z = -2380
+  m.players[2].yaw = -1040
+  m.players[2].facing = -1040
+  if m.sparring:
+    m.players[5].x = val(x+1110)
+    m.players[5].z = 0
+    m.ball.owner = 5
+    if c.step == PullDrill: m.ball.owner = 2
+    if c.step == FreePlay:
+      m.players[5].x = 2940
+      m.ball.owner = 0
+  m.ball.last = 0
+  ballStep(m)
+
+proc coachTick(c: var Coaching, m: var Match, input: Input) =
+  if c.resetIn > 0:
+    c.resetIn = c.resetIn-1
+    if c.resetIn == 0:
+      setDrill(c,m)
+      return
+  let who = m.active
+  let before = m.players[who]
+  let standing = m.players[5].move != Tumble
+  let owner = m.ball.owner
+  tick(m,input)
+  let p = m.players[who]
+  let contact = standing and m.players[5].move == Tumble
+  # Score real contacts, passes and releases, never a button that was
+  # swallowed by a previous animation or a jab that missed its target.
+  if m.ball.to < 5: c.passing = true
+  if c.step == c.cleared and c.step < FreePlay:
+    var done = false
+    if c.step == MoveDrill or c.step == SprintDrill:
+      if p.move == Run and (c.step == MoveDrill or (input.fast and not p.walking)):
+        c.distance = limit(c.distance+gap(p,before.x,before.z),0,2000)
+      done = c.distance >= 1300
+    elif c.step == AimDrill:
+      done = input.x == 0 and input.z == 0 and (input.aimX != 0 or input.aimZ != 0)
+    elif c.step == PassDrill: done = c.passing and owner == Free and m.ball.owner == 2
+    elif c.step == ShotDrill: done = m.ball.power == 1
+    elif c.step == JumpDrill: done = p.air > 0 and p.move == Leap
+    elif c.step == VolleyDrill: done = p.move == Volley and m.ball.power == 1
+    elif c.step == SwitchDrill: done = input.pass and who != m.active
+    elif c.step == JabDrill: done = contact and p.move == Jab
+    elif c.step == ShoveDrill: done = contact and p.move == Shove
+    elif c.step == PullDrill: done = contact and p.move == Hook
+    elif c.step == StealDrill: done = contact and p.move == Hook and owner == 5 and m.ball.owner == who
+    elif c.step == BurstDrill: done = m.pulse > 0
+    elif c.step == CometDrill: done = m.ball.power == 2
+    if done: c.cleared = c.step+1
+  # Return a stray ball and bring the sparring partner back with the
+  # correct possession. Keep a completed lesson open until the player advances.
+  if m.goal > 0:
+    if c.resetIn == 0 or c.resetIn > 38: c.resetIn = 38
+  elif c.resetIn == 0:
+    if contact and c.step != FreePlay: c.resetIn = 60
+    elif m.ball.owner == Free and m.ball.to == Free and m.ball.flight >= 65: c.resetIn = 12
+    elif c.step < FreePlay and m.ball.owner == Free and m.ball.power > 0: c.resetIn = 87
+    elif c.step == PassDrill and m.ball.owner == 2 and c.cleared == c.step: c.resetIn = 45
+    elif c.step >= SwitchDrill and c.step <= BurstDrill and c.step != PullDrill and m.ball.owner < 5:
+      c.resetIn = 50

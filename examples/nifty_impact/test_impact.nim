@@ -1,7 +1,8 @@
 ## Run after pack_impact, from the Polyworld root.
 import std/[math, os, sets, strutils], gltf, vmath, paddy/common, tailoring
 from windy/common import Button, Key1, Key2, KeyD, KeyS, KeyJ, KeyP, KeySpace,
-  KeyLeftShift, KeyU, KeyRight, KeyO, KeyV
+  KeyLeftShift, KeyU, KeyRight, KeyO, KeyV, KeyEnter, KeyDown, KeyUp, KeyEscape,
+  KeyLeftControl, KeyK, KeyL, KeyI, KeyBackspace, KeyTab, MouseLeft, KeyLeft
 import polyworld/[niftyvm, niftymaterials]
 
 const
@@ -141,6 +142,158 @@ proc checkGame(interpreted: bool) =
 
   template stats: untyped = vm.scene.hudNumbers
   play()
+  doAssert actors() == 3 and finishValue("homeView") == 1
+  doAssert finishValue("homeView",1) == 0 and finishValue("homeView",2) == 1
+  play({KeyRight})
+  doAssert finishValue("homeView",2) == 2
+  play({KeyLeft})
+  play({KeyLeft})
+  doAssert finishValue("homeView",2) == 0
+  # Click the right arrow, then Tutorial. A parked mouse must not
+  # override keyboard or gamepad navigation.
+  vm.graph.pointerX = 512
+  vm.graph.pointerY = 350
+  play({MouseLeft})
+  doAssert finishValue("homeView",2) == 1 and finishValue("homeView") == 1
+  vm.graph.pointerX = 254
+  vm.graph.pointerY = 445
+  play({MouseLeft})
+  doAssert finishValue("homeView") == 2 and actors() == 2
+  doAssert stats[6] == 0 and stats[1] == 0
+  let startX = soraPose().charX
+  play({}, {KeyD},100)
+  doAssert soraPose().charX > startX
+  vm.graph.pointerX = 697
+  vm.graph.pointerY = 20
+  play({MouseLeft})
+  doAssert soraPose().charX == startX and stats[6] == 0
+  vm.graph.pointerX = 822
+  play({MouseLeft})
+  doAssert finishValue("score",3) == 5
+  play({KeyP})
+  play({KeyEnter})
+  doAssert finishValue("lesson") == 0 # No skipping an unfinished drill.
+  for i in 0..13:
+    doAssert finishValue("lesson") == i.float32
+    doAssert actors() == (if i in 7..12: 3 else: 2)
+    case i
+    of 0,2:
+      for n in 0..2:
+        if i == 0: play({}, {KeyRight},100)
+        else: play({}, {KeyD,KeyLeftShift},100)
+    of 1: play({}, {KeyLeftControl,KeyUp})
+    of 3:
+      play({KeyJ})
+      doAssert finishValue("lesson",1) == 3
+      for n in 1..30: play()
+      doAssert stats[0] == 2 and stats[1] == 2
+      play({KeyJ})
+      for n in 1..30: play()
+      doAssert stats[0] == 0 and stats[1] == 0
+    of 4: play({KeyK})
+    of 5: play({KeySpace})
+    of 6:
+      play({KeySpace})
+      play({KeyK})
+    of 7: play({KeyJ})
+    of 8:
+      play({KeyK},{KeyLeftControl,KeyLeft})
+      for n in 1..22: play()
+      doAssert finishValue("lesson",1) == 8 # Missing a jab cannot count.
+      play({KeyK})
+    of 9: play({KeyL})
+    of 10,11: play({KeyI})
+    else: play({KeyU})
+    for n in 1..18: play()
+    doAssert finishValue("lesson",1) == (i+1).float32, $i & " " & $stats
+    if i == 11: doAssert stats[1] == 0
+    if i == 4 or i == 8 or i == 11 or i == 13:
+      for n in 1..24: play(ms=100)
+      doAssert finishValue("lesson") == i.float32
+      doAssert stats[1] == (if i == 8 or i == 11: 5 else: 0)
+    if i == 0:
+      vm.graph.pointerX = 1070
+      vm.graph.pointerY = 650
+      play({MouseLeft})
+    else: play({KeyEnter})
+  doAssert finishValue("lesson") == 14 and actors() == 3
+  play({KeyBackspace})
+  doAssert finishValue("lesson") == 13 and finishValue("lesson",1) == 14
+  play({KeyTab})
+  play({KeyEnter})
+  play({KeyEnter})
+  doAssert finishValue("homeView") == 1
+  play({KeyUp})
+  play({KeyEnter})
+  doAssert finishValue("homeView",1) == 3 and not vm.graph.closeRequested
+  play({KeyEscape})
+  doAssert finishValue("homeView",1) == 0
+  var navPad = Gamepad(id: 2)
+  proc navigate(key: GamepadButton) =
+    navPad.pressed = 1'u64 shl key.ord
+    navPad.buttons = navPad.pressed
+    vm.step(FrameInput(dtMilli: 20, gamepads: @[navPad]))
+  navigate(GamepadDown)
+  navigate(GamepadA)
+  doAssert finishValue("homeView") == 2 and stats[7] == 0
+  proc roll(ms = 20) =
+    navPad.buttons = 0
+    navPad.pressed = 0
+    vm.step(FrameInput(dtMilli: ms, gamepads: @[navPad]))
+  for i in 0..13:
+    case i
+    of 0,2:
+      navPad.axes[GamepadLStickX.int] = 1
+      if i == 2: navPad.pressures[GamepadL2.int] = 1
+      for n in 1..3: roll(100)
+    of 1:
+      navPad.axes[GamepadRStickX.int] = 1
+      roll()
+    of 3,7: navigate(GamepadR1)
+    of 4,8: navigate(GamepadB)
+    of 5: navigate(GamepadA)
+    of 6:
+      navigate(GamepadA)
+      navigate(GamepadR2)
+    of 9: navigate(GamepadX)
+    of 10,11: navigate(GamepadL1)
+    else: navigate(GamepadY)
+    navPad = Gamepad(id: 2)
+    for n in 1..7: roll(100)
+    doAssert finishValue("lesson",1) == (i+1).float32, $i & " " & $stats
+    navigate(GamepadR3)
+  doAssert finishValue("lesson") == 14
+  navigate(GamepadSelect)
+  doAssert finishValue("lesson") == 13
+  navigate(GamepadStart)
+  navigate(GamepadL1)
+  doAssert finishValue("homeView") == 1
+  # One tilt per change, even if held. Compare the nearest defender on
+  # the same opening run at each level. Only the opposition changes.
+  roll()
+  navPad.axes[GamepadLStickX.int] = -1
+  roll()
+  roll()
+  doAssert finishValue("homeView",2) == 0
+  navPad = Gamepad(id: 2)
+  roll()
+  var redX, blueX: array[3,float32]
+  for level in 0..2:
+    if level > 0: navigate(GamepadRight)
+    doAssert finishValue("homeView",2) == level.float32
+    navigate(GamepadA)
+    play({}, {KeyRight},100)
+    for c in vm.scene.commands:
+      if c.kind == DrawCharacterCmd and c.charAssetId == 5: redX[level] = c.charX
+    blueX[level] = soraPose().charX
+    play({KeyEscape})
+    play({KeyEscape})
+    doAssert finishValue("homeView") == 1
+  doAssert redX[0] > redX[1] and redX[1] > redX[2], $redX
+  doAssert blueX[0] == blueX[1] and blueX[1] == blueX[2]
+  play({KeyLeft})
+  play({KeyEnter})
+  echo "Menu and all tutorial drills passed (interpreted=", interpreted, ")"
   doAssert actors() == 10 and finishValue("ink") == 1
   play({Key1,KeyO})
   doAssert actors() == 5 and finishValue("ink") == 2

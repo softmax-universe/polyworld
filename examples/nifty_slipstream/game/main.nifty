@@ -357,7 +357,12 @@ proc animate() =
     var reach = limit(distance*218/1000)
     if viewport.x > 0 and viewport.x < viewport.y and viewport.y <= 32000:
       reach = limit(reach*viewport.x/viewport.y)
-    gun.aim(scout,capital,camera,dtMilli,elapsed,pad,forwardAxis(),reach)
+    let training = mode == Play and mission == Training
+    let canFire = not training or lesson == FirstShot or lesson >= FinishTargets
+    gun.aim(scout,capital,camera,dtMilli,elapsed,pad,forwardAxis(),reach,canFire)
+    if training:
+      teachReload(gun)
+      sky.uniforms.lesson = lesson
   gun.pose()
   var a: UniformVec4
   var b: UniformVec4

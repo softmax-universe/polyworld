@@ -42,7 +42,7 @@ proc readController(active: bool): Controller =
     pad.aim = stick(gamepadAxis(slot,GamepadRStickX),gamepadAxis(slot,GamepadRStickY),200)
     let pressure = gamepadAxis(slot,GamepadRTrigger)
     pad.trigger = pressure >= 150 or (pressure == 0 and (gamepadDown(slot,GamepadR2) or gamepadPressed(slot,GamepadR2)))
-    pad.reload = gamepadPressed(slot,GamepadX)
+    pad.reload = gamepadPressed(slot,GamepadX) or gamepadPressed(slot,GamepadTouchpad)
     if gamepadDown(slot,GamepadUp): pad.zoom = -1
     if gamepadDown(slot,GamepadDown): pad.zoom = 1
   return pad

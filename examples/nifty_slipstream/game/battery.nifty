@@ -187,7 +187,7 @@ proc stabilize(g: var Cannon, ship: Node) =
 
 proc aim(g: var Cannon, ship: Node, target: Node, camera: PerspectiveCamera,
          dt: Interval, time: 0 .. 3599999, pad: Controller,
-         forward: Bearing, reach: Scalar) =
+         forward: Bearing, reach: Scalar, canFire: bool) =
   let yaw = limit(ship.rotation.y)
   if buttonPressed(KeyA) and target.visible:
     g.auto = not g.auto
@@ -267,7 +267,8 @@ proc aim(g: var Cannon, ship: Node, target: Node, camera: PerspectiveCamera,
   else: g.bearing = goal
   let ready = g.reload == 0 and g.wait == 0 and g.loaded > 0
   let firing = not g.inhibit and (g.queued or pad.trigger or (not g.stickAim and click) or g.auto)
-  if ready and g.bearing == goal and firing:
+  if not canFire: g.queued = false
+  elif ready and g.bearing == goal and firing:
     g.fire(yaw,target)
 
 func pulse(round: Round): UniformVec4 =

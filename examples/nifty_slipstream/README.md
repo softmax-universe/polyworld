@@ -30,7 +30,8 @@ wheel and D-pad zoom the flight camera separately.
   rounds and aim farther ahead of your drift.
 - **Practice Range** keeps the moving cruisers and disables their guns.
 - **Flight Tutorial** starts in empty space. Accelerate, release thrust
-  to coast, then shoot three amber targets. Each takes one hit. The
+  to coast, then take one shot. Press **E**, **X** or click the controller
+  touchpad to reload. Finish the three amber targets. Each takes one hit. The
   targets never fire. Fly too far past one and it reappears ahead.
 
 ## Controller
@@ -44,7 +45,7 @@ Try pushing the left stick right while aiming up with the right stick.
 | **Left stick** | Accelerate in the direction you point on screen. Tilt farther for more thrust. Release to coast. |
 | **Right stick** | Point the crosshair. Tilt farther to move it outward. Release to aim along your drift, or over the bow at rest. |
 | **RT / R2** | Tap for one round or hold to keep firing. Full stick tilt alone never fires. |
-| **X** | Reload early. |
+| **X** or **touchpad click** | Reload early. Touching the pad without pressing it does nothing. |
 | **D-pad up / down** | Zoom in or out. |
 | **Start / Menu** | Open the flight deck or resume. |
 

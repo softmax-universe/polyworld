@@ -61,7 +61,12 @@ var difficulty: Difficulty
 var health: 0 .. Integrity
 var impact: 0 .. 400
 var wreck: 0 .. 1200
-var lesson: 0 .. 3
+const FirstShot = 2
+const ReloadPrompt = 3
+const Reloading = 4
+const FinishTargets = 5
+const Complete = 6
+var lesson: 0 .. Complete
 var coastTime: 0 .. 350
 var pilot: Pilot
 var fleet: array[Raiders,Raider]
@@ -280,15 +285,22 @@ proc instruct() =
     if pilot.power > 0 or pilot.reverse > 0 or pilot.lateral != 0: coastTime = 0
     elif coastTime <= 340: coastTime = coastTime+10
     else:
-      lesson = 2
+      lesson = FirstShot
       for i in 0 ..< Raiders: placeTarget(i)
-  elif kills == Raiders: lesson = 3
-  elif lesson == 2:
+  elif lesson == FinishTargets and kills == Raiders: lesson = Complete
+  else:
     # Reposition only missed buoys if the pilot flies past the range.
     for i in 0 ..< Raiders:
       let t = fleet[i]
       if t.hp > 0 and magnitude(limit(t.x-pilot.x),limit(t.z-pilot.z)) > 19200:
         placeTarget(i)
+
+# Stop after the first shot even if the trigger stays down. With five
+# rounds left, only a manual reload can advance this step.
+proc teachReload(gun: Cannon) =
+  if lesson == FirstShot and gun.loaded < Capacity: lesson = ReloadPrompt
+  elif lesson == ReloadPrompt and gun.reload > 0: lesson = Reloading
+  elif lesson == Reloading and gun.reload == 0: lesson = FinishTargets
 
 # Chain Polyworld's fire and chip bursts from the reactor to the two
 # ends of the hull. The debris span scales the fragments to this ship.

@@ -251,12 +251,22 @@ proc checkDeck(vm: NiftyVm) =
   vm.graph.pickGround = proc(): GroundHit =
     (true,int64(target[0]*1000),int64(target[1]*1000))
   defer: vm.graph.pickGround = nil
+  target = data("foe0")
+  for t in 1..40:
+    vm.step(FrameInput(dtMilli: 50, down: {MouseLeft}))
+  doAssert stat("lesson") == 3 and data("feed")[0] in 0.83'f32 .. 0.84'f32
+  doAssert "04    Reload with E, X or a touchpad click." in captions
+  press(GamepadTouchpad)
+  doAssert stat("lesson") == 4 and data("feed")[1] == 1
+  vm.step(FrameInput(dtMilli: 1000))
+  vm.step(FrameInput(dtMilli: 640))
+  doAssert stat("lesson") == 5 and data("feed")[0] == 1
   for t in 1..200:
-    if stat("lesson") == 3: break
+    if stat("lesson") == 6: break
     if stat("kills") < 3: target = data("foe" & $stat("kills"))
     vm.step(FrameInput(dtMilli: 50, down: {MouseLeft}))
     doAssert stat("health") == 9
-  doAssert stat("lesson") == 3 and stat("kills") == 3
+  doAssert stat("lesson") == 6 and stat("kills") == 3
   # Stacked portrait layout. Change the setting, then select New Game.
   viewport(480,720)
   key(KeyEscape)

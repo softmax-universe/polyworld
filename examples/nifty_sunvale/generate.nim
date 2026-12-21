@@ -6,6 +6,7 @@ when isMainModule:
 
 const
   Size* = 1280
+  SkySize* = 512
   Sea* = 24
   Tile* = 8
   Plot* = 5
@@ -24,7 +25,10 @@ type
     x*, z*, model*, ground*: uint8
   Sprout* = object
     height*, tint*, contact*, shadow*: uint8
+  Cloud* = object
+    bottom*, top*, distance*: uint8
   World* = object
+    clouds*: seq[Cloud]
     cover*: seq[Cover]
     models*: seq[Sprout]
     columns*: seq[Column]
@@ -328,7 +332,63 @@ proc scatter(world: var World) =
         world.cover[i] = Cover(x: uint8(u mod Plot), z: uint8(v mod Plot),
           model: model.uint8, ground: c.ground)
 
+func skyIndex(x, z: int): int =
+  # Wrap both the lobes and the empty-space distances at the wind seam.
+  (z and (SkySize - 1)) * SkySize + (x and (SkySize - 1))
+
+proc makeClouds(world: var World) =
+  var rng = initRand(Seed + 3)
+  world.clouds.setLen(SkySize * SkySize)
+  # A taller billow surrounded by overlapping, lower puffs. Round the
+  # two surfaces separately so the undersides have steps of their own.
+  for cluster in 0..<166:
+    let
+      x = rng.rand(SkySize - 1)
+      z = rng.rand(SkySize - 1)
+      y = rng.rand(6..10)
+      radius = rng.rand(3.8..6.6)
+      angle = rng.rand(2 * PI)
+      lobes = rng.rand(4..8)
+    for i in 0..lobes:
+      let
+        a = angle + 2 * PI * i.float / lobes.float
+        spread = if i == 0: 0.0 else: radius * rng.rand(0.72..1.35)
+        cx = x + round(cos(a) * spread * 1.18).int
+        cz = z + round(sin(a) * spread * 0.85).int
+        cy = y + (if i == 0: 2 else: rng.rand(-1..1))
+        r = radius * (if i == 0: 1.0 else: rng.rand(0.48..0.86))
+        bound = ceil(r).int
+      for dz in -bound..bound:
+        for dx in -bound..bound:
+          let d = sq(r) - float(dx * dx + dz * dz)
+          if d <= 0: continue
+          let
+            h = sqrt(d)
+            lo = uint8(cy - max(1, round(h * 0.74).int))
+            hi = uint8(cy + max(1, round(h).int))
+            c = addr world.clouds[skyIndex(cx + dx, cz + dz)]
+          if c.top == 0 or lo < c.bottom: c.bottom = lo
+          c.top = max(c.top, hi)
+
+  # Eight-neighbour flood from occupied columns. A ray can jump to
+  # the edge of this entire empty square without missing a voxel.
+  var queue: seq[int]
+  for i, c in world.clouds.mpairs:
+    if c.top > 0: queue.add i
+    else: c.distance = high(uint8)
+  var head = 0
+  while head < queue.len:
+    let i = queue[head]
+    inc head
+    for dz in -1..1:
+      for dx in -1..1:
+        let j = skyIndex(i mod SkySize + dx, i div SkySize + dz)
+        if world.clouds[j].distance == high(uint8):
+          world.clouds[j].distance = world.clouds[i].distance + 1
+          queue.add j
+
 proc generate*(): World =
+  result.makeClouds()
   result.columns.setLen(Size * Size)
   result.surfaces.setLen(Size * Size)
   for z in 0..<Size:
@@ -386,3 +446,4 @@ when isMainModule:
   save("models.png", world.models, 24)
   save("far_columns.png", world.farColumns, Size div Tile)
   save("far_surface.png", world.farSurface, Size div Tile)
+  save("clouds.png", world.clouds, SkySize)

@@ -1,5 +1,5 @@
 ## Check the generated columns, traversal bounds and live flight controls.
-from windy/common import Key1, Key2, Key3, Key4, Key5, KeyW, KeyS, KeyD, KeyA, KeyT,
+from windy/common import Key1, Key2, Key3, Key4, Key5, Key6, KeyW, KeyS, KeyD, KeyA, KeyT,
   KeySpace, KeyQ, KeyLeftShift, KeyRight, KeyUp, MouseRight
 import polyworld/[niftyvm, niftypack, niftymaterials]
 import ../examples/nifty_sunvale/generate
@@ -83,12 +83,38 @@ proc checkDistantTerrain(island: World, lib: MaterialLibrary) =
     if c.ground <= Sea: inc water
   doAssert woods > 100 and water > 100
 
+proc checkClouds(island: World, lib: MaterialLibrary) =
+  let sky = lib.textures[7]
+  doAssert sky.width == SkySize and sky.height == SkySize
+  var occupied, stepped = 0
+  for i, c in island.clouds:
+    let pixel = sky.data[i]
+    doAssert [pixel.r, pixel.g, pixel.b] == [c.bottom, c.top, c.distance]
+    if c.top > 0:
+      doAssert c.distance == 0 and c.bottom < c.top and c.top <= 20
+      inc occupied
+      if i mod SkySize > 0 and island.clouds[i-1].top > 0 and
+          c.bottom != island.clouds[i-1].bottom: inc stepped
+    else:
+      # Each skip must be safe even across a wrap in either wind direction.
+      var nearest = high(int)
+      for dz in -1..1:
+        for dx in -1..1:
+          let
+            x = (i mod SkySize + dx + SkySize) mod SkySize
+            z = (i div SkySize + dz + SkySize) mod SkySize
+          nearest = min(nearest, island.clouds[z * SkySize + x].distance.int)
+      doAssert c.bottom == 0 and c.distance.int == nearest + 1
+  doAssert occupied in (SkySize * SkySize div 20)..(SkySize * SkySize div 3)
+  doAssert stepped > occupied div 10
+
 proc checkIsland(vm: NiftyVm) =
   let
     island = generate()
     lib = vm.bundle.shaders.materials
     stride = Size div Tile
-  doAssert lib.textures.len == 7
+  doAssert lib.textures.len == 8
+  checkClouds(island, lib)
   checkCover(island, lib)
   checkDistantTerrain(island, lib)
   let
@@ -136,10 +162,11 @@ proc checkFlight(vm: NiftyVm) =
     initial = vm.scene.camera
     lib = vm.bundle.shaders.materials
     material = lib.instances[0]
-  proc dusk(): float32 =
+  proc uniform(name: string): float32 =
     for i, field in lib.definitions[material.definition].fields:
-      if field.name == "dusk": return material.values[i].numbers[0]
-    raiseAssert "Missing dusk uniform"
+      if field.name == name: return material.values[i].numbers[0]
+    raiseAssert "Missing " & name & " uniform"
+  proc dusk(): float32 = uniform("dusk")
 
   doAssert dusk() == 0
   vm.step(FrameInput(pressed: {KeyT}))
@@ -161,6 +188,11 @@ proc checkFlight(vm: NiftyVm) =
   doAssert vm.graph.captureRequest == StartCapture and vm.scene.camera.targetX < initial.targetX
   vm.step(FrameInput(captured: true))
   doAssert vm.graph.captureRequest == EndCapture
+  vm.step(FrameInput(pressed: {Key6}, timeMilli: 2500))
+  doAssert vm.scene.camera.targetY > vm.scene.camera.eyeY and uniform("time") == 2.5
+  for i in 0..<60:
+    vm.step(FrameInput(dtMilli: 60, down: {KeySpace, KeyLeftShift}))
+  doAssert vm.scene.camera.eyeY == 440
   for key in [Key2, Key3, Key5, Key4]:
     vm.step(FrameInput(pressed: {key}))
     doAssert vm.scene.camera != initial and dusk() == 1
@@ -175,4 +207,4 @@ for interpreted in [false, true]:
   defer: vm.close()
   if not interpreted: checkIsland(vm)
   checkFlight(vm)
-echo "Sunvale ground cover, terrain LOD, tile bounds, lighting presets and flight controls passed"
+echo "Sunvale clouds, ground cover, terrain LOD, tile bounds, lighting presets and flight controls passed"

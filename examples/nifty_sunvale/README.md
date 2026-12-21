@@ -24,6 +24,7 @@ See the [Nifty examples](../nifty_examples.md) for dependency setup.
 | Hold the right mouse button and drag, or use the arrow keys | Look around |
 | **1 / 2 / 3 / 4** | River bend / treetops / high ridge / water level |
 | **5** | Inspect grass, stones and bushes beside the river |
+| **6** | Look up at the voxel clouds over the river bend |
 | **T** | Switch between daylight and sunset |
 | **Escape** | Release the mouse or close the player |
 
@@ -57,6 +58,7 @@ Keep the RGB values even when alpha is zero.
 | `far_surface.png` | Ground palette | Leaf palette | Day shadow height | Sunset shadow height |
 | `cover.png` | Plot X offset | Plot Z offset | Model number | Ground height |
 | `models.png` | Height in eighths | Tint | Contact shade | Cast shadow |
+| `clouds.png` | Cloud base | Cloud top | Distance to nearest occupied column | Unused |
 
 After changing the seed or terrain formulas, regenerate the maps together
 and restart the example.
@@ -87,11 +89,19 @@ the visible disc to keep shadows short. At sunset the shader also samples
 the shadow height along the view ray to illuminate the mist. The water
 traces a second ray for the reflected silhouettes.
 
+The sky uses a repeating 512 × 512 grid of columns above the flight ceiling.
+Each cloud is a cluster of rounded lobes built from cubes 24 terrain blocks
+wide. The wind moves the whole grid. Rays step from column to column, using
+the stored distance to skip squares of empty sky. Neighbours shade the
+edges of each exposed face. River reflections trace the same grid, so a
+cloud passing over the sun also dims its glint.
+
 ## Check
 
 The test regenerates the island and checks the packed data, grass spacing,
-model footprints, tile bounds and coarse shoreline. It exercises the camera
-and light switch in both VM backends.
+model footprints, tile bounds, coarse shoreline and cloud heights. It checks
+empty sky distances across the grid seams and exercises the camera, wind
+clock and light switch in both VM backends.
 
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_sunvale --out:tmp/test_nifty_sunvale tests/test_nifty_sunvale.nim

@@ -145,42 +145,83 @@ shader valley:
   func sky(ray: Vec3): Vec3 =
     let h = max(0.0, ray.y)
     let d = length(ray - sun())
-    let blue = mix(vec3(0.63, 0.89, 1.0), vec3(0.015, 0.37, 0.91), 1.0 - exp(-6.7 * h))
+    let blue = mix(vec3(0.05, 0.33, 0.99), vec3(0.105, 0.65, 1.0), exp(-1.72 * h)) +
+      vec3(0.49, 0.24, 0.0) * exp(-19.0 * h)
     let apricot = mix(vec3(1.0, 0.45, 0.29), vec3(0.23, 0.19, 0.42), smoothstep(0.0, 0.72, h))
     let sunset = apricot + vec3(0.12, 0.234, 0.105) * exp(-d * d * 12.0)
-    let glow = mix(vec3(0.56, 0.41, 0.22), vec3(0.34, 0.21, 0.055), dusk)
+    let glow = exp(-d * 6.0) + 0.54 * exp(-d * 21.0)
     let core = 1.0 - smoothstep(0.029, 0.031, d)
-    return mix(blue, sunset, dusk) + glow * (exp(-d * 6.0) + 0.54 * exp(-d * 21.0)) +
-      vec3(1.0, 0.91, 0.56) * core
+    let day = mix(blue, vec3(1.0, 0.995, 0.68), exp(-d * d * 49.0)) + vec3(0.085, 0.075, 0.0) * core
+    let evening = sunset + vec3(0.34, 0.21, 0.055) * glow + vec3(1.0, 0.91, 0.56) * core
+    return mix(day, evening, dusk)
 
-  func puff(p: Vec2): float32 =
-    return 0.55 * noise(p) + 0.24 * noise(p * 2.13 + 7.9) + 0.14 * noise(p * 5.07) + 0.07 * noise(p * 10.84)
+  func cloudColumn(xz: Vec2): Vec3 =
+    let size = vec2(textureSize(cloudMap, 0))
+    let cell = fract(floor(xz) / size) * size
+    return floor(texelFetch(cloudMap, ivec2(cell), 0).rgb * 255.0 + 0.5)
 
-  func clouds(eye: Vec3, ray: Vec3): Vec3 =
-    let clear = sky(ray)
-    if ray.y <= 0.018: return clear
-    let base = (500.0 - eye.y) / ray.y
-    let uv = (eye.xz + ray.xz * base + vec2(time * 2.7, 0.0)) / vec2(495.0, 350.0)
-    let wind = ray.xz / (ray.y * vec2(495.0, 350.0))
-    var opacity = 0.0
-    var light = 0.0
-    let jitter = hash(gl_FragCoord.xy)
-    for i in 0 ..< 16:
-      let level = (float32(i) + jitter) * 0.5
-      let p = uv + wind * (level * 9.0)
-      let body = puff(p)
-      let density = body - 0.622 - 0.01 * (level - 3.0) * (level - 3.0)
-      if density > 0.0:
-        let weight = (1.0 - opacity) * smoothstep(0.0, 0.13, density)
-        let shade = clamp(0.57 + level * 0.08 - 1.87 * density +
-          2.32 * (body - puff(p + sun().xz * 0.12)), 0.0, 1.0)
-        light = light + shade * weight
-        opacity = opacity + weight
-    let distanceFade = 1.0 - smoothstep(1700.0, 8000.0, base)
-    let deep = mix(vec3(0.58, 0.72, 0.9), vec3(0.41, 0.24, 0.39), dusk)
-    let bright = mix(vec3(1.15, 1.14, 1.04), vec3(1.1, 0.57, 0.33), dusk)
-    let shade = mix(deep, bright, light / max(opacity, 0.001))
-    return mix(clear, shade, opacity * distanceFade * (1.0 - dusk * 0.48) * smoothstep(0.04, 0.19, length(ray - sun())))
+  func cloudContact(cell: Vec3, distance: float32): float32 =
+    let c = cloudColumn(cell.xz)
+    if cell.y < c.x or cell.y >= c.y: return 0.0
+    return 1.0 - smoothstep(0.0, 1.0, distance)
+
+  func shadeCloud(p: Vec3, n: Vec3, ray: Vec3): Vec3 =
+    # Gather contacts on the air side of this face. Blue light fills
+    # creases between the billows, leaving their outer edges bright.
+    let voxel = floor(p - n * 0.002)
+    let outside = voxel + 0.5 + n
+    let u = vec3(abs(n.y) + abs(n.z), 0.0, abs(n.x))
+    let v = abs(cross(n, u))
+    let a = dot(p - voxel, u)
+    let b = dot(p - voxel, v)
+    let contact = cloudContact(outside - u, a) + cloudContact(outside + u, 1.0 - a) +
+      cloudContact(outside - v, b) + cloudContact(outside + v, 1.0 - b)
+    let face = 0.66 + 0.25 * abs(n.z) + 0.10 * n.z + 0.3 * n.x - 0.17 * n.y
+    let day = mix(vec3(0.24, 0.44, 0.96), vec3(0.992, 1.012, 1.0),
+      clamp(face - 0.35 * contact, 0.0, 1.0))
+    let evening = mix(vec3(0.31, 0.22, 0.47), vec3(1.0, 0.62, 0.43),
+      clamp(face + 0.32 * n.y - 0.23 * contact + 0.12 * dot(n, sun()), 0.0, 1.0))
+    let glow = exp(-12.0 * length(ray - sun()))
+    return mix(day, evening, dusk) + vec3(0.22, 0.14, 0.025) * glow
+
+  # Alpha is the fraction of unobstructed sky for the river's sun glint.
+  func clouds(eye: Vec3, ray: Vec3): Vec4 =
+    let clear = vec4(sky(ray), 1.0)
+    if ray.y <= 0.0: return clear
+    # The camera stays below the layer. Trace upwards in units of one
+    # cloud voxel. Moving the whole grid preserves each block in the wind.
+    let start = (eye + vec3(time * 3.2 - 96.0, -456.0, 3504.0)) / 24.0
+    var t = -start.y / ray.y
+    let limit = min(180.0, (20.0 - start.y) / ray.y)
+    if t >= limit: return clear
+    let inc = step(vec2(0.0), ray.xz)
+    let side = inc * 2.0 - 1.0
+    let inv = side / max(abs(ray.xz), vec2(0.000001))
+    var cell = floor(start.xz + ray.xz * t)
+    var n = vec3(0.0, -1.0, 0.0)
+    for i in 0 ..< 256:
+      let c = cloudColumn(cell)
+      let edge = cell + inc + side * max(0.0, c.z - 1.0)
+      let end = (edge - start.xz) * inv
+      let exit = min(end.x, end.y)
+      if c.y > 0.0:
+        let bottom = (c.x - start.y) / ray.y
+        if bottom < exit and t * ray.y + start.y < c.y:
+          if bottom >= t:
+            n = vec3(0.0, -1.0, 0.0)
+            t = bottom
+          let color = shadeCloud(start + ray * t, n, ray)
+          return mix(vec4(color, 0.0), clear, smoothstep(74.0, 180.0, t))
+      t = exit
+      if t >= limit: break
+      cell = floor(start.xz + ray.xz * t)
+      if end.x < end.y:
+        cell.x = edge.x + inc.x - 1.0
+        n = vec3(-side.x, 0.0, 0.0)
+      else:
+        cell.y = edge.y + inc.y - 1.0
+        n = vec3(0.0, 0.0, -side.y)
+    return clear
 
   # Distant terrain loses contrast first. At dusk, sample the stored
   # shadow altitude along the ray for bands of illuminated river mist.
@@ -327,12 +368,13 @@ shader valley:
     let shallow = mix(vec3(0.18, 0.86, 0.8), vec3(0.015, 0.34, 0.74), smoothstep(0.1, 9.0, depth))
     let base = mix(shallow, vec3(0.19, 0.12, 0.34), dusk) * (0.64 + 0.36 * light)
     let fresnel = 0.12 + 0.63 * pow(1.0 - max(-ray.y, 0.0), 3.5)
-    var reflected = sky(r)
+    let skyLight = clouds(p, r)
+    var reflected = skyLight.rgb
     let hit = trace(p + vec3(0.0,0.07,0.0), r, 370.0)
     if hit.x > 0.0:
       let shade = mix(vec3(0.065, 0.36, 0.37), vec3(0.29, 0.10, 0.28), dusk) + vec3(0.12 * hit.z)
       reflected = mix(shade, reflected, smoothstep(105.0, 370.0, hit.x))
-    let glint = pow(max(0.0, dot(r, sun())), 590.0) * light
+    let glint = pow(max(0.0, dot(r, sun())), 590.0) * light * skyLight.a
     let foam = 1.0 - smoothstep(0.28, 0.95, depth + ripples)
     return mix(base, reflected, fresnel) + vec3(1.0, 0.87, 0.58) * glint +
       vec3((foam * 0.3 + ripples * 0.06) * (0.6 + 0.4 * light))
@@ -350,14 +392,15 @@ shader valley:
       rgb = atmosphere(river(p, ray), start, ray, end)
       rgb = mix(rgb, sky(ray), smoothstep(920.0, 1900.0, end))
     else:
-      rgb = clouds(start, ray)
+      rgb = clouds(start, ray).rgb
     return rgb
 
   proc fragment(direction: Vec3, origin: Vec3, columns: Uniform[Sampler2D],
                 surface: Uniform[Sampler2D], bounds: Uniform[Sampler2D],
                 models: Uniform[Sampler2D], cover: Uniform[Sampler2D],
                 farColumns: Uniform[Sampler2D], farSurface: Uniform[Sampler2D],
-                dusk: Uniform[float32], time: Uniform[float32], color: var Vec4) =
+                cloudMap: Uniform[Sampler2D], dusk: Uniform[float32],
+                time: Uniform[float32], color: var Vec4) =
     # The terrain is ray cast inside the fragment stage, so hardware
     # multisampling alone won't catch the silhouettes of distant blocks.
     let dx = dFdx(direction)

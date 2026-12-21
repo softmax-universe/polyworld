@@ -1,7 +1,8 @@
 ## Exercise all three runs and their retained materials on both backends.
 from windy/common import Button, KeyUp, KeyDown, KeyLeft, KeyRight, KeyW,
   KeySpace, KeyLeftShift, KeyRightShift, KeyC, KeyH, KeyZ, KeyX,
-  Key1, Key2, Key3, KeyS, KeyF, MouseLeft
+  Key1, Key2, Key3, KeyS, KeyF, KeyEscape, KeyEnter, MouseLeft
+import paddy/common
 import polyworld/[niftyvm, niftypack, niftymaterials]
 import vmath
 
@@ -37,8 +38,13 @@ proc checkLevel(vm: NiftyVm, level: int) =
   for field in ["w0", "w11", "w12", "w23"]:
     doAssert vm.uniform("tide", field).numbers[2] == 0
 
+proc newRide(interpreted = false): NiftyVm =
+  result = initNiftyVm(Game, interpreted = interpreted)
+  result.graphics.viewport = ivec2(960, 540)
+  result.tick(pressed = {KeyEnter}, dt = 0)
+
 proc controls(interpreted: bool) =
-  let vm = initNiftyVm(Game, interpreted = interpreted)
+  let vm = newRide(interpreted)
   defer: vm.close()
   vm.graphics.viewport = ivec2(960, 540)
   vm.tick()
@@ -64,13 +70,13 @@ proc controls(interpreted: bool) =
   doAssert vm.scene.commands.len == count and vm.bundle.shaders.materials == lib
 
 proc drive(held: ButtonsHeld, dt: int): int64 =
-  let vm = initNiftyVm(Game)
+  let vm = newRide()
   defer: vm.close()
   for i in 0 ..< 800 div dt: vm.tick(held, dt = dt)
   return vm.speed
 
 proc launch(interpreted: bool) =
-  let vm = initNiftyVm(Game, interpreted = interpreted)
+  let vm = newRide(interpreted)
   defer: vm.close()
   # Steering across a fast rising lip should launch without a Space press.
   for i in 0..<16:
@@ -85,7 +91,7 @@ proc launch(interpreted: bool) =
   doAssert vm.air == 0 and vm.award == 0
 
 proc trick(interpreted: bool, keys: ButtonsHeld, fail = false) =
-  let vm = initNiftyVm(Game, interpreted = interpreted)
+  let vm = newRide(interpreted)
   defer: vm.close()
   # A brief press spanning two rendered frames still triggers one launch.
   vm.tick(pressed = {KeySpace}, dt = 4)
@@ -118,7 +124,7 @@ proc trick(interpreted: bool, keys: ButtonsHeld, fail = false) =
     doAssert vm.score == landed
 
 proc levels(interpreted: bool) =
-  let vm = initNiftyVm(Game, interpreted = interpreted)
+  let vm = newRide(interpreted)
   defer: vm.close()
   vm.graphics.viewport = ivec2(960, 540)
   vm.tick(pressed = {KeySpace})
@@ -184,7 +190,7 @@ proc levels(interpreted: bool) =
   doAssert vm.bundle.shaders.materials == lib and lib.instances.len == materials
 
 proc weatherAndTracks(interpreted: bool) =
-  let vm = initNiftyVm(Game, interpreted = interpreted)
+  let vm = newRide(interpreted)
   defer: vm.close()
   vm.graphics.viewport = ivec2(960, 540)
 
@@ -269,6 +275,142 @@ proc weatherAndTracks(interpreted: bool) =
   checkClimate(1, 0)
   doAssert vm.score == points and lib.instances.len == materials
 
+func mask(key: GamepadButton): uint64 = 1'u64 shl key.ord
+
+proc padTick(vm: NiftyVm, pressed = 0'u64, held = 0'u64,
+             x = 0'f, y = 0'f, gas = 0'f, brake = 0'f, dt = 50) =
+  # Use a nonzero controller slot. Paddy exposes up as positive on macOS.
+  var pad = Gamepad(id: 5, buttons: held or pressed, pressed: pressed)
+  pad.axes[GamepadLStickX.ord] = x
+  pad.axes[GamepadLStickY.ord] = (when defined(macosx): -y else: y)
+  pad.axes[GamepadLTrigger.ord] = brake
+  pad.pressures[GamepadR2.ord] = gas
+  vm.step(FrameInput(dtMilli: dt, gamepads: @[pad]))
+
+proc menuVisible(vm: NiftyVm): bool =
+  let lib = vm.bundle.shaders.materials
+  let m = lib.instance(vm.scene.commands[^1].meshMaterial)
+  lib.definitions[m.definition].name == "lobby"
+
+proc menuControls(interpreted: bool) =
+  let vm = initNiftyVm(Game, interpreted = interpreted)
+  defer: vm.close()
+  vm.graphics.viewport = ivec2(960, 540)
+  doAssert vm.bundle.manifest.handlesEscape
+  vm.padTick()
+  doAssert vm.menuVisible and vm.uniform("lobby", "hasPad").integer == 1
+  doAssert vm.uniform("lobby", "level").integer == 0
+  # A held stick must not scroll through all three choices.
+  for i in 0..<10: vm.padTick(x = 0.85)
+  doAssert vm.uniform("lobby", "level").integer == 1
+  vm.padTick()
+  vm.padTick(y = 0.9)
+  doAssert vm.uniform("lobby", "focus").integer == 1
+  for period in [3, 0, 1, 2, 3]:
+    vm.padTick(mask(GamepadRight))
+    for shader in ["sky", "firs", "tide", "spindrift"]:
+      doAssert vm.uniform(shader, "period").integer == period
+  vm.padTick(mask(GamepadDown))
+  vm.padTick(mask(GamepadRight))
+  doAssert vm.uniform("sky", "climate").numbers[1] == 1
+  vm.padTick(mask(GamepadA))
+  vm.checkLevel(1)
+  doAssert not vm.menuVisible and vm.uniform("tide", "period").integer == 3
+  vm.padTick(held = mask(GamepadA))
+  doAssert vm.air == 0
+  vm.padTick(mask(GamepadA))
+  doAssert vm.air > 0
+
+  # Previewing another biome and backing out restores simulation, camera
+  # and material settings, even during a flight.
+  let before = vm.scene.hudNumbers
+  let camera = vm.scene.camera
+  let clock = vm.water("time")
+  vm.padTick(mask(GamepadStart))
+  vm.padTick(mask(GamepadRight))
+  doAssert vm.menuVisible and vm.uniform("lobby", "level").integer == 2
+  for i in 0..<10: vm.padTick()
+  vm.padTick(mask(GamepadB))
+  doAssert not vm.menuVisible and vm.scene.hudNumbers == before
+  doAssert vm.scene.camera == camera and vm.water("time") == clock
+  doAssert vm.uniform("tide", "period").integer == 3
+
+  vm.tick(pressed = {KeyEscape})
+  vm.tick(pressed = {KeyDown})
+  vm.tick(pressed = {KeyRight})
+  vm.tick(pressed = {KeyEnter})
+  doAssert vm.uniform("tide", "period").integer == 0
+  doAssert vm.scene.hudNumbers == before and vm.water("time") == clock
+  vm.tick(pressed = {KeyEscape})
+  vm.tick(pressed = {KeyEscape})
+  doAssert not vm.menuVisible
+  vm.padTick(mask(GamepadStart))
+  vm.padTick(mask(GamepadLeft))
+  vm.padTick(mask(GamepadStart))
+  vm.checkLevel(0)
+  vm.tick(pressed = {Key2}, dt = 0)
+  doAssert vm.uniform("sky", "period").integer == 0
+  doAssert vm.uniform("sky", "climate").numbers[1] == 1
+
+  # Click the HUD menu shortcut and the compact form's previous arrow.
+  vm.graph.pointerX = 689
+  vm.graph.pointerY = 87
+  vm.tick(pressed = {MouseLeft})
+  doAssert vm.menuVisible
+  vm.graphics.viewport = ivec2(640, 360)
+  vm.graph.pointerX = 169
+  vm.graph.pointerY = 114
+  vm.tick(pressed = {MouseLeft})
+  doAssert vm.uniform("lobby", "level").integer == 0
+  vm.graph.pointerY = 240
+  vm.tick(pressed = {MouseLeft})
+  vm.checkLevel(0)
+  doAssert not vm.menuVisible
+  vm.padTick(mask(GamepadStart))
+  vm.padTick(mask(GamepadUp))
+  vm.padTick(mask(GamepadA))
+  doAssert not vm.graph.closeRequested
+  vm.padTick(mask(GamepadB))
+  doAssert vm.menuVisible and not vm.graph.closeRequested
+  vm.padTick(mask(GamepadA))
+  doAssert not vm.graph.closeRequested
+  vm.padTick(mask(GamepadA))
+  doAssert vm.graph.closeRequested
+
+proc padRide(interpreted: bool) =
+  let vm = newRide(interpreted)
+  defer: vm.close()
+  let initial = vm.yaw
+  for i in 0..<5: vm.padTick(x = 0.09, y = 0.1)
+  doAssert vm.yaw == initial
+  for i in 0..<5: vm.padTick(x = -0.59, gas = 0.8)
+  let edge = vm.uniform("spindrift", "steer").numbers[0]
+  doAssert edge > 0.4 and edge < 0.6 and vm.yaw > initial
+  let top = vm.speed
+  for i in 0..<5: vm.padTick(held = mask(GamepadRight), brake = 0.97)
+  doAssert vm.speed < top and vm.uniform("spindrift", "steer").numbers[0] < -0.95
+  for i in 0..<4: vm.tick()
+  doAssert vm.uniform("spindrift", "steer").numbers[0] == 0
+  vm.padTick(mask(GamepadY) or mask(GamepadX))
+  doAssert vm.uniform("dash", "forecast").integer == 2
+  let count = vm.scene.commands.len
+  vm.padTick(mask(GamepadSelect))
+  doAssert vm.scene.commands.len == count - 1
+  vm.padTick(mask(GamepadStart))
+  doAssert vm.menuVisible
+
+  let jumper = newRide(interpreted)
+  defer: jumper.close()
+  jumper.padTick(mask(GamepadA), dt = 4)
+  jumper.padTick(dt = 6)
+  doAssert jumper.air > 0
+  for i in 0..<10: jumper.padTick(held = mask(GamepadL1), x = -0.88, y = 0.8)
+  for i in 0..<46:
+    jumper.padTick()
+    if jumper.air == 0: break
+  doAssert jumper.score >= 300
+  for index in 4..6: doAssert jumper.scene.hudNumbers[index] == 6283
+
 let coast = drive({}, 50)
 let paddle = drive({KeyUp}, 50)
 let boost = drive({KeyW, KeyLeftShift}, 50)
@@ -276,6 +418,8 @@ doAssert drive({KeyDown}, 50) < coast and coast < paddle and paddle < boost
 doAssert drive({KeyLeftShift}, 50) == coast
 doAssert drive({KeyUp, KeyRightShift}, 16) == boost
 for interpreted in [false, true]:
+  menuControls(interpreted)
+  padRide(interpreted)
   weatherAndTracks(interpreted)
   levels(interpreted)
   controls(interpreted)
@@ -285,4 +429,4 @@ for interpreted in [false, true]:
   trick(interpreted, {KeyRight, KeyX})
   trick(interpreted, {KeyZ})
   trick(interpreted, {}, fail = true)
-echo "Breakline weather, tracks, levels, steering, takeoff, combos and landings passed"
+echo "Breakline menus, controllers, times, weather, tracks, levels, steering, tricks and landings passed"

@@ -1,0 +1,232 @@
+import host
+import surf
+import ocean
+import instruments
+import polyworld_materials
+import polyworld_scene
+import silky
+import pixie
+import windy
+import paddy
+
+const Title = staticText("BREAKLINE")
+const MainLabel = staticText("MAIN MENU")
+const PausedLabel = staticText("RIDE PAUSED")
+const Biome = staticText("Biome")
+const ClockLabel = staticText("Time of day")
+const WeatherLabel = staticText("Weather")
+const DawnLabel = staticText("Dawn")
+const DayLabel = staticText("Day")
+const SunsetLabel = staticText("Sunset")
+const NightLabel = staticText("Night")
+const RideLabel = staticText("Start ride")
+const ResumeLabel = staticText("Resume ride")
+const QuitLabel = staticText("Quit game")
+const ConfirmLabel = staticText("Quit game? Press again to exit")
+const AcceptKey = staticText("Enter")
+const AcceptPad = staticText("A")
+const KeyboardHint = staticText("Arrow keys to choose")
+const ControllerHint = staticText("Stick or D-pad to choose")
+const CancelKey = staticText("Esc   Back")
+const CancelPad = staticText("B   Back")
+const ControllerMoves = staticText("Stick  Steer / tricks     RT  Boost     LT  Brake")
+const ControllerAir = staticText("A  Jump      LB / RB  Roll      Start  Menu")
+const KeyMoves = staticText("Arrows  Steer / tricks     Shift + W  Boost")
+const KeyAir = staticText("Space  Jump      Z / X  Roll      Esc  Menu")
+const Caption = staticText("Hud")
+
+const Stay = 0
+const Accept = 1
+const Cancel = 2
+
+type MenuRow = 0 .. 4
+type Step = -1 .. 1
+
+object Layout =
+  x: Motion
+  y: Motion
+  width: Motion
+  header: Motion
+  row: Motion
+  footer: Motion
+
+object MainMenu =
+  panel: Node
+  ink: ShaderMaterial[LobbyUniforms]
+  open: bool
+  paused: bool
+  confirm: bool
+  level: Level
+  choices: array[3, Conditions]
+  focus: MenuRow
+  clock: Distance
+  latched: bool
+  pointerReady: bool
+  pointerX: int
+  pointerY: int
+
+func timeLabel(period: TimeOfDay): int =
+  if period == Dawn: return DawnLabel
+  if period == Day: return DayLabel
+  if period == Sunset: return SunsetLabel
+  return NightLabel
+
+proc setupMenu(scene: Scene): MainMenu =
+  var menu: MainMenu
+  menu.ink = newLobbyMaterial()
+  menu.panel = newMesh(screen(), menu.ink)
+  scene.root.add(menu.panel)
+  return menu
+
+proc showMenu(m: var MainMenu, current: Level, choices: array[3, Conditions], paused: bool) =
+  m.open = true
+  m.paused = paused
+  m.confirm = false
+  m.level = current
+  m.choices = choices
+  m.focus = 0
+  m.pointerReady = false
+  let slot = firstGamepad()
+  m.latched = paused and (magnitude(gamepadAxis(slot, GamepadLStickX)) > 330 or
+    magnitude(gamepadAxis(slot, GamepadLStickY)) > 330)
+
+proc layout(): Layout =
+  let view = viewportSize()
+  var box = Layout(0, 0, 372, 104, 56, 48)
+  if view.x < 760 or view.y < 475:
+    box = Layout(0, 0, 306, 74, 42, 38)
+  if view.y < 340:
+    box.header = 60
+    box.row = 36
+    box.footer = 32
+  box.x = bound(view.x / 16, 8, 144)
+  if box.x + box.width > view.x: box.x = bound((view.x - box.width) / 2, 0, 60)
+  box.y = bound((view.y - box.header - 5 * box.row - box.footer) / 2, 0, 16000)
+  return box
+
+proc change(m: var MainMenu, direction: Step) =
+  if m.focus == 0: m.level = (m.level + 3 + direction) % 3
+  elif m.focus == 1:
+    m.choices[m.level].period = (m.choices[m.level].period + 4 + direction) % 4
+  elif m.focus == 2:
+    m.choices[m.level].forecast = cycleWeather(m.level, m.choices[m.level].forecast, direction)
+
+proc navigate(m: var MainMenu, slot: int): 0 .. 2 =
+  m.clock = wrap(m.clock + bound(dtMilli, 0, 100))
+  if buttonPressed(KeyEscape) or gamepadPressed(slot, GamepadB):
+    if m.confirm: m.confirm = false
+    elif m.paused: return Cancel
+    return Stay
+  let box = layout()
+  let px = hudPointerX()
+  let py = hudPointerY()
+  let x = bound(px, -1, 32000) - box.x
+  let y = bound(py, -1, 32000) - box.y - box.header
+  let moved = m.pointerReady and (px != m.pointerX or py != m.pointerY)
+  m.pointerReady = true
+  m.pointerX = px
+  m.pointerY = py
+  var click = false
+  var horizontal: Step = 0
+  var vertical: Step = 0
+  let sx = gamepadAxis(slot, GamepadLStickX)
+  let sy = gamepadAxis(slot, GamepadLStickY)
+  # A Steam desktop binding may move the pointer or click on the same
+  # frame as a pad event. Never let it redirect a controller action.
+  let navigating = magnitude(sx) > 330 or magnitude(sy) > 330 or
+    gamepadPressed(slot, GamepadUp) or gamepadPressed(slot, GamepadDown) or
+    gamepadPressed(slot, GamepadLeft) or gamepadPressed(slot, GamepadRight) or
+    gamepadPressed(slot, GamepadA) or gamepadPressed(slot, GamepadStart)
+  if not navigating and x >= 14 and x < box.width - 14 and y >= 0 and y < box.row * 5:
+    click = buttonPressed(MouseLeft)
+    if click or moved:
+      for i in 0 ..< 5:
+        if y >= i * box.row and y < (i + 1) * box.row and i != m.focus:
+          m.focus = i
+          m.confirm = false
+      if click and m.focus < 3:
+        horizontal = 1
+        if x < box.width - 102: horizontal = -1
+
+  # One step per tilt. Re-arm near centre, so noisy sticks cannot skip rows.
+  if magnitude(sx) < 330 and magnitude(sy) < 330: m.latched = false
+  if not m.latched and (magnitude(sx) > 600 or magnitude(sy) > 600):
+    m.latched = true
+    if magnitude(sx) > magnitude(sy):
+      if sx < 0: horizontal = -1
+      else: horizontal = 1
+    elif sy < 0: vertical = -1
+    else: vertical = 1
+  if buttonPressed(KeyUp) or gamepadPressed(slot, GamepadUp): vertical = -1
+  if buttonPressed(KeyDown) or gamepadPressed(slot, GamepadDown): vertical = 1
+  if buttonPressed(KeyLeft) or gamepadPressed(slot, GamepadLeft): horizontal = -1
+  if buttonPressed(KeyRight) or gamepadPressed(slot, GamepadRight): horizontal = 1
+  if vertical != 0:
+    m.focus = (m.focus + 5 + vertical) % 5
+    m.confirm = false
+  if horizontal != 0: change(m, horizontal)
+  if buttonPressed(Key1): m.level = Water
+  if buttonPressed(Key2): m.level = Snow
+  if buttonPressed(Key3): m.level = Sand
+  if gamepadPressed(slot, GamepadY) or buttonPressed(KeyF):
+    m.choices[m.level].forecast = cycleWeather(m.level, m.choices[m.level].forecast, 1)
+  if gamepadPressed(slot, GamepadStart): return Accept
+  if gamepadPressed(slot, GamepadA) or buttonPressed(KeyEnter) or buttonPressed(KeySpace) or (click and m.focus >= 3):
+    if m.focus != 4: return Accept
+    if m.confirm: discard requestWindowClose()
+    m.confirm = true
+  return Stay
+
+proc drawMenu(m: MainMenu, current: Level, pad: bool) =
+  let box = layout()
+  let size = viewportSize()
+  let ink = m.ink.uniforms
+  ink.viewport = vec2(float64(size.x), float64(size.y))
+  ink.frame = vec4(float64(box.x), float64(box.y), float64(box.width), float64(box.header))
+  ink.spacing = vec2(float64(box.row), float64(box.footer))
+  ink.level = m.level
+  ink.focus = m.focus
+  ink.confirm = m.confirm
+  ink.hasPad = pad
+  let x = box.x
+  let mid = box.y + box.header / 2
+  let y = box.y + box.header
+  let width = box.width
+  let row = box.row
+  var titleX = x + 84
+  if width < 340: titleX = x + 70
+  hudText(Big, Title, titleX, mid - 33)
+  if m.paused: hudText(Small, PausedLabel, titleX + 2, mid + 10)
+  else: hudText(Small, MainLabel, titleX + 2, mid + 10)
+  let choice = m.choices[m.level]
+  let startY = y + row / 2 - 14
+  let labelX = x + 32
+  let valueX = x + width - 154
+  hudText(Caption, Biome, labelX, startY + 2)
+  hudText(Caption, ClockLabel, labelX, startY + row + 2)
+  hudText(Caption, WeatherLabel, labelX, startY + 2 * row + 2)
+  hudText(Bold, biomeName(m.level), valueX, startY)
+  hudText(Bold, timeLabel(choice.period), valueX, startY + row)
+  hudText(Bold, conditions(m.level, choice.forecast), valueX, startY + 2 * row)
+  let center = x + width / 2
+  let playY = startY + 3 * row
+  if pad: hudText(Bold, AcceptPad, center - 78, playY)
+  else: hudText(Small, AcceptKey, center - 88, playY + 5)
+  if m.paused and m.level == current: hudText(Bold, ResumeLabel, center - 42, playY)
+  else: hudText(Bold, RideLabel, center - 42, playY)
+  if m.confirm: hudText(Caption, ConfirmLabel, center - 112, playY + row + 2)
+  else: hudText(Caption, QuitLabel, center - 36, playY + row + 2)
+  let helpY = y + 5 * row + box.footer / 2 - 9
+  if pad:
+    hudText(Small, ControllerHint, x + 22, helpY)
+    if m.paused or m.confirm: hudText(Small, CancelPad, x + width - 72, helpY)
+  else:
+    hudText(Small, KeyboardHint, x + 22, helpY)
+    if m.paused or m.confirm: hudText(Small, CancelKey, x + width - 83, helpY)
+  if size.x >= 850 and size.y >= 440:
+    if pad:
+      hudText(Caption, ControllerMoves, size.x - 351, size.y - 84)
+      hudText(Caption, ControllerAir, size.x - 351, size.y - 59)
+    else:
+      hudText(Caption, KeyMoves, size.x - 351, size.y - 84)
+      hudText(Caption, KeyAir, size.x - 351, size.y - 59)

@@ -153,13 +153,15 @@ once before playing.
 ## Breakline
 
 [Surf waves, snowboard downhill or ride dunes](nifty_breakline/README.md).
-Click the level tabs or press **1** for Water, **2** for Snow or **3** for
-Sand. Steer with the arrow keys, hold **Shift + W** to boost and tap
-**Space** to jump. In the air, use **Up / Down** to flip, **Left / Right**
-to spin and **Z / X** to roll. Release before landing to finish the turn.
-**F** cycles the weather, including gentle snowfall, a blizzard, a sandstorm
-and a rainstorm. **C** switches to a side view and **H** hides the HUD. Each
-level keeps its own score and weather until restart. No art pack is required.
+Preview Water, Snow or Sand at dawn, day, sunset or night. Choose weather
+with the left stick, D-pad or arrow keys and press **A** or **Enter** to
+ride. Press **Start** or **Esc** to pause and reopen the menu.
+
+Steer with the stick or arrows, boost with **RT** or **Shift + W** and
+jump with **A** or **Space**. In the air, steer to spin or flip and use
+**LB / RB** or **Z / X** to roll. **Y** or **F** cycles weather and **X**
+on the controller or **C** on the keyboard switches cameras. Each biome
+keeps its own score, time and weather until restart. No art pack is required.
 
 ```sh
 ./tmp/polyworld_nifty examples/nifty_breakline/game --auto-reload

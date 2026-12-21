@@ -4,6 +4,8 @@ import rider
 import instruments
 import polyworld_scene
 import windy
+import paddy
+import menu
 
 var ride: Ride
 var terrain: Landscape
@@ -12,7 +14,8 @@ var dash: Display
 var hidden: bool
 var sideView: bool
 var scores: array[3, 0 .. 9999999]
-var forecasts: array[3, Forecast]
+var settings: array[3, Conditions]
+var lobby: MainMenu
 var scene: Scene
 var camera: PerspectiveCamera
 var carry: 0 .. 9
@@ -23,8 +26,7 @@ var reach: Motion
 
 proc start(level: Level) =
   scores[ride.level] = ride.points
-  forecasts[ride.level] = ride.forecast
-  ride = initialRide(level, forecasts[level])
+  ride = initialRide(level, settings[level].forecast)
   ride.points = scores[level]
   carry = 0
   pop = false
@@ -71,39 +73,112 @@ proc aim(r: Ride) =
   if r.level == Sand: look = 1800
   camera.lookAt(0, r.y + look + reach / 25 - bound(r.air * 3, 0, 840), 0)
 
+proc renderRider(r: Ride, period: TimeOfDay) =
+  for i in 0 ..< 3: riders[i].course.visible = i == r.level
+  pose(riders[r.level], r)
+  var skyTime = r.time
+  if lobby.open: skyTime = lobby.clock
+  updateLandscape(terrain, r, camera.position, period, skyTime)
+
+proc preview(m: MainMenu) =
+  # A separate board and camera pose let the menu run while play is frozen.
+  var r = initialRide(m.level, m.choices[m.level].forecast)
+  r.time = m.clock
+  var azimuth: Motion = 190
+  var rise: Motion = 2160
+  if m.level == Water:
+    r.time = bound(610 + sine(m.clock / 3) / 4, 350, 860)
+    r.z = -8000
+    r.yaw = -435
+    azimuth = 1440
+  elif m.level == Snow:
+    r.z = -58800
+    r.yaw = -440
+    rise = 2830
+  else:
+    r.x = 18000
+    r.z = -71400
+    r.yaw = 230
+    rise = 1930
+  r.y = surface(r, 0, 0)
+  let sx = sine(r.yaw)
+  let cz = cosine(r.yaw)
+  r.pitch = bound(atan2Milli(surface(r, -sx, -cz) - surface(r, sx, cz), 2000), -1320, 1320)
+  let cut = surface(r, cz / 2, -sx / 2) - surface(r, -cz / 2, sx / 2)
+  r.bank = bound(atan2Milli(cut * cosine(r.pitch) / 1000, 1000), -1150, 1150)
+  for i in 0 ..< 12: r.wake[i] = Trace(sx * i, cz * i, 1000, r.yaw)
+  let angle = azimuth + sine(m.clock / 4) / 14
+  let x = sine(angle)
+  let z = cosine(angle)
+  camera.position = Vec3(x * 6, r.y + rise, z * 6)
+  camera.lookAt(-z * 18 / 10, r.y + 1250, x * 18 / 10)
+  renderRider(r, m.choices[m.level].period)
+
+proc play(slot: int) =
+  let cmd = readControls(slot)
+  if buttonPressed(KeyH) or gamepadPressed(slot, GamepadSelect) or gamepadPressed(slot, GamepadTouchpad):
+    hidden = not hidden
+  let ignoreClick = hidden or gamepadPressed(slot, GamepadA) or gamepadPressed(slot, GamepadR2)
+  let choice = chooseLevel(ride.level, ignoreClick)
+  if choice != ride.level: start(choice)
+  if changeWeather(ignoreClick) or gamepadPressed(slot, GamepadY):
+    ride.forecast = cycleWeather(ride.level, ride.forecast, 1)
+    settings[ride.level].forecast = ride.forecast
+  if buttonPressed(KeyC) or gamepadPressed(slot, GamepadX): sideView = not sideView
+  if buttonPressed(KeySpace) or gamepadPressed(slot, GamepadA): pop = true
+  let elapsed = bound(dtMilli, 0, 100) + carry
+  for i in 0 ..< 10:
+    if (i + 1) * 10 <= elapsed:
+      advance(ride, pop, cmd)
+      follow(ride)
+      pop = false
+  if elapsed >= 0: carry = elapsed % 10
+
 thread main() =
   if setupFrame:
     scene = newScene()
     camera = newPerspectiveCamera(54, 80, 450000)
-    forecasts[Snow] = Snowfall
+    settings[Water] = Conditions(Day, Clear)
+    settings[Snow] = Conditions(Sunset, Snowfall)
+    settings[Sand] = Conditions(Sunset, Clear)
     start(Water)
     terrain = setupLandscape(scene)
     let shape = sphere()
     for i in 0 ..< 3:
       riders[i] = setupRider(scene, shape, i)
     dash = setupDisplay(scene)
+    lobby = setupMenu(scene)
+    showMenu(lobby, Water, settings, false)
   else:
-    if buttonPressed(KeyH): hidden = not hidden
-    let choice = chooseLevel(ride.level, hidden)
-    if choice != ride.level: start(choice)
-    if changeWeather(hidden):
-      if ride.forecast == Storm: ride.forecast = Clear
-      elif ride.level == Snow and ride.forecast == Clear: ride.forecast = Snowfall
-      else: ride.forecast = Storm
-    if buttonPressed(KeyC): sideView = not sideView
-    if buttonPressed(KeySpace): pop = true
-    let elapsed = bound(dtMilli, 0, 100) + carry
-    for i in 0 ..< 10:
-      if (i + 1) * 10 <= elapsed:
-        advance(ride, pop)
-        follow(ride)
-        pop = false
-    if elapsed >= 0: carry = elapsed % 10
-    for i in 0 ..< 3: riders[i].course.visible = i == ride.level
-    pose(riders[ride.level], ride)
-    aim(ride)
-    updateLandscape(terrain, ride, camera.position)
-    displayRide(dash, ride, hidden)
+    let slot = firstGamepad()
+    let pad = gamepadConnected(slot)
+    if lobby.open:
+      let action = navigate(lobby, slot)
+      if action == Accept:
+        settings = lobby.choices
+        if lobby.level != ride.level: start(lobby.level)
+        if ride.forecast != settings[ride.level].forecast:
+          ride.forecast = settings[ride.level].forecast
+          ride.flakes = 0
+          ride.gust = 0
+          if ride.forecast == Snowfall: ride.flakes = 1000
+          if ride.forecast == Storm: ride.gust = 1000
+      if action != Stay: lobby.open = false
+    elif buttonPressed(KeyEscape) or gamepadPressed(slot, GamepadStart) or
+        (not hidden and buttonPressed(MouseLeft) and hovered() == 4 and
+         not gamepadPressed(slot, GamepadA) and not gamepadPressed(slot, GamepadR2)):
+      showMenu(lobby, ride.level, settings, true)
+    else:
+      play(slot)
+    lobby.panel.visible = lobby.open
+    if lobby.open:
+      dash.panel.visible = false
+      preview(lobby)
+      drawMenu(lobby, ride.level, pad)
+    else:
+      aim(ride)
+      renderRider(ride, settings[ride.level].period)
+      displayRide(dash, ride, hidden, pad)
     scene.render(camera)
     discard setHudNumber(0, ride.speed)
     discard setHudNumber(1, ride.air)

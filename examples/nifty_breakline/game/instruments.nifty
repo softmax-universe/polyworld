@@ -28,6 +28,10 @@ const SandLabel = staticText("Sand")
 const TabWidth = 100
 const TabHeight = 42
 const WeatherKey = staticText("F")
+const PadWeatherKey = staticText("Y")
+const MenuLabel = staticText("Menu")
+const EscapeLabel = staticText("Esc")
+const StartLabel = staticText("Start")
 const ClearLabel = staticText("Clear")
 const FlakeLabel = staticText("Snowfall")
 const RainLabel = staticText("Rainstorm")
@@ -37,11 +41,16 @@ const WeatherWidth = 184
 const WeatherHeight = 36
 const WeatherGap = 6
 
-func conditions(r: Ride): int =
-  if r.forecast == Clear: return ClearLabel
-  if r.forecast == Snowfall: return FlakeLabel
-  if r.level == Snow: return BlizzardLabel
-  if r.level == Sand: return DustLabel
+func biomeName(level: Level): int =
+  if level == Snow: return SnowLabel
+  if level == Sand: return SandLabel
+  return WaterLabel
+
+func conditions(level: Level, forecast: Forecast): int =
+  if forecast == Clear: return ClearLabel
+  if forecast == Snowfall: return FlakeLabel
+  if level == Snow: return BlizzardLabel
+  if level == Sand: return DustLabel
   return RainLabel
 
 func tabLeft(width: 0 .. 32000): Motion =
@@ -52,7 +61,7 @@ func tabTop(width: 0 .. 32000): Motion =
   if width < 660: return 92
   return 22
 
-proc hovered(): -1 .. 3 =
+proc hovered(): -1 .. 4 =
   let width = viewportSize().x
   if width < 0 or width > 32000: return -1
   let x = hudPointerX()
@@ -64,7 +73,9 @@ proc hovered(): -1 .. 3 =
       if x >= left + TabWidth * i and x < left + TabWidth * (i + 1): return i
   let edge = left + 3 * TabWidth
   let row = top + TabHeight + WeatherGap
-  if x >= edge - WeatherWidth and x < edge and y >= row and y < row + WeatherHeight: return 3
+  if y >= row and y < row + WeatherHeight:
+    if x >= edge - WeatherWidth and x < edge: return 3
+    if x >= left and x < edge - WeatherWidth - WeatherGap: return 4
   return -1
 
 proc changeWeather(hidden: bool): bool =
@@ -104,7 +115,7 @@ func name(r: Ride): int =
   if flip: return Flip
   return Leap
 
-proc displayRide(d: Display, r: Ride, hidden: bool) =
+proc displayRide(d: Display, r: Ride, hidden: bool, pad: bool) =
   d.panel.visible = not hidden
   if hidden: return
   let size = viewportSize()
@@ -131,15 +142,18 @@ proc displayRide(d: Display, r: Ride, hidden: bool) =
     let wy = top + TabHeight + WeatherGap
     d.ink.uniforms.conditions = vec4(float64(wx), float64(wy), float64(WeatherWidth), float64(WeatherHeight))
     d.ink.uniforms.forecast = r.forecast
-    hudText(Small, WeatherKey, wx + 14, wy + 9)
-    hudText(Bold, conditions(r), wx + 61, wy + 4)
+    if pad:
+      hudText(Small, StartLabel, left + 10, wy + 9)
+      hudText(Small, PadWeatherKey, wx + 14, wy + 9)
+    else:
+      hudText(Small, EscapeLabel, left + 14, wy + 9)
+      hudText(Small, WeatherKey, wx + 14, wy + 9)
+    hudText(Bold, MenuLabel, left + 48, wy + 4)
+    hudText(Bold, conditions(r.level, r.forecast), wx + 61, wy + 4)
     for i in 0 ..< 3:
       let x = left + i * TabWidth
-      var label = WaterLabel
-      if i == Snow: label = SnowLabel
-      if i == Sand: label = SandLabel
       hudNumber(Small, i + 1, x + 17, top + 11)
-      hudText(Bold, label, x + 35, top + 7)
+      hudText(Bold, biomeName(i), x + 35, top + 7)
   if r.air > 0 or (r.banner > 0 and r.award != 0):
     let x = size.x / 2
     let y = size.y - 83

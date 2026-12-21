@@ -76,29 +76,70 @@ shaderlib weather:
     return mix(c, mix(lit, mist, cover), strength)
 
 shaderlib uplands:
-  func sunlight(level: int): Vec3 =
+  # Dawn, day, sunset and night share a light direction across the
+  # sky, ground shadows, board shadow and water reflections.
+  func sunlight(level: int, period: int): Vec3 =
+    if level == 0 and period != 1: return normalize(vec3(-1.0, 0.238, -0.126))
+    if period == 3: return normalize(vec3(-0.21, 0.31, -1.0))
+    if period == 0: return normalize(vec3(0.15, 0.193, -1.0))
     if level == 1: return normalize(vec3(0.72, 0.54, -0.65))
+    if level == 0: return normalize(vec3(0.18, 0.178, -0.94))
+    if period == 1: return normalize(vec3(0.52, 0.89, -0.38))
     return normalize(vec3(-0.53, 0.241, -0.91))
+
+  func starlight(ray: Vec3): float32 =
+    let cell = vec2(atan2(ray.x, ray.z + 0.00001), ray.y) * 124.0
+    let point = smoothstep(0.955, 0.99, hash(floor(cell)))
+    return point * (1.0 - smoothstep(0.02, 0.21, length(fract(cell) - 0.5)))
+
+  func skyLight(ray: Vec3, y: float32, level: int, period: int, cloud: float32): Vec3 =
+    let light = max(0.0, dot(ray, sunlight(level, period)))
+    if period == 3:
+      let blue = mix(vec3(0.146, 0.239, 0.449), vec3(0.008, 0.019, 0.095), smoothstep(0.0, 0.62, y))
+      let stars = starlight(ray) * smoothstep(0.08, 0.27, y) * (1.0 - cloud)
+      let moon = 0.28 * pow(light, 60.0) + 0.32 * pow(light, 542.0) + smoothstep(0.9988, 0.9991, light)
+      return blue + stars + vec3(0.71, 0.86, 1.0) * (moon + 0.079 * cloud)
+    var low = vec3(1.0, 0.746, 0.566)
+    var mid = vec3(0.949, 0.432, 0.503)
+    var high = vec3(0.114, 0.296, 0.545)
+    if period == 2:
+      low = vec3(1.0, 0.535, 0.209)
+      mid = vec3(0.78, 0.243, 0.311)
+      high = vec3(0.206, 0.111, 0.374)
+    let sky = mix(mix(low, mid, smoothstep(0.0, 0.22, y)), high, smoothstep(0.08, 0.52, y))
+    let halo = 0.7 * pow(light, 8.0) + 0.56 * pow(light, 102.0) + smoothstep(0.9982, 0.9985, light)
+    return sky + vec3(1.0, 0.757, 0.41) * (halo + 0.24 * cloud)
+
+  func grade(c: Vec3, level: int, period: int): Vec3 =
+    if period == 3:
+      if level == 2: return c * vec3(0.223, 0.436, 0.88) + vec3(0.018, 0.042, 0.121)
+      return c * vec3(0.251, 0.341, 0.551) + vec3(0.009, 0.023, 0.073)
+    if period == 0: return c * vec3(0.951, 0.785, 0.823) + vec3(0.073, 0.031, 0.085)
+    if period == 1 and level == 2: return c * vec3(1.0, 1.17, 1.08) + vec3(0.02, 0.087, 0.06)
+    return c
 
   func haze(level: int): Vec3 =
     if level == 1: return vec3(0.74, 0.841, 0.972)
     return vec3(0.95, 0.611, 0.417)
 
   # Two distant ridgelines painted in direction space, beyond the playable hills.
-  func highCountry(ray: Vec3, t: float32, level: int, dusk: float32): Vec3 =
+  func highCountry(ray: Vec3, t: float32, level: int, period: int): Vec3 =
     let sand = level == 2
+    let dusk = (if period == 2: 1.0 else: 0.0)
     let az = normalize(ray.xz + vec2(0.0001))
-    let light = max(dot(ray, sunlight(level)), 0.0)
+    let light = max(dot(ray, sunlight(level, period)), 0.0)
     let y = ray.y + (if sand: 0.0 else: 0.245)
-    let low = haze(level)
-    let zenith = (if sand: vec3(0.299, 0.28, 0.562) else: vec3(0.09, 0.423, 0.785))
-    let air = (if sand: vec3(1.0, 0.76, 0.482) else: vec3(0.93, 0.94, 1.0))
+    let low = grade(haze(level), level, period)
+    let amber = sand and period == 2
+    let zenith = (if amber: vec3(0.299, 0.28, 0.562) else: vec3(0.09, 0.423, 0.785))
+    let air = (if amber: vec3(1.0, 0.76, 0.482) else: vec3(0.93, 0.94, 1.0))
     var c = mix(air, zenith, smoothstep(-0.08, 0.51, y))
     let clouds = storm(ray.xz * vec2(1.9, 4.3) / (max(y, 0.0) + 0.26) + t * 0.009)
     let mist = smoothstep(0.46, 0.80, clouds) * smoothstep(0.0, 0.23, y)
     c = mix(c, air, 0.53 * mist)
     c = c + vec3(1.0, 0.75, 0.39) * (0.26 * pow(light, 18.0) + 0.53 * pow(light, 164.0))
     c = c + vec3(1.0, 0.99, 0.81) * smoothstep(0.9986, 0.9988, light)
+    if period == 0 or period == 3: c = skyLight(ray, y, level, period, mist)
     let distant = storm(az * 5.7 + 23.4)
     let mid = storm(az * 7.4 - 4.7)
     let detail = storm(az * 49.7)
@@ -107,17 +148,15 @@ shaderlib uplands:
         smoothstep(0.52, 0.58, distant) * (0.067 + 0.031 * smoothstep(0.49, 0.54, mid))
       let ledge = 0.018 + 0.04 * detail + 0.081 * smoothstep(0.59, 0.67, mid)
       if y < mesa:
-        c = mix(low, vec3(0.52, 0.233, 0.337), 0.46 + 0.037 * sin(y * 270.0 + mid * 4.8) + detail * 0.25)
+        c = mix(low, grade(vec3(0.52, 0.233, 0.337), level, period), 0.46 + 0.037 * sin(y * 270.0 + mid * 4.8) + detail * 0.25)
       if y < ledge:
-        c = mix(vec3(0.52, 0.26, 0.29), vec3(0.78, 0.41, 0.29), mid)
+        c = grade(mix(vec3(0.52, 0.26, 0.29), vec3(0.78, 0.41, 0.29), mid), level, period)
       return mix(low, c, smoothstep(-0.095, 0.105, y))
     if dusk > 0.0:
       let evening = mix(vec3(1.0, 0.602, 0.507), vec3(0.269, 0.284, 0.597), smoothstep(0.0, 0.32, y))
       let twilight = mix(evening, vec3(0.029, 0.07, 0.247), smoothstep(0.24, 0.63, y))
       let sky = twilight + vec3(0.91, 0.431, 0.424) * (mist * 0.48 + 0.16 * pow(light, 9.0))
-      let cell = vec2(atan2(ray.x, ray.z + 0.00001), ray.y) * 159.0
-      let star = smoothstep(0.962, 0.985, hash(floor(cell))) *
-        (1.0 - smoothstep(0.0, 0.19, length(fract(cell) - 0.5))) * smoothstep(0.3, 0.53, y)
+      let star = starlight(ray) * smoothstep(0.3, 0.53, y)
       c = mix(c, sky + star * 0.83, dusk)
     let farTop = 0.056 + 0.21 * distant + 0.033 * detail
     let top = 0.018 + 0.173 * mid + 0.03 * detail
@@ -132,7 +171,7 @@ shaderlib uplands:
       let rock = mix(vec3(0.19, 0.25, 0.413), vec3(0.40, 0.50, 0.67), face)
       c = mix(rock, mix(vec3(0.64, 0.757, 0.92), vec3(1.0, 0.988, 0.976), face), snow)
     if y < max(farTop, top):
-      c = mix(c, c * vec3(0.72, 0.656, 0.82) + vec3(0.054, 0.038, 0.145), dusk)
+      c = mix(grade(c, level, period), c * vec3(0.72, 0.656, 0.82) + vec3(0.054, 0.038, 0.145), dusk)
     let valley = mix(low, vec3(0.575, 0.575, 0.827), dusk)
     return mix(valley, c, smoothstep(-0.027, 0.18, y))
 
@@ -154,14 +193,14 @@ shader sky:
     gl_Position = vec4(p, 0.999, 1.0)
 
   proc fragment(direction: Vec3, projectionMatrix: Uniform[Mat4], time: Uniform[float32],
-                level: Uniform[int], climate: Uniform[Vec2], color: var Vec4) =
+                level: Uniform[int], period: Uniform[int], climate: Uniform[Vec2], color: var Vec4) =
     # A constant radius just inside the player's default 160 m sky dome.
     let clip = projectionMatrix * vec4(0.0, 0.0, -151.0 / length(direction), 1.0)
     gl_FragDepth = clip.z / clip.w * 0.5 + 0.5
     let ray = normalize(direction)
     if level != 0:
-      var sky = highCountry(ray, time, level, climate.x)
-      if climate.y > 0.0: sky = mix(sky, squall(ray, time, level, sky), climate.y)
+      var sky = highCountry(ray, time, level, period)
+      if climate.y > 0.0: sky = mix(sky, grade(squall(ray, time, level, sky), level, period), climate.y)
       color = vec4(sky, 1.0)
       return
     let light = max(dot(ray, sun()), 0.0)
@@ -173,7 +212,8 @@ shader sky:
     var c = mix(horizon(ray), shade, cloud * 0.86)
     c = c + glare(ray)
     c = c + vec3(1.0, 0.94, 0.74) * smoothstep(0.99943, 0.99955, light)
-    if climate.y > 0.0: c = mix(c, squall(ray, time, level, c), climate.y)
+    if period != 1: c = skyLight(ray, ray.y, level, period, cloud)
+    if climate.y > 0.0: c = mix(c, grade(squall(ray, time, level, c), level, period), climate.y)
     color = vec4(c, 1.0)
 
 shaderlib swellField:
@@ -248,20 +288,21 @@ shader firs:
 
   proc fragment(world: Vec3, origin: Uniform[Vec2], branch: Vec3, normal: Vec3,
                 fog: float32, visibility: float32, climate: Uniform[Vec2], time: Uniform[float32],
-                eye: Uniform[Vec2], color: var Vec4) =
+                eye: Uniform[Vec2], period: Uniform[int], color: var Vec4) =
     if visibility < 1.0 and hash(gl_FragCoord.xy) >= visibility: discardFragment()
     let n = normalize(normal)
     let p = world.xz + origin
     let tufts = storm(vec2(p.x * 2.3 + p.y * 1.7, (world.y + 0.28 * origin.y) * 1.1))
-    let sun = max(dot(n, sunlight(1)), 0.0)
+    let sun = max(dot(n, sunlight(1, period)), 0.0)
     var c = vec3(0.122, 0.147, 0.224)
     if branch.y > 0.5:
       let frost = smoothstep(0.29, 0.38, branch.x + 0.74 * (tufts - 0.42) + 0.15 * branch.z)
       let needle = mix(vec3(0.027, 0.11, 0.158), vec3(0.12, 0.295, 0.307), sun)
       let snow = mix(vec3(0.465, 0.629, 0.834), vec3(1.0, 0.985, 0.926), sun)
       c = mix(needle, snow, frost) * (0.78 + 0.34 * tufts)
+    if period == 2: c = c * vec3(0.602, 0.674, 0.87) + vec3(0.021, 0.024, 0.086)
+    var bulbsLit = vec3(0.0)
     if climate.x > 0.0:
-      c = mix(c, c * vec3(0.602, 0.674, 0.87) + vec3(0.021, 0.024, 0.086), climate.x)
       if branch.y > 0.5 and branch.y < 6.5 and branch.x < 0.57:
         # A strand follows each tier, dipping between branches. Consecutive
         # lamps share the tree's coordinates, so the garlands stay still.
@@ -278,10 +319,10 @@ shader firs:
         let glow = lamp * (1.1 * exp(-5.0 * d) + 0.26 * exp(-2.1 * abs(v)))
         let core = vec3(1.0, 0.898, 0.601) * (1.0 - smoothstep(0.064, 0.152, d))
         let pulse = 0.85 + 0.15 * cos(time * 2.25 + seed * 73.0)
-        c = c + climate.x * pulse * (glow + core)
-    let mist = mix(haze(1), vec3(0.575, 0.575, 0.827), climate.x)
-    c = mix(c, mist, fog)
-    color = vec4(throughWind(c, p, length(world.xz - eye), 1, time, climate.y), 1.0)
+        bulbsLit = climate.x * pulse * (glow + core)
+    let mist = (if period == 2: vec3(0.575, 0.575, 0.827) else: haze(1))
+    c = throughWind(mix(c, mist, fog), p, length(world.xz - eye), 1, time, climate.y)
+    color = vec4(grade(c, 1, period) + bulbsLit * (1.0 - fog), 1.0)
 
 shader tide:
   include weather
@@ -290,7 +331,7 @@ shader tide:
 
   proc vertex(position: Vec3, modelMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
               projectionMatrix: Uniform[Mat4], origin: Uniform[Vec2], time: Uniform[float32],
-              level: Uniform[int], world: var Vec3, broad: var Vec3, wave: var Vec2) =
+              level: Uniform[int], period: Uniform[int], world: var Vec3, broad: var Vec3, wave: var Vec2) =
     # Reuse one patch. Cubic spacing puts most triangles close to the board.
     let grid = (modelMatrix * vec4(position, 1.0)).xz
     let local = grid * (0.235 + grid * grid * 0.000079)
@@ -302,7 +343,7 @@ shader tide:
       let dz = relief(p - offset.yx, local.y - 0.108, level) - relief(p + offset.yx, local.y + 0.108, level)
       broad = normalize(vec3(dx, 0.216, dz))
       world = vec3(local.x, h, local.y)
-      let light = sunlight(level)
+      let light = sunlight(level, period)
       var shade = 0.0
       for step in 1 ..< 10:
         let distance = float32(step * step) * 0.56
@@ -370,7 +411,7 @@ shader tide:
 
   func snowAndSand(p: Vec2, view: Vec3, dist: float32): Vec3 =
     let n = normalize(broad)
-    let light = sunlight(level)
+    let light = sunlight(level, period)
     let lambert = max(dot(light, n), 0.0) * (1.0 - wave.x)
     let reliefLight = smoothstep(0.0, 0.18, lambert)
     let coarse = storm(p * 0.34)
@@ -420,11 +461,11 @@ shader tide:
     let cast = vec2(dot(shift, light.xz), dot(shift, vec2(-light.z, light.x)))
     let shadow = exp(-dot(cast, cast * vec2(0.56, 4.7)) - height * 0.28)
     ground = ground * (1.0 - 0.61 * exp(-1.4 * contactShadow * contactShadow - 1.8 * height) - 0.32 * shadow)
-    if climate.x > 0.0:
+    if level == 1 and period == 2:
       let moonlit = ground * vec3(0.615, 0.655, 0.866) + vec3(0.045, 0.043, 0.085)
       let rose = vec3(0.245, 0.104, 0.025) * smoothstep(0.49, 1.0, lambert)
-      ground = mix(ground, moonlit + rose, climate.x)
-    let mist = mix(haze(level), vec3(0.575, 0.575, 0.827), climate.x)
+      ground = moonlit + rose
+    let mist = (if level == 1 and period == 2: vec3(0.575, 0.575, 0.827) else: haze(level))
     ground = mix(ground, mist, smoothstep(32.0, 146.0, dist))
     ground = throughWind(ground, p, dist, level, time, climate.y)
     if climate.y > 0.0:
@@ -434,11 +475,11 @@ shader tide:
       let sheet = smoothstep(0.49, 0.964, streak) * smoothstep(0.26, 0.74, coarse)
       let dust = (if level == 1: vec3(0.96, 0.98, 1.0) else: vec3(1.0, 0.745, 0.403))
       ground = mix(ground, dust, climate.y * 0.59 * sheet * (1.0 - smoothstep(7.0, 31.0, dist)))
-    return ground
+    return grade(ground, level, period)
 
   proc fragment(world: Vec3, broad: Vec3, wave: Vec2, level: Uniform[int],
                 origin: Uniform[Vec2], time: Uniform[float32], eye: Uniform[Vec3], climate: Uniform[Vec2],
-                heading: Uniform[Vec2], contact: Uniform[float32], height: Uniform[float32],
+                heading: Uniform[Vec2], contact: Uniform[float32], height: Uniform[float32], period: Uniform[int],
                 w0: Uniform[Vec4], w1: Uniform[Vec4], w2: Uniform[Vec4], w3: Uniform[Vec4],
                 w4: Uniform[Vec4], w5: Uniform[Vec4], w6: Uniform[Vec4], w7: Uniform[Vec4],
                 w8: Uniform[Vec4], w9: Uniform[Vec4], w10: Uniform[Vec4], w11: Uniform[Vec4],
@@ -468,15 +509,18 @@ shader tide:
     let facing = clamp(dot(n, view), 0.0, 1.0)
     let fresnel = 0.042 + 0.66 * pow(1.0 - facing, 4.0)
     let up = clamp(n.y, 0.0, 1.0)
-    let sunlit = max(0.0, dot(n, sun()))
-    let glint = max(0.0, dot(refl, sun()))
+    let light = sunlight(level, period)
+    let sunlit = max(0.0, dot(n, light))
+    let glint = max(0.0, dot(refl, light))
     let warp = storm(flow * 0.73 + ripple * 0.24)
     let lace = storm(q * vec2(1.1, 1.6) + warp * 3.2 + ripple * 0.36)
     let filter = smoothstep(0.24, 1.03, wave.x + 0.26 * (warp - 0.5))
     let deep = mix(vec3(0.009, 0.073, 0.19), vec3(0.012, 0.236, 0.38), up * 0.55 + sunlit * 0.6)
     let lit = vec3(0.0, 0.69, 0.65) * (0.73 + sunlit * 0.34 + warp * 0.3)
     var water = mix(deep, lit, filter) + vec3(0.01, 0.11, 0.16) * (ripple - 0.78)
-    water = mix(water, horizon(refl), fresnel * smoothstep(-0.3, 0.18, refl.y))
+    var reflection = horizon(refl)
+    if period != 1: reflection = skyLight(refl, refl.y, level, period, 0.0)
+    water = mix(water, reflection, fresnel * smoothstep(-0.3, 0.18, refl.y))
     water = water + vec3(1.0, 0.82, 0.54) * (pow(glint, 96.0) * 0.36 + pow(glint, 560.0) * 1.6)
     # Ribbons of entrained air peel off the lip. The central wake uses the
     # last twelve samples of actual board contact, including gaps between jumps.
@@ -501,8 +545,11 @@ shader tide:
     let shadow = length(axis * vec2(0.85, 2.3)) / (1.0 + 0.085 * height)
     water = water * (1.0 - exp(-1.64 * shadow * shadow - height * 0.27) * 0.79)
     let fog = smoothstep(34.0, 138.0, dist)
-    water = mix(water, horizon(-view) + glare(-view), fog)
-    color = vec4(throughWind(water, p, dist, level, time, climate.y), 1.0)
+    if period == 2: water = water * vec3(1.0, 0.61, 0.539) + vec3(0.136, 0.018, 0.076)
+    var mist = horizon(-view) + glare(-view)
+    if period != 1: mist = skyLight(-view, -view.y, level, period, 0.0)
+    water = grade(throughWind(water, p, dist, level, time, climate.y), level, period)
+    color = vec4(mix(water, mist, fog * (1.0 - climate.y)), 1.0)
 
 shader gear:
   proc vertex(position: Vec3, normal: Vec3, modelViewMatrix: Uniform[Mat4],
@@ -566,7 +613,7 @@ shader spindrift:
   proc vertex(position: Vec3, viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
               origin: Uniform[Vec2], time: Uniform[float32], heading: Uniform[Vec2],
               speed: Uniform[float32], flight: Uniform[float32], impact: Uniform[float32],
-              level: Uniform[int], steer: Uniform[float32], phase: Uniform[float32],
+              level: Uniform[int], period: Uniform[int], steer: Uniform[float32], phase: Uniform[float32],
               w0: Uniform[Vec4], w1: Uniform[Vec4], w2: Uniform[Vec4], w3: Uniform[Vec4],
               w4: Uniform[Vec4], w5: Uniform[Vec4], uv: var Vec2, tint: var Vec3) =
     let id = position.z
@@ -645,6 +692,7 @@ shader spindrift:
     tint = mix(vec3(0.59, 0.85, 0.94), vec3(1.0, 1.0, 0.99), d)
     if level == 1: tint = mix(vec3(0.58, 0.76, 0.99), vec3(1.05, 1.06, 1.09), d)
     if level == 2: tint = mix(vec3(0.55, 0.198, 0.117), vec3(1.08, 0.828, 0.46), d)
+    if period == 3: tint = tint * vec3(0.524, 0.646, 0.95)
     gl_Position = projectionMatrix * vec4(p.xyz + vec3(uv * radius, 0.0), 1.0)
 
   proc fragment(uv: Vec2, tint: Vec3, color: var Vec4) =
@@ -763,6 +811,12 @@ shader dash:
       let key = max(abs(x - 21.0), abs(tab.y - 20.0))
       if key < 10.0: ink = mix(blue, vec3(0.55), 0.23)
       if key >= 9.0 and key < 10.0: ink = (if index == level: surf else: vec3(0.4, 0.51, 0.6))
+    elif tab.x >= 0.0 and tile.x < -6.0 and tile.y >= 0.0 and tile.y < conditions.w:
+      ink = blue
+      if hover == 4: ink = vec3(0.11, 0.23, 0.32)
+      let key = max(abs(tab.x - 24.0) - 8.0, abs(tile.y - 18.0))
+      if key < 10.0: ink = mix(blue, vec3(0.55), 0.23)
+      if key >= 9.0 and key < 10.0: ink = surf
     elif tile.x >= 0.0 and tile.x < conditions.z and tile.y >= 0.0 and tile.y < conditions.w:
       ink = blue
       if hover == 3: ink = vec3(0.11, 0.23, 0.32)
@@ -802,6 +856,77 @@ shader dash:
         abs(pixel.x - viewport.x * 0.5 + (pixel.y - viewport.y + 69.0) * 0.23) < 125.0:
       if pixel.y > viewport.y - 51.0:
         ink = (if status == 2: warm else: surf)
+    else:
+      discardFragment()
+    color = vec4(ink, 1.0)
+
+shader lobby:
+  proc vertex(position: Vec3, viewport: Uniform[Vec2], pixel: var Vec2) =
+    pixel = (position.xy * vec2(0.5, -0.5) + 0.5) * viewport
+    gl_Position = vec4(position.xy, -0.995, 1.0)
+
+  proc fragment(pixel: Vec2, viewport: Uniform[Vec2], frame: Uniform[Vec4],
+                spacing: Uniform[Vec2], level: Uniform[int], focus: Uniform[int],
+                confirm: Uniform[bool], hasPad: Uniform[bool], color: var Vec4) =
+    let p = pixel - frame.xy
+    let width = frame.z
+    let head = frame.w
+    let row = spacing.x
+    let end = head + row * 5.0
+    let height = end + spacing.y
+    let blue = vec3(0.018, 0.089, 0.16)
+    let warm = vec3(1.0, 0.35, 0.12)
+    var surf = vec3(0.063, 0.89, 0.83)
+    if level == 1: surf = vec3(0.46, 0.8, 1.0)
+    if level == 2: surf = vec3(1.0, 0.73, 0.21)
+    let br = viewport - pixel
+    var ink = blue
+    if min(br.x, br.y) >= 22.0 and br.y <= 96.0 and br.x + (br.y - 22.0) * 0.22 < 387.0 and
+       viewport.x >= 850.0 and viewport.y >= 440.0:
+      if br.x + (br.y - 22.0) * 0.22 > 383.0: ink = surf
+    elif p.x >= 0.0 and p.y >= 0.0 and p.x < width and p.y < height:
+      let compact = width < 340.0
+      let clip = width - p.x - (if compact: 0.28 else: 0.48) * max(head - p.y, 0.0)
+      if clip < 0.0: discardFragment()
+      if p.y < head:
+        ink = blue + vec3(0.02, 0.07, 0.105) * p.x / width
+        if clip < 6.0: ink = warm
+        elif clip < 13.0 or (clip > 17.0 and clip < 22.0): ink = surf
+        let icon = (p - vec2((if compact: 36.0 else: 46.0), head * 0.5)) * (if compact: 1.17 else: 1.0)
+        let d = length(icon)
+        var line = icon.y + 3.0 * sin(icon.x * 0.18)
+        if level == 1: line = icon.y + 12.0 - min(abs(icon.x + 7.0) * 1.31, 5.7 + abs(icon.x - 10.0))
+        if level == 2: line = icon.y + 4.9 * sin(icon.x * 0.115)
+        if d < 27.0:
+          if line < 1.0: ink = mix(vec3(1.0, 0.75, 0.15), warm, (icon.y + 27.0) / 29.0)
+          elif line < 5.0: ink = vec3(0.93, 0.99, 1.0)
+          elif line > 8.0 and line < 13.0: ink = surf
+          elif line > 16.0: ink = mix(surf, blue, 0.32)
+      elif p.y < end:
+        let index = int((p.y - head) / row)
+        let dy = p.y - head - (float32(index) + 0.5) * row
+        let inside = p.x >= 14.0 and p.x < width - 14.0 and abs(dy) < row * 0.5 - 3.0
+        if inside:
+          let selected = index == focus
+          let edge = min(min(p.x - 14.0, width - 14.0 - p.x), row * 0.5 - 3.0 - abs(dy))
+          if index < 3:
+            ink = vec3(0.051, 0.145, 0.212)
+            let tip = abs(p.x - width + 102.0) + abs(dy)
+            if abs(tip - 77.0) < 1.55 and abs(dy) <= 6.0: ink = surf
+          if index == 3:
+            ink = mix(vec3(0.013, 0.275, 0.398), surf * 0.45, 0.57)
+            let key = p.x - width * 0.5 + 71.0
+            if hasPad and length(vec2(key,dy)) < 13.0: ink = blue
+            if not hasPad and abs(key) < 23.0 and abs(dy) < 11.0: ink = blue
+            let tip = width - p.x - abs(dy)
+            if (abs(tip - 27.0) < 2.0 or abs(tip - 34.0) < 2.0) and abs(dy) < 7.0: ink = surf
+          if selected:
+            ink = mix(ink, surf, 0.22)
+            if edge < 1.6 or p.x < 19.0: ink = surf
+          if index == 4 and confirm: ink = vec3(0.74, 0.201, 0.082)
+      else:
+        ink = vec3(0.009, 0.057, 0.106)
+        if p.y > height - 3.0: ink = surf
     else:
       discardFragment()
     color = vec4(ink, 1.0)

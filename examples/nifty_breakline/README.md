@@ -1,8 +1,20 @@
 # Breakline
 
-Click a level in the HUD or press **1**, **2** or **3** to switch at any time.
-Changing levels returns the rider to the start of that run. Each level keeps
-its own score for the session. An unfinished trick is lost when you switch.
+Choose a biome, time of day and weather in the main menu. Use the **left
+stick**, **D-pad** or **arrow keys** to move up and down the rows and left
+and right through the options. The scene previews each choice. Press **A**
+or **Enter** to ride. You can also click the arrows and **Start ride**.
+
+Press **Start** or **Esc** during a ride to pause and open the same menu.
+Choose **Resume ride** to apply the light and weather exactly where you
+paused, even in midair. **B** or **Esc** cancels your changes and goes
+back to the ride. Select **Quit game** twice to exit.
+
+Each biome remembers its score, time and weather until restart. Changing
+biomes starts a new run and drops any unfinished trick. You can also
+switch directly with the HUD tabs or **1**, **2** and **3**.
+
+## Biomes
 
 - **1 · Water** starts you on a moving wave. Cut across the face to stay
   with the swell or turn up the face to catch the lip.
@@ -19,22 +31,24 @@ Carving throws snow or sand off the outside edge of the board. The track
 follows your turns for a few seconds, breaks at takeoff and starts again
 with a burst of powder or grit when you land.
 
-## Weather
+## Time and weather
 
-Press **F** or click the weather button below the level tabs. Changes fade
-in over one second, even during a jump. Each level remembers its setting
-until restart. Weather affects visibility and lighting. The slopes, wave
-motion and handling stay the same.
+Choose **Dawn**, **Day**, **Sunset** or **Night** independently of the
+weather. Water starts in daylight. Snow and Sand start at sunset.
 
-| Level | Starting weather | Press F to cycle through |
+While riding, press **Y** on a controller, press **F** or click the weather
+button below the level tabs. Changes fade in over one second, even during
+a jump. Weather affects visibility and lighting. The slopes, wave motion
+and handling stay the same.
+
+| Level | Starting weather | Press Y or F to cycle through |
 | --- | --- | --- |
 | Water | Clear | Rainstorm, Clear |
 | Snow | Snowfall | Blizzard, Clear, Snowfall |
 | Sand | Clear | Sandstorm, Clear |
 
-**Snowfall** is a quiet twilight ride with drifting flakes and Christmas
-lights in the trees. **Blizzard** brings windblown snow and fog. Choose
-**Clear** for daylight on the mountain.
+Try **Snowfall** at **Night** for drifting flakes and Christmas lights
+in the trees. **Blizzard** brings windblown snow and fog.
 
 ## Running Breakline
 
@@ -53,37 +67,42 @@ in the interpreter.
 
 ## Controls
 
-| Key | On the surface | In the air |
-| --- | --- | --- |
-| 1 / 2 / 3 | Water / Snow / Sand | Same |
-| Left / Right or A / D | Carve | Spin |
-| Up / Down | Drive / brake | Front flip / backflip |
-| W / S | Drive / brake | Keep your current trajectory |
-| Shift + W or Shift + Up | Boost | Keep your launch speed |
-| Space | Jump | No second jump |
-| Z / X | | Roll left / right |
-| C | Switch between chase and side views | Same |
-| F | Cycle this level's weather | Same |
-| H | Toggle HUD and level tabs | Same |
-| F5 / Escape | Restart and clear scores / exit | Same |
+The first connected controller drives the rider. The prompts use Xbox
+button names. Press **F6** to rescan for controllers in the desktop player.
 
-For a first trick, press **Space** as the first wave lifts you. Hold
-**Down** for about half a second and release. The rider finishes the
-nearest rotation when you let go. A clean landing banks the points.
+| Controller | Keyboard | Action |
+| --- | --- | --- |
+| Left stick or D-pad left / right | Left / Right or A / D | Carve on the surface, spin in the air |
+| Left stick or D-pad up / down | Up / Down | Drive / brake, front flip / backflip in the air |
+| RT | Shift + W or Shift + Up | Boost |
+| LT | S | Brake without flipping |
+| A | Space | Jump |
+| LB / RB | Z / X | Roll left / right in the air |
+| X | C | Switch between chase and side views |
+| Y | F | Cycle this biome's weather |
+| View / Select or touchpad click | H | Toggle HUD and level tabs |
+| Start | Esc | Pause and open the main menu |
+| | F5 | Restart and clear scores |
+
+For a first trick, press **A** on the controller or **Space** as the first
+wave lifts you. Hold **Down** for half a second and release. The rider
+finishes the nearest rotation when you let go. A clean landing banks the points.
 Landing sideways or upside down costs speed and drops the current trick.
 
-A fast climb can launch you straight off a crest. Release and press a
-steering key again to start a trick after an automatic launch. Combine axes
-or hold through another rotation for more points. Use **W** for forward
-drive if you want to keep **Up** free for a front flip.
+A fast climb can launch you straight off a crest. After an automatic
+launch, release the controls and steer again to start a trick. Combine axes
+or hold through another rotation for more points. Use **RT** for boost
+or **W** for forward drive to keep **Up** free for a front flip.
 
 ## How it works
 
 - [surf.nifty](game/surf.nifty) advances in 10 ms steps. The board samples
   the surface for pitch, bank and takeoff speed. Snow uses a descending
   reference height so the rider stays near the origin on long runs.
-- [main.nifty](game/main.nifty) handles level changes and samples the
-  terrain between camera and rider to keep crests out of the way.
+- [menu.nifty](game/menu.nifty) handles the menu layout, input and pending
+  choices. [main.nifty](game/main.nifty) renders a separate preview while
+  the ride is paused. In play it samples the terrain between camera and
+  rider to keep crests out of the way.
 - [ocean.nifty](game/ocean.nifty) instances one grid sixteen times for all
   three surfaces. [materials.nifty](game/materials.nifty) displaces it
   around the rider. The board stores close contact samples for the wake

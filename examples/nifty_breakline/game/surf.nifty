@@ -1,5 +1,6 @@
 import host
 import windy
+import paddy
 
 # Millimetres, milliseconds and milliradians. The ocean repeats at 2*pi km.
 type Distance = -4000000 .. 4000000
@@ -15,6 +16,21 @@ type Forecast = 0 .. 2
 const Clear = 0
 const Snowfall = 1
 const Storm = 2
+
+type TimeOfDay = 0 .. 3
+const Dawn = 0
+const Day = 1
+const Sunset = 2
+const Night = 3
+
+object Conditions =
+  period: TimeOfDay
+  forecast: Forecast
+
+func cycleWeather(level: Level, current: Forecast, direction: -1 .. 1): Forecast =
+  if level == Snow: return (current + 3 + direction) % 3
+  if current == Clear: return Storm
+  return Clear
 
 func bound(n: int, lo: Motion, hi: Motion): Motion =
   if n < lo: return lo
@@ -199,24 +215,66 @@ proc trail(r: var Ride, dx: Motion, dz: Motion) =
     else: record(r, Trace(0, 0, 0, r.yaw))
   r.sample = (r.sample + 1) % 8
 
-proc advance(r: var Ride, jump: bool) =
+object Controls =
+  edge: Direction
+  flip: -1 .. 1
+  roll: -1 .. 1
+  throttle: Direction
+  boost: bool
+
+func stick(value: Direction): Direction =
+  if value > 180: return (value - 180) * 1000 / 820
+  if value < -180: return (value + 180) * 1000 / 820
+  return 0
+
+func trigger(slot: int, axis: int, key: int): Direction =
+  let pressure = gamepadAxis(slot, axis)
+  if pressure > 100: return (pressure - 100) * 1000 / 900
+  if pressure == 0 and gamepadDown(slot, key): return 1000
+  return 0
+
+func readControls(slot: int): Controls =
+  var cmd: Controls
+  cmd.edge = -stick(gamepadAxis(slot, GamepadLStickX))
+  var y = stick(gamepadAxis(slot, GamepadLStickY))
+  if buttonDown(KeyLeft) or buttonDown(KeyA) or gamepadDown(slot, GamepadLeft): cmd.edge = 1000
+  if buttonDown(KeyRight) or buttonDown(KeyD) or gamepadDown(slot, GamepadRight): cmd.edge = -1000
+  if buttonDown(KeyUp) or gamepadDown(slot, GamepadUp): y = -1000
+  if buttonDown(KeyDown) or gamepadDown(slot, GamepadDown): y = 1000
+  if y < -330: cmd.flip = -1
+  if y > 330: cmd.flip = 1
+  if buttonDown(KeyZ) or gamepadDown(slot, GamepadL1): cmd.roll = 1
+  if buttonDown(KeyX) or gamepadDown(slot, GamepadR1): cmd.roll = -1
+  cmd.throttle = -y
+  if buttonDown(KeyW): cmd.throttle = 1000
+  cmd.boost = cmd.throttle > 0 and (buttonDown(KeyLeftShift) or buttonDown(KeyRightShift))
+  let gas = trigger(slot, GamepadRTrigger, GamepadR2)
+  if gas > 0:
+    cmd.throttle = gas
+    cmd.boost = true
+  let brake = trigger(slot, GamepadLTrigger, GamepadL2)
+  if brake > 0:
+    cmd.throttle = -brake
+    cmd.boost = false
+  if buttonDown(KeyS) or buttonDown(KeyDown) or gamepadDown(slot, GamepadDown):
+    cmd.throttle = -1000
+    cmd.boost = false
+  return cmd
+
+proc advance(r: var Ride, jump: bool, cmd: Controls) =
   if r.forecast == Snowfall: r.flakes = approach(r.flakes, 1000, 10)
   else: r.flakes = approach(r.flakes, 0, 10)
   if r.forecast == Storm: r.gust = approach(r.gust, 1000, 10)
   else: r.gust = approach(r.gust, 0, 10)
   var turn: -1 .. 1 = 0
-  if buttonDown(KeyLeft) or buttonDown(KeyA): turn = 1
-  if buttonDown(KeyRight) or buttonDown(KeyD): turn = -1
-  var flip: -1 .. 1 = 0
-  if buttonDown(KeyUp): flip = -1
-  if buttonDown(KeyDown): flip = 1
-  let drive = buttonDown(KeyW) or buttonDown(KeyUp)
-  let brake = buttonDown(KeyDown) or buttonDown(KeyS)
-  r.boosting = drive and (buttonDown(KeyLeftShift) or buttonDown(KeyRightShift))
+  if cmd.edge > 330: turn = 1
+  if cmd.edge < -330: turn = -1
+  var flip = cmd.flip
+  r.boosting = cmd.boost
   r.splash = approach(r.splash, 0, 10)
   r.banner = approach(r.banner, 0, 10)
   if r.air == 0:
-    r.steer = approach(r.steer, turn * 1000, 68)
+    r.steer = approach(r.steer, cmd.edge, 68)
     if r.level == Snow:
       # Edge the board across the fall line and bank back inside the trees.
       let heading = bound(r.steer * 108 / 100 + r.x / 18, -1220, 1220)
@@ -224,15 +282,15 @@ proc advance(r: var Ride, jump: bool) =
     else:
       r.yaw = angle(r.yaw + r.steer * 22 / 1000)
     var pace: Motion = 11800
-    if drive: pace = 16400
-    if r.boosting: pace = 25500
-    if brake: pace = 4900
+    if cmd.throttle > 0: pace = 11800 + cmd.throttle * 46 / 10
+    if r.boosting: pace = 11800 + cmd.throttle * 137 / 10
+    if cmd.throttle < 0: pace = 11800 + cmd.throttle * 69 / 10
     # Powder carries speed downhill. Sand sheds more speed on an uphill face.
     var gravity: 103 .. 189 = 103
     if r.level == Snow:
       gravity = 189
       pace = bound(15000 + (pace - 11800) - magnitude(r.steer) * 3, 3800, 26500)
-      if brake: pace = 3600
+      if cmd.throttle < 0: pace = 15000 + cmd.throttle * 114 / 10
     elif r.level == Sand:
       gravity = 154
     let change = (pace - r.speed) / 58 - sine(r.pitch) * gravity / 1000
@@ -286,12 +344,9 @@ proc advance(r: var Ride, jump: bool) =
     else: r.heldFlip = 0
     if turn == r.heldSpin: turn = 0
     else: r.heldSpin = 0
-    var roll: -1 .. 1 = 0
-    if buttonDown(KeyZ): roll = 1
-    if buttonDown(KeyX): roll = -1
     r.flip = trick(r.flip, flip)
     r.spin = trick(r.spin, turn)
-    r.roll = trick(r.roll, roll)
+    r.roll = trick(r.roll, cmd.roll)
     r.air = bound(r.air + 10, 1, 10000)
     r.vy = bound(r.vy - 195, -40000, 33500)
     r.y = bound(r.y + r.vy / 100, -25000, 80000)

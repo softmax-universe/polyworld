@@ -35,10 +35,11 @@ or yard. Escape closes the window. Each session starts with the original layout.
 ## Heartleaf
 
 [Take a walk through the original 2D village](nifty_heartleaf/README.md).
-Press **E** to talk to Yura, then follow the path northwest through the
-gate to Sasha's cottage. Use **WASD** or the arrows to walk, **Shift** to
-run and **E** to harvest or pass through a round door. While talking,
-press **G** to share food. The pixel art is included.
+Hold **V** to talk to Yura and release to send. Use **WASD** or the arrows
+to walk northwest through the gate to Sasha's cottage. **Shift** runs and
+**E** harvests food or opens a door. Press **G** near a gnome to share food.
+[Voice setup](nifty_heartleaf/README.md#talk-to-a-gnome) uses the player's
+OpenAI key. The pixel art is included.
 
 ```sh
 ./tmp/polyworld_nifty examples/nifty_heartleaf/game --auto-reload

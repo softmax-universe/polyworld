@@ -83,11 +83,7 @@ proc frameView() =
   if y >= 0 and y <= 159: top = y
 
 proc exteriorOffset(p: IVec2): IVec2 =
-  # Keep the group above the conversation parchment in short windows.
-  var focus: Component = CenterY + 32
-  if speaker != 0 and room == Outside:
-    focus = limit(320 - top - 79 - folk[speaker].feet.y + p.y, CenterY - 25, CenterY + 32)
-    if focus > 320 - top - 79: focus = 320 - top - 79
+  let focus = CenterY + 24
   return ivec2(limit(CenterX - p.x, 512 - 748 - left, left),
     limit(focus - p.y, 320 - 941 - top, top))
 
@@ -110,10 +106,6 @@ proc drawGround() =
     var y: int = CenterY - 123
     if top > 36:
       y = limit(CenterY + 16 - p.y, 320 - 247 - top, top)
-    if speaker != 0:
-      let maxY = 320 - top - 74
-      if y + p.y > maxY: y = maxY - p.y
-      if y + folk[speaker].feet.y > maxY: y = maxY - folk[speaker].feet.y
     camera = ivec2(CenterX - 125, y)
     canvas.blit(interior, camera)
 
@@ -146,21 +138,20 @@ proc drawVillage() =
   if room == Outside:
     canvas.blit(canopy, camera)
     for i in 0 ..< Plots:
-      if speaker == 0 and not picked[i] and gardens[i].dist(folk[0].feet) <= 108:
+      if not picked[i] and gardens[i].dist(folk[0].feet) <= 108:
         let pos = gardens[i].add(camera)
         canvas.blitRegion(food, rect(236, 228, 8, 21), ivec2(pos.x - 4, pos.y - 23))
   else:
     canvas.blit(furniture, camera)
-  if speaker == 0:
-    let bob = (time / 500) % 2
-    let p = folk[0].feet.add(camera)
-    if harvest > 0 and held > 0:
-      let item = basket[held - 1]
-      canvas.blitRegion(food, rect(item % 8 * 32, item / 8 * 32, 32, 32),
-        ivec2(p.x - 16, p.y - 56 - (1000 - harvest) / 100))
-    else:
-      canvas.blitRegion(pointer, rect(0, 0, 11, 7), ivec2(p.x - 5, p.y - 34 - bob))
-    for i in 1 ..< 9:
-      if folk[i].room == room and not folk[i].friend:
-        let npc = folk[i].feet.add(camera)
-        canvas.blitRegion(bubble, rect(0, 0, 17, 13), ivec2(npc.x - 8, npc.y - 42 - bob))
+  let bob = (time / 500) % 2
+  let p = folk[0].feet.add(camera)
+  if harvest > 0 and held > 0:
+    let item = basket[held - 1]
+    canvas.blitRegion(food, rect(item % 8 * 32, item / 8 * 32, 32, 32),
+      ivec2(p.x - 16, p.y - 56 - (1000 - harvest) / 100))
+  else:
+    canvas.blitRegion(pointer, rect(0, 0, 11, 7), ivec2(p.x - 5, p.y - 34 - bob))
+  for i in 1 ..< 9:
+    if folk[i].room == room and not folk[i].friend and i != speaker:
+      let npc = folk[i].feet.add(camera)
+      canvas.blitRegion(bubble, rect(0, 0, 17, 13), ivec2(npc.x - 8, npc.y - 42 - bob))

@@ -1,7 +1,7 @@
 ## Drive the same keys as the desktop player, including all nine round trips.
 import std/[algorithm, deques, strutils]
 import pixie
-from windy/common import Button, KeyE, KeyQ, KeyG, KeySpace, KeyA, KeyW,
+from windy/common import Button, KeyE, KeyG, KeySpace, KeyA, KeyW,
   KeyLeft, KeyRight, KeyUp, KeyDown, KeyLeftShift, KeyV
 import polyworld/niftyvm
 
@@ -14,6 +14,7 @@ const
 type Keys = set[Button]
 
 proc tick(vm: NiftyVm, down: Keys = {}, pressed: Keys = {}, ms = 16) =
+  vm.voice.voiceKeys(down, pressed, true)
   vm.step(FrameInput(down: down, pressed: pressed, dtMilli: ms))
   doAssert vm.graphics.pixelFrame.token > 0 and vm.scene.commands.len == 0
 
@@ -28,23 +29,23 @@ proc visit(interpreted: bool) =
   vm.tick()
   doAssert vm.feet == (244, 250) and vm.graphics.pixelFrame.zoom == 3
   let count = vm.graphics.surfaces.len
+  doAssert state[4] == 2 and state[3] == 0
   vm.tick(pressed = {KeyE})
-  doAssert state[3] == 2 and state[4] == 0
-  vm.tick(pressed = {KeyV})
-  doAssert vm.voice.phase == VoiceDisabled and vm.voice.instructions.len == 0
-  vm.voice.canStart = true
-  vm.tick(pressed = {KeyV})
-  doAssert vm.voice.phase == VoiceConnecting and vm.voice.voice == "coral"
-  vm.voice.phase = VoiceSpeaking
+  doAssert state[3] == 0 and vm.voice.phase == VoiceOff
+  vm.tick({KeyV}, {KeyV})
+  doAssert state[3] == 2 and vm.voice.phase == VoiceRecording
+  doAssert vm.voice.voice == "coral"
+  vm.tick({KeyDown, KeyV}, ms = 98)
+  doAssert vm.feet == (244, 258) and state[3] == 2
+  vm.tick({KeyUp}, ms = 98)
+  doAssert vm.feet == (244, 250)
+  vm.voice.phase = VoiceReady
+  vm.voice.heard = repeat("W", 192)
   vm.voice.caption = repeat("W", 100) & repeat(" picnic", 13)
-  vm.tick(pressed = {KeyE})
-  doAssert state[4] == 0
-  vm.tick(pressed = {KeyV})
-  doAssert vm.voice.phase == VoiceOff and vm.voice.caption.len == 0
-  vm.tick({KeyDown}, {KeySpace}, 100)
-  doAssert state[4] == 1 and vm.feet == (244, 250)
-  vm.tick(pressed = {KeyE})
+  vm.tick()
+  for i in 0..<51: vm.tick(ms = 100)
   doAssert state[3] == 0
+  vm.voice.resetVoice()
 
   # Approach Sasha's right garden and collect it once.
   for i in 0 ..< 4: vm.tick({KeyA}, ms = 98)
@@ -61,11 +62,11 @@ proc visit(interpreted: bool) =
   vm.tick(pressed = {KeySpace})
   doAssert state[2] == 4 and vm.feet == (125, 71)
   vm.tick({KeyDown}, ms = 100)
-  vm.tick(pressed = {KeyE})
-  doAssert state[3] == 3
+  doAssert state[4] == 3 and state[3] == 0
   vm.tick(pressed = {KeyG})
-  doAssert state[4] == 2 and state[5] == 0 and state[6] == 1
-  vm.tick(pressed = {KeyQ})
+  doAssert state[3] == 3 and state[5] == 0 and state[6] == 1
+  doAssert vm.voice.request == GameReaction and "avocado" in vm.voice.cue
+  vm.voice.resetVoice()
   for i in 0 ..< 4: vm.tick({KeyUp, KeyLeftShift}, ms = 100)
   # The exterior side of the door blocks further movement until interaction.
   doAssert vm.feet[1] in 50..60 and state[7] == 4
@@ -124,6 +125,10 @@ proc allHouses() =
     vm.walkTo(mask, target)
     vm.tick(pressed = {KeyE})
     doAssert vm.scene.hudNumbers[2] == i + 1
+    vm.tick({KeyV}, {KeyV})
+    doAssert vm.voice.phase == VoiceRecording and vm.scene.hudNumbers[3] > 0
+    if i > 0: doAssert vm.scene.hudNumbers[3] == i
+    vm.voice.resetVoice()
     vm.tick(pressed = {KeyE})
     doAssert vm.scene.hudNumbers[2] == 0 and vm.feet == target
 
@@ -149,31 +154,27 @@ proc makeFriends() =
       vm.walkTo(floorMask, stop)
     else:
       vm.walkTo(paths, stop)
-    vm.tick(pressed = {KeyE})
+    vm.tick({KeyV}, {KeyV})
     doAssert state[3] == i + 1, $state
-    vm.voice.canStart = true
-    vm.tick(pressed = {KeyV})
-    doAssert vm.voice.phase == VoiceConnecting
+    doAssert vm.voice.phase == VoiceRecording
     doAssert vm.voice.voice == ["sage", "coral", "marin", "echo", "verse",
       "cedar", "ash", "ballad"][i]
     doAssert ["Anton", "Yura", "Sasha", "Maxim", "Nikita", "Vova", "Dima",
       "Egor"][i] in vm.voice.instructions
     doAssert ("little cottage" in vm.voice.instructions) == indoors
     doAssert "can share with you" in vm.voice.instructions
+    vm.voice.phase = VoiceReady
     vm.tick(pressed = {KeyG})
     doAssert vm.voice.cue.startsWith("Game event.")
     doAssert ("All eight" in vm.voice.cue) == (i == 7)
-    vm.tick(pressed = {KeyQ})
-    doAssert vm.voice.phase == VoiceOff and vm.voice.cue.len == 0
-    # A second greeting recognizes the same friend and costs no food.
-    vm.tick(pressed = {KeyE})
-    vm.voice.canStart = true
-    vm.tick(pressed = {KeyV})
+    # A second press recognizes the same friend, with no duplicate gift.
+    vm.tick({KeyV}, {KeyV})
     doAssert (if i == 7: "feast" else: "supper friends") in vm.voice.instructions
+    vm.voice.phase = VoiceReady
     vm.tick(pressed = {KeyG})
     doAssert vm.voice.cue.len == 0
-    doAssert state[4] == 0 and state[5] == 7 - i and state[6] == i + 1, $state
-    vm.tick(pressed = {KeyQ})
+    doAssert state[5] == 7 - i and state[6] == i + 1, $state
+    vm.voice.resetVoice()
     if indoors:
       vm.walkTo(floorMask, (125, 71))
       vm.tick(pressed = {KeyE})
@@ -183,4 +184,4 @@ visit(false)
 visit(true)
 allHouses()
 makeFriends()
-echo "Heartleaf walking, collision, conversations, eight friendships and nine visits passed"
+echo "Heartleaf movement during speech, captions, direct gifts, eight friendships and nine visits passed"

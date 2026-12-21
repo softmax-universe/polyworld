@@ -6,46 +6,35 @@ import vmath
 import village
 import dialogue
 import sprites
+import neighbors
 
 const Paper = staticText("art/chatbanner.png")
-const Faces = staticText("art/gnome_faces.png")
 const Tiny = staticText("art/tiny5.png")
 const Village = staticText("Heartleaf")
 const House = staticText("'s cottage")
-const Keys = staticText("WASD")
-const Shift = staticText("Shift")
 const UseKey = staticText("E")
 const GiftKey = staticText("G")
-const EndKey = staticText("Q")
 const VoiceKey = staticText("V")
-const VoiceLabel = staticText("AI voice")
-const StopVoice = staticText("End voice")
-const Connecting = staticText("Connecting...")
-const Listening = staticText("Mic on - listening")
-const Hearing = staticText("Mic on - hearing you")
-const Thinking = staticText("Mic on - thinking...")
-const Speaking = staticText("Mic on - speaking")
-const Ready = staticText("Say hello or ask about supper!")
-const Waiting = staticText("Getting ready to chat...")
-const Enable = staticText("Start the player with --voice")
-const Retry = staticText("Voice offline. V to retry")
-const AudioError = staticText("Check mic and speakers. V to retry")
-const KeyError = staticText("Set OPENAI_API_KEY and restart")
-const Move = staticText("Walk")
-const Run = staticText("Run")
-const Talk = staticText("Talk to ")
-const Pick = staticText("Harvest")
+const Talk = staticText("Hold to talk to ")
+const Give = staticText("Give food")
+const Pick = staticText("Pick food")
 const Enter = staticText("Visit ")
 const Leave = staticText("Go outside")
-const More = staticText("Tell me more")
-const Give = staticText("Share food")
-const Bye = staticText("Goodbye")
+const Recording = staticText("Recording")
+const Send = staticText("Release V to send")
+const You = staticText("You")
+const Waiting = staticText("...")
+const Retry = staticText("Voice offline. Hold V to retry.")
+const AudioError = staticText("Check microphone and speakers.")
+const KeyError = staticText("Voice needs an OpenAI key.")
+const TooShort = staticText("Hold V a little longer.")
+const TooLong = staticText("Keep it under 30 seconds.")
 const Total = staticText(" of 8")
 const Goods = staticText("Food")
 const Home = staticText("Go home")
 
 var banner: Image
-var portraits: Image
+var outlined: Image
 var font: Image
 var keycap: Image
 var heart: Image
@@ -53,7 +42,7 @@ var advances: array[95, 1 .. 11]
 
 proc loadHud() =
   banner = loadImage(Paper)
-  portraits = loadImage(Faces)
+  outlined = newImage(576, 48)
   font = loadImage(Tiny)
   keycap = newImage(48, 12)
   let edge = rgba(63, 37, 25, 255)
@@ -74,9 +63,29 @@ proc loadHud() =
   heart.fillRect(rect(2, 1, 2, 1), red)
   heart.fillRect(rect(7, 1, 2, 1), red)
   heart.fillRect(rect(2, 2, 2, 1), rgba(255, 213, 141, 255))
+  let ink = newImage(2, 1)
+  ink.fillRect(rect(0, 0, 1, 1), rgba(145, 247, 219, 255))
+  ink.fillRect(rect(1, 0, 1, 1), rgba(255, 205, 86, 255))
   for i in 0 ..< 95:
     let width = font.getPixel(ivec2(i * 10, 12)).packed % 256
     if width > 0 and width <= 11: advances[i] = width
+    # Bake a dark outline once so captions stay readable over any map tile.
+    let gx = i % 48 * 12
+    let gy = i / 48 * 8
+    for y in 0 ..< 3:
+      for x in 0 ..< 3:
+        outlined.blitRegion(font, rect(i * 10, 0, 10, 6), ivec2(gx + x, gy + y))
+    outlined.blitRegion(font, rect(i * 10, 6, 10, 6), ivec2(gx + 1, gy + 1))
+  for style in 1 ..< 3:
+    outlined.blitRegion(outlined, rect(0, 0, 576, 16), ivec2(0, style * 16))
+  for i in 33 ..< 91:
+    let gx = i % 48 * 12 + 1
+    let gy = i / 48 * 8 + 17
+    for y in 0 ..< 6:
+      for x in 0 ..< advances[i] - 1:
+        if font.getPixel(ivec2(i * 10 + x, y)).packed % 256 > 0:
+          outlined.blitRegion(ink, rect(0, 0, 1, 1), ivec2(gx + x, gy + y))
+          outlined.blitRegion(ink, rect(1, 0, 1, 1), ivec2(gx + x, gy + y + 16))
 
 proc letter(code: int, x: int, y: int, ink: int): 0 .. 11 =
   if code >= 32 and code <= 126:
@@ -117,7 +126,7 @@ proc number(value: 0 .. 99, x: int, y: int): Component =
   if value >= 10: pen = component(pen + letter(48 + value / 10, x, y, 0))
   return component(pen + letter(48 + value % 10, pen, y, 0))
 
-# Reuse the four corners of the conversation parchment for small signs.
+# Stretch the parchment corners around short signs.
 proc sign(x: Component, y: Component, w: int) =
   let wide = component(limit(w, 32, 320) - 16)
   canvas.blitRegion(banner, rect(0, 139, wide, 11), ivec2(x, y))
@@ -145,8 +154,7 @@ proc location() =
   discard number(held, g + 4, y + 7)
 
 proc prompt() =
-  var action: int = Run
-  var actionKey: int = UseKey
+  var action: int = -1
   var suffix: int = -1
   if door != 0:
     if room != Outside: action = Leave
@@ -154,51 +162,67 @@ proc prompt() =
     else:
       action = Enter
       suffix = nameOf(door - 1)
-  elif nearby != 0:
-    action = Talk
-    suffix = nameOf(nearby)
-  elif crop > 0:
-    action = Pick
-  else:
-    actionKey = Shift
-  var width = component(widthOf(actionKey) + widthOf(action) + 34)
+  elif crop > 0: action = Pick
+  let give = nearby != 0 and held > 0 and not folk[nearby].friend
+  let who = nameOf(listener)
+  var width = component(widthOf(VoiceKey) + widthOf(Talk) + widthOf(who) + 34)
+  if action >= 0: width = component(width + widthOf(UseKey) + widthOf(action) + 23)
   if suffix >= 0: width = component(width + widthOf(suffix))
-  if room == Outside: width = component(width + widthOf(Keys) + widthOf(Move) + 23)
+  if give: width = component(width + widthOf(GiftKey) + widthOf(Give) + 23)
   let x = component(CenterX - width / 2)
   let y = 320 - top - 28
   sign(x, y, width)
-  var pen = component(x + 12)
-  if room == Outside:
-    pen = component(label(Move, key(Keys, pen, y + 7), y + 7) + 13)
-  pen = label(action, key(actionKey, pen, y + 7), y + 7)
-  if suffix >= 0: discard label(suffix, pen, y + 7)
+  var pen = label(who, label(Talk, key(VoiceKey, component(x + 12), y + 7), y + 7), y + 7)
+  if action >= 0:
+    pen = label(action, key(UseKey, component(pen + 13), y + 7), y + 7)
+    if suffix >= 0: pen = label(suffix, pen, y + 7)
+  if give: discard label(Give, key(GiftKey, component(pen + 13), y + 7), y + 7)
 
-func voiceLabelFor(state: int): int =
-  if state == VoiceConnecting: return Connecting
-  if state == VoiceListening: return Listening
-  if state == VoiceHearing: return Hearing
-  if state == VoiceThinking: return Thinking
-  if state == VoiceSpeaking: return Speaking
-  if state == VoiceDisabled: return Enable
-  if state == VoiceDeviceError: return AudioError
-  if state == VoiceMissingKey: return KeyError
-  if state == VoiceFailed: return Retry
-  return VoiceLabel
+proc recordingMeter() =
+  let w = widthOf(Recording) + widthOf(Send) + 66
+  let x = CenterX - w / 2
+  let y = 320 - top - 28
+  sign(x, y, w)
+  canvas.fillCircle(circle(ivec2(x + 14, y + 10), 3), rgba(198, 53, 35, 255))
+  let bars = label(Recording, x + 22, y + 7)
+  let loudness = voiceLevel()
+  for i in 0 ..< 9:
+    var ink = rgba(161, 120, 69, 255)
+    if loudness > i * 10: ink = rgba(44, 116, 68, 255)
+    let h = 1 + i / 3
+    canvas.fillRect(rect(component(bars + 5 + i * 3), y + 10 - h, 2, h * 2 + 1), ink)
+  discard label(Send, bars + 34, y + 7)
 
-# Wrap the last two lines of the streaming reply at word boundaries.
-proc caption(x: Component, y: Component) =
-  let n = voiceCaptionLength()
-  if n <= 0 or n > 192:
-    if voiceState() == VoiceConnecting: discard label(Waiting, x, y)
-    else: discard label(Ready, x, y)
-    return
+proc glyph(code: int, x: Component, y: Component, style: 0 .. 2): Component =
+  if code < 32 or code > 126: return x
+  let i = code - 32
+  let width = advances[i]
+  canvas.blitRegion(outlined, rect(i % 48 * 12, i / 48 * 8 + style * 16, width + 1, 8),
+    ivec2(x - 1, y - 1))
+  return component(x + width)
+
+proc subtitleLabel(text: int, x: Component, y: Component, style: 0 .. 2): Component =
+  var pen = x
+  for i in 0 ..< textLength(text):
+    pen = glyph(textByte(text, i), pen, y, style)
+  return pen
+
+proc hint(text: int, y: Component) =
+  discard subtitleLabel(text, component(CenterX - widthOf(text) / 2), y, 0)
+
+# Draw bottom-up. A long turn scrolls by whole words, up to two rows.
+proc subtitle(source: 0 .. 1, who: int, bottom: Component): Component =
+  let n = voiceCaptionLength(source)
+  if n <= 0 or n > 192: return bottom
+  let tag = widthOf(who) + 5
   var previous: Component = 0
   var current: Component = 0
   var word: Component = 0
   var span: Component = 0
+  var priorWidth: Component = 0
   var wordSpan: Component = 0
   for i in 0 ..< n:
-    let code = voiceCaptionByte(i)
+    let code = voiceCaptionByte(source, i)
     if code >= 32 and code <= 126:
       let advance = advances[code - 32]
       span = component(span + advance)
@@ -206,56 +230,48 @@ proc caption(x: Component, y: Component) =
       if code == 32:
         word = component(i + 1)
         wordSpan = 0
-      if span > 236:
+      if span + tag > 300:
         previous = current
         if word > current:
           current = word
+          priorWidth = component(span - wordSpan)
           span = wordSpan
         else:
           current = component(i)
+          priorWidth = component(span - advance)
           span = advance
-  var pen = x
-  var line = y
+  var y = bottom
+  var first = span
+  if current != previous:
+    y = component(bottom - 10)
+    first = priorWidth
+  var pen = component(CenterX - (tag + first) / 2)
+  pen = component(subtitleLabel(who, pen, y, source + 1) + 5)
   for i in previous ..< n:
-    if i == current and previous != current:
-      pen = x
-      line = component(y + 9)
-    pen = component(pen + letter(voiceCaptionByte(i), pen, line, 0))
-
-proc chat() =
-  let x = CenterX - 160
-  let y = 320 - top - 65
-  let tx = x + 65
-  canvas.blitRegion(banner, rect(0, 139, 320, 61), ivec2(x, y))
-  canvas.blitRegion(portraits, rect(speaker % 3 * 54, speaker / 3 * 54, 54, 54),
-    ivec2(x + 7, y + 3))
-  let known = folk[speaker].friend
-  let endName = label(nameOf(speaker), tx, y + 10)
-  if known: canvas.blitRegion(heart, rect(0, 0, 11, 10), ivec2(endName + 4, y + 8))
-  let status = voiceLabelFor(voiceState())
-  let right = x + 304 - widthOf(status)
-  if duplexActive():
-    discard label(status, right, y + 10)
-    caption(tx, y + 21)
-    let row = y + 44
-    let next = label(StopVoice, key(VoiceKey, tx, row), row)
-    if held > 0 and not known:
-      discard label(Give, key(GiftKey, component(next + 14), row), row)
-    discard label(Bye, key(EndKey, x + 290 - widthOf(Bye), row), row)
-    return
-  discard label(status, key(VoiceKey, component(right - widthOf(VoiceKey) - 10), y + 10), y + 10)
-  discard label(words(speaker, page, known, friends), tx, y + 24)
-  let line = y + 42
-  let start = key(UseKey, tx, line)
-  if page == 0:
-    let next = label(More, start, line)
-    if held > 0 and not known:
-      discard label(Give, key(GiftKey, component(next + 14), line), line)
-    discard label(Bye, key(EndKey, x + 290 - widthOf(Bye), line), line)
-  else:
-    discard label(Bye, start, line)
+    if i == current and current != previous:
+      pen = component(CenterX - span / 2)
+    var row = y
+    if i >= current: row = bottom
+    pen = glyph(voiceCaptionByte(source, i), pen, row, 0)
+  return component(y - 12)
 
 proc drawHud() =
   location()
-  if speaker != 0: chat()
-  else: prompt()
+  if giftTime > 0 and giftRecipient > 0 and folk[giftRecipient].room == room:
+    let p = folk[giftRecipient].feet.add(camera)
+    canvas.blit(heart, ivec2(p.x - 5, p.y - 50 + giftTime / 100))
+  let state = voiceState()
+  let line = 320 - top - 17
+  if speaker == 0 or state == VoiceOff:
+    prompt()
+  elif state == VoiceRecording: recordingMeter()
+  elif state == VoiceTooShort: hint(TooShort, line)
+  elif state == VoiceTooLong: hint(TooLong, line)
+  elif state == VoiceFailed: hint(Retry, line)
+  elif state == VoiceMissingKey: hint(KeyError, line)
+  elif state == VoiceDeviceError: hint(AudioError, line)
+  else:
+    let above = subtitle(AgentLine, nameOf(speaker), line)
+    discard subtitle(PlayerLine, You, above)
+    if voiceCaptionLength(AgentLine) == 0 and voiceCaptionLength(PlayerLine) == 0:
+      hint(Waiting, line)

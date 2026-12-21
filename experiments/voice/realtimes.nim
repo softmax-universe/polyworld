@@ -227,6 +227,14 @@ proc emit(client: VoiceClient, event: JsonNode) =
         client.writing = true
         asyncCheck client.flush(client.generation)
 
+proc updateInstructions*(client: VoiceClient, instructions: string) =
+  ## Refresh game facts between turns without discarding the conversation.
+  if client.instructions == instructions: return
+  client.instructions = instructions
+  if client.state == Connected:
+    client.emit(%*{"type": "session.update", "session": {
+      "type": "realtime", "instructions": instructions}})
+
 proc entry(client: VoiceClient, id: string, role: TranscriptRole): int =
   ## Finds or creates a transcript entry with bounded conversation history.
   for i, item in client.transcripts:

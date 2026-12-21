@@ -1,92 +1,129 @@
-## Desktop owner of the Voice Lab session. The VM exchanges only requests,
-## state and the agent's display caption with this side of the boundary.
-import std/[os, strutils]
+## Desktop push-to-talk using Voice Lab's manual Realtime turns.
+import std/[monotimes, os, strutils, times]
 import ../../experiments/voice/[audios, realtimes]
 import niftyvoice
 
+const MaxRecording = VoiceBytesPerSecond * 30
+
 type DuplexPlayer* = ref object
   client*: VoiceClient
-  audio: VoiceAudio
-  externalAudio, testMode, hearing, waiting, started, audioError: bool
-  pendingPcm: string
+  recorder, output: VoiceAudio
+  externalAudio, testMode, audioError: bool
+  agent, pendingPcm: string
+  lastBusy: MonoTime
 
 proc newDuplexPlayer*(externalAudio = false, testMode = false): DuplexPlayer =
-  ## External audio lets tests feed PCM through the same session without
+  ## External audio lets tests exercise the same press/release path without
   ## opening either of the user's devices.
   DuplexPlayer(externalAudio: externalAudio or testMode, testMode: testMode)
 
 proc close*(player: DuplexPlayer) =
-  if player == nil or player.client == nil: return
-  let client = player.client
-  client.onSpeechStart = nil
-  client.onSpeechStop = nil
-  client.onAudioStart = nil
-  client.onAudio = nil
-  client.disconnect()
-  player.client = nil
-  if player.audio != nil:
-    try: player.audio.close()
-    except CatchableError: discard
-    player.audio = nil
+  if player == nil: return
+  if player.client != nil:
+    player.client.onTranscript = nil
+    player.client.onAudioStart = nil
+    player.client.onAudio = nil
+    player.client.disconnect()
+    player.client = nil
+  for device in [player.recorder, player.output]:
+    if device != nil:
+      try: device.close()
+      except CatchableError: discard
+  player.recorder = nil
+  player.output = nil
   player.pendingPcm = ""
-  player.hearing = false
-  player.waiting = false
-  player.started = false
   player.audioError = false
 
-proc open(player: DuplexPlayer, channel: VoiceChannel) =
-  let client = newVoiceClient(testMode = player.testMode)
-  player.client = client
-  client.instructions = channel.instructions
-  client.voice = getEnv("OPENAI_REALTIME_VOICE", channel.voice)
-  if client.voice.len == 0: client.voice = DefaultVoice
-  client.handsFree = true
-  client.semanticVad = true
-  client.onSpeechStart = proc() =
-    player.hearing = true
-    player.waiting = false
-    channel.caption = ""
-    try:
-      let ms = if player.audio != nil: player.audio.playbackMilliseconds() else: 0
-      if player.audio != nil: player.audio.stopPlayback()
-      client.interrupt(ms)
-    except CatchableError:
-      player.audioError = true
-  client.onSpeechStop = proc() =
-    player.hearing = false
-    player.waiting = true
-  client.onAudioStart = proc() =
-    player.waiting = false
-    if player.audio != nil: player.audio.stopPlayback()
-  if not player.externalAudio:
-    player.audio = newVoiceAudio(duplex = true)
-    client.onAudio = proc(pcm: string) =
-      try: player.audio.queuePcm(pcm)
-      except CatchableError: player.audioError = true
-  client.connect(if player.testMode: "test" else: "")
-
 proc displayCaption(text: string): string =
-  # Keep the tail of long replies for a scrolling pixel-font subtitle.
   let ascii = text.multiReplace(("’", "'"), ("‘", "'"), ("“", "\""),
-    ("”", "\""), ("—", "-"), ("–", "-"), ("…", "..."))
+    ("”", "\""), ("—", " - "), ("–", "-"), ("…", "..."))
   for c in ascii:
     if c in {' '..'~'}: result.add c
     elif c in {'\n', '\t'}: result.add ' '
   if result.len > 192: result = result[^192..^1]
 
-proc pump*(player: DuplexPlayer, channel: VoiceChannel, focused: bool) =
-  ## Called after the script step. A stop discards this frame's microphone
-  ## samples, even when the server is still connecting or sending audio.
-  channel.canStart = false
+proc selectedVoice(channel: VoiceChannel): string =
+  result = getEnv("OPENAI_REALTIME_VOICE", channel.voice)
+  if result.len == 0: result = DefaultVoice
+
+proc open(player: DuplexPlayer, channel: VoiceChannel) =
+  let client = newVoiceClient(testMode = player.testMode)
+  player.client = client
+  player.agent = channel.agent
+  client.instructions = channel.instructions
+  client.voice = channel.selectedVoice()
+  client.handsFree = false
+  client.onTranscript = proc(text: string) =
+    channel.heard = displayCaption(text)
+  if not player.externalAudio:
+    player.output = newVoiceAudio()
+    client.onAudioStart = proc() = player.output.stopPlayback()
+    client.onAudio = proc(pcm: string) =
+      try: player.output.queuePcm(pcm)
+      except CatchableError: player.audioError = true
+  client.connect(if player.testMode: "test" else: "")
+
+proc beginTurn(player: DuplexPlayer, channel: VoiceChannel) =
+  # A second press can cut in. Reuse the same neighbor's conversation but
+  # never carry a voice or an unfinished recording into another character.
+  if player.client != nil and (player.agent != channel.agent or
+      player.client.voice != channel.selectedVoice() or
+      player.client.state in {Failed, Disconnected}):
+    player.close()
+  if player.client == nil:
+    player.open(channel)
+  else:
+    let ms = if player.output == nil: 0 else: player.output.playbackMilliseconds()
+    if player.output != nil: player.output.stopPlayback()
+    player.client.interrupt(ms)
+    player.client.discardTranscripts()
+    player.client.transcripts.setLen(0)
+    player.client.updateInstructions(channel.instructions)
+  player.pendingPcm = ""
+  if channel.request == RecordTurn and not player.externalAudio and
+      player.client.state != Failed:
+    player.recorder = newVoiceAudio(closeDevice = false)
+    player.recorder.startCapture()
+  channel.request = NoVoiceAction
+  player.lastBusy = getMonoTime()
+
+proc capture(player: DuplexPlayer, channel: VoiceChannel, held: bool, samples: string) =
+  # Start immediately, even during the TLS handshake. Nothing is uploaded
+  # while held. Losing focus discards this bounded buffer without a commit.
+  if player.externalAudio:
+    player.pendingPcm.add samples
+    channel.level = min(100, int(pcmLevel(samples) * 600))
+  else:
+    if not held: player.recorder.stopCapture()
+    player.pendingPcm.add player.recorder.readCapture()
+    channel.level = min(100, int(player.recorder.inputLevel() * 600))
+    if not held:
+      player.recorder.close()
+      player.recorder = nil
+  if player.pendingPcm.len > MaxRecording:
+    channel.resetVoice(VoiceTooLong)
+    player.close()
+  elif not held:
+    channel.level = 0
+    if player.pendingPcm.len < VoiceBytesPerSecond div 10:
+      channel.resetVoice(VoiceTooShort)
+      player.close()
+    else:
+      channel.phase = VoiceConnecting
+
+proc pump*(player: DuplexPlayer, channel: VoiceChannel, focused, held: bool,
+    samples = "") =
+  ## Only the desktop input snapshot controls the lifetime of a recording.
   if not focused: channel.resetVoice()
   if not channel.active:
-    player.close()
+    if player != nil and player.client != nil: player.close()
     return
   if player == nil:
-    channel.resetVoice(VoiceDisabled)
+    channel.resetVoice()
     return
   try:
-    if player.client == nil: player.open(channel)
+    if channel.request != NoVoiceAction:
+      player.beginTurn(channel)
     let client = player.client
     client.poll()
     if client.state in {Failed, Disconnected} or client.failure.len > 0:
@@ -94,36 +131,35 @@ proc pump*(player: DuplexPlayer, channel: VoiceChannel, focused: bool) =
       channel.resetVoice(if missing: VoiceMissingKey else: VoiceFailed)
       player.close()
       return
-    if client.state != Connected: return
     if player.audioError: raise newException(VoiceAudioError, "Audio unavailable")
-    if not player.started:
-      if player.audio != nil:
-        player.audio.startCapture()
-        player.audio.prepareOutput()
-      player.started = true
-      if channel.cue.len == 0:
-        client.sendText("I just came over to chat. Greet me briefly in character.")
-    if player.audio != nil:
-      player.pendingPcm.add player.audio.readCapture()
-      # Batch about 40 ms at 24 kHz so even a fast renderer leaves room for
-      # control events between audio packets.
-      if player.pendingPcm.len >= VoiceBytesPerSecond div 25:
-        client.sendAudio(player.pendingPcm)
-        player.pendingPcm.setLen(0)
-    let playing = player.audio != nil and player.audio.outputActive()
-    if client.responseActive: player.waiting = false
-    if channel.cue.len > 0 and not playing and not client.responseActive and
-        not player.hearing and not player.waiting:
-      client.sendText(channel.cue)
-      channel.cue = ""
-    if client.transcripts.len > 0 and client.transcripts[^1].role == Assistant and
-        not player.hearing:
+    if channel.phase == VoiceRecording:
+      player.capture(channel, held, samples)
+      if channel.phase != VoiceConnecting: return
+    if client.state != Connected: return
+    if channel.phase == VoiceConnecting:
+      if channel.cue.len > 0:
+        client.sendText(channel.cue)
+        channel.cue = ""
+      else:
+        # Leave room in the bounded transport queue for commit and cancel.
+        for offset in countup(0, player.pendingPcm.high, VoiceBytesPerSecond):
+          let stop = min(offset + VoiceBytesPerSecond, player.pendingPcm.len)
+          client.sendAudio(player.pendingPcm[offset..<stop])
+        player.pendingPcm = ""
+        client.commitAudio()
+      channel.phase = VoiceThinking
+    if client.transcripts.len > 0 and client.transcripts[^1].role == Assistant:
       channel.caption = displayCaption(client.transcripts[^1].text)
+    let playing = player.output != nil and player.output.outputActive()
     channel.phase =
-      if player.hearing: VoiceHearing
-      elif playing: VoiceSpeaking
-      elif player.waiting or client.responseActive: VoiceThinking
-      else: VoiceListening
+      if playing: VoiceSpeaking
+      elif client.responseActive: VoiceThinking
+      else: VoiceReady
+    if channel.phase != VoiceReady:
+      player.lastBusy = getMonoTime()
+    elif (getMonoTime() - player.lastBusy).inSeconds >= 45:
+      channel.resetVoice()
+      player.close()
   except CatchableError:
     channel.resetVoice(VoiceDeviceError)
     player.close()

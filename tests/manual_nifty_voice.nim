@@ -14,7 +14,7 @@ proc run() =
     player.close()
     vm.close()
   vm.graphics.viewport = ivec2(1248, 702)
-  var pcm, heard: string
+  var pcm: string
   proc collect(chunk: string) =
     doAssert pcm.len + chunk.len <= 30 * 48000
     pcm.add chunk
@@ -22,21 +22,18 @@ proc run() =
     doAssert (getMonoTime() - started).inSeconds < 90, "Live test timed out"
     pollEvents()
     sleep(10)
-  proc tick(pressed: set[Button] = {}, down: set[Button] = {}, ms = 16) =
-    vm.voice.canStart = KeyV in pressed
+  proc tick(down: set[Button] = {}, pressed: set[Button] = {}, ms = 16,
+      samples = "") =
+    vm.voice.voiceKeys(down, pressed, true)
     vm.step(FrameInput(pressed: pressed, down: down, dtMilli: ms))
-    player.pump(vm.voice, true)
-  proc pump() =
-    observe()
-    tick()
-    doAssert vm.voice.active, $vm.voice.phase
-  proc beginConversation() =
-    tick({KeyV})
-    player.client.onAudio = collect
-    player.client.onTranscript = proc(text: string) = heard.add(" " & text)
-    echo "Connecting ", player.client.voice, " on ", player.client.model
+    player.pump(vm.voice, true, KeyV in down, samples)
   proc finishReply() =
-    while pcm.len == 0 or player.client.responseActive: pump()
+    let waitStart = getMonoTime()
+    while pcm.len == 0 or vm.voice.phase != VoiceReady:
+      observe()
+      tick()
+      doAssert vm.voice.active, $vm.voice.phase
+      doAssert (getMonoTime() - waitStart).inSeconds < 35, "Reply timed out"
     doAssert pcm.len >= 4800 and vm.voice.caption.len > 0
     echo player.client.voice, " (", pcm.len div 48, " ms) ", vm.voice.caption
     pcm = ""
@@ -44,6 +41,7 @@ proc run() =
   # Synthesize a fixed question on a separate voice to avoid priming Yura.
   let ivan = newVoiceClient()
   ivan.voice = "ash"
+  ivan.instructions = "You are Ivan. Read the player line verbatim. Ask the question once, then stop."
   ivan.onAudio = collect
   ivan.connect()
   while ivan.state == Connecting:
@@ -60,41 +58,32 @@ proc run() =
   pcm = ""
 
   tick()
-  tick({KeyE})
-  beginConversation()
+  # Press V straight from the map, then release before the connection is
+  # ready. All speech must survive that first handshake.
+  tick({KeyV}, {KeyV}, samples = question)
+  doAssert vm.voice.phase == VoiceRecording and vm.voice.agent == "Yura"
+  player.client.onAudio = collect
+  tick()
   finishReply()
-  var offset = 0
-  # Keep the input stream running until semantic VAD closes the turn.
-  let speaking = getMonoTime()
-  while offset < question.len or "picnic" notin heard.toLowerAscii():
-    doAssert (getMonoTime() - speaking).inSeconds < 20, "Heard " & heard
-    let packetStart = getMonoTime()
-    if offset < question.len:
-      let stop = min(offset + 2400, question.len)
-      player.client.sendAudio(question[offset..<stop])
-      offset = stop
-    else:
-      player.client.sendAudio(newString(2400))
-    while (getMonoTime() - packetStart).inMilliseconds < 50: pump()
-  echo "Ivan said ", heard
+  while vm.voice.heard.len == 0:
+    observe()
+    tick()
+    doAssert vm.voice.active
+  echo "Ivan said ", vm.voice.heard
+  doAssert "picnic" in vm.voice.heard.toLowerAscii()
+  for i in 0..<4: tick({KeyA}, ms = 98)
+  for i in 0..<7: tick({KeyW}, ms = 98)
+  tick(pressed = {KeyE})
+  for i in 0..<2: tick({KeyLeft}, ms = 98)
+  tick({KeyUp}, ms = 98)
+  tick(pressed = {KeyE})
+  tick({KeyDown}, ms = 100)
+  doAssert vm.scene.hudNumbers[4] == 3
+  tick(pressed = {KeyG})
+  doAssert vm.voice.agent == "Sasha" and vm.scene.hudNumbers[6] == 1
+  player.client.onAudio = collect
   finishReply()
-  tick({KeyQ})
-  doAssert player.client == nil
-  for i in 0..<4: tick(down = {KeyA}, ms = 98)
-  for i in 0..<7: tick(down = {KeyW}, ms = 98)
-  tick({KeyE})
-  for i in 0..<2: tick(down = {KeyLeft}, ms = 98)
-  tick(down = {KeyUp}, ms = 98)
-  tick({KeyE})
-  tick(down = {KeyDown}, ms = 100)
-  tick({KeyE})
-  doAssert vm.scene.hudNumbers[3] == 3
-  beginConversation()
-  tick({KeyG})
-  doAssert "avocado" in vm.voice.cue and vm.scene.hudNumbers[6] == 1
-  finishReply()
-  tick({KeyQ})
-  doAssert player.client == nil
-  echo "Live audio, automatic turn detection, voice change and gift passed"
+  doAssert vm.voice.heard == ""
+  echo "Live press-to-talk, transcription, voice change and gift passed"
 
 run()

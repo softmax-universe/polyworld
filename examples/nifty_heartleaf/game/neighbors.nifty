@@ -5,9 +5,10 @@ import village
 import dialogue
 import landmarks
 
-const Brief = staticText("Play a single gnome in Heartleaf, a feel-good pixel village about growing, sharing and eating food. Talk directly to Ivan, the red-capped player. Improvise in English, one short line per turn, at most 15 words. Keep greetings under 10 words. Listen and respond to what Ivan says. Make meals sound delicious. Stay in character, no narration or stage directions. Ivan can walk to gold marks and press E to harvest, visit cottages and press G in conversation to share one crop per neighbor for a friendship heart. Only actual game events change food and hearts. Never claim to see or control the game.")
+const Brief = staticText("Play a single gnome in Heartleaf, a feel-good pixel village about growing, sharing and eating food. Talk directly to Ivan, the red-capped player. Improvise in English, one short line per turn, at most 15 words. Keep greetings under 10 words. Listen and respond to what Ivan says. Make meals sound delicious. Stay in character, no narration or stage directions. Ivan can walk to gold marks and press E to harvest, visit cottages and press G nearby to share one crop per neighbor for a friendship heart. Only actual game events change food and hearts. Never claim to see or control the game.")
 const Outdoors = staticText("You are outdoors on a village lane.")
 const Indoors = staticText("You are at home in your little cottage.")
+const Calling = staticText("Ivan is calling you from a cottage. You can hear him across the village.")
 const FirstVisit = staticText("Ivan hasn't shared food with you yet and has an empty basket.")
 const WithFood = staticText("Ivan has food in the basket and can share with you.")
 const OldFriends = staticText("Ivan already shared a crop with you. You're supper friends.")
@@ -95,22 +96,37 @@ func foodName(index: 0 .. 23): int =
   if index == 22: return Crop22
   return Crop23
 
-proc updateVoice(previousHeld: 0 .. Plots) =
-  if speaker == 0:
-    if voiceState() != VoiceOff: stopDuplex()
-    return
-  if buttonPressed(KeyV):
-    if duplexActive():
-      stopDuplex()
-      return
+var subtitleTime: 0 .. 5000
+
+proc updateVoice(dt: 0 .. 100) =
+  let state = voiceState()
+  let talking = buttonPressed(KeyV) and buttonDown(KeyV) and state != VoiceRecording
+  if talking or gifted != 0:
+    speaker = listener
+    if gifted != 0: speaker = gifted
     var place = Outdoors
-    if room != Outside: place = Indoors
+    if room != Outside:
+      place = Calling
+      if folk[speaker].room == room: place = Indoors
     var context = FirstVisit
     if friends == 8: context = Feast
     elif folk[speaker].friend: context = OldFriends
     elif held > 0: context = WithFood
-    startDuplex(neighbor(speaker), Brief, place, context)
-  if duplexActive() and previousHeld > held and held < Plots:
-    let food = foodName(basket[held])
-    if friends == 8: voiceCue(LastGift, food)
-    else: voiceCue(Gift, food)
+    if gifted != 0 and held < Plots:
+      var event = Gift
+      if friends == 8: event = LastGift
+      reactToGift(neighbor(speaker), Brief, place, context, event, foodName(basket[held]))
+    else:
+      pushToTalk(neighbor(speaker), Brief, place, context)
+    subtitleTime = 5000
+  elif state == VoiceOff:
+    subtitleTime = 0
+  elif state >= VoiceRecording and state <= VoiceSpeaking:
+    subtitleTime = 5000
+  elif state == VoiceReady and speaker != listener:
+    subtitleTime = 0
+  elif subtitleTime > dt:
+    subtitleTime = subtitleTime - dt
+  else:
+    subtitleTime = 0
+  if subtitleTime == 0: speaker = 0

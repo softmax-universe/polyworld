@@ -1,22 +1,35 @@
-## VM side of optional duplex conversations. No devices, network, credentials,
-## player transcripts or model output other than a bounded display caption.
+## Scene interface to the desktop player's push-to-talk channel.
+## Only a physical key edge grants one request. The host owns capture.
 import nifty/scripting, niftygraph
+from windy/common import Button, KeyV, KeyG
 
 type
   VoicePhase* = enum
-    VoiceOff, VoiceConnecting, VoiceListening, VoiceHearing, VoiceThinking,
-    VoiceSpeaking, VoiceDisabled, VoiceFailed, VoiceDeviceError, VoiceMissingKey
+    VoiceOff, VoiceRecording, VoiceConnecting, VoiceThinking, VoiceSpeaking,
+    VoiceReady, VoiceTooShort, VoiceTooLong, VoiceFailed, VoiceDeviceError, VoiceMissingKey
+  VoiceAction* = enum
+    NoVoiceAction, RecordTurn, GameReaction
   VoiceChannel* = ref object
     phase*: VoicePhase
-    canStart*: bool
-    instructions*, voice*, cue*, caption*: string
+    grant: VoiceAction
+    request*: VoiceAction
+    agent*, instructions*, voice*, cue*, caption*, heard*: string
+    level*: int
 
 proc active*(channel: VoiceChannel): bool =
-  channel.phase in VoiceConnecting..VoiceSpeaking
+  channel.phase in VoiceRecording..VoiceReady
 
 proc resetVoice*(channel: VoiceChannel, phase = VoiceOff) =
   reset(channel[])
   channel.phase = phase
+
+proc voiceKeys*(channel: VoiceChannel, down, pressed: set[Button], focused: bool) =
+  channel.grant = NoVoiceAction
+  if not focused or channel.phase == VoiceRecording: return
+  if KeyV in pressed and KeyV in down:
+    channel.grant = RecordTurn
+  elif KeyG in pressed:
+    channel.grant = GameReaction
 
 proc installVoice*(host: var Host, channel: VoiceChannel, graph: SceneGraph) =
   var source = "import host\n"
@@ -30,27 +43,29 @@ proc installVoice*(host: var Host, channel: VoiceChannel, graph: SceneGraph) =
     if text.len > limit: raise newException(ValueError, "Voice text too long")
     text
 
-  host.addFunction("voiceBegin", 6, proc(a: openArray[int64]): int64 =
-    if channel.active: return 0
-    if not channel.canStart:
-      channel.phase = VoiceDisabled
-      return 0
-    channel.resetVoice(VoiceConnecting)
+  proc request(action: VoiceAction, a: openArray[int64]): int64 =
+    if channel.grant != action: return 0
+    channel.resetVoice(if action == RecordTurn: VoiceRecording else: VoiceConnecting)
+    channel.request = action
+    channel.agent = field(a[0], 64)
     channel.voice = field(a[1], 32)
-    channel.instructions = field(a[2], 2048) & "\nYou are " & field(a[0], 64) &
+    channel.instructions = field(a[2], 2048) & "\nYou are " & channel.agent &
       ". " & field(a[3], 1024) & "\n" & field(a[4], 512) & " " & field(a[5], 512)
-    1, workUnits = 500)
-  host.addFunction("voiceEnqueue", 2, proc(a: openArray[int64]): int64 =
-    if not channel.active or channel.cue.len != 0: return 0
-    channel.cue = field(a[0], 512) & " " & field(a[1], 256)
-    1, workUnits = 100)
-  host.addFunction("voiceEnd", 0, proc(a: openArray[int64]): int64 =
-    channel.resetVoice()
-    0)
+    if action == GameReaction:
+      channel.cue = field(a[6], 512) & " " & field(a[7], 256)
+    1
+
+  host.addFunction("voiceBegin", 6, proc(a: openArray[int64]): int64 =
+    request(RecordTurn, a), workUnits = 500)
+  host.addFunction("voiceReact", 8, proc(a: openArray[int64]): int64 =
+    request(GameReaction, a), workUnits = 500)
   host.addQuery("voiceState", 0, proc(a: openArray[int64]): int64 =
     channel.phase.ord)
-  host.addQuery("voiceCaptionLength", 0, proc(a: openArray[int64]): int64 =
-    channel.caption.len)
-  host.addQuery("voiceCaptionByte", 1, proc(a: openArray[int64]): int64 =
-    if a[0] < 0 or a[0] >= channel.caption.len: return 0
-    channel.caption[a[0]].ord)
+  host.addQuery("voiceLevel", 0, proc(a: openArray[int64]): int64 =
+    channel.level)
+  host.addQuery("voiceCaptionLength", 1, proc(a: openArray[int64]): int64 =
+    if a[0] == 0: channel.heard.len else: channel.caption.len)
+  host.addQuery("voiceCaptionByte", 2, proc(a: openArray[int64]): int64 =
+    let text = if a[0] == 0: channel.heard else: channel.caption
+    if a[1] < 0 or a[1] >= text.len: return 0
+    text[a[1]].ord)

@@ -1,65 +1,110 @@
-## The desktop session and Voice Lab protocol, without a key or any devices.
-import std/[json, os, strutils]
+## Exercise a whole key gesture and Realtime protocol without hardware or a key.
+import std/[base64, json, os, strutils]
 import polyworld/[niftyvoice, niftyduplex]
 import ../experiments/voice/realtimes
-
-proc start(player: DuplexPlayer, channel: VoiceChannel): VoiceClient =
-  channel.phase = VoiceConnecting
-  channel.instructions = "You are Yura, the mushroom forager."
-  channel.voice = "coral"
-  player.pump(channel, true)
-  result = player.client
-  doAssert result.state == Connecting
-  result.receiveEvent("""{"type":"session.created"}""")
-  let session = parseJson(result.testEvents[0])["session"]
-  doAssert session["instructions"].getStr == channel.instructions
-  doAssert session{"audio", "output", "voice"}.getStr == getEnv("OPENAI_REALTIME_VOICE", "coral")
-  let turn = session{"audio", "input", "turn_detection"}
-  doAssert turn["type"].getStr == "semantic_vad"
-  doAssert turn["interrupt_response"].getBool and turn["create_response"].getBool
-  result.receiveEvent("""{"type":"session.updated"}""")
-  player.pump(channel, true)
-  doAssert channel.phase == VoiceThinking
-  doAssert result.testEvents.len == 3
 
 let
   player = newDuplexPlayer(testMode = true)
   channel = VoiceChannel()
-  first = player.start(channel)
-first.receiveEvent("""{"type":"response.created","response":{"id":"greeting"}}""")
-first.receiveEvent("""{"type":"response.output_audio_transcript.delta","item_id":"hat","delta":"That's my mushroom!"}""")
+  pcm = repeat("\x01\x20", 4800) # 200 ms of signed 16-bit mono
+
+proc press(samples = pcm, agent = "Yura") =
+  channel.resetVoice(VoiceRecording)
+  channel.request = RecordTurn
+  channel.instructions = "You are " & agent & "."
+  channel.agent = agent
+  channel.voice = "coral"
+  player.pump(channel, true, true, samples)
+
+proc connected(client: VoiceClient) =
+  doAssert client.state == Connecting
+  client.receiveEvent("""{"type":"session.created"}""")
+  let session = parseJson(client.testEvents[0])["session"]
+  doAssert session["instructions"].getStr == channel.instructions
+  let selected = getEnv("OPENAI_REALTIME_VOICE", "coral")
+  doAssert session{"audio", "output", "voice"}.getStr ==
+    (if selected.len > 0: selected else: DefaultVoice)
+  doAssert session{"audio", "input", "turn_detection"}.kind == JNull
+  client.receiveEvent("""{"type":"session.updated"}""")
+
+# No spontaneous greeting and no uploaded audio, even during a slow connection.
+press()
+let first = player.client
+doAssert channel.phase == VoiceRecording and channel.level > 0
+player.pump(channel, true, true, pcm)
+doAssert first.testEvents.len == 0
+player.pump(channel, true, false)
+doAssert channel.phase == VoiceConnecting and channel.level == 0
+first.connected()
+player.pump(channel, true, false)
+doAssert channel.phase == VoiceThinking and first.testEvents.len == 4
+doAssert decode(parseJson(first.testEvents[1])["audio"].getStr) == pcm & pcm
+doAssert "input_audio_buffer.commit" in first.testEvents[2]
+doAssert "response.create" in first.testEvents[3]
+player.pump(channel, true, false)
+doAssert first.testEvents.len == 4
+
+# The gnome's first words can arrive before the user's transcription.
+first.receiveEvent("""{"type":"input_audio_buffer.committed","item_id":"question"}""")
+first.receiveEvent("""{"type":"response.created","response":{"id":"one"}}""")
+first.receiveEvent("""{"type":"response.output_audio_transcript.delta","item_id":"hat","delta":"Let’s picnic!"}""")
 first.receiveEvent("""{"type":"response.output_audio.delta","item_id":"hat","delta":"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFB"}""")
-player.pump(channel, true)
-doAssert channel.caption == "That's my mushroom!"
-first.receiveEvent("""{"type":"input_audio_buffer.speech_started","item_id":"ivan"}""")
-player.pump(channel, true)
-doAssert channel.phase == VoiceHearing and channel.caption.len == 0
-doAssert not first.responseActive
+first.receiveEvent("""{"type":"conversation.item.input_audio_transcription.completed","item_id":"question","transcript":"Are you hungry?"}""")
+player.pump(channel, true, false)
+doAssert channel.heard == "Are you hungry?" and channel.caption == "Let's picnic!"
+
+# V interrupts the old turn and keeps the same neighbor's session.
+press()
+doAssert first == player.client and not first.responseActive
+doAssert channel.heard.len == 0 and channel.caption.len == 0
 doAssert "conversation.item.truncate" in first.testEvents[^1]
-first.receiveEvent("""{"type":"input_audio_buffer.speech_stopped","item_id":"ivan"}""")
-first.receiveEvent("""{"type":"input_audio_buffer.committed","item_id":"ivan"}""")
-first.receiveEvent("""{"type":"conversation.item.input_audio_transcription.completed","item_id":"ivan","transcript":"private question"}""")
-player.pump(channel, true)
-doAssert channel.phase == VoiceThinking and channel.caption.len == 0
-first.receiveEvent("""{"type":"response.created","response":{"id":"picnic"}}""")
-first.receiveEvent("""{"type":"response.output_audio_transcript.done","item_id":"reply","transcript":"Let’s picnic!"}""")
-channel.cue = "Ivan shared a carrot"
-player.pump(channel, true)
-doAssert channel.caption == "Let's picnic!" and channel.cue.len > 0
-first.receiveEvent("""{"type":"response.done","response":{"id":"picnic"}}""")
-player.pump(channel, true)
-doAssert channel.cue.len == 0 and "Ivan shared a carrot" in first.testEvents[^2]
-player.pump(channel, false)
-doAssert first.state == Disconnected and player.client == nil
-doAssert channel.phase == VoiceOff and channel.instructions.len == 0
-let second = player.start(channel)
-doAssert second != first and channel.caption.len == 0
-second.receiveEvent("""{"type":"error","error":{"code":"test","message":"server failure"}}""")
-player.pump(channel, true)
-doAssert channel.phase == VoiceFailed and player.client == nil
+let before = first.testEvents.len
+player.pump(channel, true, true, pcm)
+doAssert first.testEvents.len == before
+player.pump(channel, true, false)
+doAssert first.testEvents.len == before + 3
+first.receiveEvent("""{"type":"response.output_audio_transcript.delta","item_id":"hat","response_id":"one","delta":"late"}""")
+player.pump(channel, true, false)
 doAssert channel.caption.len == 0
-let third = player.start(channel)
-channel.resetVoice()
-player.pump(channel, true)
-doAssert third.state == Disconnected and player.client == nil
-echo "Nifty voice configuration, barge-in, captions, gifts and shutdown passed"
+
+# The same gnome gets updated facts without a fresh connection.
+channel.resetVoice(VoiceConnecting)
+channel.request = GameReaction
+channel.agent = "Yura"
+channel.voice = "coral"
+channel.instructions = "You are Yura. Ivan is a friend now."
+channel.cue = "Ivan shared a pear."
+player.pump(channel, true, false)
+doAssert player.client == first
+doAssert parseJson(first.testEvents[^3]){"session", "instructions"}.getStr == channel.instructions
+doAssert "shared a pear" in first.testEvents[^2]
+
+# Losing focus while held cancels without committing. A short tap is harmless.
+press(agent = "Sasha")
+let second = player.client
+doAssert first.state == Disconnected and second != first
+second.connected()
+player.pump(channel, false, true)
+doAssert second.state == Disconnected and second.testEvents.len == 1
+doAssert channel.phase == VoiceOff and channel.instructions.len == 0
+press(newString(40))
+player.pump(channel, true, false)
+doAssert channel.phase == VoiceTooShort and player.client == nil
+press(newString(30 * 48000 + 2))
+doAssert channel.phase == VoiceTooLong and player.client == nil
+
+# A gift uses only a text cue. A failure closes the session without a retry loop.
+channel.resetVoice(VoiceConnecting)
+channel.request = GameReaction
+channel.cue = "Ivan shared a carrot"
+channel.voice = "coral"
+player.pump(channel, true, false)
+let third = player.client
+third.connected()
+player.pump(channel, true, false)
+doAssert third.testEvents.len == 3 and "Ivan shared a carrot" in third.testEvents[1]
+doAssert channel.heard.len == 0
+third.receiveEvent("""{"type":"error","error":{"code":"test","message":"server failure"}}""")
+player.pump(channel, true, false)
+doAssert channel.phase == VoiceFailed and player.client == nil
+echo "Press, release, late connection, captions, interruption, gifts and focus loss passed"

@@ -69,7 +69,6 @@ type
     reloadSignalPath*: string
     statusFilePath*: string
     autoReload*: bool
-    voice*: bool
 
   GpuAsset = object
     kind: PackAssetKind
@@ -497,7 +496,7 @@ proc runEngine*(options: EngineOptions) =
     preservedGlobals = 0, pid = pid)
 
   let wantScreenshot = options.screenshotPath.len > 0
-  let duplex = if options.voice and not wantScreenshot: newDuplexPlayer() else: nil
+  let duplex = if not wantScreenshot: newDuplexPlayer() else: nil
   defer: duplex.close()
   if wantScreenshot:
     configureCapture(ScreenshotOptions(
@@ -1135,12 +1134,10 @@ proc runEngine*(options: EngineOptions) =
     if vm.graph != nil:
       vm.graph.pointerX = floor(sk.mousePos.x).int
       vm.graph.pointerY = floor(sk.mousePos.y).int
-    let voiceKey = window.focused and KeyV in input.pressed
-    let stopVoice = voiceKey and vm.voice.active
-    vm.voice.canStart = duplex != nil and voiceKey and not stopVoice
+    let recording = vm.voice.phase == VoiceRecording
+    vm.voice.voiceKeys(input.down, input.pressed, window.focused and not wantScreenshot)
     vm.step(input)
-    if stopVoice: vm.voice.resetVoice()
-    duplex.pump(vm.voice, window.focused)
+    duplex.pump(vm.voice, window.focused, KeyV in input.down)
     if vm.graph != nil and not wantScreenshot:
       if vm.graph.closeRequested: window.closeRequested = true
       case vm.graph.captureRequest
@@ -1151,13 +1148,14 @@ proc runEngine*(options: EngineOptions) =
       if smoothMicros == 0.0: vm.lastTickMicros
       else: smoothMicros * 0.92 + vm.lastTickMicros * 0.08
 
-    if not wantScreenshot and inMilliseconds(now - lastTitleUpdate) >= 350:
+    if not wantScreenshot and (recording != (vm.voice.phase == VoiceRecording) or
+        inMilliseconds(now - lastTitleUpdate) >= 350):
       lastTitleUpdate = now
       let reloadBadge =
         if vm.lastReloadError.len > 0: " | RELOAD ERR"
         elif vm.reloadCount > 0: &" | rev {vm.reloadCount}"
         else: ""
-      let mic = if vm.voice.phase in VoiceListening..VoiceSpeaking: "[MIC ON - V to stop] " else: ""
+      let mic = if vm.voice.phase == VoiceRecording: "[Recording] " else: ""
       window.title = &"{mic}{vm.bundle.manifest.title} | Nifty {backendLabel(vm.mainBackend)} | script {smoothMicros:.1f} us{reloadBadge}"
 
     drawWorld(dtMilli)

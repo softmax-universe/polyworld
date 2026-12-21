@@ -41,7 +41,10 @@ var door: Room
 var nearby: Person
 var crop: 0 .. Plots
 var speaker: Person
-var page: 0 .. 2
+var listener: Person
+var gifted: Person
+var giftRecipient: Person
+var giftTime: 0 .. 1500
 var time: 0 .. 59999
 var stride: 0 .. 999
 var harvest: 0 .. 1000
@@ -142,13 +145,25 @@ proc findAction() =
       if doors[i].contains(p): door = i + 1
   elif wayOut.contains(p):
     door = room
-  var best: int = 41
+  # Voice carries farther than a gift. In a cottage you can always call
+  # its owner. From Ivan's empty house, call the closest outdoor neighbor.
+  var best: int = 2000
+  listener = 0
   for i in 1 ..< 9:
     if folk[i].room == room:
       let gap = p.dist(folk[i].feet)
       if gap < best:
         best = gap
-        nearby = i
+        listener = i
+        if gap <= 40: nearby = i
+  if room > 1: listener = room - 1
+  if room == 1:
+    for i in 1 ..< 9:
+      if folk[i].room == Outside:
+        let gap = doorstep.dist(folk[i].feet)
+        if gap < best:
+          best = gap
+          listener = i
   if room == Outside:
     best = 41
     for i in 0 ..< Plots:
@@ -177,17 +192,9 @@ func produce(i: Plot): 0 .. 23 =
 
 proc updateVillage(dt: 0 .. 100) =
   let act = buttonPressed(KeyE) or buttonPressed(KeySpace)
-  if speaker != 0:
-    if (page == 0 or duplexActive()) and buttonPressed(KeyG) and held > 0 and not folk[speaker].friend:
-      held = held - 1
-      folk[speaker].friend = true
-      if friends < 8: friends = friends + 1
-      page = 2
-    elif buttonPressed(KeyQ) or (act and page != 0 and not duplexActive()):
-      speaker = 0
-    elif act and not duplexActive():
-      page = 1
-    return
+  gifted = 0
+  if giftTime > dt: giftTime = giftTime - dt
+  else: giftTime = 0
   time = (time + dt) % 60000
   if harvest > dt: harvest = harvest - dt
   else: harvest = 0
@@ -197,21 +204,25 @@ proc updateVillage(dt: 0 .. 100) =
   if act:
     if door != 0:
       crossDoor()
-    elif nearby != 0:
-      speaker = nearby
-      harvest = 0
-      page = 0
-      folk[0].walking = false
-      folk[speaker].walking = false
-      if folk[0].feet.x < folk[speaker].feet.x:
-        folk[0].face = East
-        folk[speaker].face = West
-      else:
-        folk[0].face = West
-        folk[speaker].face = East
     elif crop > 0 and held < Plots:
       picked[crop - 1] = true
       basket[held] = produce(crop - 1)
       held = held + 1
       harvest = 1000
       findAction()
+  elif buttonPressed(KeyG) and not buttonDown(KeyV) and voiceState() != VoiceRecording and nearby != 0 and held > 0:
+    if not folk[nearby].friend:
+      held = held - 1
+      gifted = nearby
+      giftRecipient = nearby
+      folk[nearby].friend = true
+      if friends < 8: friends = friends + 1
+      giftTime = 1500
+      harvest = 0
+  if nearby != 0:
+    let toRight = folk[0].feet.x < folk[nearby].feet.x
+    if toRight: folk[nearby].face = West
+    else: folk[nearby].face = East
+    if not folk[0].walking and (buttonDown(KeyV) or gifted != 0 or speaker == nearby):
+      if toRight: folk[0].face = East
+      else: folk[0].face = West

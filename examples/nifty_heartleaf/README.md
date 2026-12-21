@@ -8,7 +8,7 @@ the fence. Pick the crop on the right before stepping up to Sasha's door.
 ## Play
 
 Build the current [Nifty player](../nifty_examples.md) from the Polyworld
-root. The game folder includes the runtime art and runs offline.
+root. The game folder includes the art. Walking, harvesting and gifting work offline.
 
 ```sh
 nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworld_nifty.nim
@@ -18,10 +18,9 @@ nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworl
 | Input | Action |
 | --- | --- |
 | WASD or arrow keys | Walk, including diagonally. Hold Shift to run. |
-| E or Space | Talk, advance dialogue, pick a crop at a gold exclamation mark or use a door. The bottom sign shows the current action. |
-| G | Share one item during a neighbor's greeting. Each neighbor gives one heart. |
-| V | Start or stop hands-free voice during a conversation with `--voice` enabled. |
-| Q | End the conversation. |
+| Hold V | Talk to the named gnome. Release to send. |
+| E or Space | Pick a crop at a gold exclamation mark or use a door. |
+| G | Give food to a nearby neighbor. Each neighbor gives one heart. |
 | F5 / Esc | Start over / close the game. |
 
 Each cottage opens onto the same furnished floor plan, as in the original.
@@ -36,27 +35,24 @@ Run the desktop player with an OpenAI API key in `OPENAI_API_KEY` or
 On Windows, put `soft_oal.dll` beside the player as described in the
 [examples guide](../nifty_examples.md).
 
-```sh
-./tmp/polyworld_nifty examples/nifty_heartleaf/game --voice
-```
+Hold **V** as soon as the village appears. Ask Yura what to pack for a
+picnic, then release **V**. Your words and his answer appear below the
+village. Keep moving while you speak. Another press interrupts the reply.
+Outside, the nearest outdoor gnome answers. Inside, you can call the owner.
+In Ivan's own cottage, the closest gnome to the doorstep answers.
 
-Press **E** beside Yura, then **V**. When the banner says **Mic on**,
-ask what to pack for a picnic. You can interrupt him. Headphones help
-keep the gnomes from hearing themselves. Try **G** with a crop in your
-basket to hear what your neighbor makes of it. **V** returns to the
-written dialogue and **Q** leaves the conversation.
-
-While the mic is on, the player streams audio to OpenAI. The session
-also receives the character brief and game context. API usage may incur
-charges. Switching windows, reloading or leaving stops capture. Each
-conversation starts fresh and uses the game's current friendship and
-inventory state. Without voice access you can still complete the game.
+The microphone records only while **V** is held. Release sends the recording
+to OpenAI for transcription and a spoken answer. A gift with **G** requests
+a spoken reaction without recording. The game receives the caption text.
+Both actions can incur API charges. Keep recordings between 100 ms and 30
+seconds. Losing focus cancels an unfinished recording. The session closes
+when you switch gnomes, switch windows, reload or leave it idle for 45 seconds.
 
 [neighbors.nifty](game/neighbors.nifty) pairs each gnome with a voice
 and a speaking style. Edit the brief, roles and gift reactions there.
 `OPENAI_REALTIME_MODEL` overrides the Voice Lab model and
 `OPENAI_REALTIME_VOICE` gives everyone one voice. The
-[Nifty voice API](../../docs/nifty-engine-design.md#duplex-conversations-import-voice)
+[Nifty voice API](../../docs/nifty-engine-design.md#push-to-talk-import-voice)
 also works in other scene packages.
 
 ## How the example works
@@ -71,9 +67,8 @@ also works in other scene packages.
   foot position, selects four-direction frames from a sprite sheet and
   draws the overhang last. The room uses the same pipeline with its own
   mask and furniture.
-- [hud.nifty](game/hud.nifty) uses the portrait sheet, parchment and a
-  variable-width bitmap font. Edit the [conversation lines](game/dialogue.nifty)
-  and press **R** to reload them.
+- [hud.nifty](game/hud.nifty) draws the recording meter and word-wrapped
+  subtitles using Tiny5. Press **R** to reload edits to the gnomes.
 
 Run the keyboard tests from the same directory.
 

@@ -333,14 +333,14 @@ thread main() =
 [Kōsen Strike](../examples/nifty_kosen/game/flight.nifty) shows stick
 dead zones, trigger handling and how to switch between mouse and pad.
 
-#### Duplex conversations (`import voice`)
+#### Push-to-talk (`import voice`)
 
-The desktop player uses Polyworld's Voice Lab client for one active
-OpenAI Realtime agent. Run a trusted scene with `--voice`. The player grants
-one start on a focused **V** press. Another **V**, loss of focus, reload
-or exit closes the session even if the script omits its own stop handler.
-Benchmarks and screenshot runs have no device access. Without the flag,
-the script can still present its usual offline conversation.
+Every interactive desktop scene can use the Voice Lab Realtime client.
+The host grants one `pushToTalk` request on a focused **V** press. It
+records while the key is held, stops the microphone on release and
+sends one utterance. Capture starts during connection setup so the
+first words are kept. A new press interrupts playback. The script never
+needs to detect a release or manage devices.
 
 ```nim
 import host
@@ -356,25 +356,28 @@ const Context = staticText("The visitor is here to pick pears.")
 
 proc talk() =
   if buttonPressed(KeyV):
-    if duplexActive(): stopDuplex()
-    else: startDuplex(VoiceAgent(Name, Sound, Character), Brief, Place, Context)
-  if buttonPressed(KeyQ): stopDuplex()
+    pushToTalk(VoiceAgent(Name, Sound, Character), Brief, Place, Context)
 ```
 
 Use `staticText` IDs for all six fields. The name, voice, persona, brief,
 place and context are limited to 64, 32, 1024, 2048, 512 and 512 bytes
-respectively. The session greets the player, listens continuously and
-supports interruption. A game can call `voiceCue(event, detail)` with
-two more text IDs (512 and 256 bytes) to request a reaction. One cue can
-wait for a turn to finish. A cue during connection replaces the greeting.
+respectively. On **G**, `reactToGift(agent, brief, place, context, event, food)`
+accepts two additional IDs (512 and 256 bytes) for a spoken reaction
+without opening the mic. The host ignores calls without the matching
+key press. Benchmarks and screenshot runs have no voice access.
 
-`voiceState()` returns `VoiceOff`, `VoiceConnecting`, `VoiceListening`,
-`VoiceHearing`, `VoiceThinking`, `VoiceSpeaking`, `VoiceDisabled`,
-`VoiceMissingKey`, `VoiceDeviceError` or `VoiceFailed`. Treat failures
-as a return to offline play. Read the agent's latest display caption
-using `voiceCaptionLength()` and zero-based `voiceCaptionByte(i)` (up to
-192 printable ASCII bytes). Scripts cannot read credentials, raw PCM or
-the player's transcript. Keep changes to game state in the script.
+- `voiceState()` reports `VoiceOff`, `VoiceRecording`, `VoiceConnecting`,
+  `VoiceThinking`, `VoiceSpeaking` or `VoiceReady`. While recording,
+  `voiceLevel()` returns a microphone level from 0 to 100.
+- Pass `PlayerLine` or `AgentLine` to `voiceCaptionLength(source)` and
+  `voiceCaptionByte(source, i)` to draw the latest transcription and
+  response. Indices start at zero. Each line holds up to 192 printable
+  ASCII bytes. Scripts have no access to credentials or raw audio.
+- `VoiceTooShort` and `VoiceTooLong` mean the recording was outside the
+  100 ms to 30 second range. Handle `VoiceMissingKey`, `VoiceDeviceError`
+  and `VoiceFailed` without blocking gameplay.
+- Switching speakers, losing focus, reloading, closing or 45 seconds
+  of inactivity ends the session. Losing focus discards unsent audio.
 
 See [Heartleaf's profiles](../examples/nifty_heartleaf/game/neighbors.nifty)
 and [setup instructions](../examples/nifty_heartleaf/README.md#talk-to-a-gnome).

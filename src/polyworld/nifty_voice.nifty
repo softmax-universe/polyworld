@@ -1,18 +1,16 @@
-# Values are staticText IDs. The desktop player grants a single start on V.
+# Agent fields and prompts are staticText IDs. Only the player reads audio.
 object VoiceAgent =
   name: int
   voice: int
   persona: int
 
-proc startDuplex(agent: VoiceAgent, brief: int, place: int, context: int) =
+const PlayerLine = 0
+const AgentLine = 1
+
+# Call on the V press. The host stops capture and sends on release.
+proc pushToTalk(agent: VoiceAgent, brief: int, place: int, context: int) =
   discard voiceBegin(agent.name, agent.voice, brief, agent.persona, place, context)
 
-proc voiceCue(event: int, detail: int) =
-  discard voiceEnqueue(event, detail)
-
-proc stopDuplex() =
-  discard voiceEnd()
-
-func duplexActive(): bool =
-  let state = voiceState()
-  return state >= VoiceConnecting and state <= VoiceSpeaking
+# A G press can request a spoken reaction without opening the microphone.
+proc reactToGift(agent: VoiceAgent, brief: int, place: int, context: int, event: int, food: int) =
+  discard voiceReact(agent.name, agent.voice, brief, agent.persona, place, context, event, food)

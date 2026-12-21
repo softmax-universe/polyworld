@@ -397,7 +397,11 @@ proc buildMainHost(target: BindingTarget): Host =
     vm.bundle.manifest.initScript
   )
 
-  vm.graphics.install2d(result, proc(work: int64) = vm.mainRuntime.chargeWork(work))
+  proc readPng(path: int64): string =
+    if not vm.inSetup or vm.graph == nil:
+      raise newException(NiftyVmError, "Load PNG images during scene setup")
+    vm.bundle.readAssetBytes(vm.graph.literal(path))
+  vm.graphics.install2d(result, proc(work: int64) = vm.mainRuntime.chargeWork(work), readPng)
   if vm.graph != nil:
     let graph = vm.graph
     graph.installGraph(result)
@@ -419,23 +423,31 @@ proc buildMainHost(target: BindingTarget): Host =
       vm.station.spawn(milliToFloat(a[0]), milliToFloat(a[1]),
         milliToFloat(a[2]), milliToFloat(a[3]))
       0, workUnits = 500)
-    result.addFunction("sceneWalkStation", 1, proc(a: openArray[int64]): int64 =
-      if vm.inSetup or vm.station == nil or vm.walked or a[0] notin 0'i64..2:
-        raise newException(NiftyVmError, "Walk once per frame with a valid station mode")
+    proc updateStation(mode: int64, walking: bool): int64 =
+      if vm.inSetup or vm.station == nil or vm.walked or mode notin 0'i64..2:
+        raise newException(NiftyVmError, "Update once per frame with a valid station mode")
       vm.walked = true
       let
         s = vm.station
         i = vm.stationInput
-        movement = vec2((i.keyRight - i.keyLeft).float32, (i.keyUp - i.keyDown).float32)
-        mouse = vec2(milliToFloat(i.mouseDeltaXMilli), milliToFloat(i.mouseDeltaYMilli))
+        dt = milliToFloat(clamp(i.dtMilli, 0, 100))
       s.seconds = milliToFloat(i.timeMilli)
-      s.mode = StationMode(a[0])
-      s.advance(milliToFloat(clamp(i.dtMilli, 0, 100)), movement, mouse,
-        i.keySprint != 0, KeyC in i.down)
+      s.mode = StationMode(mode)
+      if walking:
+        let
+          movement = vec2((i.keyRight - i.keyLeft).float32, (i.keyUp - i.keyDown).float32)
+          mouse = vec2(milliToFloat(i.mouseDeltaXMilli), milliToFloat(i.mouseDeltaYMilli))
+        s.advance(dt, movement, mouse, i.keySprint != 0, KeyC in i.down)
+      else:
+        s.idle(dt)
       let (eye, at, _) = s.lens()
       vm.scene.camera = CameraState(configured: true, eyeX: eye.x, eyeY: eye.y,
         eyeZ: eye.z, targetX: at.x, targetY: at.y, targetZ: at.z)
-      0, workUnits = 2000)
+      0
+    result.addFunction("sceneWalkStation", 1, proc(a: openArray[int64]): int64 =
+      updateStation(a[0], true), workUnits = 2000)
+    result.addFunction("sceneIdleStation", 1, proc(a: openArray[int64]): int64 =
+      updateStation(a[0], false), workUnits = 2000)
     result.addFunction("sceneLoadModel", 2, proc(a: openArray[int64]): int64 =
       if not vm.inSetup: raise newException(NiftyVmError, "Load models during setup")
       let path = graph.literal(a[0])

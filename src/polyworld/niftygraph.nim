@@ -71,6 +71,7 @@ type
     buttons*, pressed*: set[Button]
     overUi*, captured*: bool
     captureRequest*: MouseCaptureRequest
+    handlesEscape*, closeRequested*: bool
     panel*: proc(title: string, x, y, w, h: int): int
     scrub*: proc(label: string, current, low, high: int): int
     showNumber*: proc(label: string, number: int64)
@@ -224,6 +225,12 @@ func buttonPressed(button: int): bool =
     0)
   host.addFunction("releaseMouse", 0, proc(a: openArray[int64]): int64 =
     g.captureRequest = EndCapture
+    0)
+  host.addFunction("handleEscape", 0, proc(a: openArray[int64]): int64 =
+    g.handlesEscape = true
+    0)
+  host.addFunction("requestClose", 0, proc(a: openArray[int64]): int64 =
+    g.closeRequested = true
     0)
   host.addFunction("sceneGroup", 0, proc(a: openArray[int64]): int64 = g.makeNode())
   host.addFunction("sceneAdd", 2, proc(a: openArray[int64]): int64 =

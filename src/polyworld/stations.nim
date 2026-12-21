@@ -196,6 +196,11 @@ proc advanceTransit(s: Station, dt: float32) =
   let rate = 1-ramp(t, 0.05, 1.12)+ramp(t, Collapse, Collapse+0.66)
   tr.railSeconds = (tr.railSeconds + dt*rate) mod 58'f32
 
+proc idle*(s: Station, dt: float32) =
+  ## Leave the train, water and crossings running while the player is in a menu.
+  s.fps.velocity = vec2(0)
+  s.advanceTransit(dt)
+
 proc advance*(s: Station, dt: float32, axes, mouse: Vec2, fast, low: bool) =
   s.advanceTransit(dt)
   template f: untyped = s.fps

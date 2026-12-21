@@ -1,6 +1,6 @@
 ## Per-game Pixie surfaces and the scalar native Nifty bindings for 2D work.
 import std/math
-import nifty/scripting, pixie
+import nifty/scripting, pixie, pixie/fileformats/png
 
 const
   VmathModule = staticRead("nifty_vmath.nifty")
@@ -18,7 +18,7 @@ type
 
   Graphics2D* = ref object
     surfaces*: seq[ScriptSurface]
-    placements*: seq[tuple[index, x, y: int]]
+    placements*: seq[tuple[index, x, y, w, h: int, opacity: uint8]]
     viewport*: IVec2
     pixels: int
 
@@ -45,7 +45,8 @@ proc checkPath(a: openArray[int64], lastCoord: int) =
     if a[i] < -16384 or a[i] > 16384:
       raise newException(ValueError, "Pixie path coordinate outside +/-16384")
 
-proc install2d*(g: Graphics2D, host: var Host, charge: proc(work: int64)) =
+proc install2d*(g: Graphics2D, host: var Host, charge: proc(work: int64),
+                readPng: proc(path: int64): string) =
   host.addModule("vmath", VmathModule)
   host.addModule("bumpy", BumpyModule)
   host.addModule("pixie", PixieModule)
@@ -65,16 +66,25 @@ proc install2d*(g: Graphics2D, host: var Host, charge: proc(work: int64)) =
   host.addQuery("circleOverlapsRect", 7, proc(a: openArray[int64]): int64 =
     overlaps(disk(a, 0), rectangle(a, 3)).int64)
 
-  host.addFunction("pixieNew", 2, proc(a: openArray[int64]): int64 =
-    let (w, h) = (a[0], a[1])
+  proc reserve(w, h: int64) =
     if w < 1 or h < 1 or w > MaxImageSide or h > MaxImageSide:
       raise newException(ValueError, "Pixie image sides must be 1..1024")
     let pixels = int(w * h)
     if g.surfaces.len >= MaxImages or pixels > MaxPixels - g.pixels:
       raise newException(ValueError, "Pixie image storage limit reached")
     charge(pixels.int64)
-    g.surfaces.add ScriptSurface(image: newImage(w.int, h.int), dirty: true)
     g.pixels += pixels
+
+  host.addFunction("pixieNew", 2, proc(a: openArray[int64]): int64 =
+    reserve(a[0], a[1])
+    g.surfaces.add ScriptSurface(image: newImage(a[0].int, a[1].int), dirty: true)
+    g.surfaces.len.int64)
+  host.addFunction("pixieLoadPng", 1, proc(a: openArray[int64]): int64 =
+    let bytes = readPng(a[0])
+    charge(bytes.len.int64)
+    let size = decodePngDimensions(bytes)
+    reserve(size.width, size.height)
+    g.surfaces.add ScriptSurface(image: decodeImage(bytes), dirty: true)
     g.surfaces.len.int64)
 
   proc writable(token: int64): Image =
@@ -121,15 +131,23 @@ proc install2d*(g: Graphics2D, host: var Host, charge: proc(work: int64)) =
       raise newException(ValueError, "Pixie pixel outside image")
     let c = img[a[1].int, a[2].int].rgba
     (c.r.int64 shl 24) or (c.g.int64 shl 16) or (c.b.int64 shl 8) or c.a.int64)
+  proc present(i: int, x, y, w, h, opacity: int64) =
+    if w <= 0 or h <= 0 or opacity <= 0: return
+    if w > 32768 or h > 32768:
+      raise newException(ValueError, "Pixie placement exceeds 32768")
+    if g.viewport.x > 0 and g.viewport.y > 0 and
+        x > -w and x < g.viewport.x and y > -h and y < g.viewport.y:
+      if g.placements.len >= MaxPlacements:
+        raise newException(ValueError, "Pixie overlay limit reached")
+      g.placements.add((i, x.int, y.int, w.int, h.int, min(255, opacity).uint8))
+
   host.addFunction("pixiePresent", 3, proc(a: openArray[int64]): int64 =
     let i = g.index(a[0])
     let img = g.surfaces[i].image
-    if g.viewport.x > 0 and g.viewport.y > 0 and
-        a[1] > -img.width and a[1] < g.viewport.x and
-        a[2] > -img.height and a[2] < g.viewport.y:
-      if g.placements.len >= MaxPlacements:
-        raise newException(ValueError, "Pixie overlay limit reached")
-      g.placements.add((i, a[1].int, a[2].int))
+    present(i, a[1], a[2], img.width, img.height, 255)
+    0)
+  host.addFunction("pixiePresentScaled", 6, proc(a: openArray[int64]): int64 =
+    present(g.index(a[0]), a[1], a[2], a[3], a[4], a[5])
     0)
   host.addQuery("overlayWidth", 0, proc(a: openArray[int64]): int64 = g.viewport.x)
   host.addQuery("overlayHeight", 0, proc(a: openArray[int64]): int64 = g.viewport.y)

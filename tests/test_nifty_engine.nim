@@ -4,6 +4,7 @@
 ## - Native ARM64/AMD64 compilation and 3rd-person walker gameplay verification
 
 from windy/common import Button
+from pixie import encodeImage, newImage, PngFormat
 import vmath
 
 import
@@ -157,10 +158,39 @@ thread main() =
     check vm.mainRuntime.getGlobal("alpha").asInt() == 0
     check vm.mainRuntime.getGlobal("rectPixel").asInt() == 0xff000080'i64
     check vm.mainRuntime.getGlobal("line").asInt() == 0xffffffff'i64
-    check vm.graphics.placements == @[(0, 80, 60)]
+    check vm.graphics.placements == @[(0, 80, 60, 16, 16, 255'u8)]
     vm.step(FrameInput())
     check vm.graphics.surfaces.len == 2
     check vm.graphics.placements.len == 1
+
+  test "scaled PNG sprites use virtual paths, clipping and the Pixie size limit":
+    let game = tmpDir / "sprites.zip"
+    proc pack(width: int) =
+      buildZipFromFiles(game, [
+        ("game.json", """{"api":"scene"}"""),
+        ("stamp.png", encodeImage(newImage(width, 4), PngFormat)),
+        ("main.nifty", """
+import pixie
+import bumpy
+const StampPath = staticText("stamp.png")
+var stamp: Image
+thread main() =
+  if setupFrame:
+    stamp = loadPng(StampPath)
+  else:
+    drawScaled(stamp, rect(-30, 8, 60, 40), 150)
+    drawScaled(stamp, rect(-60, 8, 60, 40), 255)
+    drawScaled(stamp, rect(0, 0, 16, 16), 0)
+""")])
+    pack(6)
+    let vm = initNiftyVm(game, requireNative = true)
+    vm.graphics.viewport = ivec2(100, 80)
+    vm.step(FrameInput())
+    check vm.graphics.placements == @[(0, -30, 8, 60, 40, 150'u8)]
+    vm.close()
+    pack(1025)
+    expect(ValueError):
+      discard initNiftyVm(game, requireNative = true)
 
   test "particle bursts and flights cross the native boundary once in world units":
     let game = tmpDir / "particles.zip"

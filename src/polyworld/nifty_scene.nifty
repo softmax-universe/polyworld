@@ -10,6 +10,9 @@ proc firstPerson(x: int, z: int, yaw: int, pitch: int) =
 proc walkStation(mode: int) =
   discard sceneWalkStation(mode)
 
+proc idleStation(mode: int) =
+  discard sceneIdleStation(mode)
+
 object ScreenPoint =
   visible: bool
   x: int

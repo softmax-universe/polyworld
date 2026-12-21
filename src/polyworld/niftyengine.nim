@@ -8,7 +8,7 @@
 import
   std/[atomics, options, json, math, monotimes, os, strformat, strutils, tables, times],
   chroma, gltf, pixie, silky, vmath, windy,
-  characters, modelresources, niftypack, niftyvm, renderer,
+  characters, modelresources, niftypack, niftyvm, niftyoverlay, renderer,
   rtscameras, screenocclusions, screenshots, shadows, toon, viewers
 import niftyterrain, pathing, quadterrain
 import niftyeffects, particles, clickmarks
@@ -628,26 +628,8 @@ proc runEngine*(options: EngineOptions) =
   var uiSources = newHudSources(newHudArt())
   uiSources.addDefaultFonts()
   let sk = newHudUi(window, uiSources)
-  var imageTextures: seq[uint32]
-
-  proc releaseImageTextures() =
-    for texture in imageTextures:
-      if texture != 0: sk.deleteUiTexture(texture)
-    imageTextures.setLen(0)
-  defer: releaseImageTextures()
-
-  proc drawImageOverlay() =
-    let graphics = vm.graphics
-    imageTextures.setLen(graphics.surfaces.len)
-    for p in graphics.placements:
-      let img = graphics.surfaces[p.index].image
-      if imageTextures[p.index] == 0:
-        imageTextures[p.index] = sk.allocateUiTexture(img.width, img.height)
-      if graphics.surfaces[p.index].dirty:
-        sk.uploadUiTextureRows(imageTextures[p.index], img, 0, img.height)
-        graphics.surfaces[p.index].dirty = false
-      let size = vec2(img.width.float32, img.height.float32)
-      sk.drawTexture(imageTextures[p.index], vec2(p.x.float32, p.y.float32), size, size)
+  var overlay: ImageOverlay
+  defer: overlay.release(sk)
 
   proc bindSceneUi() =
     if vm.graph == nil: return
@@ -772,7 +754,7 @@ proc runEngine*(options: EngineOptions) =
     lastFingerprint = sourceFingerprint(options.gameZipPath, options.artPackPaths)
     if res.ok:
       clearEffects()
-      releaseImageTextures()
+      overlay.release(sk)
       bindSceneUi()
       if artChanged:
         lastArtFingerprint = newArtFp
@@ -934,10 +916,11 @@ proc runEngine*(options: EngineOptions) =
 
   while not window.closeRequested:
     pollEvents()
-    if vm.station != nil and window.mouseCaptured and
-        (window.buttonPressed[KeyEscape] or not window.focused):
+    let defaultEscape = window.buttonPressed[KeyEscape] and
+      (vm.graph == nil or not vm.graph.handlesEscape)
+    if vm.station != nil and window.mouseCaptured and (defaultEscape or not window.focused):
       setMouseCapture(false)
-    elif window.buttonPressed[KeyEscape]:
+    elif defaultEscape:
       window.closeRequested = true
       break
 
@@ -1027,6 +1010,7 @@ proc runEngine*(options: EngineOptions) =
       vm.graph.pointerY = floor(sk.mousePos.y).int
     vm.step(input)
     if vm.graph != nil and not wantScreenshot:
+      if vm.graph.closeRequested: break
       case vm.graph.captureRequest
       of StartCapture: setMouseCapture(true)
       of EndCapture: setMouseCapture(false)
@@ -1080,7 +1064,7 @@ proc runEngine*(options: EngineOptions) =
                   characters wLabel & ": " & $vm.uiWidgets[widgetIdx].value
       finally:
         sk.endDsl()
-    drawImageOverlay()
+    overlay.draw(sk, vm.graphics)
     sk.finishUi()
 
     if statusPending:

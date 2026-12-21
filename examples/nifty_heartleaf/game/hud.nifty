@@ -1,4 +1,5 @@
 import host
+import voice
 import pixie
 import bumpy
 import vmath
@@ -16,6 +17,20 @@ const Shift = staticText("Shift")
 const UseKey = staticText("E")
 const GiftKey = staticText("G")
 const EndKey = staticText("Q")
+const VoiceKey = staticText("V")
+const VoiceLabel = staticText("AI voice")
+const StopVoice = staticText("End voice")
+const Connecting = staticText("Connecting...")
+const Listening = staticText("Mic on - listening")
+const Hearing = staticText("Mic on - hearing you")
+const Thinking = staticText("Mic on - thinking...")
+const Speaking = staticText("Mic on - speaking")
+const Ready = staticText("Say hello or ask about supper!")
+const Waiting = staticText("Getting ready to chat...")
+const Enable = staticText("Start the player with --voice")
+const Retry = staticText("Voice offline. V to retry")
+const AudioError = staticText("Check mic and speakers. V to retry")
+const KeyError = staticText("Set OPENAI_API_KEY and restart")
 const Move = staticText("Walk")
 const Run = staticText("Run")
 const Talk = staticText("Talk to ")
@@ -158,6 +173,55 @@ proc prompt() =
   pen = label(action, key(actionKey, pen, y + 7), y + 7)
   if suffix >= 0: discard label(suffix, pen, y + 7)
 
+func voiceLabelFor(state: int): int =
+  if state == VoiceConnecting: return Connecting
+  if state == VoiceListening: return Listening
+  if state == VoiceHearing: return Hearing
+  if state == VoiceThinking: return Thinking
+  if state == VoiceSpeaking: return Speaking
+  if state == VoiceDisabled: return Enable
+  if state == VoiceDeviceError: return AudioError
+  if state == VoiceMissingKey: return KeyError
+  if state == VoiceFailed: return Retry
+  return VoiceLabel
+
+# Wrap the last two lines of the streaming reply at word boundaries.
+proc caption(x: Component, y: Component) =
+  let n = voiceCaptionLength()
+  if n <= 0 or n > 192:
+    if voiceState() == VoiceConnecting: discard label(Waiting, x, y)
+    else: discard label(Ready, x, y)
+    return
+  var previous: Component = 0
+  var current: Component = 0
+  var word: Component = 0
+  var span: Component = 0
+  var wordSpan: Component = 0
+  for i in 0 ..< n:
+    let code = voiceCaptionByte(i)
+    if code >= 32 and code <= 126:
+      let advance = advances[code - 32]
+      span = component(span + advance)
+      wordSpan = component(wordSpan + advance)
+      if code == 32:
+        word = component(i + 1)
+        wordSpan = 0
+      if span > 236:
+        previous = current
+        if word > current:
+          current = word
+          span = wordSpan
+        else:
+          current = component(i)
+          span = advance
+  var pen = x
+  var line = y
+  for i in previous ..< n:
+    if i == current and previous != current:
+      pen = x
+      line = component(y + 9)
+    pen = component(pen + letter(voiceCaptionByte(i), pen, line, 0))
+
 proc chat() =
   let x = CenterX - 160
   let y = 320 - top - 65
@@ -168,6 +232,18 @@ proc chat() =
   let known = folk[speaker].friend
   let endName = label(nameOf(speaker), tx, y + 10)
   if known: canvas.blitRegion(heart, rect(0, 0, 11, 10), ivec2(endName + 4, y + 8))
+  let status = voiceLabelFor(voiceState())
+  let right = x + 304 - widthOf(status)
+  if duplexActive():
+    discard label(status, right, y + 10)
+    caption(tx, y + 21)
+    let row = y + 44
+    let next = label(StopVoice, key(VoiceKey, tx, row), row)
+    if held > 0 and not known:
+      discard label(Give, key(GiftKey, component(next + 14), row), row)
+    discard label(Bye, key(EndKey, x + 290 - widthOf(Bye), row), row)
+    return
+  discard label(status, key(VoiceKey, component(right - widthOf(VoiceKey) - 10), y + 10), y + 10)
   discard label(words(speaker, page, known, friends), tx, y + 24)
   let line = y + 42
   let start = key(UseKey, tx, line)

@@ -1,8 +1,8 @@
 ## Drive the same keys as the desktop player, including all nine round trips.
-import std/[algorithm, deques]
+import std/[algorithm, deques, strutils]
 import pixie
 from windy/common import Button, KeyE, KeyQ, KeyG, KeySpace, KeyA, KeyW,
-  KeyLeft, KeyRight, KeyUp, KeyDown, KeyLeftShift
+  KeyLeft, KeyRight, KeyUp, KeyDown, KeyLeftShift, KeyV
 import polyworld/niftyvm
 
 const
@@ -30,6 +30,17 @@ proc visit(interpreted: bool) =
   let count = vm.graphics.surfaces.len
   vm.tick(pressed = {KeyE})
   doAssert state[3] == 2 and state[4] == 0
+  vm.tick(pressed = {KeyV})
+  doAssert vm.voice.phase == VoiceDisabled and vm.voice.instructions.len == 0
+  vm.voice.canStart = true
+  vm.tick(pressed = {KeyV})
+  doAssert vm.voice.phase == VoiceConnecting and vm.voice.voice == "coral"
+  vm.voice.phase = VoiceSpeaking
+  vm.voice.caption = repeat("W", 100) & repeat(" picnic", 13)
+  vm.tick(pressed = {KeyE})
+  doAssert state[4] == 0
+  vm.tick(pressed = {KeyV})
+  doAssert vm.voice.phase == VoiceOff and vm.voice.caption.len == 0
   vm.tick({KeyDown}, {KeySpace}, 100)
   doAssert state[4] == 1 and vm.feet == (244, 250)
   vm.tick(pressed = {KeyE})
@@ -140,11 +151,27 @@ proc makeFriends() =
       vm.walkTo(paths, stop)
     vm.tick(pressed = {KeyE})
     doAssert state[3] == i + 1, $state
+    vm.voice.canStart = true
+    vm.tick(pressed = {KeyV})
+    doAssert vm.voice.phase == VoiceConnecting
+    doAssert vm.voice.voice == ["sage", "coral", "marin", "echo", "verse",
+      "cedar", "ash", "ballad"][i]
+    doAssert ["Anton", "Yura", "Sasha", "Maxim", "Nikita", "Vova", "Dima",
+      "Egor"][i] in vm.voice.instructions
+    doAssert ("little cottage" in vm.voice.instructions) == indoors
+    doAssert "can share with you" in vm.voice.instructions
     vm.tick(pressed = {KeyG})
+    doAssert vm.voice.cue.startsWith("Game event.")
+    doAssert ("All eight" in vm.voice.cue) == (i == 7)
     vm.tick(pressed = {KeyQ})
+    doAssert vm.voice.phase == VoiceOff and vm.voice.cue.len == 0
     # A second greeting recognizes the same friend and costs no food.
     vm.tick(pressed = {KeyE})
+    vm.voice.canStart = true
+    vm.tick(pressed = {KeyV})
+    doAssert (if i == 7: "feast" else: "supper friends") in vm.voice.instructions
     vm.tick(pressed = {KeyG})
+    doAssert vm.voice.cue.len == 0
     doAssert state[4] == 0 and state[5] == 7 - i and state[6] == i + 1, $state
     vm.tick(pressed = {KeyQ})
     if indoors:

@@ -20,6 +20,7 @@ nim c --nimcache:tmp/cache_polyworld_nifty -o:tmp/polyworld_nifty tools/polyworl
 | WASD or arrow keys | Walk, including diagonally. Hold Shift to run. |
 | E or Space | Talk, advance dialogue, pick a crop at a gold exclamation mark or use a door. The bottom sign shows the current action. |
 | G | Share one item during a neighbor's greeting. Each neighbor gives one heart. |
+| V | Start or stop hands-free voice during a conversation with `--voice` enabled. |
 | Q | End the conversation. |
 | F5 / Esc | Start over / close the game. |
 
@@ -27,6 +28,36 @@ Each cottage opens onto the same furnished floor plan, as in the original.
 Walk to the mat by the round door at the **top** of the room to go outside.
 Sasha, Nikita and Egor are home. Look for the other five around the lanes,
 gardens and well. The game keeps your harvest and friendships until restart.
+
+## Talk to a gnome
+
+Run the desktop player with an OpenAI API key in `OPENAI_API_KEY` or
+`~/secrets/openai.key`. Keep it outside the game directory and zip.
+On Windows, put `soft_oal.dll` beside the player as described in the
+[examples guide](../nifty_examples.md).
+
+```sh
+./tmp/polyworld_nifty examples/nifty_heartleaf/game --voice
+```
+
+Press **E** beside Yura, then **V**. When the banner says **Mic on**,
+ask what to pack for a picnic. You can interrupt him. Headphones help
+keep the gnomes from hearing themselves. Try **G** with a crop in your
+basket to hear what your neighbor makes of it. **V** returns to the
+written dialogue and **Q** leaves the conversation.
+
+While the mic is on, the player streams audio to OpenAI. The session
+also receives the character brief and game context. API usage may incur
+charges. Switching windows, reloading or leaving stops capture. Each
+conversation starts fresh and uses the game's current friendship and
+inventory state. Without voice access you can still complete the game.
+
+[neighbors.nifty](game/neighbors.nifty) pairs each gnome with a voice
+and a speaking style. Edit the brief, roles and gift reactions there.
+`OPENAI_REALTIME_MODEL` overrides the Voice Lab model and
+`OPENAI_REALTIME_VOICE` gives everyone one voice. The
+[Nifty voice API](../../docs/nifty-engine-design.md#duplex-conversations-import-voice)
+also works in other scene packages.
 
 ## How the example works
 
@@ -48,6 +79,14 @@ Run the keyboard tests from the same directory.
 
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_heartleaf -o:tmp/test_heartleaf tests/test_nifty_heartleaf.nim
+nim c -r --nimcache:tmp/cache_nifty_voice -o:tmp/test_nifty_voice tests/test_nifty_voice.nim
+```
+
+The optional live test uses the configured key to synthesize the player
+question and talk to Yura and Sasha without opening any audio devices.
+
+```sh
+nim c -r --nimcache:tmp/cache_manual_voice -o:tmp/manual_voice tests/manual_nifty_voice.nim
 ```
 
 ## Source and optional art import

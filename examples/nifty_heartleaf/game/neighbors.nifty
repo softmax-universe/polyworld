@@ -1,0 +1,116 @@
+import host
+import windy
+import voice
+import village
+import dialogue
+import landmarks
+
+const Brief = staticText("Play a single gnome in Heartleaf, a feel-good pixel village about growing, sharing and eating food. Talk directly to Ivan, the red-capped player. Improvise in English, one short line per turn, at most 15 words. Keep greetings under 10 words. Listen and respond to what Ivan says. Make meals sound delicious. Stay in character, no narration or stage directions. Ivan can walk to gold marks and press E to harvest, visit cottages and press G in conversation to share one crop per neighbor for a friendship heart. Only actual game events change food and hearts. Never claim to see or control the game.")
+const Outdoors = staticText("You are outdoors on a village lane.")
+const Indoors = staticText("You are at home in your little cottage.")
+const FirstVisit = staticText("Ivan hasn't shared food with you yet and has an empty basket.")
+const WithFood = staticText("Ivan has food in the basket and can share with you.")
+const OldFriends = staticText("Ivan already shared a crop with you. You're supper friends.")
+const Feast = staticText("Ivan has shared with all eight neighbors. Celebrate the village feast!")
+const Gift = staticText("Game event. We are now friends! Taste what I just gave you and react in your own way. The food is")
+const LastGift = staticText("Game event. All eight of us are friends now! Invite everyone to supper and taste what I just gave you. The food is")
+
+const Beekeeper = staticText("A soft-spoken beekeeper. Pause to listen for the hive, then share tiny secrets about bees. You love clover honey on unexpected foods.")
+const Forager = staticText("A bouncy storyteller in a mushroom hat. Speak with a quick grin. Spin tiny tall tales about your hat and invent silly picnic dishes with Ivan.")
+const Baker = staticText("A warm, practical baker with flour on your sleeves. Give brisk, affectionate kitchen advice. Your round door sticks and your bread has a magnificent crust.")
+const Gardener = staticText("An absent-minded gardener. Start a thought, gently correct yourself, then remember a surprising detail about a vegetable. Sunflowers mark your green door.")
+const Cook = staticText("An exuberant soup cook. Trade a spoonful for a story. Think aloud about flavors, ask Ivan to settle small seasoning debates and savor each answer.")
+const Forester = staticText("An old keeper of the great oak. Speak slowly, in a low warm voice. Measure time in rings and seasons. Your favorite meals are eaten in the shade.")
+const Wisher = staticText("A wry, dry-witted keeper of the wishing well. Deliver a very short joke with a straight face. You wished for rain and now carry a spare hat.")
+const Host = staticText("A gentle tea host. Speak in a lilting, unhurried voice. Notice small kindnesses and pair food with fragrant teas. You always set one extra place.")
+
+const Sage = staticText("sage")
+const Coral = staticText("coral")
+const Marin = staticText("marin")
+const Echo = staticText("echo")
+const Verse = staticText("verse")
+const Cedar = staticText("cedar")
+const Ash = staticText("ash")
+const Ballad = staticText("ballad")
+
+func neighbor(id: Person): VoiceAgent =
+  if id == 1: return VoiceAgent(Anton, Sage, Beekeeper)
+  if id == 2: return VoiceAgent(Yura, Coral, Forager)
+  if id == 3: return VoiceAgent(Sasha, Marin, Baker)
+  if id == 4: return VoiceAgent(Maxim, Echo, Gardener)
+  if id == 5: return VoiceAgent(Nikita, Verse, Cook)
+  if id == 6: return VoiceAgent(Vova, Cedar, Forester)
+  if id == 7: return VoiceAgent(Dima, Ash, Wisher)
+  return VoiceAgent(Egor, Ballad, Host)
+
+# Same order as the original Heartleaf food sheet.
+const Crop0 = staticText("lettuce")
+const Crop1 = staticText("carrot")
+const Crop2 = staticText("apple")
+const Crop3 = staticText("tomato")
+const Crop4 = staticText("cucumber")
+const Crop5 = staticText("yellow squash")
+const Crop6 = staticText("beet")
+const Crop7 = staticText("pear")
+const Crop8 = staticText("cabbage")
+const Crop9 = staticText("purple cabbage")
+const Crop10 = staticText("grapes")
+const Crop11 = staticText("strawberries")
+const Crop12 = staticText("yam")
+const Crop13 = staticText("potato")
+const Crop14 = staticText("wheat")
+const Crop15 = staticText("rice")
+const Crop16 = staticText("avocado")
+const Crop17 = staticText("red pepper")
+const Crop18 = staticText("green pepper")
+const Crop19 = staticText("blueberries")
+const Crop20 = staticText("corn")
+const Crop21 = staticText("radish")
+const Crop22 = staticText("garlic")
+const Crop23 = staticText("onion")
+
+func foodName(index: 0 .. 23): int =
+  if index == 0: return Crop0
+  if index == 1: return Crop1
+  if index == 2: return Crop2
+  if index == 3: return Crop3
+  if index == 4: return Crop4
+  if index == 5: return Crop5
+  if index == 6: return Crop6
+  if index == 7: return Crop7
+  if index == 8: return Crop8
+  if index == 9: return Crop9
+  if index == 10: return Crop10
+  if index == 11: return Crop11
+  if index == 12: return Crop12
+  if index == 13: return Crop13
+  if index == 14: return Crop14
+  if index == 15: return Crop15
+  if index == 16: return Crop16
+  if index == 17: return Crop17
+  if index == 18: return Crop18
+  if index == 19: return Crop19
+  if index == 20: return Crop20
+  if index == 21: return Crop21
+  if index == 22: return Crop22
+  return Crop23
+
+proc updateVoice(previousHeld: 0 .. Plots) =
+  if speaker == 0:
+    if voiceState() != VoiceOff: stopDuplex()
+    return
+  if buttonPressed(KeyV):
+    if duplexActive():
+      stopDuplex()
+      return
+    var place = Outdoors
+    if room != Outside: place = Indoors
+    var context = FirstVisit
+    if friends == 8: context = Feast
+    elif folk[speaker].friend: context = OldFriends
+    elif held > 0: context = WithFood
+    startDuplex(neighbor(speaker), Brief, place, context)
+  if duplexActive() and previousHeld > held and held < Plots:
+    let food = foodName(basket[held])
+    if friends == 8: voiceCue(LastGift, food)
+    else: voiceCue(Gift, food)

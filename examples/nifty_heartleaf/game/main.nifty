@@ -3,6 +3,7 @@ import village
 import pixie
 import sprites
 import hud
+import neighbors
 
 thread main() =
   if setupFrame:
@@ -11,7 +12,9 @@ thread main() =
     loadHud()
   else:
     let dt = dtMilli
+    let previousHeld = held
     if dt >= 0 and dt <= 100: updateVillage(dt)
+    updateVoice(previousHeld)
     drawVillage()
     drawHud()
     canvas.presentPixels(zoom)

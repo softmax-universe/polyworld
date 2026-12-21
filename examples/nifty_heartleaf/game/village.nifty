@@ -1,5 +1,6 @@
 import host
 import windy
+import voice
 import pixie
 import vmath
 import bumpy
@@ -177,14 +178,14 @@ func produce(i: Plot): 0 .. 23 =
 proc updateVillage(dt: 0 .. 100) =
   let act = buttonPressed(KeyE) or buttonPressed(KeySpace)
   if speaker != 0:
-    if page == 0 and buttonPressed(KeyG) and held > 0 and not folk[speaker].friend:
+    if (page == 0 or duplexActive()) and buttonPressed(KeyG) and held > 0 and not folk[speaker].friend:
       held = held - 1
       folk[speaker].friend = true
       if friends < 8: friends = friends + 1
       page = 2
-    elif buttonPressed(KeyQ) or (act and page != 0):
+    elif buttonPressed(KeyQ) or (act and page != 0 and not duplexActive()):
       speaker = 0
-    elif act:
+    elif act and not duplexActive():
       page = 1
     return
   time = (time + dt) % 60000

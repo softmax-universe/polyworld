@@ -21,6 +21,9 @@ launch or press **F6** to rescan. Tilt the left stick a little to creep or
 push it farther to walk at full speed. You can use the keyboard and mouse
 at the same time. Holding **WASD** takes priority over the left stick.
 
+At full input, Rook moves 9 tiles per second on land and swims 6 tiles
+per second. Sprinting triples those speeds to 27 and 18 respectively.
+
 | Action | Controller | Keyboard and mouse |
 | --- | --- | --- |
 | Move relative to the camera | Left stick | **W A S D** |

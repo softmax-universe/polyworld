@@ -1,6 +1,7 @@
 ## Check the generated columns, traversal bounds and third-person and flight controls.
 from windy/common import Key1, Key2, Key3, Key4, Key5, Key6, Key7, KeyF, KeyW, KeyS, KeyD, KeyA, KeyT,
   KeySpace, KeyQ, KeyLeftShift, KeyRight, KeyUp, MouseRight
+from std/math import hypot
 import paddy/common
 import polyworld/[niftyvm, niftypack, niftymaterials]
 import ../examples/nifty_sunvale/[generate, traveler]
@@ -261,6 +262,8 @@ proc checkWalker(vm: NiftyVm) =
     raiseAssert "Missing " & name & " uniform"
   proc actor(i: int): float32 = get("actor", i)
   proc motion(i: int): float32 = get("motion", i)
+  proc travel(x, z: float32): float32 =
+    hypot(actor(0) - x, actor(2) - z)
   proc checkLand() =
     let c = lib.textures[0].data[actor(2).int * Size + actor(0).int]
     doAssert c.r > Sea and c.g == 0
@@ -282,13 +285,27 @@ proc checkWalker(vm: NiftyVm) =
   let
     dx = actor(0) - start.targetX
     dz = actor(2) - start.targetZ
-  doAssert dx > 0 and dz > 0 and dx*dx + dz*dz in 0.021..0.023
+  doAssert dx > 0 and dz > 0 and abs(hypot(dx, dz) - 0.45) < 0.002
   doAssert motion(0) != facing and motion(1) > 0 and motion(2) > 0
   let moved = vm.scene.camera
   vm.step(FrameInput(pressed: {KeyF}))
   doAssert actor(3) == 0
   vm.step(FrameInput(pressed: {KeyF}))
   doAssert vm.scene.camera == moved and actor(3) == 1
+
+  # Compare the same 240 ms sprint with short and long frames. The
+  # collision substeps should preserve full speed and animation cadence.
+  for ms in [10, 30, 60]:
+    for sprint in [false, true]:
+      vm.step(FrameInput(pressed: {Key7}))
+      for i in 0..<240 div ms:
+        var input = FrameInput(dtMilli: ms, down: {KeyW})
+        if sprint: input.down.incl KeyLeftShift
+        vm.step(input)
+      let distance = travel(start.targetX, start.targetZ)
+      let speed = if sprint: 27 else: 9
+      doAssert abs(distance - speed.float32 * 0.24) < 0.035
+      doAssert motion(1) in 3.4'f32 .. 5.2'f32
 
   # Full zoom frames the courier one fifth from the bottom, then eases
   # toward the center as the zoom tightens enough to crop his boots.
@@ -305,7 +322,8 @@ proc checkWalker(vm: NiftyVm) =
     vm.step(FrameInput(pressed: {Key7}))
     let floorY = actor(1)
     for i in 0..<1100 div ms:
-      var input = FrameInput(dtMilli: ms, down: {KeyW})
+      var input = FrameInput(dtMilli: ms)
+      if i < 450 div ms: input.down = {KeyW}
       if i == 0 and ms == 10:
         input.gamepads = @[Gamepad(id: 0, pressed: 1'u64 shl GamepadB.ord)]
       elif i == 0 or i == 300 div ms:
@@ -321,8 +339,8 @@ proc checkWalker(vm: NiftyVm) =
   # turn around and climb out without changing modes.
   vm.step(FrameInput(pressed: {Key7}))
   var waded = false
-  for i in 0..<250:
-    vm.step(FrameInput(dtMilli: 50, down: {KeyW, KeyLeftShift}))
+  for i in 0..<280:
+    vm.step(FrameInput(dtMilli: 10, down: {KeyW, KeyLeftShift}))
     let bed = lib.textures[0].data[actor(2).int * Size + actor(0).int].r
     if bed > Sea: checkLand()
     if bed == Sea: waded = true
@@ -335,7 +353,15 @@ proc checkWalker(vm: NiftyVm) =
   doAssert actor(1) == 23 and actor(0) == deep and motion(2) == 0
   vm.step(FrameInput(dtMilli: 50, pressed: {KeySpace}))
   doAssert actor(1) == 23 and get("pose", 0) == 0
-  for i in 0..<160:
+  for sprint in [false, true]:
+    let x = actor(0)
+    let z = actor(2)
+    var input = FrameInput(dtMilli: 50, down: {KeyW})
+    if sprint: input.down.incl KeyLeftShift
+    vm.step(input)
+    let distance = if sprint: 0.9 else: 0.3
+    doAssert abs(travel(x, z) - distance) < 0.003
+  for i in 0..<36:
     vm.step(FrameInput(dtMilli: 50, down: {KeyS, KeyLeftShift}))
   checkLand()
   doAssert actor(1) > Sea + 5 and get("pose", 1) == 0
@@ -343,10 +369,10 @@ proc checkWalker(vm: NiftyVm) =
   # Jump from the bank. Crossing the shoreline while airborne should
   # not start a stroke until the courier actually reaches the surface.
   vm.step(FrameInput(pressed: {Key7}))
-  for i in 0..<196:
+  for i in 0..<43:
     vm.step(FrameInput(dtMilli: 50, down: {KeyW, KeyLeftShift}))
   var overWater = false
-  for i in 0..<60:
+  for i in 0..<32:
     var input = FrameInput(dtMilli: 50, down: {KeyW, KeyLeftShift})
     if i == 0: input.pressed = {KeySpace}
     vm.step(input)
@@ -368,10 +394,10 @@ proc checkWalker(vm: NiftyVm) =
       vm.step(FrameInput(dtMilli: 50, down: {MouseRight}, mouseDeltaXMilli: -40000))
     var prev = actor(1).int
     var blocked = false
-    for i in 0..<112:
+    for i in 0..<21:
       let x = actor(0)
       let z = actor(2)
-      vm.step(FrameInput(dtMilli: 50, down: {KeyW, KeyLeftShift}))
+      vm.step(FrameInput(dtMilli: 60, down: {KeyW, KeyLeftShift}))
       checkLand()
       let h = lib.textures[0].data[actor(2).int * Size + actor(0).int].r.int
       doAssert abs(h - prev) <= 1

@@ -20,6 +20,9 @@ const WalkMap = staticText("walk.png")
 # Sea level is 24.3. At 23 the shoulders reach the waterline.
 const FloatHeight = 23000
 const FarZoom = 13000
+const WalkSpeed = 9
+const SwimSpeed = 6
+const SprintFactor = 3
 
 type Distance = 0 .. 1280000
 type Unit = -1000 .. 1000
@@ -130,7 +133,7 @@ proc resetWalker() =
 
 # Evaluate the arc from takeoff to avoid rounding drift on short frames.
 # 10.8 tiles/s against 24 tiles/s² clears a two-block ledge.
-proc vertical(dt: 0 .. 60) =
+proc vertical(dt: 0 .. 12, sprint: bool) =
   let bed = ground(walker.x, walker.z)
   if airborne:
     let floorY = bound(bed * 1000, FloatHeight, 255000)
@@ -141,7 +144,10 @@ proc vertical(dt: 0 .. 60) =
     if jumpTime >= 450 and arc <= floorY: airborne = false
   else:
     let feet = support(walker.x, walker.z)
-    walker.y = bound(feet, bound(walker.y - dt * 10, 0, 255000), bound(walker.y + dt * 12, 0, 255000))
+    # Clear the next riser before the courier reaches another one.
+    var rise: 16 .. 40 = 16
+    if sprint: rise = 40
+    walker.y = bound(feet, bound(walker.y - dt * rise, 0, 255000), bound(walker.y + dt * rise, 0, 255000))
 
   # Let the jump rise in the frame. Follow a long fall closely enough
   # that the boots stay visible, even with the camera zoomed in.
@@ -155,24 +161,21 @@ proc vertical(dt: 0 .. 60) =
   if bed < 24 and not airborne: swim = bound(swim + dt * 7, 0, 1000)
   else: swim = bound(swim - dt * 7, 0, 1000)
 
-proc walk(dt: 0 .. 60, moveX: int, moveZ: int, sprint: bool, jump: bool) =
+proc advance(dt: 0 .. 12, elapsed: 0 .. 48, moveX: Unit, moveZ: Unit, sprint: bool) =
   # Resolve each axis independently so the courier slides along a bluff
   # or trunk. Test the leading corners as well as the center.
   let x = walker.x
   let z = walker.z
   let h = ground(x, z)
-  if jump and not airborne and h >= 24:
-    airborne = true
-    launchY = walker.y
-    jumpTime = 0
-  var speed: 2 .. 6 = 3
-  if sprint: speed = 6
-  if h < 24 and not airborne:
-    if sprint: speed = 4
-    else: speed = 2
-  let step = dt * speed
-  let dx = unit(moveX) * step / 1000
-  let dz = unit(moveZ) * step / 1000
+  var pace: SwimSpeed .. WalkSpeed = WalkSpeed
+  if h < 24 and not airborne: pace = SwimSpeed
+  var speed: SwimSpeed .. WalkSpeed * SprintFactor = pace
+  if sprint: speed = pace * SprintFactor
+  let vx = moveX * speed
+  let vz = moveZ * speed
+  let finish = elapsed + dt
+  let dx = vx * finish / 1000 - vx * elapsed / 1000
+  let dz = vz * finish / 1000 - vz * elapsed / 1000
   let u = bound(x + dx, 1000, 1279000)
   let v = bound(z + dz, 1000, 1279000)
   var edgeX: -360 .. 360 = 0
@@ -186,21 +189,40 @@ proc walk(dt: 0 .. 60, moveX: int, moveZ: int, sprint: bool, jump: bool) =
   if dz != 0 and passable(walker.x, v, h) and passable(walker.x - 260, v + edgeZ, h) and passable(walker.x + 260, v + edgeZ, h):
     walker.z = v
 
+  vertical(dt, sprint)
+
+proc walk(dt: 0 .. 60, moveX: int, moveZ: int, sprint: bool, jump: bool) =
+  let x = walker.x
+  let z = walker.z
+  if jump and not airborne and ground(x, z) >= 24:
+    airborne = true
+    launchY = walker.y
+    jumpTime = 0
+  # A 60 ms sprint can cross 1.62 tiles. Check the terrain at most
+  # 0.324 tiles apart and round cumulative travel only once per axis.
+  for i in 0 ..< 5:
+    let elapsed = i * 12
+    let left = dt - elapsed
+    if left > 0:
+      var tick: 0 .. 12 = 12
+      if left <= 12: tick = left
+      advance(tick, elapsed, unit(moveX), unit(moveZ), sprint)
   let mx = walker.x - x
   let mz = walker.z - z
-  vertical(dt)
   if mx != 0 or mz != 0:
     let heading = wrapAngle(atan2Milli(mx, -mz))
     let turn = wrapAngle(heading - facing)
-    let limit = dt * 14
+    let limit = dt * 22
     if turn > limit: facing = wrapAngle(facing + limit)
     elif turn < -limit: facing = wrapAngle(facing - limit)
     else: facing = heading
-    let distance = bound(sqrtMilli((mx * mx + mz * mz) * 1000) / 1000, 0, 510)
-    # One complete cycle covers 1.55 tiles walking, 2.25 running.
-    var stride: 1550 .. 3400 = 1550
-    if sprint: stride = 2250
-    if swim > 0: stride = 3400
+    let distance = bound(sqrtMilli((mx * mx + mz * mz) * 1000) / 1000, 0, WalkSpeed * SprintFactor * 60)
+    # Lengthen each cycle to keep the faster strides and strokes readable.
+    var stride: 3750 .. 10000 = 3750
+    if sprint: stride = 8100
+    if swim > 0:
+      if sprint: stride = 10000
+      else: stride = 5100
     phase = bound((phase + distance * 6283 / stride) % 6283, 0, 6282)
     if sprint: gait = bound(gait + dt * 10, 0, 1500)
     else: gait = bound(gait + dt * 10, 0, 1000)

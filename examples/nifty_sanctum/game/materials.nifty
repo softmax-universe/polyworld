@@ -107,6 +107,12 @@ shader sanctum:
     let wave = exp(-abs(r) * 86.0) * strength
     return vec3(d * cos(r * 91.0) * wave * 3.0, wave)
 
+  # Project a lamp onto a horizontal pool at the receiving stone's height.
+  func reflection(d: Vec3, mirror: Vec3): float32 =
+    if d.y <= 0.0 or mirror.y <= 0.0: return 0.0
+    let offset = mirror.xz * (d.y / max(0.24,mirror.y)) - d.xz
+    return exp(-3.16 * length(offset))
+
   # Trace rain through three sheets at different distances. The visible
   # length of the ray ends at the fragment, even inside the portico.
   func shower(ray: Vec3, origin: Vec3, axis: Vec2, layer: float32, t: float32, center: Vec2): float32 =
@@ -145,12 +151,16 @@ shader sanctum:
     var shade = vec4(0.0)
     var ripple = vec3(0.0)
     let zone = texture(districtMap, clamp((p.xz + 32.0) / vec2(64.0,48.0),vec2(0.002),vec2(0.995,0.983)))
-    let outside = 1.0 - zone.r
+    let outside = (if kind == 17: 0.0 else: 1.0 - zone.r)
+    let paving = kind == 0 or kind == 17
+    let masonry = paving or kind == 1 or kind == 2 or kind == 18
+    var jointMask = 1.0
+    var relief = vec2(0.0)
     let level = zone.g * 7.65 - 2.0
     let well = p.xz - vec2(-1.69, 1.57)
-    if (kind == 0 or kind == 17) or (kind == 12 and abs(face.y) > 0.9):
+    if paving or (kind == 12 and abs(face.y) > 0.9):
       shade = texture(shadows, (p.xz + 32.0) / vec2(64.0,48.0))
-    if (kind == 0 or kind == 17):
+    if paving:
       # Stagger the joints and disturb the edges with fine chips.
       let bed = p.xz + vec2(grit, pit) * 0.007 + 0.012 * noise(q * 9.8)
       let row = floor(bed.y / 0.617)
@@ -162,15 +172,12 @@ shader sanctum:
       let gap = min(edges.x, edges.y)
       let edge = 1.0 - smoothstep(0.006, 0.025, gap)
       let bevel = sign(local) * (1.0 - smoothstep(vec2(0.005), vec2(0.025), edges))
-      let wet = outside * smoothstep(0.471, 0.562, stone(q * 0.93) + 0.045 * grit)
-      ripple = rings(q * 1.17, time) * outside
-      let slope = ripple.xy + grain.xz * mix(0.204, 0.007, wet) + (patina - 0.5) * 0.019 + vec2(tile - 0.5, hash(floor(grid) - 79.5) - 0.5) * 0.048
-      n = normalize(vec3(bevel.x * 0.46 + slope.x, 1.0, bevel.y * 0.46 + slope.y))
+      relief = bevel * 0.46 + vec2(tile - 0.5, hash(floor(grid) - 79.5) - 0.5) * 0.048
       let split = abs(local.x + local.y * (tile * 7.8 - 3.9) + 0.14 * patina + pit * 0.029)
       let crack = (1.0 - smoothstep(0.001, 0.014, split)) * step(0.83, tile)
       let seam = smoothstep(0.001, 0.012, gap) * (1.0 - 0.83 * crack)
-      gloss = (0.158 + wet * 0.83) * seam
-      albedo = vec3(0.158, 0.163, 0.169) * (0.68 + 0.52 * tile + 0.127 * edge) * (1.0 - 0.37 * wet)
+      jointMask = seam
+      albedo = vec3(0.158, 0.163, 0.169) * (0.68 + 0.52 * tile + 0.127 * edge)
       ao = (1.0 - 0.94 * shade.a) * (0.105 + 0.895 * seam)
     elif kind == 18:
       # The two bands and the joints run with the fan of the steps.
@@ -180,17 +187,21 @@ shader sanctum:
       let brass = 1.0-smoothstep(0.004,0.009,abs(across-0.107))
       let lip = 1.0-smoothstep(0.01,0.068,st.y)
       let top = max(0.0,face.y)
-      let block = hash(vec2(floor(st.x*6.0),floor(p.y*17.0)))
+      let tile = vec2(floor(st.x*6.0),floor(p.y*17.0))
+      let block = hash(tile)
+      relief = vec2(block - 0.5,hash(tile - 79.5) - 0.5) * 0.048
       albedo = mix(vec3(0.198,0.195,0.19)*(0.82+0.31*block),vec3(0.59,0.301,0.081),brass)
       albedo = albedo * (0.43+0.57*joint) * (0.64+0.36*top+0.27*lip)
       ao = smoothstep(0.0,0.09,across)*0.68+0.32
-      gloss = 0.18+0.52*top+0.26*brass
+      jointMask = joint * smoothstep(0.0,0.04,min(st.y,1.0-st.y))
+      gloss = 0.18 + 0.26*brass
     elif kind == 1 or kind == 2:
       # UV edges are measured in screen pixels for narrow stone arrises.
       let dist = min(st, 1.0 - st) / max(fwidth(st), vec2(0.00001))
       let gap = min(dist.x, dist.y)
       let trim = (if kind == 2: 1.41 else: 0.94)
       albedo = albedo * trim * (0.7 + 0.3 * smoothstep(0.0, 0.82, gap) + 0.18 * exp(-abs(gap - 1.15)))
+      jointMask = smoothstep(0.0,0.94,gap)
       gloss = 0.17 + 0.37 * max(face.y, 0.0)
       if p.z < -2.71 and abs(face.y) < 0.08 and kind == 1:
         let joint = abs(fract(p.y * 1.8 + 0.014 * grit) - 0.5)
@@ -269,13 +280,27 @@ shader sanctum:
       emission = vec3(0.008,0.106,0.125) * (0.35 + wave * wave + ripple.z)
     else:
       emission = vec3(5.0, 1.24, 0.056) * flicker(time + origin.x)
+    # Horizontal stone shares one rain response, including the fan steps,
+    # bridge flights and landings. Vertical risers cannot collect puddles.
+    var wetShine = 0.0
+    if masonry and face.y > 0.98 and (paving or outside > 0.0):
+      let wet = outside * smoothstep(0.471,0.562,stone(q * 0.93) + 0.045 * grit)
+      ripple = rings(q * 1.17,time) * outside * jointMask
+      let slope = relief + ripple.xy + grain.xz * mix(0.204,0.007,wet) + (patina - 0.5) * 0.019
+      n = normalize(vec3(slope.x,1.0,slope.y))
+      gloss = (0.158 + wet * 0.83) * jointMask
+      albedo = albedo * (1.0 - 0.37 * wet)
+      wetShine = outside * smoothstep(0.16,0.67,gloss) * (0.75 + pit * 0.31)
     albedo = albedo * (0.41 + patina * 0.74 + grit * 0.29 + pit * 0.17)
     let moon = normalize(vec3(-0.74, 1.0, -0.86))
     let sky = vec3(0.028, 0.052, 0.093) * (0.59 + n.y * 0.36)
     let direct = vec3(0.063, 0.136, 0.202) * (1.0 - shade.r * 0.92) * max(dot(n,moon), 0.0)
-    let key = max(dot(reflect(-v, n), moon), 0.0)
+    let mirror = reflect(-v,n)
+    let key = max(dot(mirror, moon), 0.0)
     var light = albedo * (sky + direct) + direct * gloss * (pow(key, 14.0) * 0.24 + pow(key, 210.0) * 0.68)
     light = light * mix(0.33,1.0,outside)
+    var reflectedFire = 0.0
+    let flameOffset = vec3(0,0.13,0)
     for i in 0 ..< 16:
       if i >= fireCount: break
       let high = texelFetch(lamps,ivec2(i,0),0).rgb
@@ -286,26 +311,27 @@ shader sanctum:
         let reach = 1.0 - smoothstep(49.0,100.0,dot(d,d))
         let visible = reach * (1.0 - occluded * 0.93)
         light = light + brazier(d,v,n,albedo,gloss,visible,time + float32(i)*1.71)
+        if wetShine > 0.0:
+          reflectedFire = max(reflectedFire,reflection(d-flameOffset,mirror) * visible)
     let l = vec3(-0.92, 1.65, -1.28) - p
     let r = vec3(4.22, 1.65, -1.28) - p
     light = light + brazier(l, v, n, albedo, gloss, 1.0 - shade.g * 0.95, time)
     light = light + brazier(r, v, n, albedo, gloss, 1.0 - shade.b * 0.95, time + 3.0)
-    if (kind == 0 or kind == 17):
-      let mirror = reflect(-v,n)
-      let t = 1.52 / max(0.24, mirror.y)
-      let hit = mirror.xz * t
-      let reflected = min(length(hit - l.xz), length(hit - r.xz))
-      let wetShine = smoothstep(0.16, 0.67, gloss) * (0.75 + pit * 0.31)
-      let flames = 0.78 + noise(hit * 7.6 + vec2(0.0,time * 2.9)) * 0.72
-      light = light + vec3(1.43,0.486,0.099) * wetShine * exp(-3.16 * reflected) * flames
+    if wetShine > 0.0:
+      reflectedFire = max(reflectedFire,max(reflection(l-flameOffset,mirror),reflection(r-flameOffset,mirror)))
+      let flames = 0.78 + noise(mirror.xz * 13.0 + vec2(0.0,time * 2.9)) * 0.72
+      light = light + vec3(1.43,0.486,0.099) * wetShine * reflectedFire * flames
       # Project the cold opening and the bars of the gate into puddles.
       let reach = (-3.78 - p.z) / min(-0.01, mirror.z)
       let wall = p + reach * mirror
       let bars = smoothstep(0.12, 0.19, abs(fract((wall.x - 1.65) / 0.194 + 0.5) - 0.5))
       let aperture = 1.0 - smoothstep(1.16, 1.55, abs(wall.x - 1.65) + 0.73 * max(0.0, wall.y - 3.3))
-      let glint = step(-1.2,p.z) * aperture * bars * smoothstep(1.9, 3.6, wall.y) * (1.0 - smoothstep(4.4, 5.6, wall.y))
+      let glint = step(-3.6,p.z) * aperture * bars * smoothstep(1.9, 3.6, wall.y) * (1.0 - smoothstep(4.4, 5.6, wall.y))
       light = light + vec3(0.091,0.205,0.266) * wetShine * wetShine * glint
-      light = light + vec3(0.065,0.13,0.21) * (ripple.z * 0.184 + wetShine * 0.048)
+    if masonry:
+      # Even away from a lamp, puddles reflect the overcast sky.
+      let skyGlint = 0.057 + 0.15 * pow(1.0 - sat(dot(n,v)), 3.0)
+      light = light + vec3(0.079,0.16,0.26) * (ripple.z * 0.265 + wetShine * skyGlint)
     light = light + votive(p,n,v,vec3(-2.99,0.26,2.44),time)
     light = light + votive(p,n,v,vec3(-0.58,0.26,2.79),time)
     light = light + votive(p,n,v,vec3(2.97,0.26,4.36),time)
@@ -331,7 +357,8 @@ shader sanctum:
       if r2 < 100.0:
         let pulse = (1.0 + 0.16 * sin(2.6*time + float32(i))) * (1.0 - smoothstep(28.0,100.0,r2))
         let bounce = albedo * max(dot(n,normalize(d)),0.0) * 6.9 / (0.5+r2)
-        light = light + vec3(0.038,0.53,0.83) * pulse * (0.36 * glow(v,d,2.1) + bounce)
+        let glint = (if wetShine > 0.0: wetShine * reflection(d,mirror) else: 0.0)
+        light = light + vec3(0.038,0.53,0.83) * pulse * (0.36 * glow(v,d,2.1) + bounce + glint)
     let ndc = screen.xy / screen.z
     let vignette = 1.0 - 0.27 * dot(ndc, ndc)
     let radiance = (light * ao + emission + vec3(0.003,0.165,0.207) * mist) * vignette

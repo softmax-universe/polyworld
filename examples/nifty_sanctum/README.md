@@ -73,9 +73,11 @@ supply shared meshes and materials for arches, stepped piers, railings,
 branches and metalwork. The seed fixes foliage and rubble across runs.
 
 [materials.nifty](game/materials.nifty) uses world coordinates for the paving
-joints, puddles and ripple rings. It samples turbulent flame density along the
-view ray up to the visible surface, so the basket can obscure the fire.
-Reflections approximate the openings, bars and light sources analytically.
+joints, puddles and ripple rings. Exposed paving, stair treads and landings
+share the same rain effect. Each tread reflects the lamps at its own height.
+The shelter map keeps the nave and crypt dry, including their raised steps.
+The shader samples flame density along the view ray up to the visible surface,
+so the basket can obscure the fire.
 
 The paving uses a [visibility texture](game/shadows.png). Red holds the moon
 shadow and alpha holds contact occlusion. Green and blue hold fire shadows for
@@ -91,8 +93,12 @@ nim c -r --nimcache:tmp/cache_sanctum -o:tmp/bake_shadows examples/nifty_sanctum
 
 ## Check
 
+The first check runs without a window. The OpenGL check samples the paving,
+entrance fan, curved stair and sheltered surfaces at two different times.
+
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_sanctum -o:tmp/test_nifty_sanctum tests/test_nifty_sanctum.nim
+nim c -r --nimcache:tmp/cache_test_nifty_sanctum_gl -o:tmp/test_nifty_sanctum_gl tests/test_nifty_sanctum_gl.nim
 ./tmp/polyworld_nifty examples/nifty_sanctum/game --windowSize 1600x1000 --frames 101 --screenshot tmp/livetest/sanctum.png
 ```
 

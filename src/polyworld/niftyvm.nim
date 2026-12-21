@@ -14,6 +14,7 @@ import
   nifty/scripting, paddy/common, niftypads, niftyvoice,
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects, niftyreload
 from windy/common import Button, KeyC, KeyQ, KeyE, MouseRight
+from pixie/fileformats/svg import parseSvg, newImage
 from vmath import mat4, vec2, vec3, translate, rotateY, `*`, `-`, `/`, x, y, z, w
 import stations, oceans, niftymaterials, niftygeometry, niftyprojection
 export nifty2d, niftygraph, niftyvoice
@@ -409,6 +410,28 @@ proc buildMainHost(target: BindingTarget): Host =
   if vm.graph != nil:
     let graph = vm.graph
     graph.installGraph(result, proc(work: int64) = vm.mainRuntime.chargeWork(work))
+    result.addFunction("silkyFit", 5, proc(a: openArray[int64]): int64 =
+      if not vm.inSetup: raise newException(NiftyVmError, "Fit the HUD during setup")
+      for n in a:
+        if n notin 1'i64..16000: raise newException(NiftyVmError, "Invalid HUD layout")
+      graph.hud.normal = vec2(a[0].float32, a[1].float32)
+      graph.hud.narrow = vec2(a[2].float32, a[3].float32)
+      graph.hud.aspectMilli = a[4].int
+      0)
+    result.addFunction("silkyLoadSvg", 3, proc(a: openArray[int64]): int64 =
+      if not vm.inSetup: raise newException(NiftyVmError, "Load HUD images during setup")
+      if graph.hud.vectors.len >= 32 or a[1] notin 1'i64..1024 or a[2] notin 1'i64..1024:
+        raise newException(NiftyVmError, "Invalid HUD image dimensions or count")
+      let
+        path = graph.literal(a[0])
+        svg = vm.bundle.readAssetBytes(path, maxBytes = 64*1024)
+      vm.mainRuntime.chargeWork(a[1]*a[2] + svg.len)
+      # Check paths and paint resources while the reload can still roll back.
+      # Only the vector source survives setup, never a scaled bitmap.
+      discard newImage(parseSvg(svg, a[1].int, a[2].int))
+      graph.hud.vectors.add HudVector(name: "nifty.svg." & $graph.hud.vectors.len,
+        svg: svg, size: vec2(a[1].float32, a[2].float32))
+      graph.hud.vectors.len, workUnits = 1000)
     result.installVoice(vm.voice, graph)
     result.installMaterials(proc(): MaterialLibrary = vm.bundle.shaders.materials)
     proc setupLibrary(): MaterialLibrary =

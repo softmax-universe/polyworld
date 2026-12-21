@@ -1,5 +1,22 @@
 import host
 
+# Setup only. Sizes and draw positions are logical units. Silky rasterizes
+# fonts and SVGs for the current drawable before the next UI frame.
+proc fitHud(width: int, height: int, narrowWidth: int, narrowHeight: int, aspectMilli: int) =
+  discard silkyFit(width, height, narrowWidth, narrowHeight, aspectMilli)
+
+object HudSvg =
+  token: int
+
+proc loadHudSvg(path: int, width: int, height: int): HudSvg =
+  return HudSvg(silkyLoadSvg(path, width, height))
+
+proc hudImage(image: HudSvg, x: int, y: int) =
+  discard silkyDrawSvg(image.token, x, y)
+
+proc hudLabel(font: int, label: int, x: int, y: int, r: int, g: int, b: int) =
+  discard silkyDrawLabel(font, label, x, y, r, g, b)
+
 proc hudText(font: int, label: int, x: int, y: int) =
   discard silkyDrawText(font, label, x, y)
 

@@ -104,6 +104,26 @@ thread main() =
   gives the available space. Ordinary `drawImage` overlays still use screen
   coordinates.
 
+### Scalable Silky overlays
+
+Scene scripts can `import silky` and call `fitHud(1040,720,520,1100,1100)`
+during setup. The first two sizes are the normal and narrow design bounds.
+The last argument selects the narrow layout below a width-to-height ratio
+of 1100/1000. The player fits the chosen bounds to the framebuffer before
+Silky starts each frame. `viewportSize()`, `hudPointerX()`, `hudPointerY()`
+and draw positions then use the same logical units. The drawable already
+includes display density. Applying another DPI multiplier would scale twice.
+Scenes that omit `fitHud` retain their existing coordinates.
+
+Use `loadHudSvg(path, width, height)` during setup and keep the resulting
+`HudSvg` for calls to `hudImage(image, x, y)`. Use a static virtual path
+and an SVG with a viewBox. Each scene can register 32 images of up to
+64 KiB each, with logical dimensions from 1 to 1024 per side. The player
+keeps the vector sources and Silky rebuilds them alongside its fonts when
+the scale changes. `hudLabel(font, label, x, y, r, g, b)` draws a colored
+text constant. See [Slipstream](../examples/nifty_slipstream/game/lettering.nifty)
+for a complete setup and draw example.
+
 ### Specialized renderers
 
 The renderer chooses the world pass from the visible commands submitted by

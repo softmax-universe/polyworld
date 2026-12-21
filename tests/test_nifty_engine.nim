@@ -414,6 +414,37 @@ thread main() =
     expect(ExecutionLimitError):
       vm.step(FrameInput(frameIndex: 0, dtMilli: 16))
 
+  test "Silky resolves vectors inside the game and rejects bad paint before reload":
+    let game = tmpDir / "vector_hud"
+    createDir(game)
+    writeFile(game / "game.json", """{"api":"scene"}""")
+    writeFile(game / "main.nifty", """
+import silky
+const Emblem = staticText("mark.svg")
+var mark: HudSvg
+thread main() =
+  if setupFrame:
+    fitHud(960,540,480,800,1000)
+    mark = loadHudSvg(Emblem,48,24)
+  else:
+    hudImage(mark,20,32)
+""")
+    let svg = """<svg viewBox="0 0 48 24"><path fill="#fff" d="M0 0H48V24Z"/></svg>"""
+    writeFile(game / "mark.svg", svg)
+    let vm = initNiftyVm(game)
+    defer: vm.close()
+    let design = vm.graph.hud
+    check HudDesign().fitScale(ivec2(1920,1080)) == 1
+    check design.fitScale(ivec2(1920,1080)) == 2
+    check design.fitScale(ivec2(360,600)) == 0.75'f
+    check design.vectors[0].svg == svg
+    writeFile(game / "mark.svg", svg.replace("#fff", "url(#missing)"))
+    check not vm.reload().ok
+    check vm.graph.hud == design
+    writeFile(game / "mark.svg", svg.replace("#fff", "#123456"))
+    check vm.reload().ok
+    check vm.graph.hud != design
+
   test "2D modules share geometry and render into retained Pixie images on native Nifty":
     let game = tmpDir / "drawing.zip"
     buildZipFromFiles(game, [

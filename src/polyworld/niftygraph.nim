@@ -90,7 +90,19 @@ type
   GroundHit* = tuple[valid: bool, x, z: int64]
   ProjectedPoint* = tuple[visible: bool, x, y: int64]
 
+  HudVector* = object
+    name*, svg*: string
+    size*: Vec2
+
+  HudDesign* = object
+    normal*, narrow*: Vec2
+    aspectMilli*: int
+    vectors*: seq[HudVector]
+
   SceneGraph* = ref object
+    hud*: HudDesign
+    overlayImage*: proc(name: string, x, y: int)
+    overlayLabel*: proc(font, label: string, x, y: int, r, g, b: uint8)
     pointerX*, pointerY*: int
     pickGround*: proc(): GroundHit
     projectPoint*: proc(x, y, z: int64): ProjectedPoint
@@ -338,6 +350,16 @@ proc chargeUi(g: SceneGraph) =
   inc g.uiCalls
   if g.uiCalls > 128: raise newException(ValueError, "UI call limit reached")
 
+proc fitScale*(design: HudDesign, size: IVec2, zoom = 1'f32): float32 =
+  ## Window size is already in framebuffer pixels, including monitor DPI.
+  ## Fit before beginUi so the atlas, viewport and pointer share one scale.
+  if design.normal.x == 0: return 1
+  let
+    narrow = size.x.int64 * 1000 < size.y.int64 * design.aspectMilli
+    target = if narrow: design.narrow else: design.normal
+    ratio = size.vec2 / target
+  clamp(min(ratio.x, ratio.y) * zoom, 0.25'f, 4'f)
+
 proc installGraph*(g: SceneGraph, host: var Host, charge: proc(work: int64)) =
   host.addModule("polyworld_scene", SceneModule)
   host.addModule("silky", SilkyModule)
@@ -355,6 +377,19 @@ proc installGraph*(g: SceneGraph, host: var Host, charge: proc(work: int64)) =
   host.addQuery("projectedY", 0, proc(a: openArray[int64]): int64 = g.projected.y)
   host.addQuery("hudPointerX", 0, proc(a: openArray[int64]): int64 = g.pointerX)
   host.addQuery("hudPointerY", 0, proc(a: openArray[int64]): int64 = g.pointerY)
+  host.addFunction("silkyDrawSvg", 3, proc(a: openArray[int64]): int64 =
+    g.chargeUi()
+    if a[0] < 1 or a[0] > g.hud.vectors.len:
+      raise newException(ValueError, "Invalid HUD image")
+    if g.overlayImage != nil:
+      g.overlayImage(g.hud.vectors[a[0]-1].name, a[1].int, a[2].int)
+    0)
+  host.addFunction("silkyDrawLabel", 7, proc(a: openArray[int64]): int64 =
+    g.chargeUi()
+    if g.overlayLabel != nil:
+      g.overlayLabel(g.literal(a[0]), g.literal(a[1]), a[2].int, a[3].int,
+        rgb(a[4]), rgb(a[5]), rgb(a[6]))
+    0)
   host.addFunction("silkyDrawNumber", 4, proc(a: openArray[int64]): int64 =
     g.chargeUi()
     if g.overlayText != nil: g.overlayText(g.literal(a[0]), $a[1], a[2].int, a[3].int)

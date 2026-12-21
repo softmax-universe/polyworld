@@ -13,6 +13,7 @@ import
 import niftyterrain, pathing, quadterrain
 import niftyeffects, particles, clickmarks
 import niftyduplex
+import niftyhud
 when defined(windows):
   import niftysteampads
 const DesktopGL = not (defined(useDirectX) or defined(useVulkan) or defined(useMetal4) or defined(emscripten))
@@ -635,9 +636,12 @@ proc runEngine*(options: EngineOptions) =
   defer:
     captureTarget.releaseScreenshotTarget()
 
-  var uiSources = newHudSources(newHudArt())
-  uiSources.addDefaultFonts()
-  let sk = newHudUi(window, uiSources)
+  proc design(): HudDesign =
+    if vm.graph != nil: result = vm.graph.hud
+  var
+    hud = design()
+    hudZoom = 1'f32
+  let sk = newHudUi(window, hud.hudSources(), hud.fitScale(window.size))
   var imageTextures: seq[uint32]
 
   proc releaseImageTextures() =
@@ -692,11 +696,7 @@ proc runEngine*(options: EngineOptions) =
       if x >= low(int64).float64 and x < high(int64).float64 and
           z >= low(int64).float64 and z < high(int64).float64:
         result = (true, x.int64, z.int64)
-    vm.graph.overlayText = proc(font, label: string, x, y: int) =
-      discard sk.drawText(font, label, vec2(x.float32, y.float32), rgbx(247, 247, 247, 255))
-    vm.graph.overlayRect = proc(x, y, w, h, shade: int) =
-      sk.drawRect(vec2(x.float32, y.float32), vec2(w.float32, h.float32),
-        rgbx(shade.uint8, shade.uint8, shade.uint8, 255))
+    sk.bindHud(vm.graph)
     var panel: SubWindowState
     var body: tuple[state: FrameState, originPos: Vec2]
     var widgetKeys: Table[(string, string), string]
@@ -825,6 +825,9 @@ proc runEngine*(options: EngineOptions) =
       if not res.reusedRuntime:
         clearEffects()
         releaseImageTextures()
+        if hud != design():
+          hud = design()
+          sk.setAtlas(hud.hudSources().build(hud.fitScale(window.size, hudZoom)))
         bindSceneUi()
       if res.assetsChanged:
         var nextGpu = loadGpuAssets(vm)
@@ -1137,11 +1140,9 @@ proc runEngine*(options: EngineOptions) =
     if vm.graph != nil:
       vm.uiWindows.setLen(0)
       vm.uiWidgets.setLen(0)
-    sk.beginGameUi(window, window.size)
+    if hud.normal.x > 0: hudZoom.updateHudZoom(window)
+    sk.beginHud(window, window.size, vm.graph, hudZoom)
     vm.graphics.viewport = sk.size.ivec2
-    if vm.graph != nil:
-      vm.graph.pointerX = floor(sk.mousePos.x).int
-      vm.graph.pointerY = floor(sk.mousePos.y).int
     let recording = vm.voice.phase == VoiceRecording
     vm.voice.voiceKeys(input.down, input.pressed, window.focused and not wantScreenshot)
     vm.step(input)

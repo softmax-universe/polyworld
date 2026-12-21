@@ -1,5 +1,6 @@
 {
   "title": "Slipstream",
+  "handlesEscape": true,
   "api": "scene",
   "entry": "main.nifty"
 }

@@ -1,3 +1,4 @@
+import menu
 import shipyard
 import battery
 import patrol
@@ -7,6 +8,9 @@ import polyworld_scene
 import polyworld_materials
 import vmath
 import windy
+import paddy
+
+const TypeAtlas = staticText("type.png")
 
 const Relief = staticText("relief.png")
 const Flight = 1
@@ -19,6 +23,8 @@ type Phase = 0 .. Period-1
 type Angle = -4000 .. 4000
 type Thrust = 0 .. 1000
 
+var saved: Cannon
+var resumeMode: 0 .. Play
 var scene: Scene
 var camera: PerspectiveCamera
 var sky: ShaderMaterial[SpaceUniforms]
@@ -102,6 +108,7 @@ proc setup() =
   camera = newPerspectiveCamera(32, 200, 160000)
   scene.root.add(camera.node)
   sky = newSpaceMaterial()
+  sky.uniforms.atlas = loadTexture(TypeAtlas)
   let background = newBufferGeometry(3,0)
   background.setVertexPosition(0,vec3(-1.0,-1.0,0.0))
   background.setVertexPosition(1,vec3(3.0,-1.0,0.0))
@@ -127,14 +134,61 @@ proc setup() =
     ships[i] = newMesh(cruiserHull,white)
     ships[i].scale = Vec3(Size,Size,Size)
     scene.root.add(ships[i])
+  setting = 1
+  launch(Practice,setting)
+  showMenu(Title)
+
+proc lobby(kind: Page) =
+  resumeMode = mode
+  saved = gun
+  mode = 0
+  gun.reset(false)
+  discard clearEffects()
+  showMenu(kind)
+  resizeDeck()
+
+proc start(kind: Mission) =
   mode = Play
-  launch()
+  page = 0
+  launch(kind,setting)
+  gun.reset(false)
+  paused = false
+  elapsed = 0
+  orbit = 0
+  pitch = 0
+  zoom = 0
+  discard clearEffects()
 
 proc controls() =
+  let shortcut = buttonPressed(Key1) or buttonPressed(Key2) or buttonPressed(Key3) or buttonPressed(Key4) or buttonPressed(Key5)
+  if not shortcut:
+    if page != 0:
+      let action = menuInput()
+      if action < 0: return
+      if action == Resume:
+        mode = resumeMode
+        gun = saved
+        if mode == Play: paused = false
+        page = 0
+      else:
+        clay = false
+        if action == Range: start(Practice)
+        elif action == Tutorial: start(Training)
+        else: start(Combat)
+      # Don't pass the selecting click or a held trigger to the gun.
+      gun.inhibit = true
+      gun.sampled = false
+      gun.queued = false
+      pad = readController(mode == Play)
+      return
+    if menuKey() and (mode != Play or health > 0):
+      lobby(Suspended)
+      return
   if buttonPressed(KeyC):
     clay = not clay
     if clay: discard clearEffects()
-  if buttonPressed(Key1) or buttonPressed(Key2) or buttonPressed(Key3) or buttonPressed(Key4) or buttonPressed(Key5):
+  if shortcut:
+    page = 0
     if buttonPressed(Key1):
       mode = Flight
       elapsed = 0
@@ -142,24 +196,26 @@ proc controls() =
     if buttonPressed(Key2): mode = Contact
     if buttonPressed(Key3): mode = ScoutView
     if buttonPressed(Key4): mode = CruiserView
-    if buttonPressed(Key5): mode = Play
-    discard clearEffects()
-    gun.reset(mode == Contact)
-    if mode == Play:
-      launch()
-      paused = false
+    if buttonPressed(Key5): start(Practice)
+    else:
+      discard clearEffects()
+      gun.reset(mode == Contact)
     viewTime = 0
     orbit = 0
     pitch = 0
     zoom = 0
   pad = readController(mode == Play)
-  if buttonPressed(KeySpace) or pad.pause: paused = not paused
+  if buttonPressed(KeySpace) and (mode != Play or health > 0): paused = not paused
   let dt = dtMilli
   if dt >= 0 and dt <= 1000:
     if not paused:
       elapsed = (elapsed+dt)%3600000
       viewTime = (viewTime+dt)%3600000
-      if mode == Play: gun.advance(dt,not clay,pad.move)
+      if mode == Play:
+        gun.advance(dt,not clay,pad.move)
+        if wreck == 1200:
+          lobby(Defeat)
+          return
       if mode == Flight:
         let t = elapsed%Period
         let yaw = heading(t)
@@ -183,9 +239,14 @@ proc controls() =
     elif next > 26000: zoom = 26000
     else: zoom = next
 
+proc bindThreats(mat: ShaderMaterial[$T], a: UniformVec4, b: UniformVec4, c: UniformVec4) =
+  mat.uniforms.shot0 = a
+  mat.uniforms.shot1 = b
+  mat.uniforms.shot2 = c
+
 proc animate() =
   let t = elapsed%Period
-  let time = float64(elapsed)*0.001
+  var time = float64(elapsed)*0.001
   var yaw: Angle = heading(t)
   var power: Thrust = engine(t)
   var turn = heading((t+120)%Period)-heading((t+Period-120)%Period)
@@ -198,15 +259,35 @@ proc animate() =
   var target: Scalar = 810
   var focusX: Scalar = 0
   scout.position = Vec3(0,0,0)
-  scout.visible = mode != CruiserView
+  scout.visible = mode != CruiserView and (mode != Play or health > 0)
   capital.visible = mode == Contact or mode == CruiserView
   for i in 0 ..< Raiders:
-    ships[i].visible = mode == Play and fleet[i].hp > 0
+    ships[i].visible = mode == Play and mission != Training and fleet[i].hp > 0
     if ships[i].visible:
       ships[i].position = Vec3(fleet[i].x,0,fleet[i].z)
       ships[i].rotation = Vec3(0,fleet[i].yaw,-65)
   sky.uniforms.centers = vec4(0.0,0.0,0.0,0.0)
   white.uniforms.throttle = 0.0
+  if mode == 0:
+    time = float64(menuClock)*0.001
+    turn = 180+wave(menuClock/3)/6
+    torque = 0
+    yaw = -580
+    power = 1000
+    distance = 13900+wave(menuClock/4)/2
+    elevation = 710+wave(menuClock/5)/7
+    target = 180
+    sky.uniforms.deck = layout
+    let view = viewportSize()
+    if stacked:
+      elevation = 860
+      distance = 27200+wave(menuClock/4)
+      target = distance*27/100
+    elif view.y > 0 and view.y <= 32000 and view.x > 0 and view.x <= 32000:
+      if view.x*720 < view.y*1040: distance = distance*1040*view.y/(720*view.x)
+      focusX = limit(-distance*view.x*212/(view.y*1744))
+    let knots = wake(0)
+    bindTrail(knots)
   if mode == Play:
     scout.position = Vec3(pilot.x,0,pilot.z)
     yaw = pilot.yaw
@@ -214,6 +295,8 @@ proc animate() =
     torque = pilot.jet*190/80
     power = pilot.power
     distance = 64000+zoom
+    # Leave room for the near cruiser and its warning arc on approach.
+    if mission == Combat: distance = 73000+zoom
     elevation = PlayElevation
     target = limit(pilot.z+pilot.vz/4)
     focusX = limit(pilot.x+pilot.vx/4)
@@ -222,9 +305,14 @@ proc animate() =
     sky.uniforms.foe0 = contact(fleet[0])
     sky.uniforms.foe1 = contact(fleet[1])
     sky.uniforms.foe2 = contact(fleet[2])
+    sky.uniforms.frozen = paused
+    sky.uniforms.health = health
+    sky.uniforms.mission = mission
+    sky.uniforms.lesson = lesson
+    sky.uniforms.impact = metres(impact)*2.5
+    sky.uniforms.wreck = metres(wreck)
     sky.uniforms.kills = kills
     sky.uniforms.reverse = metres(pilot.reverse)
-    if hudPointerX() > 0 or hudPointerY() > 0: gun.tracking = true
     bindTrail(wakeTrail)
   if mode == Contact:
     scout.position = Vec3(4170,0,5190)
@@ -252,9 +340,10 @@ proc animate() =
       distance = 22000+zoom
     elevation = 620+pitch
     target = -200
-  if clay: power = 0
+  let plain = clay and mode != 0
+  if plain: power = 0
   let viewport = viewportSize()
-  if viewport.x > 0 and viewport.x < viewport.y:
+  if mode != 0 and viewport.x > 0 and viewport.x < viewport.y:
     distance = distance*5/4
     if viewport.x <= 32000 and viewport.y <= 32000 and viewport.x*4 < viewport.y*3:
       distance = distance*4/3
@@ -266,15 +355,29 @@ proc animate() =
   let bank = -turn*3/5
   scout.rotation = Vec3(0,yaw,bank)
   gun.stabilize(scout)
-  if not paused and dtMilli >= 0 and dtMilli <= 1000 and scout.visible:
+  if mode != 0 and not paused and dtMilli >= 0 and dtMilli <= 1000 and scout.visible:
     if mode != Play: gun.cycle(dtMilli)
-    gun.aim(scout,capital,camera,dtMilli,elapsed,pad)
+    var reach = limit(distance*218/1000)
+    if viewport.x > 0 and viewport.x < viewport.y and viewport.y <= 32000:
+      reach = limit(reach*viewport.x/viewport.y)
+    gun.aim(scout,capital,camera,dtMilli,elapsed,pad,forwardAxis(),reach)
   gun.pose()
+  var a: UniformVec4
+  var b: UniformVec4
+  var c: UniformVec4
+  if mode == Play and mission == Combat:
+    a = hazard(fleet[0],batteries[0])
+    b = hazard(fleet[1],batteries[1])
+    c = hazard(fleet[2],batteries[2])
+  bindThreats(sky,a,b,c)
+  bindThreats(blue,a,b,c)
+  bindThreats(white,a,b,c)
+  bindThreats(gunmetal,a,b,c)
   gun.bindShots(sky)
   gun.bindShots(blue)
   gun.bindShots(white)
   gun.bindShots(gunmetal)
-  gunmetal.uniforms.clay = clay
+  gunmetal.uniforms.clay = plain
   let barrel = yaw+gun.bearing
   let mount = vec4(metres(gun.px),metres(gun.pz),
                    -metres(wave(barrel)),-metres(wave(barrel+1571)))
@@ -284,8 +387,13 @@ proc animate() =
   sky.uniforms.time = time
   sky.uniforms.drift = drift
   if mode == Play: sky.uniforms.drift = parallax
+  if mode == 0: sky.uniforms.drift = vec2(time*0.51,time*0.86)
   sky.uniforms.mode = mode
-  sky.uniforms.clay = clay
+  sky.uniforms.page = page
+  sky.uniforms.choice = choice
+  sky.uniforms.setting = setting
+  sky.uniforms.usingPad = gamepadConnected(firstGamepad())
+  sky.uniforms.clay = plain
   let jet = float64(torque)*0.005
   sky.uniforms.turn = jet
   var lateral = 0.0
@@ -299,8 +407,8 @@ proc animate() =
   white.uniforms.turn = jet
   if mode == Play: white.uniforms.turn = 0.0
   blue.uniforms.throttle = force
-  blue.uniforms.clay = clay
-  white.uniforms.clay = clay
+  blue.uniforms.clay = plain
+  white.uniforms.clay = plain
   if mode == Flight:
     let knots = wake(t)
     bindTrail(knots)

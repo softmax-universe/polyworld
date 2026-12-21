@@ -1,0 +1,119 @@
+import patrol
+import polyworld_materials
+import vmath
+import paddy
+import windy
+import pixie
+
+const Title = 1
+const Suspended = 2
+const Defeat = 3
+const Resume = 0
+const NewGame = 1
+const Level = 2
+const Range = 3
+const Tutorial = 4
+const Quit = 5
+type Page = 0 .. Defeat
+type Choice = Resume .. Quit
+
+var page: Page
+var choice: Choice
+var setting: Difficulty
+var menuClock: 0 .. 3599999
+var pointerX: int
+var pointerY: int
+var latched: bool
+
+proc showMenu(kind: Page) =
+  page = kind
+  choice = NewGame
+  if kind == Suspended: choice = Resume
+  pointerX = hudPointerX()
+  pointerY = hudPointerY()
+  let slot = firstGamepad()
+  let y = gamepadAxis(slot,GamepadLStickY)
+  let x = gamepadAxis(slot,GamepadLStickX)
+  latched = y < -300 or y > 300 or x < -300 or x > 300
+
+proc menuKey(): bool =
+  return buttonPressed(KeyEscape) or gamepadPressed(firstGamepad(),GamepadStart)
+
+# Share the actual canvas and menu origin with the shader. In portrait
+# the ship flies above the controls and the menu is centred below it.
+var stacked: bool
+var layout: UniformVec4
+var scale: 1 .. 1000000
+var originX: -1000000 .. 1000000
+var originY: -1000000 .. 1000000
+
+proc resizeDeck() =
+  let view = viewportSize()
+  if view.x < 1 or view.y < 1 or view.x > 32000 or view.y > 32000: return
+  stacked = view.x*10 < view.y*11
+  var factor = view.y*10000/720
+  if view.x*720 < view.y*1040: factor = view.x*10000/1040
+  if stacked:
+    factor = view.y*10000/1100
+    if view.x*1100 < view.y*520: factor = view.x*10000/520
+  if factor < 1 or factor > 1000000: return
+  scale = factor
+  let width = view.x*10000/scale
+  let height = view.y*10000/scale
+  if width > 1000000 or height > 1000000: return
+  originX = width*7/100
+  originY = height/2-360
+  if stacked:
+    originX = width/2-224
+    originY = height/2-145
+  layout = vec4(float64(width),float64(height),float64(originX),float64(originY))
+
+proc menuInput(): int =
+  if dtMilli >= 0 and dtMilli <= 1000: menuClock = (menuClock+dtMilli)%3600000
+  let slot = firstGamepad()
+  if page == Suspended and (menuKey() or gamepadPressed(slot,GamepadB)): return Resume
+  let sx = gamepadAxis(slot,GamepadLStickX)
+  let sy = gamepadAxis(slot,GamepadLStickY)
+  var up = buttonPressed(KeyUp) or gamepadPressed(slot,GamepadUp)
+  var down = buttonPressed(KeyDown) or gamepadPressed(slot,GamepadDown)
+  var left = buttonPressed(KeyLeft) or gamepadPressed(slot,GamepadLeft)
+  var right = buttonPressed(KeyRight) or gamepadPressed(slot,GamepadRight)
+  if sx > -300 and sx < 300 and sy > -300 and sy < 300: latched = false
+  if not latched:
+    if sy < -550: up = true
+    elif sy > 550: down = true
+    elif sx < -550: left = true
+    elif sx > 550: right = true
+    latched = up or down or left or right
+  var first: Choice = NewGame
+  if page == Suspended: first = Resume
+  let click = buttonPressed(MouseLeft)
+  let moved = pointerX != hudPointerX() or pointerY != hudPointerY()
+  pointerX = hudPointerX()
+  pointerY = hudPointerY()
+  var selected = false
+  resizeDeck()
+  if up:
+    if choice > first and choice > Resume: choice = choice-1
+    else: choice = Quit
+  elif down:
+    if choice < Quit: choice = choice+1
+    else: choice = first
+  elif moved or click:
+    if pointerX >= 0 and pointerX <= 32000 and pointerY >= 0 and pointerY <= 32000:
+      let x = pointerX*10000/scale-originX
+      let y = pointerY*10000/scale-originY
+      for i in 0 ..< 6:
+        let delta = y-252-i*54
+        if i >= first and x >= 0 and x < 370 and delta >= -24 and delta <= 24:
+          choice = i
+          selected = click
+          if click and x >= 179 and x < 227: left = true
+  let accept = selected or buttonPressed(KeyEnter) or gamepadPressed(slot,GamepadA) or gamepadPressed(slot,GamepadStart)
+  if choice == Level:
+    if left: setting = (setting+2)%3
+    elif right or accept: setting = (setting+1)%3
+  elif accept:
+    if choice == Quit: discard requestWindowClose()
+    else: return choice
+  return -1

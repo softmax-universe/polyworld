@@ -1,14 +1,7 @@
 # Slipstream
 
-Pilot a scout through an endless patrol. Three cruisers manoeuvre around
-you. Each takes five hits to destroy. Watch the red segments above a hull
-go dark with each hit. When the last one goes out, the ship breaks apart
-and a replacement flies in from outside the formation. The counter in the
-upper left tracks your kills. The cruisers are moving targets and don't
-shoot back.
-
-The example opens in patrol mode. It runs offline in the desktop OpenGL
-player and builds the ships in Nifty without an art pack.
+Pilot a scout through an endless patrol. Slipstream runs offline in the
+desktop OpenGL player and builds the ships in Nifty without an art pack.
 
 From the Polyworld root, [build the player](../nifty_examples.md) and run
 
@@ -16,25 +9,44 @@ From the Polyworld root, [build the player](../nifty_examples.md) and run
 ./tmp/polyworld_nifty examples/nifty_slipstream/game --auto-reload
 ```
 
+## Flight deck
+
+Click a row, or use the arrow keys and **Enter**. On a controller, use
+the left stick or D-pad and **A**. Open the menu during flight with
+**Esc** or **Start**. Choose **Resume** to continue where you left off.
+
+- **New Game** starts combat. Three cruisers fly in and lock onto a point
+  marked by a dashed red line. Change course to dodge the incoming shot.
+  Five hits destroy a cruiser and repair one of your nine hull segments.
+  A fresh cruiser replaces it. The counter in the upper left tracks kills.
+  Lose your last segment and you can retry from the flight deck.
+- **Difficulty** changes the next game. Use left and right to select
+  Easy, Standard or Hard. Higher levels fire more often, send faster
+  rounds and aim farther ahead of your drift.
+- **Practice Range** keeps the moving cruisers and disables their guns.
+- **Flight Tutorial** starts in empty space. Accelerate, release thrust
+  to coast, then shoot three amber targets. Each takes one hit. The
+  targets never fire. Fly too far past one and it reappears ahead.
+
 ## Controller
 
-Patrol uses the first controller detected by Paddy. Press **F6** to
+Slipstream uses the first controller detected by Paddy. Press **F6** to
 rescan after connecting one. You can fly and shoot in opposite directions.
 Try pushing the left stick right while aiming up with the right stick.
 
 | Control | Effect |
 | --- | --- |
 | **Left stick** | Accelerate in the direction you point on screen. Tilt farther for more thrust. Release to coast. |
-| **Right stick** | Tilt lightly to aim. Push past roughly two thirds to fire continuously. Release to stop firing and keep the last aim direction. |
-| **RT / R2** | Fire at the current bearing, even with a light tilt. Tap for one round or hold to keep firing. |
+| **Right stick** | Point the crosshair. Tilt farther to move it outward. Release to aim along your drift, or over the bow at rest. |
+| **RT / R2** | Tap for one round or hold to keep firing. Full stick tilt alone never fires. |
 | **X** | Reload early. |
 | **D-pad up / down** | Zoom in or out. |
-| **Start / Menu** | Pause or resume. |
+| **Start / Menu** | Open the flight deck or resume. |
 
 The scout turns to face the left stick while its side and reverse jets
 push it along the requested heading. To brake, push against the cyan
 velocity arrow. The right stick sets a direction in the flight plane.
-The sight circle shows that direction and the twin lines follow the
+The crosshair shows that direction and the twin lines follow the
 actual barrels. The gun waits for alignment before firing.
 
 You can also fly with the left stick and aim with the mouse. Release the
@@ -53,14 +65,15 @@ right stick and trigger, then move or click the mouse to take over.
 | **E** | Reload a partially spent magazine. An empty magazine reloads automatically. |
 | **C** | Toggle a neutral clay finish and hide the sky and effects. |
 | **Space** | Pause or resume flight and weapons. |
-| **5** | Start a fresh patrol and reset the score. |
+| **Esc** | Open the flight deck or resume. |
+| **5** | Start a fresh practice range. |
 
 Try holding **Up** for a second, releasing it and turning left. The ship
 keeps drifting in the old direction. The small cyan arrow points along
 your velocity and moves closer to the range ring as you slow down.
 Turn the bow into the drift and use reverse thrust to brake.
 
-The sight lines follow the barrels. In manual mode a small circle marks
+The sight lines follow the barrels. In manual mode a crosshair marks
 the point under the mouse. The two lines turn amber while reloading.
 The six segments next to the scout's range ring show rounds left, then
 fill as the magazine slides home. The same lights appear on the gun in
@@ -72,7 +85,7 @@ close-up.
 against a single indestructible cruiser. Right-click to take over aiming
 or press **A** to toggle automatic fire in this view. **3** and **4** show
 the scout and cruiser up close. In these four views the arrow keys orbit
-and tilt the camera. Press **5** to return to play.
+and tilt the camera. Press **5** for practice or **Esc** for the flight deck.
 
 ## Simulation
 
@@ -88,6 +101,8 @@ tests the rotated hull outline every 40 cm. The first contact stops the
 round. Destruction uses Polyworld's **CombatSparks**, **FireBurst**,
 **HeatEmbers** and **DebrisBurst** effects. The reactor goes first,
 followed by the bow and stern. The replacement enters 1.45 seconds later.
+Enemy cannons lock their aim 850 ms before firing. Shots travel in world
+space and can still hit after their cruiser breaks apart.
 
 ## How it renders
 
@@ -131,6 +146,14 @@ uses the same Nifty model code as the player.
 
 ```sh
 nim c -r --nimcache:tmp/cache_slipstream_bake -o:tmp/slipstream_bake examples/nifty_slipstream/bake_relief.nim
+```
+
+To change the wordmark or labels, edit [bake_type.nim](bake_type.nim).
+It uses the repository's IBM Plex Sans font and packs coverage into three
+channels of `game/type.png`. Rebuild the texture from the repository root.
+
+```sh
+nim c -r --nimcache:tmp/cache_slipstream_type -o:tmp/slipstream_type examples/nifty_slipstream/bake_type.nim
 ```
 
 Run the native and interpreted scene tests with

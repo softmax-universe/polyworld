@@ -1,7 +1,7 @@
 ## Verify flight, gunnery, lighting and retained meshes in both Nifty VMs.
 import vmath, paddy/common
 from windy/common import Key1, Key2, Key3, Key4, Key5, KeyC, KeyE, KeyA,
-  KeySpace, KeyLeft, KeyRight, KeyUp, KeyDown, MouseLeft, MouseRight
+  KeySpace, KeyLeft, KeyRight, KeyUp, KeyDown, KeyEnter, KeyEscape, MouseLeft, MouseRight
 import polyworld/[niftyvm, niftypack, niftymaterials, niftyeffects, particleshaders]
 
 proc uniform(vm: NiftyVm, draw: int, name: string): MaterialValue =
@@ -110,7 +110,7 @@ proc checkGunnery(vm: NiftyVm) =
   doAssert vm.uniform(Sky,"feed").numbers[0] < 0.83
 
 proc checkFlight(vm: NiftyVm) =
-  vm.step(FrameInput())
+  vm.step(FrameInput(pressed: {Key5}))
   doAssert vm.uniform(Sky,"mode").integer == 5
   doAssert vm.scene.commands.len == 9
   let start = vm.scene.camera
@@ -150,6 +150,108 @@ proc checkFlight(vm: NiftyVm) =
 func mask(button: GamepadButton): uint64 =
   1'u64 shl button.ord
 
+proc checkDeck(vm: NiftyVm) =
+  template stat(name: string): untyped = vm.uniform(Sky,name).integer
+  template data(name: string): untyped = vm.uniform(Sky,name).numbers
+  template key(button: untyped) =
+    vm.step(FrameInput(dtMilli: 16, pressed: {button}))
+  template press(button: GamepadButton) =
+    vm.step(FrameInput(dtMilli: 16, gamepads: @[Gamepad(id: 0, pressed: mask(button))]))
+  vm.step(FrameInput(dtMilli: 32))
+  doAssert stat("page") == 1 and stat("choice") == 1 and stat("setting") == 1
+  doAssert vm.scene.commands.len == 6
+  press(GamepadDown)
+  press(GamepadRight)
+  doAssert stat("setting") == 2
+  press(GamepadUp)
+  press(GamepadA)
+  doAssert stat("page") == 0 and stat("mission") == 0
+  doAssert data("cursor")[2] < -5.9
+  for i in 0..2:
+    let foe = data("foe" & $i)
+    doAssert length(vec2(foe[0],foe[1])) > 28
+  var warning, fired, damaged, destroyed: bool
+  for t in 1..300:
+    vm.step(FrameInput(dtMilli: 100))
+    let
+      s = data("shot0")
+      extent = length(vec2(s[2],s[3]))
+    if t < 15: doAssert extent == 0 and stat("health") == 9
+    if extent > 2: warning = true
+    elif extent > 0:
+      doAssert warning
+      fired = true
+    if stat("health") < 9:
+      doAssert fired
+      damaged = true
+    if stat("health") == 0 and stat("page") == 0:
+      doAssert vm.scene.commands.len == 4
+      destroyed = true
+    if stat("page") == 3: break
+  doAssert warning and fired and damaged and destroyed
+  doAssert stat("page") == 3 and stat("choice") == 1
+  key(KeyEnter)
+  doAssert stat("page") == 0 and stat("health") == 9 and data("feed")[0] == 1
+  # Sidestep the locked point during the first warning.
+  for t in 1..20: vm.step(FrameInput(dtMilli: 100))
+  let lock = data("shot0")
+  doAssert length(vec2(lock[2],lock[3])) > 2
+  var pad = Gamepad(id: 0)
+  pad.axes[GamepadLStickX.ord] = 1
+  for t in 1..19: vm.step(FrameInput(dtMilli: 100, gamepads: @[pad]))
+  doAssert stat("health") == 9 and data("centers")[0] > 10
+  key(KeyEscape)
+  doAssert stat("page") == 2 and stat("choice") == 0
+  key(KeyDown)
+  key(KeyDown)
+  key(KeyRight)
+  doAssert stat("setting") == 0
+  key(KeyDown)
+  key(KeyEnter)
+  doAssert stat("mission") == 1 and stat("health") == 9
+  for t in 1..18:
+    vm.step(FrameInput(dtMilli: 1000))
+    doAssert stat("health") == 9
+    for i in 0..2: doAssert data("shot" & $i) == default(array[4,float32])
+
+  # Click the tutorial at 4:3. Holding the mouse across the transition
+  # must not consume any ammo.
+  vm.graphics.viewport = ivec2(960,720)
+  key(KeyEscape)
+  vm.graph.pointerX = 134
+  vm.graph.pointerY = 460
+  key(MouseLeft)
+  doAssert stat("page") == 0 and stat("mission") == 2
+  vm.step(FrameInput(dtMilli: 500, down: {KeyUp,MouseLeft}))
+  doAssert data("feed")[0] == 1 and stat("lesson") == 1
+  vm.step(FrameInput(dtMilli: 520))
+  doAssert stat("lesson") == 2 and vm.scene.commands.len == 6
+  for i in 0..2: doAssert data("foe" & $i)[3] == 1
+  var target: array[4,float32]
+  vm.graph.pickGround = proc(): GroundHit =
+    (true,int64(target[0]*1000),int64(target[1]*1000))
+  defer: vm.graph.pickGround = nil
+  for t in 1..200:
+    if stat("lesson") == 3: break
+    if stat("kills") < 3: target = data("foe" & $stat("kills"))
+    vm.step(FrameInput(dtMilli: 50, down: {MouseLeft}))
+    doAssert stat("health") == 9
+  doAssert stat("lesson") == 3 and stat("kills") == 3
+  # Stacked portrait layout. Change the setting, then select New Game.
+  vm.graphics.viewport = ivec2(480,720)
+  key(KeyEscape)
+  vm.graph.pointerX = 310
+  vm.graph.pointerY = 501
+  key(MouseLeft)
+  doAssert stat("setting") == 1 and stat("choice") == 2
+  vm.graph.pointerY = 466
+  key(MouseLeft)
+  doAssert stat("page") == 0 and stat("mission") == 0 and stat("kills") == 0
+  doAssert data("feed")[0] == 1
+  vm.graphics.viewport = ivec2(1280,720)
+  vm.graph.pointerX = 0
+  vm.graph.pointerY = 0
+
 proc checkSticks(vm: NiftyVm) =
   # Exercise the real Paddy bridge on both the first and a nonzero slot.
   # Windows DirectInput reports Y with the opposite sign to XInput.
@@ -168,7 +270,7 @@ proc checkSticks(vm: NiftyVm) =
     pad.axes[GamepadRStickY.ord] = -0.12
     step(250)
     doAssert field("centers") == default(array[4,float32])
-    doAssert field("cursor")[1] == 0 and field("feed")[0] == 1
+    doAssert field("cursor")[2] < -5.9 and field("feed")[0] == 1
 
     # Half thrust up gives less acceleration. The right stick points
     # sideways and can aim without spending a round.
@@ -180,24 +282,31 @@ proc checkSticks(vm: NiftyVm) =
     doAssert field("centers")[3] in -1.3'f32 .. -1.0'f32
     doAssert field("p0")[2] in 0.48'f32 .. 0.51'f32
     doAssert field("mount")[2] > 0.99 and field("feed")[0] == 1
+    let partial = field("cursor")[0]
+    pad.axes[GamepadRStickX.ord] = 1
+    step(500)
+    doAssert field("cursor")[0] > partial+5
+    doAssert field("feed")[0] == 1
     pad.pressures[GamepadR2.ord] = 0.7
     step(20)
     doAssert field("b0")[0] > 0.99 and field("feed")[0] < 0.84
     pad = Gamepad(id: id,pressed: mask(GamepadX))
     step(20)
     doAssert field("feed")[1] == 1
+    let frozen = field("centers")
     pad.pressed = mask(GamepadStart)
     step(100)
-    let frozen = field("centers")
     pad.pressed = 0
+    step(100)
+    doAssert vm.uniform(Sky,"page").integer == 2
+    pad = Gamepad(id: id,pressed: mask(GamepadStart))
     step(100)
     doAssert field("centers") == frozen and field("feed")[1] == 1
     let distance = vm.scene.camera.eyeY
+    pad.pressed = 0
     pad.buttons = mask(GamepadDown)
     step(150)
     doAssert vm.scene.camera.eyeY > distance
-    pad = Gamepad(id: id,pressed: mask(GamepadStart))
-    step(100)
     doAssert field("centers")[1] < frozen[1]
 
     # Fly right from rest, fire straight up as the hull turns under
@@ -211,6 +320,9 @@ proc checkSticks(vm: NiftyVm) =
     doAssert field("turn")[0] < 0
     doAssert field("centers")[2] > 0.7 and abs(field("centers")[3]) < 0.01
     doAssert field("cursor")[2] < -9
+    doAssert field("feed")[0] == 1
+    pad.buttons = mask(GamepadR2)
+    step(20)
     doAssert field("b0")[2] < -0.99
     for i in 1..5: step(160)
     doAssert field("heading")[0] < -0.95
@@ -223,12 +335,14 @@ proc checkSticks(vm: NiftyVm) =
     vm.graph.pointerX = 130
     step(20)
     step(300)
-    doAssert field("mount")[3] < -0.99
+    doAssert field("mount")[2] > 0.99
+    doAssert field("cursor")[0] > field("centers")[0]+5.9
     doAssert field("centers")[0] > before[0] and field("centers")[2] < before[2]
     doAssert field("feed")[0] in 0.83'f32 .. 0.84'f32
     vm.graph.pickGround = proc(): GroundHit = (true,-25000'i64,0'i64)
     vm.graph.pointerX = 50
     step(700)
+    step(420)
     doAssert field("mount")[2] < -0.99
     vm.graph.pointerX = 0
 
@@ -240,7 +354,7 @@ proc checkSticks(vm: NiftyVm) =
     pad.pressed = mask(GamepadR2)
     vm.graph.pointerX = 220
     step(10)
-    doAssert field("cursor")[2] > 9 and field("feed")[0] == 1
+    doAssert field("cursor")[2] > 7 and field("feed")[0] == 1
     vm.step(FrameInput(dtMilli: 500))
     doAssert field("feed")[0] == 1 and field("cursor")[0] < -20
     vm.graph.pickGround = nil
@@ -264,6 +378,13 @@ proc checkSticks(vm: NiftyVm) =
     doAssert delta.x < 0 and delta.y < 0 and abs(delta.x-tilt*delta.y) < 0.07
     doAssert shot.x > 0 and shot.y > 0 and abs(shot.x-tilt*shot.y) < 0.01
     doAssert field("feed")[0] in 0.83'f32 .. 0.84'f32
+    # Reverse both sticks to neutral while the hull is still banking.
+    # Despite the previous shot, the sight now follows the velocity.
+    pad = Gamepad(id: id)
+    step(20)
+    let sight = vec2(field("cursor")[0]-field("mount")[0],
+                     field("cursor")[2]-field("mount")[1])
+    doAssert dist(normalize(sight),normalize(delta)) < 0.006
   vm.step(FrameInput(pressed: {Key5}))
 
 proc checkLongFlight(vm: NiftyVm) =
@@ -337,6 +458,7 @@ proc exercise(interpreted: bool) =
   let vm = initNiftyVm("examples/nifty_slipstream/game", interpreted = interpreted)
   defer: vm.close()
   vm.graphics.viewport = ivec2(1280, 720)
+  vm.checkDeck()
   vm.checkFlight()
   vm.checkSticks()
   vm.checkPatrol()
@@ -347,7 +469,7 @@ proc exercise(interpreted: bool) =
     flight = vm.scene.camera
     scout = vm.scene.commands[1].geometryId
     pose = vm.scene.commands[1].matrixWorld
-  doAssert lib.textures.len == 1 and lib.geometries.len == 6
+  doAssert lib.textures.len == 2 and lib.geometries.len == 6
   doAssert vm.scene.commands.len == 6 and flight.configured
   doAssert vm.scene.commands[Port].geometryId == vm.scene.commands[Starboard].geometryId
   doAssert vm.uniform(1, "throttle").numbers[0] == 1
@@ -408,4 +530,4 @@ proc exercise(interpreted: bool) =
 
 exercise(false)
 exercise(true)
-echo "Slipstream twin sticks, flight, drift, gunnery, destruction, respawn and demo views passed"
+echo "Slipstream menu, combat, tutorial, twin sticks, flight, gunnery, respawn and demo views passed"

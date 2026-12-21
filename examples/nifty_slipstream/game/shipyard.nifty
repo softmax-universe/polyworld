@@ -1,4 +1,5 @@
 import polyworld_scene
+import materials
 import polyworld_materials
 import vmath
 
@@ -33,9 +34,11 @@ var counting: bool
 var side: float64
 
 proc corner(i: int, p: Point, u: float64, v: float64, coat: Finish) =
-  mesh.setVertexPosition(i, vec3(p.x*side, p.y, p.z))
-  mesh.setNormal(i, vec3(float64(coat), 0.0, 0.0))
-  mesh.setUV(i, vec2(u, v))
+  # Submit scalars directly to avoid three temporary vectors per corner
+  # in the setup pass, which also decodes the cockpit labels.
+  discard materialPosition(mesh.token,i,p.x*side,p.y,p.z)
+  discard materialNormal(mesh.token,i,float64(coat),0.0,0.0)
+  discard materialUV(mesh.token,i,u,v)
 
 proc quad(coat: Finish, a: Point, b: Point, c: Point, d: Point) =
   let i = faces * 4

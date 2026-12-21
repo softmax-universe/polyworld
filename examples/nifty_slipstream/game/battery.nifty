@@ -44,8 +44,7 @@ object Cannon =
   tracking: bool
   sampled: bool
   stickAim: bool
-  stickHeading: Bearing
-  stickFire: bool
+  inhibit: bool
   triggerHeld: bool
   mouseGuard: 0 .. 160
   pointerX: int
@@ -75,7 +74,7 @@ proc reset(g: var Cannon, automatic: bool) =
   g.auto = automatic
   g.sampled = false
   g.stickAim = false
-  g.stickFire = false
+  g.inhibit = false
   g.triggerHeld = false
   g.mouseGuard = 0
   g.cursor = vec3(0.0,0.0,0.0)
@@ -187,36 +186,36 @@ proc stabilize(g: var Cannon, ship: Node) =
   g.py = PivotHeight*wave(roll+1571)/1000+BoreHeight
 
 proc aim(g: var Cannon, ship: Node, target: Node, camera: PerspectiveCamera,
-         dt: Interval, time: 0 .. 3599999, pad: Controller) =
+         dt: Interval, time: 0 .. 3599999, pad: Controller,
+         forward: Bearing, reach: Scalar) =
   let yaw = limit(ship.rotation.y)
   if buttonPressed(KeyA) and target.visible:
     g.auto = not g.auto
     g.tracking = not g.auto
     g.queued = false
-  let mouse = buttonPressed(MouseLeft) or buttonDown(MouseLeft) or buttonPressed(MouseRight) or buttonDown(MouseRight)
+  if g.inhibit and not buttonPressed(MouseLeft) and not buttonDown(MouseLeft) and not pad.trigger: g.inhibit = false
+  let click = not g.inhibit and (buttonPressed(MouseLeft) or buttonDown(MouseLeft))
+  let mouse = click or buttonPressed(MouseRight) or buttonDown(MouseRight)
   let moved = g.sampled and (hudPointerX() != g.pointerX or hudPointerY() != g.pointerY)
-  # Hold a world bearing through a bank and after releasing the stick.
-  # A stationary desktop pointer must never pull the turret off that bearing.
+  # The right stick owns the sight until real mouse input takes over.
+  # The left stick remains available for mixed mouse and pad play.
   if pad.aim.strength > 0 or pad.trigger:
-    if not g.stickAim:
-      g.queued = false
-      g.stickHeading = wrap(yaw+g.bearing)
+    if not g.stickAim: g.queued = false
     g.stickAim = true
-    if pad.aim.strength > 0: g.stickHeading = pad.aim.heading
-    # Ignore late desktop cursor events when a controller springs back.
     g.mouseGuard = 160
   elif mouse or (moved and g.mouseGuard == 0) or not pad.connected:
-    if g.stickAim: g.queued = false
+    if g.stickAim:
+      g.queued = false
+      g.tracking = true
     g.stickAim = false
     g.mouseGuard = 0
-  elif dt >= g.mouseGuard: g.mouseGuard = 0
-  else: g.mouseGuard = g.mouseGuard-dt
+  else:
+    if not g.tracking: g.stickAim = true
+    if dt >= g.mouseGuard: g.mouseGuard = 0
+    else: g.mouseGuard = g.mouseGuard-dt
   if not g.stickAim:
     if mouse: g.auto = false
     if mouse or (not target.visible and moved): g.tracking = true
-  # A second, lower release threshold prevents chatter near the firing point.
-  if pad.aim.strength >= 550: g.stickFire = true
-  if pad.aim.strength < 400: g.stickFire = false
   g.sampled = true
   g.pointerX = hudPointerX()
   g.pointerY = hudPointerY()
@@ -224,14 +223,22 @@ proc aim(g: var Cannon, ship: Node, target: Node, camera: PerspectiveCamera,
   if (buttonPressed(KeyE) or pad.reload) and g.loaded < Capacity and g.reload == 0:
     g.reload = ReloadTime
     g.queued = false
-  if not g.stickAim and buttonPressed(MouseLeft) and g.reload == 0: g.queued = true
-  if pad.trigger and not g.triggerHeld and g.reload == 0: g.queued = true
+  if click and not g.stickAim and buttonPressed(MouseLeft) and g.reload == 0: g.queued = true
+  if not g.inhibit and pad.trigger and not g.triggerHeld and g.reload == 0: g.queued = true
   g.triggerHeld = pad.trigger
   var goal: Bearing = 0
   if g.stickAim:
-    goal = wrap(g.stickHeading-yaw)
-    g.cursor = vec3(metres(g.px-10*wave(g.stickHeading)),metres(g.py),
-                    metres(g.pz-10*wave(g.stickHeading+1571)))
+    # Tilt sets a point, not a turn rate. Neutral sights along the drift
+    # vector. Keep the marker inside the near edge even when zoomed in.
+    var axis = forward
+    var distance: Scalar = 6200
+    if distance > reach: distance = reach
+    if pad.aim.strength > 0:
+      axis = pad.aim.heading
+      distance = limit(distance+(reach-distance)*pad.aim.strength/1000)
+    goal = wrap(axis-yaw)
+    g.cursor = vec3(metres(g.px-distance*wave(axis)/1000),metres(g.py),
+                    metres(g.pz-distance*wave(axis+1571)/1000))
   elif g.auto:
     # Sweep across the target's armour between salvos.
     let x = limit(target.position.x)+wave(time*2)*2
@@ -259,7 +266,7 @@ proc aim(g: var Cannon, ship: Node, target: Node, camera: PerspectiveCamera,
   elif error < -speed: g.bearing = wrap(g.bearing-speed)
   else: g.bearing = goal
   let ready = g.reload == 0 and g.wait == 0 and g.loaded > 0
-  let firing = g.queued or g.stickFire or pad.trigger or (not g.stickAim and buttonDown(MouseLeft)) or g.auto
+  let firing = not g.inhibit and (g.queued or pad.trigger or (not g.stickAim and click) or g.auto)
   if ready and g.bearing == goal and firing:
     g.fire(yaw,target)
 

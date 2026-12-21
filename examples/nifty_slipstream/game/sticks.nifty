@@ -14,7 +14,6 @@ object Controller =
   aim: Stick
   trigger: bool
   reload: bool
-  pause: bool
   zoom: -1 .. 1
 
 # Paddy supplies screen axes in thousandths, positive down. Apply a radial
@@ -44,7 +43,6 @@ proc readController(active: bool): Controller =
     let pressure = gamepadAxis(slot,GamepadRTrigger)
     pad.trigger = pressure >= 150 or (pressure == 0 and (gamepadDown(slot,GamepadR2) or gamepadPressed(slot,GamepadR2)))
     pad.reload = gamepadPressed(slot,GamepadX)
-    pad.pause = gamepadPressed(slot,GamepadStart)
     if gamepadDown(slot,GamepadUp): pad.zoom = -1
     if gamepadDown(slot,GamepadDown): pad.zoom = 1
   return pad

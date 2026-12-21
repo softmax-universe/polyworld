@@ -1,6 +1,7 @@
 ## Check the generated columns, traversal bounds and third-person and flight controls.
 from windy/common import Key1, Key2, Key3, Key4, Key5, Key6, Key7, KeyF, KeyW, KeyS, KeyD, KeyA, KeyT,
   KeySpace, KeyQ, KeyLeftShift, KeyRight, KeyUp, MouseRight
+import paddy/common
 import polyworld/[niftyvm, niftypack, niftymaterials]
 import ../examples/nifty_sunvale/[generate, traveler]
 
@@ -374,10 +375,118 @@ proc checkFlight(vm: NiftyVm) =
   vm.step(FrameInput(pressed: {Key1, KeyT}))
   doAssert vm.scene.camera == initial and dusk() == 0
 
+proc checkController(vm: NiftyVm) =
+  func mask(button: GamepadButton): uint64 = 1'u64 shl button.ord
+  template reset() = vm.step(FrameInput(pressed: {Key7}))
+  reset()
+  let start = vm.scene.camera
+  vm.step(FrameInput(dtMilli: 50, down: {KeyW}))
+  let walk = vm.scene.camera
+  reset()
+  vm.step(FrameInput(dtMilli: 50, down: {KeyW, KeyLeftShift}))
+  let run = vm.scene.camera
+  reset()
+  vm.step(FrameInput(dtMilli: 50, down: {KeyW, KeyD}))
+  let diagonal = vm.scene.camera
+
+  # Feed the actual Paddy bridge. XInput and DirectInput use opposite
+  # signs for Y on Windows, and the first connected slot can be nonzero.
+  for id in [0, 5]:
+    let up = when defined(windows): (if id < 4: 1'f else: -1'f)
+             elif defined(macosx): 1'f
+             else: -1'f
+    var pad = Gamepad(id: id)
+    template step() = vm.step(FrameInput(dtMilli: 50, gamepads: @[pad]))
+    reset()
+    pad.axes[GamepadLStickX.ord] = 0.09
+    pad.axes[GamepadLStickY.ord] = -0.10
+    pad.axes[GamepadRStickX.ord] = 0.12
+    pad.axes[GamepadRStickY.ord] = -0.12
+    step()
+    doAssert vm.scene.camera == start
+
+    pad = Gamepad(id: id)
+    pad.axes[GamepadLStickY.ord] = up * 0.58
+    step()
+    let half = vm.scene.camera
+    doAssert abs((half.targetX - start.targetX) * 2 - (walk.targetX - start.targetX)) < 0.002
+    doAssert abs((half.targetZ - start.targetZ) * 2 - (walk.targetZ - start.targetZ)) < 0.002
+    reset()
+    pad.axes[GamepadLStickY.ord] = up
+    step()
+    doAssert vm.scene.camera == walk
+    vm.step(FrameInput(dtMilli: 50)) # Unplugging stops movement immediately.
+    doAssert vm.scene.camera == walk
+
+    reset()
+    pad.axes[GamepadLStickX.ord] = 1
+    step()
+    doAssert vm.scene.camera == diagonal
+    reset()
+    vm.step(FrameInput(dtMilli: 50, gamepads: @[pad], down: {KeyW}))
+    doAssert vm.scene.camera == walk
+    pad.axes[GamepadLStickX.ord] = 0
+    for button in [GamepadA, GamepadR2]:
+      reset()
+      pad.buttons = mask(button)
+      step()
+      doAssert vm.scene.camera == run
+    reset()
+    pad.buttons = 0
+    pad.pressures[GamepadR2.ord] = 0.8
+    step()
+    doAssert vm.scene.camera == run
+
+    # Orbit while stationary, then walk along the new camera heading.
+    reset()
+    pad = Gamepad(id: id)
+    pad.axes[GamepadRStickX.ord] = 1
+    pad.axes[GamepadRStickY.ord] = up
+    step()
+    let turned = vm.scene.camera
+    doAssert turned.eyeX < start.eyeX and turned.eyeY < start.eyeY
+    doAssert turned.targetX == start.targetX and turned.targetZ == start.targetZ
+    pad = Gamepad(id: id, buttons: mask(GamepadUp))
+    step()
+    doAssert vm.scene.camera.eyeY < turned.eyeY
+    pad.buttons = mask(GamepadDown)
+    step()
+    doAssert vm.scene.camera == turned
+    pad = Gamepad(id: id)
+    pad.axes[GamepadLStickY.ord] = up
+    step()
+    let moved = vm.scene.camera
+    doAssert moved.targetX > walk.targetX and moved.targetZ > walk.targetZ
+
+    # Both sticks in one frame should yield the same view as turning
+    # first, then moving. Flight also accepts analog forward motion.
+    reset()
+    pad.axes[GamepadRStickX.ord] = 1
+    pad.axes[GamepadRStickY.ord] = up
+    step()
+    doAssert vm.scene.camera == moved
+    pad = Gamepad(id: id, pressed: mask(GamepadY))
+    step()
+    let flight = vm.scene.camera
+    pad = Gamepad(id: id, buttons: mask(GamepadY) or mask(GamepadR1))
+    step()
+    doAssert vm.scene.camera.eyeY > flight.eyeY
+    pad.buttons = mask(GamepadL1)
+    step()
+    doAssert vm.scene.camera == flight
+    pad = Gamepad(id: id)
+    pad.axes[GamepadLStickY.ord] = up
+    step()
+    doAssert vm.scene.camera.eyeX > flight.eyeX and vm.scene.camera.eyeZ < flight.eyeZ
+    pad = Gamepad(id: id, pressed: mask(GamepadY))
+    step()
+    doAssert vm.scene.camera == moved
+
 for interpreted in [false, true]:
   let vm = initNiftyVm(Game, interpreted = interpreted)
   defer: vm.close()
   if not interpreted: checkIsland(vm)
   checkWalker(vm)
   checkFlight(vm)
-echo "Sunvale clouds, ground cover, terrain LOD, tile bounds, lighting, walking and flight controls passed"
+  checkController(vm)
+echo "Sunvale clouds, ground cover, terrain LOD, tile bounds, lighting, walking, flight and Paddy controls passed"

@@ -16,20 +16,25 @@ nim c --nimcache:tmp/cache_polyworld_nifty --out:tmp/polyworld_nifty tools/polyw
 On Windows, run `tmp\polyworld_nifty.exe examples\nifty_sunvale\game`.
 See the [Nifty examples](../nifty_examples.md) for dependency setup.
 
-| Input | Action |
-| --- | --- |
-| **W A S D** | Move relative to the camera |
-| **Shift** | Run or fly faster |
-| Right mouse drag or arrow keys | Orbit the courier or look around in flight |
-| Mouse wheel | Zoom the follow camera |
-| **F** | Fly from here or return to the courier |
-| **7** | Return to the starting meadow on foot |
-| **E** or **Space** / **Q** | Climb / descend in flight |
-| **1 / 2 / 3 / 4** | River bend / treetops / high ridge / water level |
-| **5** | Inspect patches of grass and stones on the riverbank |
-| **6** | Look up at the voxel clouds over the river bend |
-| **T** | Switch between daylight and sunset |
-| **Escape** | Release the mouse or close the player |
+Sunvale uses the first controller detected by Paddy. Connect it before
+launch or press **F6** to rescan. Tilt the left stick a little to creep or
+push it farther to walk at full speed. You can use the keyboard and mouse
+at the same time. Holding **WASD** takes priority over the left stick.
+
+| Action | Controller | Keyboard and mouse |
+| --- | --- | --- |
+| Move relative to the camera | Left stick | **W A S D** |
+| Run or fly faster | Hold **RT** or **A** | Hold **Shift** |
+| Orbit the courier or look around in flight | Right stick | Right mouse drag or arrow keys |
+| Zoom in / out on foot | D-pad up / down | Mouse wheel |
+| Fly from here or return to the courier | **Y** | **F** |
+| Climb / descend in flight | **RB** / **LB** | **E** or **Space** / **Q** |
+| Switch between daylight and sunset | **X** | **T** |
+| Return to the starting meadow on foot | — | **7** |
+| River bend / treetops / high ridge / water level | — | **1 / 2 / 3 / 4** |
+| Inspect patches of grass and stones on the riverbank | — | **5** |
+| Look up at the voxel clouds over the river bend | — | **6** |
+| Release the mouse or close the player | — | **Escape** |
 
 On foot, hold **W** to follow the slope down across the trail. The courier
 steps up and down one-block terraces automatically. Water, tree trunks
@@ -145,7 +150,9 @@ The test regenerates the island and checks the packed data, planting density,
 model footprints, canopy gaps, tile bounds, coarse shoreline and cloud
 heights. It checks empty sky distances across the grid seams and exercises
 walking, sprinting, shoreline collision, camera controls, flight, the wind
-clock and the light switch in both VM backends.
+clock and the light switch in both VM backends. Paddy snapshots cover
+stick drift, partial and diagonal movement, camera control, running,
+flight and disconnects.
 
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_sunvale --out:tmp/test_nifty_sunvale tests/test_nifty_sunvale.nim

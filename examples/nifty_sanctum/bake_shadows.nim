@@ -8,18 +8,22 @@ import polyworld/[niftyvm, niftymaterials, niftypack]
 const
   Game = "examples/nifty_sanctum/game"
   Output = Game / "shadows.png"
-  Scale = 18
+  Climate = Game / "district.png"
+  Scale = 20
   Width = 64 * Scale
   Height = 48 * Scale
   # Tokens correspond to the creation order in fittings.nifty, plus one.
   FloorMaterial = 1
+  CoveredMaterial = 18
   CoalMaterial = 12
   CarpetMaterial = 13
 
 type
   Light = enum moon, west, east, contact
   Deck = object
-    center, half: Vec2
+    center, lo, hi: Vec2
+    outline: seq[Vec2]
+    covered: bool
     y: float32
   Projection = object
     kind: Light
@@ -56,8 +60,19 @@ proc triangle(mask: Image, light: Projection, a, b, c: Vec3) =
       mask.data[y * Width + x] = rgbx(255, 255, 255, 255)
 
 proc distanceSquared(deck: Deck, p: Vec2): float32 =
-  let d = max(abs(p - deck.center) - deck.half, vec2(0))
-  dot(d,d)
+  # A ray crossing works for concave transepts as well as the round tower.
+  result = Inf.float32
+  var inside = false
+  var a = deck.outline[^1]
+  for b in deck.outline:
+    let edge = b-a
+    let t = clamp(dot(p-a,edge)/dot(edge,edge), 0'f32, 1'f32)
+    let d = p - (a + edge*t)
+    result = min(result, dot(d,d))
+    if (a.y > p.y) != (b.y > p.y) and p.x < a.x + (p.y-a.y)*edge.x/edge.y:
+      inside = not inside
+    a = b
+  if inside: result = 0
 
 proc nearest(decks: seq[Deck], p: Vec2): Deck =
   result = decks[0]
@@ -88,6 +103,7 @@ proc bake(vm: NiftyVm, decks: seq[Deck], light: Projection): Image =
           result.triangle(light, points[i], points[i+p], points[i+q])
           result.triangle(light, points[i+p+q], points[i+p], points[i+q])
     of DrawBufferGeometryCmd:
+      if cmd.meshMaterial in [FloorMaterial,CoveredMaterial]: continue
       let mesh = vm.bundle.shaders.materials.geometries[cmd.geometryId-1]
       template at(i: int): Vec3 =
         (cmd.matrixWorld * vec4(mesh.vertices[mesh.indices[i]].position, 1)).xyz - offset
@@ -105,18 +121,37 @@ proc bake(vm: NiftyVm, decks: seq[Deck], light: Projection): Image =
 
 proc main() =
   # Bootstrap a clean rebuild even when the previous map was removed.
-  if not fileExists(Output): newImage(1, 1).writeFile(Output)
+  for path in [Output, Climate]:
+    if not fileExists(path): newImage(1, 1).writeFile(path)
   let vm = initNiftyVm(Game)
   defer: vm.close()
   vm.step(FrameInput(pressed: {Key0}))
   var decks: seq[Deck]
   for cmd in vm.scene.commands:
-    if cmd.kind == DrawBoxCmd and cmd.boxMaterial == FloorMaterial and
-        cmd.boxSx > 10 and cmd.boxSz > 10:
+    if cmd.kind == DrawBufferGeometryCmd and cmd.meshMaterial in [FloorMaterial,CoveredMaterial]:
       let p = cmd.matrixWorld[3].xyz
-      decks.add Deck(center: p.xz, half: vec2(cmd.boxSx,cmd.boxSz)*0.5,
-                     y: p.y + cmd.boxSy*0.5'f32)
+      var deck = Deck(center: p.xz, lo: p.xz, hi: p.xz, y: p.y,
+                      covered: cmd.meshMaterial == CoveredMaterial)
+      # The first upper vertex of each skirt segment follows the perimeter.
+      let mesh = vm.bundle.shaders.materials.geometries[cmd.geometryId-1]
+      for i in countup(4,mesh.vertices.high,8):
+        let q = (cmd.matrixWorld * vec4(mesh.vertices[i].position,1)).xz
+        deck.outline.add q
+        deck.lo = min(deck.lo,q)
+        deck.hi = max(deck.hi,q)
+      decks.add deck
   doAssert decks.len > 0
+  # Rasterize shelter and elevation from the same outlines as the paving.
+  let zones = newImage(256,192)
+  zones.fill(rgba(0,0,0,255))
+  for deck in decks:
+    let pixel = rgbx(if deck.covered: 255'u8 else: 0'u8,
+                     round((deck.y+2)/0.03).uint8, round((deck.center.x+32)*4).uint8,255)
+    for y in 0..<zones.height:
+      for x in 0..<zones.width:
+        let p = vec2(x.float32,y.float32)*0.25 - vec2(31.875)
+        if deck.distanceSquared(p) == 0: zones.data[y*zones.width+x] = pixel
+  zones.writeFile(Climate)
   var pixels = newSeq[array[4, uint8]](Width * Height)
   for light in [moon,contact]:
     let mask = vm.bake(decks, Projection(kind: light))
@@ -135,8 +170,8 @@ proc main() =
     let light = if p.x < deck.center.x: west else: east
     let side = light.ord - west.ord
     let mask = vm.bake(decks, Projection(kind: light, source: vec3(p.x,1.65,p.z)))
-    let lo = (deck.center - deck.half + vec2(32)) * Scale.float32
-    let hi = (deck.center + deck.half + vec2(32)) * Scale.float32
+    let lo = (deck.lo + vec2(32)) * Scale.float32
+    let hi = (deck.hi + vec2(32)) * Scale.float32
     for y in max(0,lo.y.int-1)..min(Height-1,hi.y.int+1):
       for x in max(0,lo.x.int-1)..min(Width-1,hi.x.int+1):
         let i = y * Width + x

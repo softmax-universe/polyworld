@@ -4,17 +4,14 @@ A rainy cathedral district built around a firelit courtyard. Explore the two
 loops from the sunken crypt to the rooftop belfry. There is no HUD, player
 character or collision. The camera can cross the water between buildings.
 
-```text
-   Cloister ======== Nave ======== Belfry
-      |               |               |
-    gallery        gatehouse        gallery
-      |               |               |
-    Crypt -------- Court ========= Orrery
-```
+Press **0** for the full layout or **7** to see the sweeping stair from
+the court to the orrery. Middle-drag to follow the galleries and wheel
+toward a landmark to zoom in. Press **1** to return to the gate.
 
-The double lines are open bridges. The crypt also has an arched gallery to
-the court. Press **0** to see the entire district, then drag with the middle
-mouse button and scroll toward a landmark. Press **1** to return to the gate.
+* The west loop runs through the crypt, flooded cloister and nave.
+* The east loop climbs the long curved stair to the observatory, follows
+  the gallery to the bell tower and crosses the high bridge to the nave.
+* The nave opens back onto the court through the central gatehouse.
 
 ## Run
 
@@ -37,7 +34,7 @@ On Windows the executable is `tmp\polyworld_nifty.exe`. All assets are included.
 | 4 | Nave and altar |
 | 5 | Sunken crypt |
 | 6 | Flooded cloister |
-| 7 | High bridge to the belfry |
+| 7 | Curved stair to the rooftop orrery |
 | 8 | Rooftop orrery |
 | 9 | Bell tower |
 | Arrow keys | Orbit and tilt around the current focus |
@@ -49,17 +46,26 @@ On Windows the executable is `tmp\polyworld_nifty.exe`. All assets are included.
 ## How it works
 
 [plan.nifty](game/plan.nifty) defines a fixed graph of six rooms and seven
-links. Every room has a footprint, a floor elevation and an open-air,
-interior or rooftop type. The plan uses millimetres, with north along
-negative Z. Each link runs east or north from the lower room. The gatehouse
-uses the original offset doorway. The other links join centered doorways on
-aligned walls.
+links. Each room has its own origin, elevation, rotation and clockwise
+outline. Place corners in local millimetres, with negative Z toward the
+back of the room. The floor is a triangle fan, so every wall needs a clear
+line to the local origin. Rotating a room carries its furnishings and
+lights with it.
 
-[district.nifty](game/district.nifty) builds the openings, stair flights,
-landings, galleries and bridges from those links. Interiors have cutaway
-walls and shelter the paving from rain. The roofs have windows and buttresses
-on the levels below. Each room has its own landmark. The camera follows the
-floor inside the footprint and blends heights between rooms.
+Each link names two walls by index, counting from zero. The start wall is
+on the lower floor. Keep the doorway clear for a 4.2 m span. Two handle
+lengths set how far the route extends along the outward normals of the
+walls. The final parameter sets the number of risers per flight.
+
+[district.nifty](game/district.nifty) samples a cubic Bezier curve between
+the doorways. Each tread spans two consecutive cross sections perpendicular
+to the curve. The inner edge shortens as the outer edge fans out. Both
+flights meet at a level landing. The same cross sections place piers,
+parapets, vaults and lamps.
+
+The camera tracks the floor inside each outline and blends heights between
+perimeters. The [district texture](game/district.png) records shelter,
+elevation and the room center for rain and lighting.
 
 [main.nifty](game/main.nifty) builds the original courtyard and controls the
 camera. [fittings.nifty](game/fittings.nifty) and [masonry.nifty](game/masonry.nifty)
@@ -75,9 +81,9 @@ The paving uses a [visibility texture](game/shadows.png). Red holds the moon
 shadow and alpha holds contact occlusion. Green and blue hold fire shadows for
 the west and east sides of each room. Rooms with more than two fires blend
 shadows on each side by light intensity. The lights flicker live. The shadows
-assume stationary scenery and light positions. After moving a caster or a
-light, regenerate the texture
-with the [Nim baker](bake_shadows.nim) and restart the scene.
+assume stationary scenery and light positions. After editing the plan,
+geometry or lights, regenerate both textures with the [Nim baker](bake_shadows.nim)
+and restart the scene.
 
 ```sh
 nim c -r --nimcache:tmp/cache_sanctum -o:tmp/bake_shadows examples/nifty_sanctum/bake_shadows.nim

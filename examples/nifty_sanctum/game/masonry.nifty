@@ -1,3 +1,4 @@
+import host
 import polyworld_scene
 import polyworld_materials
 
@@ -12,21 +13,21 @@ func cosine(a: int): float64 =
 proc face(g: BufferGeometry, i: 0 .. 10000, a: UniformVec3, b: UniformVec3,
           c: UniformVec3, d: UniformVec3) =
   let v = i * 4
-  g.setVertexPosition(v, a)
-  g.setVertexPosition(v + 1, b)
-  g.setVertexPosition(v + 2, c)
-  g.setVertexPosition(v + 3, d)
-  g.setUV(v, vec2(0.0, 0.0))
-  g.setUV(v + 1, vec2(1.0, 0.0))
-  g.setUV(v + 2, vec2(1.0, 1.0))
-  g.setUV(v + 3, vec2(0.0, 1.0))
+  discard materialPosition(g.token, v, a.x, a.y, a.z)
+  discard materialPosition(g.token, v + 1, b.x, b.y, b.z)
+  discard materialPosition(g.token, v + 2, c.x, c.y, c.z)
+  discard materialPosition(g.token, v + 3, d.x, d.y, d.z)
+  discard materialUV(g.token, v, 0.0, 0.0)
+  discard materialUV(g.token, v + 1, 1.0, 0.0)
+  discard materialUV(g.token, v + 2, 1.0, 1.0)
+  discard materialUV(g.token, v + 3, 0.0, 1.0)
   let k = i * 6
-  g.setIndex(k, v)
-  g.setIndex(k + 1, v + 1)
-  g.setIndex(k + 2, v + 2)
-  g.setIndex(k + 3, v)
-  g.setIndex(k + 4, v + 2)
-  g.setIndex(k + 5, v + 3)
+  discard materialIndex(g.token, k, v)
+  discard materialIndex(g.token, k + 1, v + 1)
+  discard materialIndex(g.token, k + 2, v + 2)
+  discard materialIndex(g.token, k + 3, v)
+  discard materialIndex(g.token, k + 4, v + 2)
+  discard materialIndex(g.token, k + 5, v + 3)
 
 proc drum(sides: 3 .. 32, base: float64, crown: float64): BufferGeometry =
   let g = newBufferGeometry(sides * 12, sides * 18)
@@ -112,11 +113,25 @@ proc course(g: BufferGeometry, i: 0 .. 250, x: float64, y: float64, z: float64,
 proc blocks(count: 1 .. 250): BufferGeometry =
   return newBufferGeometry(count * 24, count * 36)
 
-# A flight rises toward local -Z, with the top and bottom at +/- half a unit.
-proc flight(): BufferGeometry =
-  let g = blocks(10)
-  for i in 0 ..< 10:
-    g.course(i, 0.0, -0.12, 0.45-float64(i)*0.1, 4.2, 0.22+float64(i)*0.1, 0.1)
+# Six concentric, gently flared courses. The upper edge is straight so
+# the last tread can meet the rectangular threshold without a gap.
+func bow(j: 0 .. 12, row: 0 .. 6, top: float64): UniformVec3 =
+  let angle = (j-6)*170
+  let r = float64(6-row)/6.0
+  let x = sine(angle) * (2.34 + 0.16*r)
+  let z = r * (2.19 + (cosine(angle)-0.523)*2.31)
+  return vec3(x,top,z)
+
+proc fanSteps(): BufferGeometry =
+  let g = newBufferGeometry(6*12*8,6*12*12)
+  for i in 0 ..< 6:
+    let y = float64(i+1)*0.149
+    for j in 0 ..< 12:
+      let k = (i*12+j)*2
+      let a = bow(j,i,y)
+      let b = bow(j+1,i,y)
+      g.face(k,a,b,bow(j+1,i+1,y),bow(j,i+1,y))
+      g.face(k+1,vec3(a.x,0.0,a.z),vec3(b.x,0.0,b.z),b,a)
   return g
 
 proc parapet(): BufferGeometry =

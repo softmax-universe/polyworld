@@ -101,9 +101,7 @@ proc rose() =
 proc gate() =
   brazier(-920)
   brazier(4220)
-  for i in 0 ..< 6:
-    for j in 0 ..< 6:
-      slab(Trim, -100 + j * 700, i * 150 + 65, -1350 - i * 365, 691, 163, 370, 0)
+  detail(fanSteps(),Trim,1650,0,-3320,1000,1000,1000,0)
   slab(Stone, 1650, 430, -3915, 4900, 900, 1180, 0)
   for side in 0 ..< 2:
     let s = side * 2 - 1
@@ -442,8 +440,8 @@ proc navigate() =
 
   # Move the eye and focus together. Rebase at the district boundaries
   # so the next motion can immediately pan back in the opposite direction.
-  let x = panLimit(focus.x + anchor.x - hit.x, -27500, 29900)
-  let z = panLimit(focus.z + anchor.y - hit.y, -27300, 7500)
+  let x = panLimit(focus.x + anchor.x - hit.x, -30600, 30600)
+  let z = panLimit(focus.z + anchor.y - hit.y, -29900, 14200)
   anchor = ivec2(hit.x + x - focus.x, hit.y + z - focus.z)
   focus.x = x
   focus.z = z
@@ -463,14 +461,14 @@ proc viewAt(x: MapCoord, z: MapCoord, yaw: -700 .. 940, tilt: 500 .. 1260,
   focus = Target(x,floorAt(x,z)+lift,z)
 
 proc frameCamera() =
-  if buttonPressed(Key0): viewAt(1250,-9400,0,1240,81000,1300)
+  if buttonPressed(Key0): viewAt(100,-7050,0,1240,91800,1300)
   if buttonPressed(Key1): wideView()
   if buttonPressed(Key2): viewAt(480,250,768,1020,13100,550)
   if buttonPressed(Key3): viewAt(-1560,534,-336,605,11300,1030)
-  if buttonPressed(Key4): viewAt(rooms[Nave].x,panLimit(rooms[Nave].z-1900,-27300,7500),246,795,26500,2180)
-  if buttonPressed(Key5): viewAt(rooms[Crypt].x,rooms[Crypt].z,-418,831,20800,1350)
-  if buttonPressed(Key6): viewAt(rooms[Cloister].x,rooms[Cloister].z,493,841,21000,1350)
-  if buttonPressed(Key7): viewAt(13200,rooms[Nave].z,-488,698,23500,850)
+  if buttonPressed(Key4): viewAt(rooms[Nave].x,panLimit(rooms[Nave].z-1900,-27300,7500),531,795,26500,2180)
+  if buttonPressed(Key5): viewAt(rooms[Crypt].x,rooms[Crypt].z,179,832,22000,1350)
+  if buttonPressed(Key6): viewAt(rooms[Cloister].x,rooms[Cloister].z,-152,841,23200,1350)
+  if buttonPressed(Key7): viewAt(13300,7350,122,1020,25400,640)
   if buttonPressed(Key8): viewAt(rooms[Orrery].x,rooms[Orrery].z,389,772,22600,1760)
   if buttonPressed(Key9): viewAt(rooms[Belfry].x,rooms[Belfry].z,-564,703,22800,1940)
   let dt = dtMilli
@@ -492,8 +490,8 @@ proc frameCamera() =
   var active: array[RoomCount, bool]
   for id in 0 ..< RoomCount:
     let r = rooms[id]
-    active[id] = focus.x > r.x-r.halfX-reach and focus.x < r.x+r.halfX+reach and
-      focus.z > r.z-r.halfZ-reach and focus.z < r.z+r.halfZ+reach
+    active[id] = focus.x > r.x-11900-reach and focus.x < r.x+11900+reach and
+      focus.z > r.z-11900-reach and focus.z < r.z+11900+reach
     roomRoots[id].visible = active[id]
   for i in 0 ..< LinkCount:
     linkRoots[i].visible = active[links[i].a] or active[links[i].b]

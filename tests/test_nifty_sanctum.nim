@@ -71,7 +71,7 @@ proc checkNavigation(vm: NiftyVm) =
   vm.graph.pointerX += 10000
   vm.step(FrameInput(down: {MouseMiddle}))
   let edge = vm.scene.camera
-  doAssert abs(edge.targetX + 27.5) < 0.001
+  doAssert abs(edge.targetX + 30.6) < 0.001
   vm.graph.pointerX -= 30
   vm.step(FrameInput(down: {MouseMiddle}))
   doAssert vm.scene.camera.targetX > edge.targetX
@@ -92,7 +92,8 @@ proc checkNavigation(vm: NiftyVm) =
   vm.step(FrameInput(down: {MouseMiddle}))
   let roof = vm.scene.camera
   doAssert roof.targetX > 18 and abs(roof.targetY - 4.1) < 0.003
-  vm.graph.pointerY = 690
+  vm.graph.pointerX = 365
+  vm.graph.pointerY = 765
   vm.step(FrameInput(down: {MouseMiddle}))
   let tower = vm.scene.camera
   doAssert tower.targetZ < -12 and abs(tower.targetY - 5.65) < 0.003
@@ -101,48 +102,74 @@ proc checkDistrict(vm: NiftyVm) =
   vm.step(FrameInput(pressed: {Key0}))
   let overview = vm.scene.camera
   doAssert overview.eyeY > 70
-  var decks, landings, fires, gateSteps: int
-  var flights: seq[tuple[foot, head: Vec3]]
-  var floors: seq[tuple[center: Vec3, half: Vec2]]
-  proc joinsFloor(p: Vec3): bool =
-    for floor in floors:
-      if abs(p.y - floor.center.y) > 0.002: continue
-      let delta = abs(p.xz - floor.center.xz) - floor.half
-      if abs(max(delta.x,delta.y)) < 0.005: return true
-    false
+  type Deck = object
+    outline: seq[Vec3]
+    height: float32
+  var decks: seq[Deck]
+  var spans: seq[BufferGeometry]
+  var fires = 0
   for cmd in vm.scene.commands:
-    if cmd.kind == DrawBoxCmd and cmd.boxMaterial == 1:
-      var p = cmd.matrixWorld[3].xyz
-      p.y += cmd.boxSy * 0.5'f32
-      let half = vec2(cmd.boxSx,cmd.boxSz)*0.5
-      let alongX = abs(cmd.matrixWorld[0].x) > 0.5
-      floors.add (p, if alongX: half else: half.yx)
-      if cmd.boxSx > 10 and cmd.boxSz > 10:
-        let y = p.y
-        doAssert abs(y - [0.0, 2.34, -1.44, 0.72, 2.8, 4.35][decks]) < 0.001
-        inc decks
-      else:
-        inc landings
-    if cmd.kind == DrawBoxCmd and abs(cmd.boxSx - 4.26) < 0.001:
-      inc gateSteps
-      if gateSteps == 12:
-        doAssert abs(cmd.matrixWorld[3].y + cmd.boxSy*0.5 - 2.34) < 0.002
-    if cmd.kind == DrawBufferGeometryCmd:
-      if cmd.meshMaterial == 12: inc fires
-      # Each gallery or bridge uses two copies of the ten-step mesh.
-      let mesh = vm.bundle.shaders.materials.geometries[cmd.geometryId-1]
-      if cmd.meshMaterial == 3 and mesh.vertices.len == 10*24:
-        let foot = (cmd.matrixWorld * vec4(0,0,0.5,1)).xyz
-        let head = (cmd.matrixWorld * vec4(0,1,-0.5,1)).xyz
-        flights.add (foot, head)
-  doAssert decks == 6 and landings == 6 and fires == 16
-  doAssert gateSteps == 12 and flights.len == 12
-  for flight in flights:
-    doAssert flight.foot.y < flight.head.y
-    doAssert joinsFloor(flight.foot) and joinsFloor(flight.head)
+    if cmd.kind != DrawBufferGeometryCmd: continue
+    let mesh = vm.bundle.shaders.materials.geometries[cmd.geometryId-1]
+    if cmd.meshMaterial in [1,18]:
+      let center = cmd.matrixWorld[3].xyz
+      var deck = Deck(height: center.y)
+      for i in countup(4,mesh.vertices.high,8):
+        deck.outline.add (cmd.matrixWorld * vec4(mesh.vertices[i].position,1)).xyz
+      doAssert deck.outline.len >= 8
+      doAssert abs(center.y - [0.0, 2.34, -1.44, 0.72, 2.8, 4.35][decks.len]) < 0.002
+      decks.add deck
+    if cmd.meshMaterial == 12: inc fires
+    if cmd.meshMaterial == 19: spans.add mesh
+  doAssert decks.len == 6 and spans.len == 7 and fires == 18
+
+  proc touches(deck: Deck, p: Vec3): bool =
+    var a = deck.outline[^1]
+    for b in deck.outline:
+      let edge = b.xz-a.xz
+      let t = clamp(dot(p.xz-a.xz,edge)/dot(edge,edge),0'f32,1'f32)
+      if dist(p.xz,a.xz+t*edge) < 0.009: return true
+      a = b
+    return false
+
+  # Check both corners of every threshold, including the offset gate.
+  let routes = [(0,1),(2,0),(2,3),(3,1),(0,4),(1,5),(4,5)]
+  for i, span in spans:
+    let (start, finish) = routes[i]
+    let v = span.vertices
+    let last = v.len-8
+    for side in 0..1:
+      doAssert decks[start].touches(v[side].position)
+      doAssert decks[finish].touches(v[last+2+side].position)
+    let base = if i == 0: 0.881'f32 else: decks[start].height
+    doAssert abs(v[last].position.y - decks[finish].height) < 0.002
+    var previous = base
+    var narrowest = Inf.float32
+    var widest = 0'f32
+    for j in countup(0,last,8):
+      let
+        a = v[j].position
+        b = v[j+1].position
+        c = v[j+2].position
+        d = v[j+3].position
+        normal = normalize(cross(vec3(0,1,0),b-a))
+      doAssert a.y >= previous and a.y-previous < 0.19
+      previous = a.y
+      if j < last:
+        doAssert dist(c.xz,v[j+9].position.xz) < 0.002
+        doAssert dist(d.xz,v[j+8].position.xz) < 0.002
+      # Tangent advance on each side catches folded or pinched wedges.
+      narrowest = min(narrowest,min(dot(c-b,normal),dot(d-a,normal)))
+      widest = max(widest,max(dot(c-b,normal),dot(d-a,normal)))
+    doAssert narrowest >= 0.18 and widest <= 1.05
+    let acrossStart = normalize(v[1].position - v[0].position)
+    let acrossEnd = normalize(v[last+2].position - v[last+3].position)
+    # Each stair turns. The observatory stair sweeps more than 90 degrees.
+    doAssert dot(acrossStart,acrossEnd) < 0.99
+    if i == 4: doAssert dot(acrossStart,acrossEnd) < 0
   vm.step(FrameInput(pressed: {Key7}))
-  doAssert vm.scene.camera.targetX > 9 and vm.scene.camera.targetX < 17
-  doAssert vm.scene.camera.targetZ < -16
+  doAssert vm.scene.camera.targetX > 10 and vm.scene.camera.targetX < 17
+  doAssert vm.scene.camera.targetZ > 6
   vm.step(FrameInput(pressed: {Key0}))
   doAssert vm.scene.camera == overview
 
@@ -179,4 +206,4 @@ proc exercise(interpreted: bool) =
 
 exercise(false)
 exercise(true)
-echo "Cinderwake Sanctum scene, animation and cameras passed"
+echo "Cinderwake Sanctum room outlines, curved stairs, animation and cameras passed"

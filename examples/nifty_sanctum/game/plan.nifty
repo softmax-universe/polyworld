@@ -1,6 +1,8 @@
-# Plan coordinates in millimetres. X increases east, Z increases south.
-# Each link names its two rooms, so the wall openings, landing positions
-# and stair heights are all derived from the same graph.
+import vmath
+import fittings
+
+# Local footprints run clockwise around the landmark. Angles are in
+# milliradians and all plan distances are in millimetres.
 const Court = 0
 const Nave = 1
 const Crypt = 2
@@ -9,6 +11,7 @@ const Orrery = 4
 const Belfry = 5
 const RoomCount = 6
 const LinkCount = 7
+const MaxWalls = 16
 
 const OpenAir = 0
 const Interior = 1
@@ -16,13 +19,10 @@ const Rooftop = 2
 const Passage = 0
 const Bridge = 1
 const Gatehouse = 2
-const North = 0
-const East = 1
-const South = 2
-const West = 3
+const Closed = 3
 
 type RoomId = 0 .. RoomCount-1
-type Side = 0 .. 3
+type WallId = 0 .. MaxWalls-1
 type MapCoord = -34000 .. 34000
 type Level = -2000 .. 5000
 
@@ -31,61 +31,176 @@ object Room =
   x: MapCoord
   z: MapCoord
   y: Level
-  halfX: 0 .. 10000
-  halfZ: 0 .. 10000
+  yaw: -3142 .. 3142
 
 object Link =
   kind: 0 .. Gatehouse
   a: RoomId
+  startWall: WallId
   b: RoomId
-  side: North .. East
+  endWall: WallId
+  # Lengths of the two curve handles control how far the stairs sweep out.
+  leave: 0 .. 12000
+  arrive: 0 .. 12000
+  treads: 6 .. 12
+
+object Facet =
+  p: IVec2
+  q: IVec2
+  middle: IVec2
+  right: IVec2
+  width: 0 .. 24000
+  door: 0 .. Closed
 
 var rooms: array[RoomCount, Room]
 var links: array[LinkCount, Link]
+var wallCount: array[RoomCount, 0 .. MaxWalls]
+var corners: array[RoomCount, array[MaxWalls, IVec2]]
+var walls: array[RoomCount, array[MaxWalls, Facet]]
+
+func world(r: Room, x: Mm, z: Mm): IVec2 =
+  let c = cs(r.yaw)
+  let s = sn(r.yaw)
+  return ivec2(r.x+(x*c+z*s)/1000,r.z+(z*c-x*s)/1000)
+
+func shift(p: IVec2, dir: IVec2, d: Mm): IVec2 =
+  return ivec2(p.x+dir.x*d/1000,p.y+dir.y*d/1000)
+
+func unit(v: IVec2): IVec2 =
+  let n = length(v)
+  if n > 0: return ivec2(v.x*1000/n,v.y*1000/n)
+  return ivec2(0,0)
+
+proc corner(id: RoomId, x: Mm, z: Mm) =
+  let i = wallCount[id]
+  if i < MaxWalls:
+    corners[id][i] = world(rooms[id],x,z)
+    wallCount[id] = i+1
 
 proc planSanctum() =
-  rooms[Court] = Room(OpenAir, 0, 1300, 0, 9250, 5800)
-  rooms[Nave] = Room(Interior, 1650, -18300, 2340, 7200, 9400)
-  rooms[Crypt] = Room(Interior, -21000, 1300, -1440, 6450, 6450)
-  rooms[Cloister] = Room(OpenAir, -21000, -18300, 720, 6400, 6400)
-  rooms[Orrery] = Room(Rooftop, 23500, 1300, 2800, 6650, 6450)
-  rooms[Belfry] = Room(Rooftop, 23500, -18300, 4350, 6000, 6000)
-  links[0] = Link(Gatehouse, Court, Nave, North)
-  links[1] = Link(Passage, Crypt, Court, East)
-  links[2] = Link(Passage, Crypt, Cloister, North)
-  links[3] = Link(Bridge, Cloister, Nave, East)
-  links[4] = Link(Bridge, Court, Orrery, East)
-  links[5] = Link(Bridge, Nave, Belfry, East)
-  links[6] = Link(Passage, Orrery, Belfry, North)
+  rooms[Court] = Room(OpenAir,0,1300,0,0)
+  corner(Court,-9300,-5800)
+  corner(Court,8950,-5800)
+  corner(Court,9700,1450)
+  corner(Court,4100,4850)
+  corner(Court,1300,6150)
+  corner(Court,-3700,5840)
+  corner(Court,-8200,3800)
+  corner(Court,-9700,-3140)
 
-const Closed = 3
+  # A three-sided apse, projecting transepts and a pinched entrance.
+  rooms[Nave] = Room(Interior,-1980,-17950,2340,360)
+  corner(Nave,-3000,-9400)
+  corner(Nave,3000,-9400)
+  corner(Nave,5700,-7250)
+  corner(Nave,5700,-4350)
+  corner(Nave,7550,-2900)
+  corner(Nave,7550,2900)
+  corner(Nave,5650,4250)
+  corner(Nave,5650,6650)
+  corner(Nave,3400,9400)
+  corner(Nave,-3400,9400)
+  corner(Nave,-5650,6650)
+  corner(Nave,-5650,4250)
+  corner(Nave,-7550,2900)
+  corner(Nave,-7550,-2900)
+  corner(Nave,-5700,-4350)
+  corner(Nave,-5700,-7250)
 
-proc opening(id: RoomId, side: Side): 0 .. Closed =
+  rooms[Crypt] = Room(Interior,-19900,6200,-1440,520)
+  corner(Crypt,-3410,-6270)
+  corner(Crypt,3410,-6270)
+  corner(Crypt,6550,-3310)
+  corner(Crypt,6550,3440)
+  corner(Crypt,5340,6130)
+  corner(Crypt,0,7280)
+  corner(Crypt,-4420,6410)
+  corner(Crypt,-6840,3740)
+  corner(Crypt,-6840,-2940)
+
+  rooms[Cloister] = Room(OpenAir,-23500,-17000,720,-490)
+  corner(Cloister,-5760,-6200)
+  corner(Cloister,0,-7970)
+  corner(Cloister,5720,-6170)
+  corner(Cloister,6630,-3080)
+  corner(Cloister,6630,3140)
+  corner(Cloister,3140,6630)
+  corner(Cloister,-3140,6630)
+  corner(Cloister,-6700,3070)
+  corner(Cloister,-7100,-960)
+
+  # Unequal chords leave two broad portals in the circular observatory.
+  rooms[Orrery] = Room(Rooftop,23800,-1200,2800,0)
+  for i in 0 ..< 12:
+    var a = i*524-262
+    if i == 0: a = -440
+    if i == 1: a = 440
+    if i == 7: a = 3225
+    if i == 8: a = 4105
+    corner(Orrery,sn(a)*7150/1000,-cs(a)*7150/1000)
+
+  rooms[Belfry] = Room(Rooftop,18750,-22800,4350,-220)
+  corner(Belfry,-2780,-6450)
+  corner(Belfry,3970,-5910)
+  corner(Belfry,6360,-2760)
+  corner(Belfry,6360,1900)
+  corner(Belfry,1990,6210)
+  corner(Belfry,-3590,6130)
+  corner(Belfry,-6290,3420)
+  corner(Belfry,-6290,-3310)
+
+  links[0] = Link(Gatehouse,Court,0,Nave,8,1830,1950,6)
+  links[1] = Link(Passage,Crypt,2,Court,6,2030,2350,7)
+  links[2] = Link(Passage,Crypt,0,Cloister,5,5280,5750,10)
+  links[3] = Link(Bridge,Cloister,3,Nave,12,3960,3400,8)
+  links[4] = Link(Bridge,Court,2,Orrery,7,8010,7880,12)
+  links[5] = Link(Bridge,Nave,4,Belfry,6,3290,3650,8)
+  links[6] = Link(Passage,Orrery,0,Belfry,3,3940,4450,8)
+
+  for id in 0 ..< RoomCount:
+    for i in 0 ..< wallCount[id]:
+      let p = corners[id][i]
+      var q = corners[id][0]
+      if i+1 < wallCount[id] and i+1 < MaxWalls: q = corners[id][i+1]
+      var mid = ivec2((p.x+q.x)/2,(p.y+q.y)/2)
+      if id == Court and i == 0: mid = ivec2(1650,p.y)
+      let span = dist(q,p)
+      if span > 0 and span <= 24000:
+        walls[id][i] = Facet(p,q,mid,unit(sub(q,p)),span,Closed)
   for i in 0 ..< LinkCount:
     let edge = links[i]
-    if edge.a == id and side == edge.side: return edge.kind
-    if edge.b == id and side == (edge.side+2)%4: return edge.kind
-  return Closed
+    walls[edge.a][edge.startWall].door = edge.kind
+    walls[edge.b][edge.endWall].door = edge.kind
 
-# Track the deck exactly inside a room. Between rooms blend the heights
-# by distance to each footprint, including when dragging across open air.
+# Ray crossings also handle the nave's recessed corners. Use distance
+# to the nearest point on each perimeter to blend heights between decks.
 proc floorAt(x: MapCoord, z: MapCoord): Level =
-  # The denominator is at least 10000, so each weight is at most 50000.
-  var weighted: -RoomCount*50000*2000 .. RoomCount*50000*5000
-  var total: 0 .. RoomCount*50000
+  var weighted: Component
+  var total: Component
+  let pos = ivec2(x,z)
   for id in 0 ..< RoomCount:
-    let r = rooms[id]
-    var dx = 0
-    var dz = 0
-    if x < r.x-r.halfX: dx = r.x-r.halfX-x
-    if x > r.x+r.halfX: dx = x-r.x-r.halfX
-    if z < r.z-r.halfZ: dz = r.z-r.halfZ-z
-    if z > r.z+r.halfZ: dz = z-r.z-r.halfZ
-    if dx == 0 and dz == 0: return r.y
-    let weight = 500000000/(10000+dx*dx+dz*dz)
-    let next = weighted + weight*r.y
-    if next >= -RoomCount*50000*2000 and next <= RoomCount*50000*5000: weighted = next
-    if total+weight <= RoomCount*50000: total = total + weight
+    var nearest: 0 .. 100000 = 100000
+    var inside = false
+    for i in 0 ..< wallCount[id]:
+      let w = walls[id][i]
+      let p = w.p
+      let q = w.q
+      if (p.y > z) != (q.y > z):
+        let dy = q.y-p.y
+        if dy != 0:
+          let crossing = p.x + component(z-p.y)*component(q.x-p.x)/dy
+          if x < crossing: inside = not inside
+      let projection = dot(sub(pos,p),w.right)/1000
+      var foot = p
+      if projection >= w.width: foot = q
+      elif projection > 0 and projection <= 24000:
+        foot = shift(p,w.right,projection)
+      let d = dist(pos,foot)
+      if d >= 0 and d < nearest: nearest = d
+    if inside: return rooms[id].y
+    let weight = 500000000/(10000+nearest*nearest)
+    weighted = component(weighted+weight*rooms[id].y)
+    total = component(total+weight)
   if total > 0:
     let level = weighted/total
     if level >= -2000 and level <= 5000: return level

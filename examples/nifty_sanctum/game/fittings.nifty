@@ -1,3 +1,4 @@
+import host
 import polyworld_scene
 import polyworld_materials
 
@@ -18,7 +19,9 @@ const Amber = 13
 const Abyss = 14
 const Fresco = 15
 const Lagoon = 16
-const FinishCount = 17
+const Covered = 17
+const StairStone = 18
+const FinishCount = 19
 type Finish = 0 .. FinishCount-1
 type Mm = -40000 .. 40000
 type Radius = 1 .. 6000
@@ -34,10 +37,11 @@ var taper: BufferGeometry
 var leaves: BufferGeometry
 var seed: 0 .. 65535
 
+# Avoid allocating intermediate transforms for every stone at setup.
 proc place(n: Node, x: int, y: int, z: int, yaw: int) =
-  n.position = Vec3(x, y, z)
-  n.rotation = Vec3(0, yaw, 0)
-  parent.add(n)
+  discard scenePosition(n.token,x,y,z)
+  if yaw != 0: discard sceneYaw(n.token,yaw)
+  discard sceneAdd(parent.token,n.token)
 
 proc slab(m: Finish, x: int, y: int, z: int, w: int, h: int, d: int, yaw: int) =
   let n = newMesh(BoxGeometry(w, h, d), surfaces[m])

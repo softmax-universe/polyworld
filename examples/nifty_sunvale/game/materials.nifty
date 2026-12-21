@@ -1,6 +1,6 @@
 shader valley:
   proc vertex(position: Vec3, viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
-              columns: Uniform[Sampler2D], direction: var Vec3, origin: var Vec3) =
+              columns: Uniform[Sampler2D], actor: Uniform[Vec4], direction: var Vec3, origin: var Vec3) =
     let axes = transpose(mat3(viewMatrix))
     direction = axes * vec3(position.x / projectionMatrix[0][0], position.y / projectionMatrix[1][1], -1.0)
     let eye = axes * (-viewMatrix[3].xyz)
@@ -11,6 +11,7 @@ shader valley:
     let floorHeight = max(ground + 1.3, h + 2.25)
     let altitude = max(eye.y, floorHeight + 0.36 * (eye.y - 26.5))
     origin = vec3(eye.x, altitude, eye.z)
+    if actor.w > 0.5: origin = eye
     gl_Position = vec4(position.xy, 0.0, 1.0)
 
   func hash(p: Vec2): float32 =
@@ -126,6 +127,9 @@ shader valley:
     var dist = 0.0
     var n = vec3(0.0)
     var inside = occupied(terrainAt(eye), eye.y)
+    var cutaway = 0.0
+    if actor.w > 0.5 and length(eye - origin) < 0.001:
+      cutaway = length(actor.xyz + vec3(0.0, 1.6, 0.0) - eye) - 0.6
     let fall = min(0.0, ray.y) / max(0.000001, max(abs(ray.x), abs(ray.z)))
     for i in 0 ..< 4096:
       if dist >= limit or min(cell.x,cell.y) < 0.0 or max(cell.x,cell.y) >= 1280.0: break
@@ -144,6 +148,11 @@ shader valley:
         let layers = column(cell, lod, y)
         c = layers[0]
         leaves = layers[1].zw
+        # Cut away any wood and foliage between the orbit camera and
+        # the player. Terrain and the trees beyond remain solid.
+        if dist < cutaway:
+          c.gba = vec3(0.0)
+          leaves = vec2(0.0)
         if lod >= 1.0: span = 8.0
         elif y >= c.r and y + fall < c.r + 1.0 and detailFade(cell, c.r) > 0.0:
           let model = modelAt(cell)
@@ -330,6 +339,150 @@ shader valley:
     let leaves = mix(vec3(0.024, 0.44, 0.22), vec3(0.39, 0.85, 0.085), tint)
     return leaves * (0.64 + height * 0.085)
 
+  func keyDir(): Vec3 =
+    # Steeper daylight keeps the terraces lit while the sky disc
+    # stays within view. This direction matches generate.nim's sweep.
+    return normalize(mix(vec3(0.42, 0.96, -1.0), vec3(0.13, 0.078, -1.0), dusk))
+
+  func rotatePair(p: Vec2, angle: float32): Vec2 =
+    let c = cos(angle)
+    let s = sin(angle)
+    return vec2(p.x * c + p.y * s, p.y * c - p.x * s)
+
+  func samplePart(cell: Vec3, part: int): Vec4 =
+    return texelFetch(traveler, ivec2(int(cell.x) + int(cell.z) * 16, int(cell.y) + part * 16), 0)
+
+  func crease(cell: Vec3, part: int, dist: float32): float32 =
+    if min(cell.x, min(cell.y, cell.z)) < 0.0 or max(cell.x, max(cell.y, cell.z)) > 15.0: return 0.0
+    return samplePart(cell, part).a * (1.0 - smoothstep(0.0, 1.0, dist))
+
+  func faceLight(cell: Vec3, part: int, n: Vec3, f: Vec3): float32 =
+    let u = vec3(abs(n.y) + abs(n.z), 0.0, abs(n.x))
+    let v = abs(cross(n, u))
+    let a = dot(f, u)
+    let b = dot(f, v)
+    let outside = cell + n
+    let shade = crease(outside - u, part, a) + crease(outside + u, part, 1.0 - a) +
+      crease(outside - v, part, b) + crease(outside + v, part, 1.0 - b)
+    return exp(-0.34 * shade)
+
+  # Transform the ray into each moving part. Units inside the model
+  # are eighths of a terrain block, just like the tufts and pebbles.
+  func courier(start: Vec3, ray: Vec3, limit: float32, shadow: bool): Vec4 =
+    let diff = start - actor.xyz
+    let center = diff - vec3(0.0, 1.6, 0.0)
+    let closest = center + ray * clamp(-dot(center, ray), 0.0, limit)
+    if dot(closest, closest) > 4.5: return vec4(-1.0)
+    let swing = sin(motion.y) * motion.z
+    let lift = cos(motion.y) * motion.z
+    let bob = 0.45 * abs(lift) + 0.10 * sin(time * 3.2)
+    var nearest = limit * 8.0
+    var paint = vec3(0.0)
+    var normal = vec3(0.0)
+    for joint in 0 ..< 7:
+      # Coat, head, scarf, then the mirrored pairs of arms and boots.
+      var part = 0
+      var turn = motion.x - swing * 0.085
+      var bend = 0.0
+      var pivot = vec3(0.0, 5.0 + bob, 0.0)
+      var anchor = vec3(8.0, 0.0, 8.0)
+      var low = vec3(3.0, 0.0, 4.0)
+      var high = vec3(12.0, 8.0, 16.0)
+      if joint == 1:
+        part = 1
+        turn = motion.x + 0.052 * swing + 0.065 * sin(time * 1.45)
+        pivot.y = 13.0 + bob
+        low = vec3(1.0, 0.0, 3.0)
+        high = vec3(14.0, 12.0, 14.0)
+      elif joint == 2:
+        part = 4
+        bend = 0.16 * sin(time * 4.5) - 0.34 * motion.z
+        pivot.y = 11.0 + bob
+        pivot.z = 2.0
+        anchor.yz = vec2(6.0, 10.0)
+        low = vec3(0.0, 1.0, 10.0)
+        high = vec3(5.0, 7.0, 16.0)
+      elif joint >= 3:
+        let side = if joint % 2 == 0: 1.0 else: -1.0
+        if joint < 5:
+          part = 2
+          bend = -side * swing * 0.61 + 0.08
+          pivot = vec3(4.5 * side, 10.5 + bob, 0.0)
+          anchor = vec3(8.5, 5.5, 8.5)
+        else:
+          part = 3
+          turn = motion.x
+          bend = side * swing * 0.54
+          # Keep the support boot planted as its heel rolls over.
+          let ankle = 5.5 * cos(bend) + 2.0 * abs(sin(bend)) - 0.10
+          pivot = vec3(1.92 * side, ankle + max(0.0, lift * side) * 1.28, 0.0)
+          anchor = vec3(8.5, 5.5, 8.0)
+        low = vec3(7.0, 0.0, 6.0)
+        high = vec3(10.0, 7.0, 10.0)
+
+      var o = diff * 8.0
+      var d = ray
+      o.xz = rotatePair(o.xz, turn)
+      d.xz = rotatePair(d.xz, turn)
+      o = o - pivot
+      o.yz = rotatePair(o.yz, bend)
+      d.yz = rotatePair(d.yz, bend)
+      o = o + anchor
+      let inc = step(vec3(0.0), d)
+      let signDir = inc * 2.0 - 1.0
+      let inv = signDir / max(abs(d), vec3(0.000001))
+      let a = (low - o) * inv
+      let b = (high - o) * inv
+      let entry = min(a, b)
+      let exit = max(a, b)
+      var t = max(0.0, max(entry.x, max(entry.y, entry.z)))
+      let stop = min(nearest, min(exit.x, min(exit.y, exit.z)))
+      if t < stop:
+        var n = vec3(0.0, 0.0, -signDir.z)
+        if entry.x == t: n = vec3(-signDir.x, 0.0, 0.0)
+        elif entry.y == t: n = vec3(0.0, -signDir.y, 0.0)
+        var cell = clamp(floor(o + d * (t + 0.0001)), low, high - 1.0)
+        for j in 0 ..< 40:
+          if t >= stop: break
+          let voxel = samplePart(cell, part)
+          if voxel.a > 0.5:
+            if shadow: return vec4(1.0)
+            nearest = t
+            paint = voxel.rgb * faceLight(cell, part, n, o + d * t - cell)
+            if part != 1:
+              let height = diff.y * 8.0 + ray.y * t
+              paint = paint * (1.0 - 0.29 * smoothstep(9.0, 13.0, height))
+            n.yz = rotatePair(n.yz, -bend)
+            n.xz = rotatePair(n.xz, -turn)
+            normal = n
+            break
+          let edge = (cell + inc - o) * inv
+          if edge.x < edge.y and edge.x < edge.z:
+            t = edge.x
+            n = vec3(-signDir.x, 0.0, 0.0)
+          elif edge.y < edge.z:
+            t = edge.y
+            n = vec3(0.0, -signDir.y, 0.0)
+          else:
+            t = edge.z
+            n = vec3(0.0, 0.0, -signDir.z)
+          cell = cell - n
+
+    if nearest >= limit * 8.0: return vec4(-1.0)
+    let distance = nearest * 0.125
+    let p = start + ray * distance
+    let shade = shadowAt(p.xz / 1280.0, 0.0)
+    let open = smoothstep(-1.3, 1.8, p.y - mix(shade.x, shade.y, dusk) + 0.8)
+    let diffuse = max(0.0, dot(normal, keyDir()))
+    let hemi = 0.82 + 0.21 * normal.y + 0.09 * normal.x - 0.065 * normal.z
+    let fill = mix(vec3(0.86, 0.935, 1.06), vec3(0.56, 0.52, 0.78), dusk)
+    let sunlit = mix(vec3(0.385, 0.305, 0.22), vec3(0.98, 0.42, 0.18), dusk)
+    let rim = pow(1.0 - clamp(-dot(normal, ray), 0.0, 1.0), 3.0)
+    let ambient = fill * mix(vec3(0.64, 0.76, 0.93), vec3(1.0), max(open, dusk))
+    let dye = paint * (hemi * ambient + sunlit * diffuse * open)
+    let contact = 0.63 + 0.37 * smoothstep(0.0, 0.5, p.y - actor.y)
+    return vec4(distance, dye * contact + vec3(0.021, 0.014, 0.044) + rim * open * sunlit * 0.23)
+
   func shadeBlock(p: Vec3, n: Vec3): Vec3 =
     let inside = p - n * 0.002
     let lod = lodAt(inside.xz, tileInfo(inside.xz).a)
@@ -379,10 +532,7 @@ shader valley:
       albedo = vec3(0.95, 0.98, 1.0)
     albedo = albedo * (0.967 + 0.064 * variation)
     let top = max(0.0, n.y)
-    # Steeper daylight keeps the terraces lit while the sky disc
-    # stays within view. This direction matches generate.nim's sweep.
-    let keyDir = normalize(mix(vec3(0.42, 0.96, -1.0), vec3(0.13, 0.078, -1.0), dusk))
-    let lambert = max(dot(n, keyDir), 0.0)
+    let lambert = max(dot(n, keyDir()), 0.0)
     let ambient = mix(vec3(0.34, 0.54, 0.70), vec3(0.215, 0.265, 0.49), dusk)
     let key = mix(vec3(0.87, 0.72, 0.46), vec3(0.91, 0.405, 0.24), dusk)
     let skyLight = ambient * (0.74 + top * 0.29 + n.x * 0.14 - n.z * 0.085)
@@ -400,6 +550,12 @@ shader valley:
       contactLight = occlusion(p, n, voxel, scale)
       if n.y > 0.0 and not leaf and not wood and detailFade(p.xz, c.r) > 0.0:
         contactLight = contactLight * coverShadow(p, open)
+    if actor.w > 0.5:
+      let delta = p - actor.xyz
+      if dot(delta, delta) < 2.25:
+        contactLight = contactLight * mix(0.48, 1.0, smoothstep(0.0, 1.12, length(delta)))
+      if open > 0.0 and courier(p, keyDir(), 48.0, true).x > 0.0:
+        light = light * mix(vec3(1.0), vec3(0.37, 0.51, 0.76), open)
     return (light + bounce) * contactLight
 
   func river(p: Vec3, ray: Vec3): Vec3 =
@@ -429,11 +585,17 @@ shader valley:
   func landscape(start: Vec3, ray: Vec3): Vec3 =
     var end = 1900.0
     if ray.y < 0.0: end = min(end, (24.3 - start.y) / ray.y)
+    var hero = vec4(-1.0)
+    if actor.w > 0.5:
+      hero = courier(start, ray, end, false)
+      if hero.x >= 0.0: end = hero.x
     let hit = trace(start, ray, end)
     var rgb = vec3(0.0)
     if hit.x >= 0.0:
       let p = start + ray * hit.x
       rgb = atmosphere(shadeBlock(p, hit.yzw), start, ray, hit.x)
+    elif hero.x >= 0.0:
+      rgb = hero.yzw
     elif ray.y < 0.0:
       let p = start + ray * end
       rgb = atmosphere(river(p, ray), start, ray, end)
@@ -447,6 +609,7 @@ shader valley:
                 models: Uniform[Sampler2D], cover: Uniform[Sampler2D],
                 farColumns: Uniform[Sampler2D], farSurface: Uniform[Sampler2D],
                 cloudMap: Uniform[Sampler2D], crowns: Uniform[Sampler2D],
+                traveler: Uniform[Sampler2D], actor: Uniform[Vec4], motion: Uniform[Vec3],
                 dusk: Uniform[float32], time: Uniform[float32], color: var Vec4) =
     # The terrain is ray cast inside the fragment stage, so hardware
     # multisampling alone won't catch the silhouettes of distant blocks.

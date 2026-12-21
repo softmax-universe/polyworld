@@ -1,8 +1,8 @@
-## Check the generated columns, traversal bounds and live flight controls.
-from windy/common import Key1, Key2, Key3, Key4, Key5, Key6, KeyW, KeyS, KeyD, KeyA, KeyT,
+## Check the generated columns, traversal bounds and third-person and flight controls.
+from windy/common import Key1, Key2, Key3, Key4, Key5, Key6, Key7, KeyF, KeyW, KeyS, KeyD, KeyA, KeyT,
   KeySpace, KeyQ, KeyLeftShift, KeyRight, KeyUp, MouseRight
 import polyworld/[niftyvm, niftypack, niftymaterials]
-import ../examples/nifty_sunvale/generate
+import ../examples/nifty_sunvale/[generate, traveler]
 
 proc checkCover(island: World, lib: MaterialLibrary) =
   let
@@ -196,7 +196,18 @@ proc checkIsland(vm: NiftyVm) =
     island = generate()
     lib = vm.bundle.shaders.materials
     stride = Size div Tile
-  doAssert lib.textures.len == 9
+  doAssert lib.textures.len == 10
+  let
+    atlas = lib.textures[9]
+    model = traveler()
+    floorMap = vm.graphics.surfaces[0].image
+  doAssert atlas.width == AtlasWidth and atlas.data.len == model.len
+  for i, pixel in atlas.data:
+    doAssert [pixel.r, pixel.g, pixel.b, pixel.a] == model[i]
+  doAssert floorMap.width == Size div 2
+  for i, c in island.columns:
+    let p = floorMap.data[i div 3]
+    doAssert [p.r, p.g, p.b][i mod 3] == (if c.wood != 0: 255'u8 else: c.ground)
   checkCrowns(island, lib)
   checkClouds(island, lib)
   checkCover(island, lib)
@@ -236,6 +247,85 @@ proc checkIsland(vm: NiftyVm) =
       mid = (z div 4 * 4) * stride + x div 4 * 4
       far = (z div 16 * 16) * stride + x div 16 * 16
     doAssert p.g == bounds.data[mid].g and p.b == bounds.data[far].b
+
+proc checkWalker(vm: NiftyVm) =
+  vm.step(FrameInput())
+  let
+    start = vm.scene.camera
+    lib = vm.bundle.shaders.materials
+    m = lib.instances[0]
+  proc get(name: string, i: int): float32 =
+    for j, field in lib.definitions[m.definition].fields:
+      if field.name == name: return m.values[j].numbers[i]
+    raiseAssert "Missing " & name & " uniform"
+  proc actor(i: int): float32 = get("actor", i)
+  proc motion(i: int): float32 = get("motion", i)
+  proc checkLand() =
+    let c = lib.textures[0].data[actor(2).int * Size + actor(0).int]
+    doAssert c.r > Sea and c.g == 0
+    doAssert abs(actor(1) - c.r.float32) <= 1.01
+
+  doAssert actor(3) == 1 and motion(2) == 0
+  doAssert actor(0) == start.targetX and actor(2) == start.targetZ
+  doAssert actor(1) < start.targetY and start.targetY < start.eyeY
+  let facing = motion(0)
+  vm.step(FrameInput(dtMilli: 50, down: {KeyRight}))
+  doAssert vm.scene.camera.eyeX < start.eyeX and motion(0) == facing
+  doAssert vm.scene.camera.targetX == start.targetX
+  let rotated = vm.scene.camera
+  vm.step(FrameInput(mouseScrollMilli: 1000))
+  doAssert vm.scene.camera.eyeX > rotated.eyeX and vm.scene.camera.eyeY < rotated.eyeY
+  vm.step(FrameInput(pressed: {Key7}))
+  doAssert vm.scene.camera == start
+  vm.step(FrameInput(dtMilli: 50, down: {KeyW, KeyD}))
+  let
+    dx = actor(0) - start.targetX
+    dz = actor(2) - start.targetZ
+  doAssert dx > 0 and dz > 0 and dx*dx + dz*dz in 0.021..0.023
+  doAssert motion(0) != facing and motion(1) > 0 and motion(2) > 0
+  let moved = vm.scene.camera
+  vm.step(FrameInput(pressed: {KeyF}))
+  doAssert actor(3) == 0
+  vm.step(FrameInput(pressed: {KeyF}))
+  doAssert vm.scene.camera == moved and actor(3) == 1
+
+  # Cross the meadow, take several steps down to the river, then walk
+  # back up. No frame may land in the water, even at maximum speed.
+  vm.step(FrameInput(pressed: {Key7}))
+  for i in 0..<230:
+    vm.step(FrameInput(dtMilli: 50, down: {KeyW, KeyLeftShift}))
+    checkLand()
+    if i == 20: doAssert motion(2) == 1.5
+  for i in 0..<5: vm.step(FrameInput(dtMilli: 50))
+  doAssert actor(1) == Sea + 1 and motion(2) == 0
+  for i in 0..<100:
+    vm.step(FrameInput(dtMilli: 50, down: {KeyS, KeyLeftShift}))
+    checkLand()
+  doAssert actor(1) > Sea + 5
+
+  # These bearings point into a trunk west of the meadow and at the
+  # foot of a limestone bluff. Check every crossed tile against the
+  # renderer's map, including frames where the courier slides along it.
+  for turns in [30, 14]:
+    vm.step(FrameInput(pressed: {Key7}))
+    for i in 0..<turns:
+      vm.step(FrameInput(dtMilli: 50, down: {MouseRight}, mouseDeltaXMilli: -40000))
+    var prev = actor(1).int
+    var blocked = false
+    for i in 0..<112:
+      let x = actor(0)
+      let z = actor(2)
+      vm.step(FrameInput(dtMilli: 50, down: {KeyW, KeyLeftShift}))
+      checkLand()
+      let h = lib.textures[0].data[actor(2).int * Size + actor(0).int].r.int
+      doAssert abs(h - prev) <= 1
+      prev = h
+      if x == actor(0) or z == actor(2): blocked = true
+    doAssert blocked
+  vm.step(FrameInput(pressed: {Key7}))
+  doAssert vm.scene.camera == start
+  vm.step(FrameInput(pressed: {Key1}))
+  doAssert actor(3) == 0
 
 proc checkFlight(vm: NiftyVm) =
   vm.step(FrameInput())
@@ -288,5 +378,6 @@ for interpreted in [false, true]:
   let vm = initNiftyVm(Game, interpreted = interpreted)
   defer: vm.close()
   if not interpreted: checkIsland(vm)
+  checkWalker(vm)
   checkFlight(vm)
-echo "Sunvale clouds, ground cover, terrain LOD, tile bounds, lighting presets and flight controls passed"
+echo "Sunvale clouds, ground cover, terrain LOD, tile bounds, lighting, walking and flight controls passed"

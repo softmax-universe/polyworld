@@ -1,6 +1,7 @@
 ## Bake the static Sunvale island into byte-exact column and lighting textures.
 import std/[algorithm, math, random]
 when isMainModule:
+  import traveler
   import std/os
   from pixie/fileformats/png import encodePng
 
@@ -521,6 +522,14 @@ proc generate*(): World =
           for i in countup(x, x + span - 1, Tile):
             result.bounds[j div Tile * stride + i div Tile][channel] = high
 
+proc walkMap*(world: World): seq[array[3, uint8]] =
+  ## Pixie reads straight RGB from an opaque image. Three consecutive
+  ## heights per pixel keep both dimensions below its 1024-pixel limit.
+  const width = Size div 2
+  result.setLen(width * ((Size * Size + 3 * width - 1) div (3 * width)))
+  for i, c in world.columns:
+    result[i div 3][i mod 3] = if c.wood != 0: 255'u8 else: c.ground
+
 when isMainModule:
   proc save[T](name: string, data: seq[T], width: int) =
     writeFile(Game / name, encodePng(width, data.len div width, sizeof(T), data[0].addr, data.len * sizeof(T)))
@@ -534,3 +543,5 @@ when isMainModule:
   save("far_columns.png", world.farColumns, Size div Tile)
   save("far_surface.png", world.farSurface, Size div Tile)
   save("clouds.png", world.clouds, SkySize)
+  save("walk.png", world.walkMap(), Size div 2)
+  save("traveler.png", traveler(), AtlasWidth)

@@ -1,6 +1,8 @@
 import polyworld_scene
 import polyworld_materials
 import windy
+import pixie
+import vmath
 
 const Columns = staticText("columns.png")
 const Surface = staticText("surface.png")
@@ -11,20 +13,32 @@ const FarColumns = staticText("far_columns.png")
 const FarSurface = staticText("far_surface.png")
 const Clouds = staticText("clouds.png")
 const Crowns = staticText("crowns.png")
+const Traveler = staticText("traveler.png")
+const WalkMap = staticText("walk.png")
 
 type Distance = 0 .. 1280000
 type Unit = -1000 .. 1000
-object Flight =
+type Angle = -3142 .. 3142
+object View =
   x: Distance
   y: Distance
   z: Distance
-  yaw: -3142 .. 3142
+  yaw: Angle
   pitch: -1530 .. 1530
 
 var scene: Scene
 var camera: PerspectiveCamera
 var valley: ShaderMaterial[ValleyUniforms]
-var pilot: Flight
+var pilot: View
+var walker: View
+var heights: Image
+var walking: bool
+var facing: Angle
+var followY: Distance
+var clearance: Distance
+var zoom: Distance
+var phase: Distance
+var gait: Distance
 var sunset: bool
 
 func unit(v: int): Unit =
@@ -42,21 +56,140 @@ func delta(v: int): -250 .. 250 =
   if v > 100000: return 250
   return v / 400
 
-proc overlook() =
-  pilot = Flight(642000, 80000, 861000, 43, -193)
+func wrapAngle(a: int): Angle =
+  if a > 3142 and a <= 9425: return a - 6283
+  if a < -3142 and a >= -9425: return a + 6283
+  if a >= -3142 and a <= 3142: return a
+  return 0
 
-proc fly(dt: 0 .. 60) =
+# Each pixel stores three consecutive tiles, in row-major order. A tree
+# trunk has value 255. Heights through 24 are below the waterline.
+proc ground(x: int, z: int): 0 .. 255 =
+  if x < 0 or x >= 1280000 or z < 0 or z >= 1280000: return 255
+  let tile = z / 1000 * 1280 + x / 1000
+  let rgb = heights.getPixel(ivec2(tile / 3 % 640, tile / 1920)).packed
+  if rgb < 0 or rgb > 4294967295: return 255
+  if tile % 3 == 0: return rgb / 16777216
+  if tile % 3 == 1: return rgb / 65536 % 256
+  return rgb / 256 % 256
+
+proc passable(x: int, z: int, h: 0 .. 255): bool =
+  let next = ground(x, z)
+  return next > 24 and next < 255 and next >= h - 1 and next <= h + 1
+
+proc support(x: Distance, z: Distance): Distance =
+  # Test the boot footprint. Start lifting as the toes meet the riser
+  # and keep weight on the upper tread until the heels clear it.
+  let h = ground(x, z)
+  if ground(x - 240, z) == h + 1 or ground(x + 240, z) == h + 1: return (h + 1) * 1000
+  if ground(x, z - 240) == h + 1 or ground(x, z + 240) == h + 1:
+    return (h + 1) * 1000
+  return h * 1000
+
+proc resetWalker() =
+  walking = true
+  walker = View(507500, 0, 685500, 910, -225)
+  walker.y = support(walker.x, walker.z)
+  facing = 340
+  followY = walker.y
+  clearance = 0
+  zoom = 6900
+  phase = 0
+  gait = 0
+
+proc walk(dt: 0 .. 60, moveX: int, moveZ: int, sprint: bool) =
+  # Resolve each axis independently so the courier slides along a bluff
+  # or shoreline. Look ahead by half a boot to avoid walking into trunks.
+  let x = walker.x
+  let z = walker.z
+  let h = ground(x, z)
+  var speed: 3 .. 6 = 3
+  if sprint: speed = 6
+  let step = dt * speed
+  let dx = unit(moveX) * step / 1000
+  let dz = unit(moveZ) * step / 1000
+  let u = bound(x + dx, 1000, 1279000)
+  let v = bound(z + dz, 1000, 1279000)
+  var edgeX: -360 .. 360 = 0
+  var edgeZ: -360 .. 360 = 0
+  if dx > 0: edgeX = 360
+  if dx < 0: edgeX = -360
+  if dz > 0: edgeZ = 360
+  if dz < 0: edgeZ = -360
+  if dx != 0 and passable(u, z, h) and passable(u + edgeX, z - 260, h) and passable(u + edgeX, z + 260, h):
+    walker.x = u
+  if dz != 0 and passable(walker.x, v, h) and passable(walker.x - 260, v + edgeZ, h) and passable(walker.x + 260, v + edgeZ, h):
+    walker.z = v
+
+  let mx = walker.x - x
+  let mz = walker.z - z
+  let feet = support(walker.x, walker.z)
+  walker.y = bound(feet, bound(walker.y - dt * 10, 0, 255000), bound(walker.y + dt * 12, 0, 255000))
+  # Dampen camera motion separately from the shorter step animation.
+  followY = bound(followY + (walker.y - followY) * dt / 100, 0, 255000)
+  if mx != 0 or mz != 0:
+    let heading = wrapAngle(atan2Milli(mx, -mz))
+    let turn = wrapAngle(heading - facing)
+    let limit = dt * 14
+    if turn > limit: facing = wrapAngle(facing + limit)
+    elif turn < -limit: facing = wrapAngle(facing - limit)
+    else: facing = heading
+    let distance = bound(sqrtMilli((mx * mx + mz * mz) * 1000) / 1000, 0, 510)
+    # One complete cycle covers 1.55 tiles walking, 2.25 running.
+    var stride: 1550 .. 2250 = 1550
+    if sprint: stride = 2250
+    phase = bound((phase + distance * 6283 / stride) % 6283, 0, 6282)
+    if sprint: gait = bound(gait + dt * 10, 0, 1500)
+    else: gait = bound(gait + dt * 10, 0, 1000)
+  else:
+    gait = bound(gait - dt * 10, 0, 1500)
+    if gait == 0: phase = 0
+
+proc follow(dt: 0 .. 60) =
+  let sn = unit(sinMilli(walker.yaw))
+  let cs = unit(cosMilli(walker.yaw))
+  let target = followY + 1720
+  zoom = bound(zoom - unit(mouseScrollMilli) * 3 / 4, 4500, 13000)
+  # Swing the boom up over nearby terraces. Relax it gradually after
+  # clearing an obstacle. Tree cutaways are handled by the ray tracer.
+  clearance = bound(clearance - dt * 3, 0, 1250)
+  for i in 1 .. 16:
+    let d = zoom * i / 16
+    let h = ground(walker.x - sn * d / 1000, walker.z + cs * d / 1000)
+    if h < 255 and h * 1000 + 550 > target:
+      clearance = bound(atan2Milli(h * 1000 + 550 - target, d), clearance, 1250)
+  var pitch: -1530 .. 1530 = walker.pitch
+  if clearance > 0 and clearance <= 1250 and pitch > -clearance: pitch = -clearance
+  let radius = unit(cosMilli(pitch)) * zoom / 1000
+  camera.position = Vec3(walker.x - sn * radius / 1000, target - unit(sinMilli(pitch)) * zoom / 1000, walker.z + cs * radius / 1000)
+  camera.lookAt(walker.x, target, walker.z)
+  valley.uniforms.actor = vec4(float64(walker.x) / 1000.0, float64(walker.y) / 1000.0, float64(walker.z) / 1000.0, 1.0)
+  valley.uniforms.motion = vec3(float64(facing) / 1000.0, float64(phase) / 1000.0, float64(gait) / 1000.0)
+
+proc flyTo(view: View) =
+  walking = false
+  pilot = view
+
+proc update(dt: 0 .. 60) =
   if buttonPressed(MouseRight): discard captureMouse()
   if mouseCaptured() != 0 and not buttonDown(MouseRight): discard releaseMouse()
-  if buttonPressed(Key1): overlook()
-  if buttonPressed(Key2): pilot = Flight(755000, 61000, 742000, -990, -200)
-  if buttonPressed(Key3): pilot = Flight(488000, 164000, 1101000, 147, -190)
-  if buttonPressed(Key4): pilot = Flight(550000, 37400, 567000, 326, -70)
-  if buttonPressed(Key5): pilot = Flight(541750, 26500, 653200, 1716, -207)
-  if buttonPressed(Key6): pilot = Flight(468000, 47000, 990000, 600, 131)
+  if buttonPressed(KeyF):
+    if walking:
+      pilot = View(walker.x, bound(walker.y + 3000, 26500, 440000), walker.z, walker.yaw, walker.pitch)
+    walking = not walking
+  if buttonPressed(Key7): resetWalker()
+  if buttonPressed(Key1): flyTo(View(642000, 80000, 861000, 43, -193))
+  if buttonPressed(Key2): flyTo(View(755000, 61000, 742000, -990, -200))
+  if buttonPressed(Key3): flyTo(View(488000, 164000, 1101000, 147, -190))
+  if buttonPressed(Key4): flyTo(View(550000, 37400, 567000, 326, -70))
+  if buttonPressed(Key5): flyTo(View(541750, 26500, 653200, 1716, -207))
+  if buttonPressed(Key6): flyTo(View(468000, 47000, 990000, 600, 131))
   if buttonPressed(KeyT): sunset = not sunset
   var yaw: -5000 .. 5000 = pilot.yaw
   var pitch: -3000 .. 3000 = pilot.pitch
+  if walking:
+    yaw = walker.yaw
+    pitch = walker.pitch
   if buttonDown(MouseRight):
     yaw = yaw + delta(mouseDeltaXMilli)
     pitch = pitch - delta(mouseDeltaYMilli)
@@ -64,34 +197,46 @@ proc fly(dt: 0 .. 60) =
   if buttonDown(KeyRight): yaw = yaw + dt * 2
   if buttonDown(KeyDown): pitch = pitch - dt * 2
   if buttonDown(KeyUp): pitch = pitch + dt * 2
-  if yaw > 3142: yaw = yaw - 6283
-  if yaw < -3142: yaw = yaw + 6283
-  if yaw >= -3142 and yaw <= 3142: pilot.yaw = yaw
-  if pitch < -1530: pilot.pitch = -1530
-  elif pitch > 1530: pilot.pitch = 1530
-  else: pilot.pitch = pitch
-  let sn = unit(sinMilli(pilot.yaw))
-  let cs = unit(cosMilli(pilot.yaw))
-  let dx = sn * unit(cosMilli(pilot.pitch)) / 1000
-  let dz = -cs * unit(cosMilli(pilot.pitch)) / 1000
-  let dy = unit(sinMilli(pilot.pitch))
   var forward: -1 .. 1 = 0
   var side: -1 .. 1 = 0
-  var lift: -1 .. 1 = 0
   if buttonDown(KeyW): forward = 1
   if buttonDown(KeyS): forward = -1
   if buttonDown(KeyA): side = -1
   if buttonDown(KeyD): side = 1
-  if buttonDown(KeySpace) or buttonDown(KeyE): lift = 1
-  if buttonDown(KeyQ): lift = -1
-  var speed: 34 .. 132 = 34
-  if buttonDown(KeyLeftShift) or buttonDown(KeyRightShift): speed = 132
-  let step = dt * speed
-  pilot.x = bound(pilot.x + (dx * forward + cs * side) * step / 1000, 1000, 1279000)
-  pilot.y = bound(pilot.y + (dy * forward + lift * 1000) * step / 1000, 26500, 440000)
-  pilot.z = bound(pilot.z + (dz * forward + sn * side) * step / 1000, 1000, 1279000)
-  camera.position = Vec3(pilot.x, pilot.y, pilot.z)
-  camera.lookAt(pilot.x + dx, pilot.y + dy, pilot.z + dz)
+  let sprint = buttonDown(KeyLeftShift) or buttonDown(KeyRightShift)
+  if walking:
+    walker.yaw = wrapAngle(yaw)
+    if pitch < -1250: walker.pitch = -1250
+    elif pitch > 65: walker.pitch = 65
+    else: walker.pitch = pitch
+    let sn = unit(sinMilli(walker.yaw))
+    let cs = unit(cosMilli(walker.yaw))
+    var scale: 707 .. 1000 = 1000
+    if forward != 0 and side != 0: scale = 707
+    walk(dt, (sn * forward + cs * side) * scale / 1000, (sn * side - cs * forward) * scale / 1000, sprint)
+    follow(dt)
+  else:
+    valley.uniforms.actor = vec4(0.0, 0.0, 0.0, 0.0)
+    pilot.yaw = wrapAngle(yaw)
+    if pitch < -1530: pilot.pitch = -1530
+    elif pitch > 1530: pilot.pitch = 1530
+    else: pilot.pitch = pitch
+    let sn = unit(sinMilli(pilot.yaw))
+    let cs = unit(cosMilli(pilot.yaw))
+    let dx = sn * unit(cosMilli(pilot.pitch)) / 1000
+    let dz = -cs * unit(cosMilli(pilot.pitch)) / 1000
+    let dy = unit(sinMilli(pilot.pitch))
+    var lift: -1 .. 1 = 0
+    if buttonDown(KeySpace) or buttonDown(KeyE): lift = 1
+    if buttonDown(KeyQ): lift = -1
+    var speed: 34 .. 132 = 34
+    if sprint: speed = 132
+    let step = dt * speed
+    pilot.x = bound(pilot.x + (dx * forward + cs * side) * step / 1000, 1000, 1279000)
+    pilot.y = bound(pilot.y + (dy * forward + lift * 1000) * step / 1000, 26500, 440000)
+    pilot.z = bound(pilot.z + (dz * forward + sn * side) * step / 1000, 1000, 1279000)
+    camera.position = Vec3(pilot.x, pilot.y, pilot.z)
+    camera.lookAt(pilot.x + dx, pilot.y + dy, pilot.z + dz)
   if sunset: valley.uniforms.dusk = 1.0
   else: valley.uniforms.dusk = 0.0
   valley.uniforms.time = float64(timeMilli) / 1000.0
@@ -101,7 +246,6 @@ thread main() =
     scene = newScene()
     camera = newPerspectiveCamera(60, 50, 3000000)
     scene.root.add(camera.node)
-    overlook()
     valley = newValleyMaterial()
     valley.uniforms.columns = loadTexture(Columns)
     valley.uniforms.surface = loadTexture(Surface)
@@ -112,13 +256,16 @@ thread main() =
     valley.uniforms.farSurface = loadTexture(FarSurface)
     valley.uniforms.cloudMap = loadTexture(Clouds)
     valley.uniforms.crowns = loadTexture(Crowns)
+    valley.uniforms.traveler = loadTexture(Traveler)
+    heights = loadImage(WalkMap)
+    resetWalker()
     let screen = newBufferGeometry(3, 0)
     screen.setVertexPosition(0, vec3(-1.0, -1.0, 0.0))
     screen.setVertexPosition(1, vec3(3.0, -1.0, 0.0))
     screen.setVertexPosition(2, vec3(-1.0, 3.0, 0.0))
     scene.root.add(newMesh(screen, valley))
   else:
-    if dtMilli < 0: fly(0)
-    elif dtMilli > 60: fly(60)
-    else: fly(dtMilli)
+    if dtMilli < 0: update(0)
+    elif dtMilli > 60: update(60)
+    else: update(dtMilli)
     scene.render(camera)

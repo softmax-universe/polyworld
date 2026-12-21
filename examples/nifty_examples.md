@@ -96,11 +96,11 @@ occupancy, face picking, and placement. The same controls are exercised in
 
 ## Sunvale
 
-[Fly over a static voxel island](nifty_sunvale/README.md) with grassy
-terraces, forests and a winding river. Hold the right mouse button and
-drag to look, fly with **WASD**, climb with **E** and descend with **Q**.
-Hold **Shift** for speed. Press **1–4** for viewpoints and **T** to switch
-between day and sunset. The terrain is included.
+[Explore a voxel island](nifty_sunvale/README.md) on foot or in flight.
+Walk with **WASD**, hold **Shift** to run and drag with the right mouse
+button to orbit the courier. Press **F** to fly or return to the courier.
+In flight, climb with **E** and descend with **Q**. Press **1–6** for
+flight viewpoints, **7** for the starting meadow and **T** for sunset.
 
 ```sh
 ./tmp/polyworld_nifty examples/nifty_sunvale/game

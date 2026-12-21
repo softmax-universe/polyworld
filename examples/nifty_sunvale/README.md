@@ -1,8 +1,9 @@
 # Sunvale
 
-Fly over a river valley with terraced meadows, woods, limestone bluffs and
-snowy peaks. Press **T** to see the same blocks at sunset. The island stays
-fixed while clouds drift overhead and ripples move through the reflections.
+Explore the river valley on foot as Rook, a little courier with a red
+scarf and a bedroll. Start in the meadow and head downhill to the water,
+or take to the air above the treetops. Press **T** to see the same valley
+at sunset.
 
 From the Polyworld root, build the desktop OpenGL player and run the game
 directory. All terrain data is included.
@@ -17,20 +18,43 @@ See the [Nifty examples](../nifty_examples.md) for dependency setup.
 
 | Input | Action |
 | --- | --- |
-| **W / S** | Fly forward or backward along the viewing direction |
-| **A / D** | Strafe |
-| **E** or **Space** / **Q** | Climb / descend |
-| **Shift** | Fly faster |
-| Hold the right mouse button and drag, or use the arrow keys | Look around |
+| **W A S D** | Move relative to the camera |
+| **Shift** | Run or fly faster |
+| Right mouse drag or arrow keys | Orbit the courier or look around in flight |
+| Mouse wheel | Zoom the follow camera |
+| **F** | Fly from here or return to the courier |
+| **7** | Return to the starting meadow on foot |
+| **E** or **Space** / **Q** | Climb / descend in flight |
 | **1 / 2 / 3 / 4** | River bend / treetops / high ridge / water level |
 | **5** | Inspect patches of grass and stones on the riverbank |
 | **6** | Look up at the voxel clouds over the river bend |
 | **T** | Switch between daylight and sunset |
 | **Escape** | Release the mouse or close the player |
 
-Try **3**, then **T**, and hold **W** to fly down through the bands of
-mist. The camera stays above the terrain and water at low altitude. You
-can pass through the trees. There is no editing or player simulation.
+On foot, hold **W** to follow the slope down across the trail. The courier
+steps up and down one-block terraces automatically. Water, tree trunks
+and steeper ledges block movement. The camera lifts over slopes and cuts
+away leaves and wood between you and the courier.
+
+The **1–6** viewpoints enter flight. Try **3**, then **T**, and hold **W**
+to fly through the mist. The flight camera stays above the terrain and
+water at low altitude and can pass through trees. Press **F** to pick up
+where you left off on foot.
+
+## Courier
+
+[traveler.nim](traveler.nim) builds the model from cubes one eighth of a
+terrain block wide, the same size as the grass and rocks. The coat and pack,
+head, arm, booted leg and scarf tail each occupy a 16 × 16 × 16 grid.
+`traveler.png` stores one row of sixteen XY slices per part, with RGB
+colour and alpha occupancy. The renderer traces the camera ray and the
+sun ray through the posed parts so the silhouette casts a moving shadow.
+The stride follows distance travelled, and the camera smooths elevation
+changes independently of the feet.
+
+`walk.png` packs the same island heights into an opaque Pixie image for
+movement and camera checks. Each RGB triplet holds three consecutive
+tiles in row-major order. Trunks use 255 and water is at height 24 or below.
 
 ## Terrain
 
@@ -52,7 +76,7 @@ occupied columns into eighths within 112 blocks of the camera. Each model
 has an 8 × 8 footprint and one block of padding for shadows. Where shadows
 overlap on the same terrace, the renderer takes the strongest shade.
 
-The PNGs in `game/` are raw data textures. Each channel stores one byte.
+The following PNGs in `game/` are raw data textures. Each channel stores one byte.
 Keep the RGB values even when alpha is zero.
 
 | File | Red | Green | Blue | Alpha |
@@ -78,7 +102,7 @@ highest branch down. The renderer handles up to three separate runs per
 column. The generator checks this limit when baking a new map. Ordinary
 columns need no extra texture fetch.
 
-After changing the seed or terrain formulas, regenerate the maps together
+After changing the courier, seed or terrain formulas, regenerate the assets
 and restart the example.
 
 ```sh
@@ -120,7 +144,8 @@ cloud passing over the sun also dims its glint.
 The test regenerates the island and checks the packed data, planting density,
 model footprints, canopy gaps, tile bounds, coarse shoreline and cloud
 heights. It checks empty sky distances across the grid seams and exercises
-the camera, wind clock and light switch in both VM backends.
+walking, sprinting, shoreline collision, camera controls, flight, the wind
+clock and the light switch in both VM backends.
 
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_sunvale --out:tmp/test_nifty_sunvale tests/test_nifty_sunvale.nim

@@ -1,0 +1,90 @@
+import polyworld_scene
+import polyworld_materials
+
+# Unit-radius profiles rise from 0 to 1. Faces have separate vertices so
+# the shader can break the edges of each stone with a small bevel.
+func sine(a: int): float64 =
+  return float64(sinMilli(a)) / 1000.0
+
+func cosine(a: int): float64 =
+  return float64(cosMilli(a)) / 1000.0
+
+proc face(g: BufferGeometry, i: 0 .. 10000, a: UniformVec3, b: UniformVec3,
+          c: UniformVec3, d: UniformVec3) =
+  let v = i * 4
+  g.setVertexPosition(v, a)
+  g.setVertexPosition(v + 1, b)
+  g.setVertexPosition(v + 2, c)
+  g.setVertexPosition(v + 3, d)
+  g.setUV(v, vec2(0.0, 0.0))
+  g.setUV(v + 1, vec2(1.0, 0.0))
+  g.setUV(v + 2, vec2(1.0, 1.0))
+  g.setUV(v + 3, vec2(0.0, 1.0))
+  let k = i * 6
+  g.setIndex(k, v)
+  g.setIndex(k + 1, v + 1)
+  g.setIndex(k + 2, v + 2)
+  g.setIndex(k + 3, v)
+  g.setIndex(k + 4, v + 2)
+  g.setIndex(k + 5, v + 3)
+
+proc drum(sides: 3 .. 32, base: float64, crown: float64): BufferGeometry =
+  let g = newBufferGeometry(sides * 12, sides * 18)
+  for i in 0 ..< sides:
+    let a = 6283 * i / sides
+    let b = 6283 * ((i + 1) % sides) / sides
+    let lowA = vec3(base * sine(a), 0.0, base * cosine(a))
+    let lowB = vec3(base * sine(b), 0.0, base * cosine(b))
+    let highA = vec3(crown * sine(a), 1.0, crown * cosine(a))
+    let highB = vec3(crown * sine(b), 1.0, crown * cosine(b))
+    g.face(i * 3, lowA, lowB, highB, highA)
+    let top = vec3(0.0, 1.0, 0.0)
+    let foot = vec3(0.0, 0.0, 0.0)
+    g.face(i * 3 + 1, highA, highB, top, top)
+    g.face(i * 3 + 2, lowB, lowA, foot, foot)
+  return g
+
+# A pair of circular arcs meet at the crown. The same band can be
+# stretched into the great doorway, recessed mouldings or narrow lancets.
+func arc(t: 0 .. 12, r: float64, z: float64): UniformVec3 =
+  let a = t * 1280 / 12
+  return vec3(r * (cosine(a) - 0.287), r * sine(a), z)
+
+proc archivolt(width: float64): BufferGeometry =
+  let g = newBufferGeometry(48 * 4, 48 * 6)
+  let r = 1.0 + width
+  for i in 0 ..< 12:
+    let j = i + 1
+    let a = arc(i, 1.0, 0.5)
+    let b = arc(i, r, 0.5)
+    let c = arc(j, r, 0.5)
+    let d = arc(j, 1.0, 0.5)
+    let e = arc(i, 1.0, -0.5)
+    let f = arc(i, r, -0.5)
+    let h = arc(j, r, -0.5)
+    let k = arc(j, 1.0, -0.5)
+    g.face(i * 4, a, b, c, d)
+    g.face(i * 4 + 1, f, e, k, h)
+    g.face(i * 4 + 2, e, a, d, k)
+    g.face(i * 4 + 3, b, f, h, c)
+  return g
+
+# Trapezoidal coping follows the twelve faces of the basin. A narrow
+# joint separates successive wedges, including at their outside corners.
+proc coping(): BufferGeometry =
+  let g = newBufferGeometry(24, 36)
+  let a = vec3(-0.311, 0.0, 1.19)
+  let b = vec3(0.311, 0.0, 1.19)
+  let c = vec3(0.382, 0.0, 1.45)
+  let d = vec3(-0.382, 0.0, 1.45)
+  let e = vec3(-0.311, 0.205, 1.19)
+  let f = vec3(0.311, 0.205, 1.19)
+  let h = vec3(0.382, 0.205, 1.45)
+  let k = vec3(-0.382, 0.205, 1.45)
+  g.face(0, a, b, c, d)
+  g.face(1, k, h, f, e)
+  g.face(2, d, c, h, k)
+  g.face(3, b, a, e, f)
+  g.face(4, c, b, f, h)
+  g.face(5, a, d, k, e)
+  return g

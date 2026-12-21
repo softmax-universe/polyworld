@@ -1,0 +1,487 @@
+import polyworld_scene
+import polyworld_materials
+import masonry
+import windy
+
+const ShadowPath = staticText("shadows.png")
+const Floor = 0
+const Stone = 1
+const Trim = 2
+const Iron = 3
+const Brass = 4
+const Wood = 5
+const Leaf = 6
+const Water = 7
+const Wax = 8
+const Wick = 9
+const Glass = 10
+const Coal = 11
+type Finish = 0 .. Coal
+type Mm = -40000 .. 40000
+type Radius = 1 .. 6000
+
+var scene: Scene
+var camera: PerspectiveCamera
+var surfaces: array[Coal + 1, ShaderMaterial[SanctumUniforms]]
+var column: BufferGeometry
+var point: BufferGeometry
+var flare: BufferGeometry
+var band: BufferGeometry
+var rib: BufferGeometry
+var taper: BufferGeometry
+var leaves: BufferGeometry
+var seed: 0 .. 65535
+var paused: bool
+var elapsed: 0 .. 3600000
+
+proc place(n: Node, x: int, y: int, z: int, yaw: int) =
+  n.position = Vec3(x, y, z)
+  n.rotation = Vec3(0, yaw, 0)
+  scene.root.add(n)
+
+proc slab(m: Finish, x: int, y: int, z: int, w: int, h: int, d: int, yaw: int) =
+  let n = newMesh(BoxGeometry(w, h, d), surfaces[m])
+  n.place(x, y, z, yaw)
+
+proc profile(g: BufferGeometry, m: Finish, x: int, y: int, z: int, r: int, h: int) =
+  let n = newMesh(g, surfaces[m])
+  n.scale = Vec3(r, h, r)
+  n.place(x, y, z, 0)
+
+proc arch(g: BufferGeometry, m: Finish, x: int, y: int, z: int, w: int, h: int, d: int) =
+  for i in 0 ..< 2:
+    let n = newMesh(g, surfaces[m])
+    n.scale = Vec3(w, h, d)
+    n.place(x, y, z, i * 3142)
+
+proc roll(span: 1 .. 6283): 0 .. 6282 =
+  seed = (seed * 25173 + 13849) % 65536
+  return seed % span
+
+func sn(a: int): -1000 .. 1000 =
+  let v = sinMilli(a)
+  if v >= -1000 and v <= 1000: return v
+  return 0
+
+func cs(a: int): -1000 .. 1000 =
+  let v = cosMilli(a)
+  if v >= -1000 and v <= 1000: return v
+  return 0
+
+proc candles(x: Mm, y: Mm, z: Mm) =
+  for i in 0 ..< 7:
+    let angle = i * 2420
+    let a = x + sn(angle) * (35 + i * 26) / 1000
+    let b = z + cs(angle) * (35 + i * 26) / 1000
+    let h = 85 + roll(207)
+    profile(column, Wax, a, y, b, 28 + roll(16), h)
+    profile(point, Wick, a, y + h, b, 23, 97)
+
+proc brazier(x: Mm) =
+  let z = -1280
+  # Keep the light centres in materials.nifty and bake_shadows.nim aligned.
+  slab(Stone, x, 99, z, 1130, 198, 1130, 0)
+  slab(Trim, x, 234, z, 965, 92, 965, 0)
+  slab(Stone, x, 498, z, 828, 444, 828, 0)
+  slab(Brass, x, 704, z, 885, 38, 885, 0)
+  slab(Trim, x, 788, z, 1020, 132, 1020, 0)
+  profile(column, Iron, x, 849, z, 339, 116)
+  profile(flare, Iron, x, 934, z, 457, 270)
+  profile(column, Brass, x, 1146, z, 467, 44)
+  profile(column, Coal, x, 1194, z, 418, 19)
+  for j in 0 ..< 8:
+    let a = j * 785
+    let u = x + sn(a) * 447 / 1000
+    let v = z + cs(a) * 447 / 1000
+    profile(point, Iron, u, 1184, v, 51, 216)
+    slab(Brass, x + sn(a) * 415 / 1000, 477, z + cs(a) * 415 / 1000, 56, 430, 43, a)
+
+proc cistern() =
+  let x = -1690
+  let z = 1570
+  profile(column, Stone, x, 0, z, 1560, 100)
+  profile(column, Trim, x, 100, z, 1490, 74)
+  profile(column, Stone, x, 174, z, 1380, 342)
+  profile(column, Brass, x, 461, z, 1405, 42)
+  profile(column, Water, x, 511, z, 1350, 30)
+  let cap = coping()
+  for j in 0 ..< 12:
+    let a = j * 6283 / 12 + 262
+    let u = sn(a)
+    let v = cs(a)
+    let wedge = newMesh(cap, surfaces[Trim])
+    wedge.place(x, 467 + (j % 3) * 2, z, a)
+    slab(Stone, x + u * 1350 / 1000, 337, z + v * 1350 / 1000, 190, 315, 134, a)
+    slab(Brass, x + u * 1420 / 1000, 337, z + v * 1420 / 1000, 69, 201, 23, a)
+  profile(column, Trim, x, 535, z, 428, 127)
+  profile(taper, Stone, x, 651, z, 337, 354)
+  profile(column, Brass, x, 981, z, 264, 78)
+  profile(flare, Iron, x, 1050, z, 375, 269)
+  profile(column, Brass, x, 1290, z, 386, 61)
+  profile(column, Glass, x, 1351, z, 292, 22)
+  profile(taper, Iron, x, 1374, z, 214, 168)
+  profile(point, Trim, x, 1534, z, 168, 586)
+  profile(column, Brass, x, 1519, z, 183, 53)
+  profile(point, Brass, x, 1967, z, 48, 211)
+  for i in 0 ..< 6:
+    let a = i * 1047
+    let u = x + sn(a) * 292 / 1000
+    let v = z + cs(a) * 292 / 1000
+    profile(point, Iron, u, 1349, v, 57, 341)
+  candles(-2990, 0, 2440)
+  candles(-580, 0, 2790)
+
+# A pierced wheel of brass and black iron hangs on the shut gate.
+proc rose() =
+  for i in 0 ..< 32:
+    let a = i * 6283 / 32
+    for j in 0 ..< 2:
+      let radius = 623 + j * 121
+      let n = newMesh(BoxGeometry(152, 42 + j * 20, 105), surfaces[Brass])
+      n.place(1650 + sn(a) * radius / 1000, 2930 + cs(a) * radius / 1000, -4760, 0)
+      n.rotation = Vec3(0, 0, -a)
+    if i % 4 == 0:
+      for k in 0 ..< 2:
+        let b = a + k * 348 - 174
+        let spoke = newMesh(BoxGeometry(38, 562, 88), surfaces[Brass])
+        spoke.place(1650 + sn(b) * 355 / 1000, 2930 + cs(b) * 355 / 1000, -4740, 0)
+        spoke.rotation = Vec3(0, 0, -a + k * 455 - 228)
+  for i in 0 ..< 2:
+    let knot = newMesh(BoxGeometry(337 - i * 127, 337 - i * 127, 124), surfaces[Brass])
+    knot.place(1650, 2930, -4620 - i * 114, 0)
+    knot.rotation = Vec3(0, 0, i * 785)
+
+proc gate() =
+  brazier(-920)
+  brazier(4220)
+  for i in 0 ..< 6:
+    for j in 0 ..< 6:
+      slab(Trim, -100 + j * 700, i * 150 + 65, -1350 - i * 365, 691, 163, 370, 0)
+  slab(Stone, 1650, 430, -6800, 4900, 900, 6900, 0)
+  for side in 0 ..< 2:
+    let s = side * 2 - 1
+    let x = 1650 + s * 2300
+    slab(Stone, x, 2880, -4190, 1540, 5760, 1550, 0)
+    # Step the fill behind the outer ring to close the spandrels.
+    for j in 0 ..< 5:
+      slab(Stone, 1650 + s * (1760 - j * 135), 4540 + j * 223, -3900, 930, 286, 990, 0)
+    slab(Stone, x, 370, -3270, 1920, 740, 1130, 0)
+    slab(Trim, x, 796, -3270, 1980, 108, 1180, 0)
+    for j in 0 ..< 7:
+      let u = x + s * (j * 198 - 642)
+      let v = -3190 - j * 77
+      profile(column, Trim, u, 850, v, 157, 280)
+      profile(column, Stone, u, 1130, v, 112, 1910)
+      profile(flare, Trim, u, 3040, v, 163, 244)
+    slab(Trim, x, 3330, -3520, 1550, 156, 1210, 0)
+    for j in 0 ..< 3:
+      let u = x + s * (1460 + j * 1550)
+      slab(Stone, u, 2180, -3920, 1560, 4360, 910, 0)
+      slab(Trim, u, 520, -3410, 1560, 230, 480, 0)
+      for k in 0 ..< 2:
+        profile(column, Trim, u + k * 1250 - 625, 610, -3370, 146, 2280)
+      arch(band, Trim, u, 2890, -3370, 800, 1370, 320)
+    slab(Stone, x, 2080, -3300, 1200, 2500, 744, 0)
+    slab(Stone, x, 670, -3190, 1330, 489, 960, 0)
+    slab(Trim, x, 934, -3230, 1450, 173, 1010, 0)
+    for j in 0 ..< 5:
+      let u = x - 476 + j * 238
+      profile(column, Trim, u, 994, -2880, 133, 231)
+      profile(column, Stone, u, 1225, -2880, 96, 1720)
+      profile(flare, Trim, u, 2945, -2880, 153, 219)
+    slab(Trim, x, 3203, -3150, 1520, 195, 940, 0)
+    candles(x + s * 458, 850, -2570)
+    for j in 0 ..< 8:
+      let u = x + s * (1120 + j * 280)
+      slab(Trim, u, 807, -3340, 267, 255, 328, 0)
+      slab(Stone, u, 1630, -3480, 263, 1380, 117, 0)
+    for j in 0 ..< 5:
+      let u = x - 476 + j * 238
+      profile(column, Brass, u, 1208, -2880, 136, 34)
+      profile(column, Trim, u, 2860, -2880, 122, 67)
+    slab(Stone, x + s * 411, 3920, -3520, 779, 1800, 812, 0)
+    slab(Trim, x + s * 411, 4640, -3410, 823, 163, 988, 0)
+    for j in 0 ..< 3:
+      let u = x + s * (197 + j * 215)
+      profile(column, Trim, u, 3310, -3070, 82, 1105)
+      profile(point, Stone, u, 4415, -3070, 111, 524)
+    slab(Stone, x, 462, -2100, 878, 904, 966, 0)
+    slab(Trim, x, 967, -2190, 956, 116, 1010, 0)
+  # The aisle continues up into the blue spill beyond the iron grille.
+  for j in 0 ..< 12:
+    slab(Stone, 1650, 905 + j * 121, -4650 - j * 405, 3900, 215, 411, 0)
+  slab(Stone, 1650, 5550, -4860, 3700, 540, 1130, 0)
+  for j in 0 ..< 17:
+    let x = 1650 + (j - 8) * 194
+    slab(Iron, x, 3230, -4990, 48, 4560, 58, 0)
+    profile(point, Brass, x, 2530, -4990, 71, 260)
+  for j in 0 ..< 3:
+    slab(Iron, 1650, 1390 + j * 1010, -4945, 3500, 69, 75, 0)
+  rose()
+  for j in 0 ..< 4:
+    arch(rib, Iron, 487 + j * 776, 3210, -4890, 540, 918, 112)
+  slab(Stone, 1650, 3340, -9030, 4800, 7040, 500, 0)
+  slab(Stone, 1650, 6260, -3960, 4900, 1700, 1070, 0)
+  arch(band, Stone, 1650, 3300, -3780, 2080, 2190, 1410)
+  arch(rib, Trim, 1650, 3300, -3050, 2090, 2190, 160)
+  arch(band, Stone, 1650, 3300, -3250, 2360, 2490, 635)
+  arch(rib, Trim, 1650, 3300, -2900, 2390, 2530, 190)
+  arch(rib, Trim, 1650, 3300, -2900, 2650, 2800, 225)
+
+proc ruins() =
+  for i in 0 ..< 14:
+    let x = -13800 + i * 880
+    slab(Stone, x, 510, -3630, 868, 1180, 700, 0)
+    slab(Trim, x, 1160, -3620, 874, 169, 885, 0)
+    if i % 3 == 1:
+      slab(Stone, x, 2175, -3630, 462, 1910, 529, 0)
+      slab(Trim, x, 3119, -3630, 609, 165, 674, 0)
+      profile(point, Stone, x, 3200, -3630, 262, 823)
+    for j in 0 ..< 4:
+      let u = x + j * 220 - 330
+      slab(Iron, u, 1870, -3460, 37, 1262, 49, 0)
+      profile(point, Iron, u, 2501, -3460, 60, 276)
+  for j in 0 ..< 2:
+    slab(Iron, -8170, 1400 + j * 864, -3470, 12100, 77, 95, 0)
+  for j in 0 ..< 3:
+    var x = -7600
+    var z = 2850
+    if j == 1:
+      x = 2300
+      z = 4930
+    if j == 2: x = 6200
+    slab(Stone, x, 143, z, 1490, 286, 1490, 0)
+    slab(Trim, x, 345, z, 1300, 119, 1300, 0)
+    profile(column, Stone, x, 399, z, 568, 217)
+    profile(column, Trim, x, 611, z, 510, 95)
+    profile(column, Stone, x, 701, z, 416, 425 + j * 258)
+  candles(2970, 0, 4360)
+  candles(4950, 0, -431)
+  candles(-5540, 0, -210)
+  candles(-6370, 1245, -3370)
+  candles(-2340, 0, -1670)
+
+# Each spray is a single indexed draw. The folded kites catch different
+# highlights on either side of a bough.
+proc spray(): BufferGeometry =
+  let g = newBufferGeometry(56 * 8, 56 * 12)
+  for i in 0 ..< 56:
+    let a = roll(6283)
+    let r = float64(roll(460)) * 0.001
+    let u = cosine(a) * r
+    let v = sine(a) * r
+    let y = float64(roll(452) - 226) * 0.001
+    let dx = cosine(a) * 0.057
+    let dz = sine(a) * 0.057
+    let p = vec3(u - dx, y + 0.067, v - dz)
+    let q = vec3(u + dz, y + 0.046, v - dx)
+    let b = vec3(u + dx * 1.62, y - 0.062, v + dz * 1.62)
+    let c = vec3(u - dz, y - 0.013, v + dx)
+    g.face(i * 2, p, q, b, c)
+    g.face(i * 2 + 1, p, c, b, q)
+  return g
+
+proc tuft(x: int, y: int, z: int, r: Radius) =
+  let n = newMesh(leaves, surfaces[Leaf])
+  n.scale = Vec3(r, r, r)
+  n.place(x, y, z, roll(6283))
+
+# Rotate the profile's vertical axis onto an arbitrary branch.
+proc limb(x: Mm, y: Mm, z: Mm, u: Mm, v: Mm, w: Mm, r: Radius) =
+  let a = u - x
+  let b = v - y
+  let c = w - z
+  let h = sqrtMilli((a * a + b * b + c * c) / 1000)
+  if h < 1 or h > 120000: return
+  let d = sqrtMilli((b * b + c * c) / 1000)
+  let n = newMesh(taper, surfaces[Wood])
+  n.scale = Vec3(r, h + r / 2, r)
+  n.position = Vec3(x, y, z)
+  n.rotation = Vec3(atan2Milli(c, b), 0, atan2Milli(-a, d))
+  scene.root.add(n)
+
+proc bough(x: -8000 .. 0, y: 0 .. 6000, z: -4000 .. 1000,
+           a: -7000 .. 7000, r: 15 .. 200) =
+  let u = x + cs(a) * r / 155
+  let v = y + r * 3
+  let w = z + sn(a) * r / 155
+  limb(x, y, z, u, v, w, r)
+  let b = a + roll(1600) - 800
+  let tx = u + cs(b) * r / 128
+  let ty = v + roll(840) + 127
+  let tz = w + sn(b) * r / 128
+  limb(u, v, w, tx, ty, tz, r * 2 / 3)
+  for i in 0 ..< 4:
+    let t = b + i * 774 - 1262
+    let dx = tx + cs(t) * (roll(812) + 268) / 1000
+    let dy = ty + roll(770) - 229
+    let dz = tz + sn(t) * (roll(621) + 318) / 1000
+    limb(tx, ty, tz, dx, dy, dz, r / 3)
+    for j in 0 ..< 4:
+      let q = t + j * 994 - 1760
+      let ex = dx + cs(q) * (roll(556) + 182) / 1000
+      let ey = dy + roll(635) - 171
+      let ez = dz + sn(q) * (roll(508) + 163) / 1000
+      limb(dx, dy, dz, ex, ey, ez, 14 + j * 2)
+      if roll(5) < 2: tuft(ex, ey, ez, 396 + i * 160)
+
+proc ashTree() =
+  limb(-4290, -52, -1050, -3890, 1170, -1250, 534)
+  limb(-3890, 1080, -1250, -4260, 2160, -1180, 381)
+  limb(-4260, 2080, -1180, -4090, 2970, -1210, 266)
+  limb(-4090, 2870, -1210, -4460, 3640, -1370, 201)
+  for i in 0 ..< 12:
+    let a = i * 524 + roll(275)
+    let x = -4290 + cs(a) * 685 / 1000
+    let z = -1050 + sn(a) * 685 / 1000
+    limb(-3900 + cs(a) / 4, 1080 + i * 27, -1250 + sn(a) / 4, x, 126, z, 171)
+    let b = a + (i % 2 * 2 - 1) * (roll(410) + 217)
+    let u = x + cs(b) * 478 / 1000
+    let w = z + sn(b) * 478 / 1000
+    limb(x, 186, z, u, 51, w, 130)
+    limb(u, 75, w, u + cs(a) * 439 / 1000, -41, w + sn(a) * 439 / 1000, 73)
+    limb(u, 66, w, u + cs(b - 978) / 3, -27, w + sn(b - 978) / 3, 49)
+    tuft(x, 96, z, 840)
+  bough(-4070, 1510, -1240, -2300, 180)
+  bough(-4190, 2010, -1200, 287, 133)
+  bough(-4170, 2360, -1260, -533, 165)
+  bough(-4160, 2260, -1200, 1692, 115)
+  bough(-4190, 2680, -1190, 2837, 185)
+  bough(-4090, 2920, -1210, -1393, 142)
+  bough(-4460, 3540, -1370, 302, 153)
+  bough(-4460, 3560, -1370, 2150, 132)
+
+proc scree(x: Mm, z: Mm) =
+  for j in 0 ..< 67:
+    let a = roll(6283)
+    let u = x + cs(a) * j / 36
+    let v = z + sn(a) * j / 64
+    let r = 26 + roll(142)
+    let n = newMesh(BoxGeometry(r * 2, r, r + 39), surfaces[Stone])
+    n.place(u, r / 3, v, 0)
+    n.rotation = Vec3(roll(875) - 437, roll(6283), roll(1000) - 500)
+    if j % 7 == 0: tuft(u, 112, v, 768)
+
+proc litter() =
+  # Smaller chips and fallen leaves spill out from the shelter of the walls.
+  for i in 0 ..< 375:
+    let x = roll(6200) + roll(6200) - 6800
+    let z = roll(6000) - 2200
+    let r = 11 + roll(44)
+    if x < -1350 or z > 3500 or (x < 1600 and z >= 0) or x > 4400:
+      let n = newMesh(BoxGeometry(r, 7, r * 2), surfaces[Leaf])
+      n.place(x, 10, z, 0)
+      n.rotation = Vec3(roll(495), roll(6283), roll(324))
+  for i in 0 ..< 89:
+    let a = i * 2471
+    let r = 1510 + roll(500)
+    let x = -1690 + sn(a) * r / 1000
+    let z = 1570 + cs(a) * r / 1000
+    let w = 14 + roll(85)
+    let chip = newMesh(BoxGeometry(w, w / 2, w * 2), surfaces[Stone])
+    chip.place(x, 16, z, 0)
+    chip.rotation = Vec3(roll(351), roll(6283), roll(641))
+  for i in 0 ..< 22:
+    let x = -1590 + sn(i * 452) / 10 + roll(135) - 68
+    tuft(x, 4994 - i * 177, -2840, 538 - i * 11)
+    tuft(5123 + cs(i * 752) / 7, 4180 - i * 143, -2990, 464 + i * 9)
+  for i in 0 ..< 13:
+    let x = -7250 + i * 367
+    tuft(x, 1180 + cs(i * 1030) / 13, -3270, 680)
+  scree(-5820, 1020)
+  scree(4150, 4150)
+
+proc setup() =
+  scene = newScene()
+  camera = newPerspectiveCamera(30, 100, 70000)
+  scene.root.add(camera.node)
+  let shade = loadTexture(ShadowPath)
+  for i in 0 ..< Coal + 1:
+    surfaces[i] = newSanctumMaterial()
+    surfaces[i].uniforms.kind = i
+    surfaces[i].uniforms.shadows = shade
+  column = drum(12, 1.0, 1.0)
+  point = drum(8, 1.0, 0.04)
+  flare = drum(12, 0.56, 1.0)
+  band = archivolt(0.14)
+  rib = archivolt(0.04)
+  taper = drum(8, 1.0, 0.67)
+  leaves = spray()
+  ashTree()
+  scree(-5550, -1570)
+  scree(-3020, -2370)
+  scree(5460, -2110)
+  scree(5810, 2820)
+  scree(1740, 5240)
+  gate()
+  cistern()
+  ruins()
+  litter()
+  slab(Floor, 0, -105, 0, 60000, 210, 60000, 0)
+
+var azimuth: -700 .. 940
+var elevation: 0 .. 1260
+var distance: 0 .. 19500
+object Target =
+  x: -2000 .. 2000
+  y: 0 .. 3000
+  z: 0 .. 2000
+var focus: Target
+
+proc wideView() =
+  azimuth = 435
+  elevation = 714
+  distance = 17500
+  focus = Target(0, 2110, 0)
+
+proc frameCamera() =
+  if buttonPressed(Key1): wideView()
+  if buttonPressed(Key2):
+    azimuth = 768
+    elevation = 1020
+    distance = 13100
+    focus = Target(480, 550, 250)
+  if buttonPressed(Key3):
+    azimuth = -336
+    elevation = 605
+    distance = 11300
+    focus = Target(-1560, 1030, 534)
+  let dt = dtMilli
+  if dt >= 0 and dt <= 1000:
+    var turn: -1700 .. 1940 = azimuth
+    var tilt: -1000 .. 2260 = elevation
+    if buttonDown(KeyLeft): turn = azimuth - dt
+    if buttonDown(KeyRight): turn = azimuth + dt
+    if buttonDown(KeyUp): tilt = elevation + dt
+    if buttonDown(KeyDown): tilt = elevation - dt
+    if turn >= -700 and turn <= 940: azimuth = turn
+    if tilt >= 500 and tilt <= 1260: elevation = tilt
+  let wheel = mouseScrollMilli
+  if wheel >= -20000 and wheel <= 20000:
+    let zoom = distance - wheel * 3 / 4
+    if zoom < 9500: distance = 9500
+    elif zoom > 19500: distance = 19500
+    else: distance = zoom
+  let arm = distance * cs(elevation) / 1000
+  let x = focus.x
+  let y = focus.y
+  let z = focus.z
+  let pos = Vec3(x + arm * sn(azimuth) / 1000, y + distance * sn(elevation) / 1000, z + arm * cs(azimuth) / 1000)
+  camera.position = pos
+  camera.lookAt(x, y, z)
+  let eye = vec3(float64(pos.x) * 0.001, float64(pos.y) * 0.001, float64(pos.z) * 0.001)
+  for i in 0 ..< Coal + 1:
+    surfaces[i].uniforms.time = float64(elapsed) * 0.001
+    surfaces[i].uniforms.eye = eye
+
+thread main() =
+  if setupFrame:
+    setup()
+    wideView()
+  else:
+    if buttonPressed(KeySpace): paused = not paused
+    let dt = dtMilli
+    if not paused and dt >= 0 and dt <= 1000:
+      elapsed = (elapsed + dt) % 3600000
+    frameCamera()
+    scene.render(camera)

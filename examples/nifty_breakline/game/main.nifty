@@ -1,0 +1,82 @@
+import surf
+import ocean
+import rider
+import instruments
+import polyworld_scene
+import windy
+
+var ride: Ride
+var sea: Ocean
+var surfer: Surfer
+var dash: Display
+var hidden: bool
+var fromShore: bool
+var scene: Scene
+var camera: PerspectiveCamera
+var carry: 0 .. 9
+var pop: bool
+var chase: Motion
+var lift: Motion
+var reach: Motion
+
+proc follow(r: Ride) =
+  # A slight side view when travelling along a breaker exposes the face.
+  var desired: Motion = bound(r.yaw + cosine(r.yaw) * 37 / 100, -4000, 4000)
+  if fromShore: desired = 1460
+  chase = angle(chase + angle(desired - chase) / 17)
+  let clearance = bound(r.y - surface(r.x, r.z, r.time), 0, 8000)
+  var distance: Motion = 7650
+  if fromShore: distance = 13200
+  reach = approach(reach, bound(distance + r.speed / 11 + clearance / 2, 7600, 19300), 64)
+  let x = sine(chase) * reach / 1000
+  let z = cosine(chase) * reach / 1000
+  var needed: Motion = 0
+  for i in 1 ..< 7:
+    let level = surface(wrap(r.x + x * i / 6), wrap(r.z + z * i / 6), r.time)
+    let slope = (level - r.y + 140) * 6 / i
+    if slope > needed: needed = bound(slope, 0, 30000)
+  let target = bound(needed + 1480, bound(3320 + clearance * 3 / 5, 3320, 8200), 32000)
+  lift = bound(lift + (target - lift) / 12, 3200, 32000)
+  if lift < needed + 510: lift = bound(needed + 510, 3200, 32000)
+
+proc aim(r: Ride) =
+  let x = sine(chase) * reach / 1000
+  let z = cosine(chase) * reach / 1000
+  camera.position = Vec3(x, r.y + lift, z)
+  camera.lookAt(0, r.y + 1470 + reach / 25 - bound(r.air * 3, 0, 840), 0)
+
+thread main() =
+  if setupFrame:
+    scene = newScene()
+    camera = newPerspectiveCamera(54, 80, 450000)
+    ride = initialRide()
+    sea = setupOcean(scene)
+    surfer = setupRider(scene)
+    dash = setupDisplay(scene)
+    chase = 545
+    reach = 9100
+    lift = 3370
+  else:
+    if buttonPressed(KeyH): hidden = not hidden
+    if buttonPressed(KeyC): fromShore = not fromShore
+    if buttonPressed(KeySpace): pop = true
+    let elapsed = bound(dtMilli, 0, 100) + carry
+    for i in 0 ..< 10:
+      if (i + 1) * 10 <= elapsed:
+        advance(ride, pop)
+        follow(ride)
+        pop = false
+    if elapsed >= 0: carry = elapsed % 10
+    pose(surfer, ride)
+    aim(ride)
+    updateOcean(sea, ride, camera.position)
+    displayRide(dash, ride, hidden)
+    scene.render(camera)
+    discard setHudNumber(0, ride.speed)
+    discard setHudNumber(1, ride.air)
+    discard setHudNumber(2, ride.points)
+    discard setHudNumber(3, ride.award)
+    discard setHudNumber(4, ride.flip)
+    discard setHudNumber(5, ride.spin)
+    discard setHudNumber(6, ride.roll)
+    discard setHudNumber(7, ride.yaw)

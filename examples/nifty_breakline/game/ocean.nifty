@@ -1,0 +1,92 @@
+import polyworld_scene
+import polyworld_materials
+import surf
+
+const Size = 64
+
+proc patch(): BufferGeometry =
+  let mesh = newBufferGeometry((Size + 1) * (Size + 1), Size * Size * 6)
+  for j in 0 ..< Size + 1:
+    for i in 0 ..< Size + 1:
+      let n = j * (Size + 1) + i
+      mesh.setVertexPosition(n, vec3(float64(i), 0.0, float64(j)))
+      if i < Size and j < Size:
+        let k = (j * Size + i) * 6
+        mesh.setIndex(k, n)
+        mesh.setIndex(k + 1, n + Size + 1)
+        mesh.setIndex(k + 2, n + 1)
+        mesh.setIndex(k + 3, n + 1)
+        mesh.setIndex(k + 4, n + Size + 1)
+        mesh.setIndex(k + 5, n + Size + 2)
+  return mesh
+
+proc screen(): BufferGeometry =
+  let tri = newBufferGeometry(3, 0)
+  tri.setVertexPosition(0, vec3(-1.0, -1.0, 0.0))
+  tri.setVertexPosition(1, vec3(3.0, -1.0, 0.0))
+  tri.setVertexPosition(2, vec3(-1.0, 3.0, 0.0))
+  return tri
+
+const Count = 1820
+proc droplets(): BufferGeometry =
+  let mesh = newBufferGeometry(3 * Count, 0)
+  for i in 0 ..< Count:
+    mesh.setVertexPosition(i * 3, vec3(-1.74, -1.0, float64(i)))
+    mesh.setVertexPosition(i * 3 + 1, vec3(1.74, -1.0, float64(i)))
+    mesh.setVertexPosition(i * 3 + 2, vec3(0.0, 2.0, float64(i)))
+  return mesh
+
+object Ocean =
+  spray: ShaderMaterial[SpindriftUniforms]
+  sky: ShaderMaterial[SkyUniforms]
+  tide: ShaderMaterial[TideUniforms]
+
+proc setupOcean(scene: Scene): Ocean =
+  let sky = newSkyMaterial()
+  scene.root.add(newMesh(screen(), sky))
+  let tide = newTideMaterial()
+  let mesh = patch()
+  for x in 0 ..< 4:
+    for z in 0 ..< 4:
+      let tile = newMesh(mesh, tide)
+      tile.position = Vec3((x - 2) * Size * 1000, 0, (z - 2) * Size * 1000)
+      scene.root.add(tile)
+  let spray = newSpindriftMaterial()
+  scene.root.add(newMesh(droplets(), spray))
+  return Ocean(spray, sky, tide)
+
+func meters(v: int): float64 =
+  return float64(v) / 1000.0
+
+func mark(t: Trace): UniformVec3 =
+  return vec3(meters(t.x), meters(t.z), meters(t.foam))
+
+proc updateOcean(sea: Ocean, r: Ride, eye: Vec3) =
+  let u = sea.tide.uniforms
+  sea.sky.uniforms.time = meters(r.time)
+  u.time = meters(r.time)
+  u.origin = vec2(meters(r.x), meters(r.z))
+  u.eye = vec3(meters(eye.x), meters(eye.y), meters(eye.z))
+  u.heading = vec2(meters(sine(r.yaw)), meters(cosine(r.yaw)))
+  u.height = meters(r.y - surface(r.x, r.z, r.time))
+  if r.air == 0: u.contact = 1.0
+  else: u.contact = 0.0
+  u.w0 = mark(r.wake[0])
+  u.w1 = mark(r.wake[1])
+  u.w2 = mark(r.wake[2])
+  u.w3 = mark(r.wake[3])
+  u.w4 = mark(r.wake[4])
+  u.w5 = mark(r.wake[5])
+  u.w6 = mark(r.wake[6])
+  u.w7 = mark(r.wake[7])
+  u.w8 = mark(r.wake[8])
+  u.w9 = mark(r.wake[9])
+  u.w10 = mark(r.wake[10])
+  u.w11 = mark(r.wake[11])
+  let mist = sea.spray.uniforms
+  mist.origin = vec2(meters(r.x), meters(r.z))
+  mist.time = meters(r.time)
+  mist.heading = vec2(meters(sine(r.yaw)), meters(cosine(r.yaw)))
+  mist.speed = meters(r.speed)
+  mist.flight = meters(r.air) * 2.65
+  mist.impact = meters(r.splash) * 2.33

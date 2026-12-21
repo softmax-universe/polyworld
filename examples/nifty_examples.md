@@ -1,10 +1,10 @@
 # Single-player Nifty games
 
-Build the runner from the Polyworld repository root. All five examples run offline
+Build the runner from the Polyworld repository root. These examples run offline
 once the art packs are ready. Start with Walker, RTS and Voxel.
 Walker uses the astronaut pack from the adjacent Polyworld art checkout.
 
-All five games create a retained scene during `setupFrame`, update properties
+The games create a retained scene during `setupFrame`, update properties
 on its existing handles and submit it with `scene.render(camera)`. Build the
 runner with the Nifty revision in `nimby.lock` for properties and calls
 such as `scene.root.add(camera.node)`.
@@ -99,6 +99,18 @@ switch textures and **Space** to pause rotation.
 
 ```sh
 ./tmp/polyworld_nifty examples/nifty_geometry/game --auto-reload
+```
+
+## Breakline
+
+[Surf moving waves](nifty_breakline/README.md) with the arrow keys.
+Hold **Shift + W** to boost up a wave and tap **Space** to jump. In the
+air, use **Up / Down** to flip, **Left / Right** to spin and **Z / X**
+to roll. Release before landing to finish the turn. **C** switches to a
+side view and **H** hides the HUD. No art pack is required.
+
+```sh
+./tmp/polyworld_nifty examples/nifty_breakline/game --auto-reload
 ```
 
 ## Cinderwake Sanctum

@@ -1,0 +1,82 @@
+import polyworld_materials
+import polyworld_scene
+import ocean
+import surf
+import pixie
+import silky
+
+const Big = staticText("H1")
+const Bold = staticText("Bold")
+const Small = staticText("Small")
+const Speed = staticText("KM/H")
+const Points = staticText("SCORE")
+const Leap = staticText("AIR")
+const Flip = staticText("FRONT FLIP")
+const Back = staticText("BACKFLIP")
+const Spin = staticText("SPIN")
+const Roll = staticText("BARREL ROLL")
+const Combo = staticText("COMBO")
+const Miss = staticText("WIPEOUT")
+const Plus = staticText("+")
+const Times = staticText("x")
+const Meters = staticText("M")
+
+object Display =
+  panel: Node
+  ink: ShaderMaterial[DashUniforms]
+
+proc setupDisplay(scene: Scene): Display =
+  let ink = newDashMaterial()
+  let panel = newMesh(screen(), ink)
+  scene.root.add(panel)
+  return Display(panel, ink)
+
+func name(r: Ride): int =
+  if r.award < 0: return Miss
+  let flip = magnitude(r.flip) > 140
+  let spin = magnitude(r.spin) > 140
+  let roll = magnitude(r.roll) > 140
+  if (flip and spin) or (flip and roll) or (spin and roll): return Combo
+  if spin: return Spin
+  if roll: return Roll
+  if flip and r.flip > 0: return Back
+  if flip: return Flip
+  return Leap
+
+proc displayRide(d: Display, r: Ride, hidden: bool) =
+  d.panel.visible = not hidden
+  if hidden: return
+  let size = viewportSize()
+  d.ink.uniforms.viewport = vec2(float64(size.x), float64(size.y))
+  d.ink.uniforms.boost = r.boosting
+  d.ink.uniforms.speed = float64(r.speed) / 29500.0
+  let speed = (r.speed * 36 + 5000) / 10000
+  if speed >= 100:
+    hudNumber(Big, speed, 73, 28)
+    hudText(Small, Speed, 132, 45)
+  else:
+    hudNumber(Big, speed, 83, 28)
+    hudText(Small, Speed, 130, 45)
+  hudText(Small, Points, 184, 30)
+  hudNumber(Bold, r.points, 184, 45)
+  d.ink.uniforms.status = 0
+  if r.air > 0 or (r.banner > 0 and r.award != 0):
+    let x = size.x / 2
+    let y = size.y - 83
+    if r.award < 0:
+      d.ink.uniforms.status = 2
+      hudText(Bold, Miss, x - 43, y)
+    else:
+      d.ink.uniforms.status = 1
+      hudText(Bold, name(r), x - 100, y)
+      let count = turns(r.flip) + turns(r.spin) + turns(r.roll)
+      if r.air > 0 and count == 0:
+        let height = r.y - surface(r.x, r.z, r.time)
+        hudNumber(Bold, (height + 500) / 1000, x + 49, y)
+        hudText(Small, Meters, x + 78, y + 6)
+      elif r.air > 0:
+        hudText(Bold, Times, x + 53, y)
+        hudNumber(Bold, count, x + 70, y)
+      else:
+        hudText(Bold, Plus, x + 42, y)
+        hudNumber(Bold, r.award, x + 58, y)

@@ -1,0 +1,310 @@
+shaderlib weather:
+  func sun(): Vec3 =
+    return normalize(vec3(0.18, 0.178, -0.94))
+
+  func hash(p: Vec2): float32 =
+    var q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973))
+    q = q + dot(q, q.yzx + 33.33)
+    return fract((q.x + q.y) * q.z)
+
+  func noise(p: Vec2): float32 =
+    let cell = floor(p)
+    let d = fract(p)
+    let u = d * d * (3.0 - 2.0 * d)
+    return mix(mix(hash(cell), hash(cell + vec2(1, 0)), u.x),
+      mix(hash(cell + vec2(0, 1)), hash(cell + vec2(1, 1)), u.x), u.y)
+
+  func octave(p: Vec2): Vec2 =
+    return vec2(1.61 * p.x + 1.23 * p.y, -1.23 * p.x + 1.61 * p.y) + 17.1
+
+  func storm(p: Vec2): float32 =
+    let q = octave(p)
+    let r = octave(q)
+    let s = octave(r)
+    return 0.52 * noise(p) + 0.26 * noise(q) + 0.14 * noise(r) + 0.08 * noise(s)
+
+  func horizon(ray: Vec3): Vec3 =
+    let glow = pow(max(dot(ray, sun()), 0.0), 6.0)
+    let blue = mix(vec3(0.78, 0.9, 0.97), vec3(0.064, 0.386, 0.75),
+      1.0 - exp(-4.3 * max(ray.y, 0.0)))
+    return mix(blue, vec3(1.0, 0.88, 0.68), glow * 0.73)
+
+  func glare(ray: Vec3): Vec3 =
+    let alignment = max(dot(ray, sun()), 0.0)
+    return vec3(1.0, 0.79, 0.48) * (0.18 * pow(alignment, 34.0) + 0.32 * pow(alignment, 270.0))
+
+shader sky:
+  include weather
+
+  proc vertex(position: Vec3, projectionMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
+              direction: var Vec3) =
+    let p = position.xy
+    direction = transpose(mat3(viewMatrix)) * vec3(p.x / projectionMatrix[0][0], p.y / projectionMatrix[1][1], -1.0)
+    gl_Position = vec4(p, 0.999, 1.0)
+
+  proc fragment(direction: Vec3, projectionMatrix: Uniform[Mat4], time: Uniform[float32], color: var Vec4) =
+    # A constant radius just inside the player's default 160 m sky dome.
+    let clip = projectionMatrix * vec4(0.0, 0.0, -151.0 / length(direction), 1.0)
+    gl_FragDepth = clip.z / clip.w * 0.5 + 0.5
+    let ray = normalize(direction)
+    let light = max(dot(ray, sun()), 0.0)
+    let high = max(ray.y, 0.0)
+    let p = ray.xz / (high + 0.074) * 1.28 + vec2(1.7 + time * 0.014, 9.2)
+    let f = storm(p + 0.38 * storm(p * 1.5)) + storm(p * 8.0) * 0.115
+    let cloud = smoothstep(0.55, 0.73, f) * smoothstep(0.012, 0.14, ray.y)
+    let shade = mix(vec3(1.0, 0.995, 0.96), vec3(0.57, 0.72, 0.87), smoothstep(0.62, 0.9, f))
+    var c = mix(horizon(ray), shade, cloud * 0.86)
+    c = c + glare(ray)
+    c = c + vec3(1.0, 0.94, 0.74) * smoothstep(0.99943, 0.99955, light)
+    color = vec4(c, 1.0)
+
+shaderlib swellField:
+  # Height, normalized face height and signed wave phase. See surface() in surf.nifty.
+  func swell(p: Vec2, t: float32): Vec3 =
+    let x = p.x
+    let z = p.y
+    let a = 0.078 * x - 0.36 * t + 0.37 * sin(0.073 * z + 0.24 * t) +
+      0.155 * sin(0.147 * z - 0.34 * t) + 0.18 * sin(0.027 * x + 0.049 * z + 0.16 * t)
+    let bend = a + 0.6 * sin(a) + 0.42 * (1.0 - cos(a))
+    let f = 0.5 + 0.5 * cos(bend)
+    let h = 10.4 + 2.5 * sin(0.065 * z + 0.59 * t + 1.2) +
+      1.6 * sin(0.032 * x - 0.045 * z - 0.28 * t) + 1.2 * sin(0.18 * z - 0.12 * t + 1.0)
+    let chop = 0.82 * sin(0.141 * x - 0.168 * z - 0.94 * t) +
+      0.33 * sin(0.303 * x + 0.237 * z - 1.26 * t) + 0.11 * sin(0.671 * x - 0.397 * z + 2.01 * t)
+    return vec3(f * f * f * h + chop, f * f * f, sin(bend))
+
+shader tide:
+  include weather
+  include swellField
+
+  proc vertex(position: Vec3, modelMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
+              projectionMatrix: Uniform[Mat4], origin: Uniform[Vec2], time: Uniform[float32],
+              world: var Vec3, broad: var Vec3, wave: var Vec2) =
+    # Reuse one patch. Cubic spacing puts most triangles close to the board.
+    let grid = (modelMatrix * vec4(position, 1.0)).xz
+    let local = grid * (0.235 + grid * grid * 0.000079)
+    let p = local + origin
+    let h = swell(p, time)
+    let a = vec2(0.14, 0.0)
+    let dx = swell(p - a, time).x - swell(p + a, time).x
+    let dz = swell(p - a.yx, time).x - swell(p + a.yx, time).x
+    broad = normalize(vec3(dx, 0.28, dz))
+    wave = h.yz
+    let ridge = smoothstep(0.66, 1.0, h.y)
+    let chop = (noise(p * 1.27 + time * 0.48) - 0.5) * (0.105 + ridge * 0.5) +
+      (noise(p * 2.96 - time * 1.15) - 0.5) * (0.07 + ridge * 0.22)
+    world = vec3(local.x, h.x + chop * smoothstep(0.0, 2.0, length(local)), local.y)
+    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0)
+
+  func segment(a: Vec3, b: Vec3, age: float32): float32 =
+    let v = b.xy - a.xy
+    let u = clamp(dot(world.xz - a.xy, v) / max(dot(v, v), 0.001), 0.0, 1.0)
+    let d = length(world.xz - a.xy - v * u)
+    let life = age + u / 12.0
+    let radius = 0.27 + 1.8 * life
+    let fan = 1.0 - smoothstep(0.04, radius * 0.6, abs(d - radius * 0.72))
+    let churn = 1.0 - smoothstep(0.0, radius, d)
+    return max(fan * 0.86, churn) * (1.0 - life * life) * mix(a.z, b.z, u)
+
+  func trail(): float32 =
+    var w = segment(vec3(0.0, 0.0, contact), w0, 0.0)
+    w = max(w, segment(w0, w1, 0.083))
+    w = max(w, segment(w1, w2, 0.167))
+    w = max(w, segment(w2, w3, 0.25))
+    w = max(w, segment(w3, w4, 0.333))
+    w = max(w, segment(w4, w5, 0.417))
+    w = max(w, segment(w5, w6, 0.5))
+    w = max(w, segment(w6, w7, 0.583))
+    w = max(w, segment(w7, w8, 0.667))
+    w = max(w, segment(w8, w9, 0.75))
+    w = max(w, segment(w9, w10, 0.833))
+    return max(w, segment(w10, w11, 0.917))
+
+  proc fragment(world: Vec3, broad: Vec3, wave: Vec2,
+                origin: Uniform[Vec2], time: Uniform[float32], eye: Uniform[Vec3],
+                heading: Uniform[Vec2], contact: Uniform[float32], height: Uniform[float32],
+                w0: Uniform[Vec3], w1: Uniform[Vec3], w2: Uniform[Vec3], w3: Uniform[Vec3],
+                w4: Uniform[Vec3], w5: Uniform[Vec3], w6: Uniform[Vec3], w7: Uniform[Vec3],
+                w8: Uniform[Vec3], w9: Uniform[Vec3], w10: Uniform[Vec3], w11: Uniform[Vec3],
+                color: var Vec4) =
+    let p = world.xz + origin
+    let view = normalize(eye - world)
+    let dist = length(eye - world)
+    let flow = vec2(p.x - time * 1.52, p.y + time * 0.34)
+    let q = flow + vec2(0.28 * world.y, 0.21 * sin(1.4 * p.x + time))
+    let ripple = noise(q * vec2(1.38, 2.31)) + 0.55 * noise(q * vec2(3.82, 6.17) - time) +
+      0.28 * noise(q * vec2(9.8, 12.1) + time * 1.8) + 0.12 * noise(q * 26.7 - time * 2.5)
+    # Perturb the smooth vertex normal with screen-space surface derivatives.
+    let tx = dFdx(world)
+    let ty = dFdy(world)
+    let rx = cross(ty, broad)
+    let ry = cross(broad, tx)
+    let area = max(abs(dot(tx, rx)), 0.0000001)
+    let slope = (dFdx(ripple) * rx + dFdy(ripple) * ry) / area
+    let n = normalize(broad - slope * mix(0.063, 0.02, smoothstep(25.0, 120.0, dist)))
+    let refl = reflect(-view, n)
+    let facing = clamp(dot(n, view), 0.0, 1.0)
+    let fresnel = 0.042 + 0.66 * pow(1.0 - facing, 4.0)
+    let up = clamp(n.y, 0.0, 1.0)
+    let sunlit = max(0.0, dot(n, sun()))
+    let glint = max(0.0, dot(refl, sun()))
+    let warp = storm(flow * 0.73 + ripple * 0.24)
+    let lace = storm(q * vec2(1.1, 1.6) + warp * 3.2 + ripple * 0.36)
+    let filter = smoothstep(0.24, 1.03, wave.x + 0.26 * (warp - 0.5))
+    let deep = mix(vec3(0.009, 0.073, 0.19), vec3(0.012, 0.236, 0.38), up * 0.55 + sunlit * 0.6)
+    let lit = vec3(0.0, 0.69, 0.65) * (0.73 + sunlit * 0.34 + warp * 0.3)
+    var water = mix(deep, lit, filter) + vec3(0.01, 0.11, 0.16) * (ripple - 0.78)
+    water = mix(water, horizon(refl), fresnel * smoothstep(-0.3, 0.18, refl.y))
+    water = water + vec3(1.0, 0.82, 0.54) * (pow(glint, 96.0) * 0.36 + pow(glint, 560.0) * 1.6)
+    # Ribbons of entrained air peel off the lip. The central wake uses the
+    # last twelve samples of actual board contact, including gaps between jumps.
+    let streams = storm(vec2(flow.x * 0.72 - world.y * 0.21, flow.y * 3.5) + warp * 2.5)
+    let lip = wave.x + (warp - 0.5) * 0.51 + (lace - 0.5) * 0.48
+    let froth = smoothstep(0.79, 1.01, lip)
+    let streak = smoothstep(0.65, 0.84, streams + lace * 0.21) * smoothstep(0.18, 0.94, wave.x)
+    let veins = storm(flow * vec2(1.6, 8.2) + (warp + streams * 0.21) * 1.85 + ripple * 0.27)
+    let sheen = smoothstep(0.63, 0.86, veins + 0.25 * (warp - 0.4)) * smoothstep(0.08, 0.83, wave.y)
+    water = water + vec3(0.2, 0.39, 0.44) * sheen * (1.0 - smoothstep(18.0, 45.0, dist))
+    let bubbles = smoothstep(0.76, 0.96, lace + warp * 0.23) * (0.25 + filter * 0.54)
+    var wake = 0.0
+    if dot(world.xz, world.xz) < 1024.0:
+      wake = trail()
+    let spray = noise(q * 16.3 - time) + 0.52 * noise(q * 49.2 + time)
+    let wash = smoothstep(0.34, 0.88, wake + (lace - 0.5) * 1.34 + (spray - 0.75) * 0.43)
+    let foam = max(max(froth, streak), max(bubbles, wash))
+    water = mix(water, vec3(0.23, 0.77, 0.83), wake * 0.68)
+    let white = mix(vec3(0.53, 0.8, 0.88), vec3(1.04, 1.04, 0.99), clamp(0.2 + sunlit * 0.52 + lace * 0.79, 0.0, 1.0))
+    water = mix(water, white * (0.84 + 0.21 * spray), foam)
+    let axis = vec2(dot(world.xz, heading), dot(world.xz, vec2(-heading.y, heading.x)))
+    let shadow = length(axis * vec2(0.85, 2.3)) / (1.0 + 0.085 * height)
+    water = water * (1.0 - exp(-1.64 * shadow * shadow - height * 0.27) * 0.79)
+    let fog = smoothstep(34.0, 138.0, dist)
+    color = vec4(mix(water, horizon(-view) + glare(-view), fog), 1.0)
+
+shader gear:
+  proc vertex(position: Vec3, normal: Vec3, modelViewMatrix: Uniform[Mat4],
+              projectionMatrix: Uniform[Mat4], design: Uniform[int],
+              local: var Vec3, dir: var Vec3, eye: var Vec3) =
+    local = position
+    var p = position
+    if design == 1:
+      # A pointed nose, broad rails and a rising rocker, on both faces.
+      p.x = p.x * (1.0 - 0.42 * max(0.0, -p.z) * p.z * p.z)
+      p.y = p.y + p.z * p.z * (1.58 - 0.97 * p.z)
+    elif design == 2:
+      p.x = p.x * (1.0 + 0.24 * p.y)
+    let v = modelViewMatrix * vec4(p, 1.0)
+    dir = transpose(inverse(mat3(modelViewMatrix))) * normal
+    eye = -v.xyz
+    gl_Position = projectionMatrix * v
+
+  proc fragment(local: Vec3, dir: Vec3, eye: Vec3, dye: Uniform[Vec3],
+                design: Uniform[int], color: var Vec4) =
+    let n = normalize(dir)
+    let v = normalize(eye)
+    let light = normalize(vec3(0.64, 0.83, 0.46))
+    let diff = dot(n, light)
+    let rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.4)
+    let orange = vec3(1.0, 0.245, 0.055)
+    let cream = vec3(1.0, 0.98, 0.83)
+    var base = dye
+    if design == 1:
+      let t = local.z + local.x * 0.085
+      base = mix(dye, vec3(0.03, 0.72, 0.76), step(0.58, t))
+      if t < -0.64 or t > 0.76 or abs(t + 0.55) < 0.036: base = orange
+      if abs(local.x) < 0.026: base = vec3(0.04, 0.18, 0.26)
+      if abs(local.y) < 0.30: base = orange
+    elif design == 2:
+      let p = vec2(local.x, local.y * 1.6 - 0.19)
+      if length(p) < 0.56 and p.y > -0.16: base = cream
+      if abs(p.y + 0.31 - 0.06 * sin(p.x * 9.0)) < 0.061 and abs(p.x) < 0.52: base = cream
+      if local.y < -0.57: base = vec3(0.38, 0.025, 0.086)
+    elif design == 3:
+      if abs(local.y - 0.23) < 0.13 or abs(local.y - 0.53) < 0.058: base = cream
+    let lambert = 0.57 + 0.24 * smoothstep(-0.18, 0.04, diff) + 0.33 * max(0.0, diff)
+    let fill = vec3(0.045, 0.125, 0.19) * max(0.0, -n.y)
+    let gleam = pow(max(dot(n, normalize(light + v)), 0.0), 38.0)
+    color = vec4(base * lambert + fill + vec3(1.0, 0.85, 0.47) * (rim * 0.63 + gleam * 0.23), 1.0)
+
+shader spindrift:
+  include swellField
+  include weather
+
+  proc vertex(position: Vec3, viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
+              origin: Uniform[Vec2], time: Uniform[float32], heading: Uniform[Vec2],
+              speed: Uniform[float32], flight: Uniform[float32], impact: Uniform[float32],
+              uv: var Vec2, tint: var Vec3) =
+    let id = position.z
+    let a = hash(vec2(id, 17.53))
+    let b = hash(vec2(id, 13.17))
+    let c = hash(vec2(id, 47.36))
+    let d = hash(vec2(id, 22.81))
+    var local = vec2(0.0)
+    var radius = 0.0
+    var lift = 0.0
+    if id < 420.0:
+      # Spray sheets peel from the rails and collapse back into the wake.
+      let age = fract(a + time * (1.48 + 0.72 * d))
+      let side = vec2(heading.y, -heading.x) * (if c > 0.5: 1.0 else: -1.0)
+      let spray = (0.38 + speed * 0.026 + impact * 1.07) * b
+      local = heading * (0.34 + age * speed * (0.23 + 0.24 * d)) +
+        side * (0.21 + age * (0.55 + 1.91 * spray))
+      lift = age * (1.0 - age) * (0.35 + 3.4 * spray)
+      radius = (0.009 + 0.049 * d * d) * (1.0 - age) * smoothstep(flight, flight + 0.07, age)
+    else:
+      # Find the nearest lip, then loft foam from it in the wind. Anchor
+      # particles along world Z so they do not follow a turning camera.
+      let band = floor((0.078 * origin.x - 0.36 * time) / 6.283185 + 0.5)
+      let z = floor(origin.y / 80.0 - b + 0.5) * 80.0 + b * 80.0
+      let raw = 6.283185 * band + 0.36 * time - 0.37 * sin(0.073 * z + 0.24 * time) -
+        0.155 * sin(0.147 * z - 0.34 * time)
+      let x = (raw - 0.18 * sin(0.027 * raw / 0.078 + 0.049 * z + 0.16 * time)) / 0.078
+      let age = fract(time * (1.04 + 0.56 * c) + a)
+      local = vec2(x + d * 1.8 - age * 1.7, z) - origin
+      lift = 0.08 + (0.45 + 3.5 * c * c) * age * (1.0 - age)
+      radius = (0.01 + 0.052 * d * d) * sin(age * 3.14159) * (1.0 - smoothstep(26.0, 38.0, length(local)))
+    let center = vec3(local.x, swell(local + origin, time).x + lift, local.y)
+    let p = viewMatrix * vec4(center, 1.0)
+    uv = position.xy
+    tint = mix(vec3(0.59, 0.85, 0.94), vec3(1.0, 1.0, 0.99), d)
+    gl_Position = projectionMatrix * vec4(p.xyz + vec3(uv * radius, 0.0), 1.0)
+
+  proc fragment(uv: Vec2, tint: Vec3, color: var Vec4) =
+    if dot(uv, uv) > 1.0 - 0.68 * hash(gl_FragCoord.xy): discardFragment()
+    color = vec4(tint, 1.0)
+
+# Instrument backing, aligned with Silky text in logical pixels.
+shader dash:
+  proc vertex(position: Vec3, viewport: Uniform[Vec2], pixel: var Vec2) =
+    pixel = (position.xy * vec2(0.5, -0.5) + 0.5) * viewport
+    gl_Position = vec4(position.xy, -0.99, 1.0)
+
+  proc fragment(pixel: Vec2, viewport: Uniform[Vec2], speed: Uniform[float32],
+                boost: Uniform[bool], status: Uniform[int], color: var Vec4) =
+    let blue = vec3(0.018, 0.089, 0.16)
+    let surf = vec3(0.063, 0.89, 0.83)
+    let warm = vec3(1.0, 0.35, 0.12)
+    let p = pixel - vec2(22.0, 22.0)
+    var ink = blue + vec3(0.0, 0.04, 0.055) * clamp(p.y / 58.0, 0.0, 1.0)
+    let edge = p.x + 0.25 * p.y
+    if p.y >= 0.0 and p.y <= 59.0 and edge < 276.0 and p.x >= 0.0:
+      let icon = p - vec2(30.0, 29.0)
+      let d = length(icon)
+      let wave = icon.y + 2.1 * sin(icon.x * 0.24)
+      if d < 19.0:
+        if wave < 1.0: ink = mix(vec3(1.0, 0.74, 0.14), warm, (icon.y + 19.0) / 20.0)
+        elif wave < 4.2: ink = vec3(0.93, 0.99, 1.0)
+        elif wave > 6.5 and wave < 10.0: ink = surf
+        elif wave > 12.2: ink = mix(surf, blue, 0.32)
+      if abs(p.x - 147.0) < 0.7 and abs(p.y - 29.0) < 15.0: ink = vec3(0.18, 0.32, 0.4)
+      if p.y >= 55.0:
+        ink = vec3(0.12, 0.26, 0.34)
+        if p.x < speed * 262.0: ink = (if boost: warm else: surf)
+      if edge > 270.0: ink = (if boost: warm else: surf)
+    elif status != 0 and abs(pixel.y - (viewport.y - 69.0)) < 22.0 and
+        abs(pixel.x - viewport.x * 0.5 + (pixel.y - viewport.y + 69.0) * 0.23) < 125.0:
+      if pixel.y > viewport.y - 51.0:
+        ink = (if status == 2: warm else: surf)
+    else:
+      discardFragment()
+    color = vec4(ink, 1.0)

@@ -1,0 +1,142 @@
+import polyworld_scene
+import polyworld_materials
+import surf
+
+# One shared sphere, shaped and painted by the gear shader. Each limb pivots
+# independently so the feet can stay planted when the surfer crouches.
+const Sides = 24
+const Rings = 16
+type Paint = ShaderMaterial[GearUniforms]
+
+object Surfer =
+  course: Node
+  balance: Node
+  pivot: Node
+  body: Node
+  shoulder: Node
+  arms: array[2, Node]
+  shins: array[2, Node]
+  thighs: array[2, Node]
+
+proc sphere(): BufferGeometry =
+  let mesh = newBufferGeometry((Sides + 1) * (Rings + 1), Sides * Rings * 6)
+  for j in 0 ..< Rings + 1:
+    let a = j * 3142 / Rings - 1571
+    let y = float64(sine(a)) / 1000.0
+    let radius = float64(cosine(a)) / 1000.0
+    for i in 0 ..< Sides + 1:
+      let b = i * Turn / Sides
+      let x = float64(sine(b)) / 1000.0 * radius
+      let z = float64(cosine(b)) / 1000.0 * radius
+      let n = j * (Sides + 1) + i
+      mesh.setVertexPosition(n, vec3(x, y, z))
+      mesh.setNormal(n, vec3(x, y, z))
+      if i < Sides and j < Rings:
+        let k = (j * Sides + i) * 6
+        mesh.setIndex(k, n)
+        mesh.setIndex(k + 1, n + 1)
+        mesh.setIndex(k + 2, n + Sides + 1)
+        mesh.setIndex(k + 3, n + 1)
+        mesh.setIndex(k + 4, n + Sides + 2)
+        mesh.setIndex(k + 5, n + Sides + 1)
+  return mesh
+
+proc paint(r: float64, g: float64, b: float64, design: int): Paint =
+  let m = newGearMaterial()
+  m.uniforms.dye = vec3(r, g, b)
+  m.uniforms.design = design
+  return m
+
+proc group(parent: Node, x: int, y: int, z: int): Node =
+  let n = newGroup()
+  n.position = Vec3(x, y, z)
+  parent.add(n)
+  return n
+
+proc part(parent: Node, mesh: BufferGeometry, m: Paint, x: int, y: int, z: int,
+          w: int, h: int, d: int): Node =
+  let n = newMesh(mesh, m)
+  n.position = Vec3(x, y, z)
+  n.scale = Vec3(w, h, d)
+  parent.add(n)
+  return n
+
+proc setupRider(scene: Scene): Surfer =
+  var s: Surfer
+  let shape = sphere()
+  let cream = paint(1.0, 0.975, 0.88, 1)
+  let jersey = paint(1.0, 0.082, 0.095, 2)
+  let sleeve = paint(1.0, 0.135, 0.07, 3)
+  let suit = paint(0.034, 0.068, 0.146, 0)
+  let trunks = paint(0.034, 0.175, 0.265, 0)
+  let skin = paint(0.85, 0.39, 0.19, 0)
+  let hair = paint(0.20, 0.055, 0.066, 0)
+  let gold = paint(1.0, 0.61, 0.038, 0)
+  let red = paint(1.0, 0.12, 0.043, 0)
+  s.course = group(scene.root, 0, 0, 0)
+  s.balance = group(s.course, 0, 0, 0)
+  s.pivot = group(s.balance, 0, 630, 0)
+  let deck = group(s.pivot, 0, -630, 0)
+  discard part(deck, shape, cream, 0, 0, 0, 392, 74, 1410)
+  discard part(deck, shape, gold, 0, -76, 1010, 22, 152, 115)
+  s.body = group(deck, 0, 700, 0)
+  discard part(s.body, shape, trunks, 0, 0, 0, 174, 145, 210)
+  s.shoulder = group(s.body, 0, 0, 0)
+  discard part(s.shoulder, shape, jersey, 0, 263, 0, 238, 363, 168)
+  discard part(s.shoulder, shape, skin, 0, 575, -8, 88, 120, 87)
+  let head = group(s.shoulder, 0, 736, -50)
+  head.rotation.y = -690
+  discard part(head, shape, skin, 0, 0, 0, 157, 184, 163)
+  discard part(head, shape, hair, 0, 43, 48, 176, 176, 167)
+  discard part(head, shape, suit, 0, 9, -94, 160, 56, 87)
+  # Saffron cap, visor and the swept knot behind it.
+  discard part(head, shape, gold, 0, 125, 5, 185, 124, 192)
+  discard part(head, shape, gold, 0, 98, -155, 164, 22, 144)
+  discard part(head, shape, red, 0, 85, 175, 94, 67, 67)
+  discard part(head, shape, hair, 0, 33, 264, 109, 101, 124)
+  for side in 0 ..< 2:
+    let sign = side * 2 - 1
+    let foot = part(deck, shape, skin, -53, 130, -sign * 463, 74, 60, 153)
+    foot.rotation.y = 1190 - sign * 355
+    s.shins[side] = part(deck, shape, suit, 0, 0, 0, 1, 1, 1)
+    s.thighs[side] = part(deck, shape, trunks, 0, 0, 0, 1, 1, 1)
+    let arm = group(s.shoulder, sign * 176, 453, 0)
+    s.arms[side] = arm
+    discard part(arm, shape, sleeve, 0, 176, 0, 97, 241, 91)
+    let elbow = group(arm, 0, 345, 0)
+    elbow.rotation.x = -330
+    discard part(elbow, shape, red, 0, 143, 0, 67, 186, 69)
+    discard part(elbow, shape, skin, 0, 358, 0, 63, 117, 57)
+  return s
+
+proc bone(n: Node, x: Motion, y: Motion, z: Motion, dx: Motion, dy: Motion, dz: Motion, radius: Motion) =
+  let yz = bound(sqrtMilli((dy * dy + dz * dz) / 1000), 0, 2000)
+  let length = bound(sqrtMilli((dx * dx + dy * dy + dz * dz) / 1000), 0, 2000)
+  n.position = Vec3(x + dx / 2, y + dy / 2, z + dz / 2)
+  n.scale = Vec3(radius, length / 2 + 55, radius)
+  n.rotation = Vec3(atan2Milli(dz, dy), 0, atan2Milli(-dx, yz))
+
+proc pose(s: Surfer, r: Ride) =
+  s.course.position = Vec3(0, r.y + 54, 0)
+  s.course.rotation.y = r.yaw
+  s.balance.rotation = Vec3(r.pitch, 0, r.bank + r.steer / 8)
+  var tuck: Motion = 0
+  if r.air > 0:
+    s.pivot.rotation = Vec3(r.flip, r.spin, r.roll)
+    tuck = bound(r.air * 4, 0, 1000)
+  else:
+    s.pivot.rotation = Vec3(0, 0, 0)
+    tuck = bound(r.splash * 2 + magnitude(r.steer) / 3, 0, 1000)
+  let hips = bound(744 - tuck / 6 + sine(r.time * 6) / 40, 520, 785)
+  s.body.position = Vec3(51, hips, 22)
+  s.body.rotation.z = -r.bank / 2
+  s.shoulder.rotation = Vec3(-190 - r.pitch / 2 - tuck / 4, 969, r.steer / 3 + 118)
+  for side in 0 ..< 2:
+    let sign = side * 2 - 1
+    let kneeX = -216 - tuck / 9
+    let kneeY = hips / 2 + 64
+    let kneeZ = -sign * 406 - 46
+    bone(s.shins[side], -6, 166, -sign * 463, kneeX + 6, kneeY - 166, kneeZ + sign * 463, 85)
+    bone(s.thighs[side], kneeX, kneeY, kneeZ, 51 - kneeX, bound(hips - kneeY, 0, 800), 22 - sign * 116 - kneeZ, 122)
+    let counter = -r.pitch / 3 + r.steer / 4 - r.bank / 6
+    s.arms[side].rotation = Vec3(-170, 335, -sign * (1700 + tuck / 2) + counter + 40)

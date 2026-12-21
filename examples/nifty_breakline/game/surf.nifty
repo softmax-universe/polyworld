@@ -1,0 +1,220 @@
+import host
+import windy
+
+# Millimetres, milliseconds and milliradians. The ocean repeats at 2*pi km.
+type Distance = -4000000 .. 4000000
+type Motion = -100000 .. 100000
+type Direction = -1000 .. 1000
+const Turn = 6283
+
+func bound(n: int, lo: Motion, hi: Motion): Motion =
+  if n < lo: return lo
+  if n > hi: return hi
+  return n
+
+func wrap(n: -9000000 .. 9000000): Distance =
+  if n > 3141592: return n - 6283185
+  if n < -3141592: return n + 6283185
+  return n
+
+func angle(n: -300000 .. 300000): Motion =
+  return (n + 50 * Turn + 3141) % Turn - 3141
+
+func sine(a: int): Direction =
+  let v = sinMilli(a)
+  if v < -1000: return -1000
+  if v > 1000: return 1000
+  return v
+
+func cosine(a: int): Direction =
+  let v = cosMilli(a)
+  if v < -1000: return -1000
+  if v > 1000: return 1000
+  return v
+
+# Keep in phase with swell() in materials.nifty. A compressed leading face,
+# a long back and two crossing swells make each section break differently.
+func surface(x: Distance, z: Distance, t: Distance): Motion =
+  let phase = (78 * x - 360 * t) / 1000 +
+    370 * sine((73 * z + 240 * t) / 1000) / 1000 +
+    155 * sine((147 * z - 340 * t) / 1000) / 1000 +
+    180 * sine((27 * x + 49 * z + 160 * t) / 1000) / 1000
+  let bend = phase + 600 * sine(phase) / 1000 + 420 * (1000 - cosine(phase)) / 1000
+  let face = (1000 + cosine(bend)) / 2
+  let height = 10400 + 25 * sine((65 * z + 590 * t) / 1000 + 1200) / 10 +
+    16 * sine((32 * x - 45 * z - 280 * t) / 1000) / 10 +
+    12 * sine((180 * z - 120 * t) / 1000 + 1000) / 10
+  return bound(height * face * face * face / 1000000000 +
+    820 * sine((141 * x - 168 * z - 940 * t) / 1000) / 1000 +
+    330 * sine((303 * x + 237 * z - 1260 * t) / 1000) / 1000 +
+    110 * sine((671 * x - 397 * z + 2010 * t) / 1000) / 1000, -2000, 20000)
+
+object Trace =
+  x: Motion
+  z: Motion
+  foam: Motion
+
+object Ride =
+  x: Distance
+  z: Distance
+  time: Distance
+  y: Motion
+  speed: Motion
+  yaw: Motion
+  steer: Motion
+  pitch: Motion
+  bank: Motion
+  vy: Motion
+  airStride: Motion
+  air: Motion
+  splash: Motion
+  flip: Motion
+  spin: Motion
+  roll: Motion
+  points: 0 .. 9999999
+  award: Motion
+  banner: Motion
+  boosting: bool
+  heldFlip: -1 .. 1
+  heldSpin: -1 .. 1
+  wake: array[12, Trace]
+  sample: 0 .. 7
+
+func initialRide(): Ride =
+  var r: Ride
+  r.x = 9900
+  r.y = surface(r.x, r.z, 0)
+  r.speed = 12200
+  r.yaw = 120
+  return r
+
+func approach(n: Motion, target: Motion, step: 0 .. 5000): Motion =
+  if n + step < target: return bound(n + step, -100000, 100000)
+  if n - step > target: return bound(n - step, -100000, 100000)
+  return target
+
+func magnitude(n: -500000 .. 500000): 0 .. 500000 =
+  if n < 0: return -n
+  return n
+
+func turns(a: Motion): 0 .. 80 =
+  return (magnitude(a) + 3141) / Turn
+
+func trick(a: Motion, direction: -1 .. 1): Motion =
+  if direction != 0: return bound(a + direction * 100, -90000, 90000)
+  # Release to spot a landing. Short taps unwind, longer holds finish a turn.
+  let upright = bound(a - angle(a), -95000, 95000)
+  return approach(a, upright, 134)
+
+proc land(r: var Ride) =
+  let count = turns(r.flip) + turns(r.spin) + turns(r.roll)
+  r.splash = 430
+  r.banner = 1400
+  r.award = 0
+  if magnitude(angle(r.flip)) > 1150 or magnitude(angle(r.roll)) > 1150 or magnitude(angle(r.spin)) > 1500:
+    r.speed = 5100
+    r.award = -1
+  elif count > 0:
+    let reward = count * 100 + bound(r.air / 100, 0, 200) * 5 + (count - 1) * 50
+    r.award = bound(reward, 0, 50000)
+    let total = r.points + r.award
+    if total >= 0 and total <= 9999999: r.points = total
+  r.air = 0
+  r.vy = 0
+
+proc trail(r: var Ride, dx: Motion, dz: Motion) =
+  for i in 0 ..< 12:
+    r.wake[i].x = bound(r.wake[i].x - dx, -60000, 60000)
+    r.wake[i].z = bound(r.wake[i].z - dz, -60000, 60000)
+  if r.sample == 0:
+    for i in 0 ..< 11:
+      r.wake[11 - i] = r.wake[10 - i]
+    r.wake[0] = Trace(0, 0, 0)
+    if r.air == 0: r.wake[0].foam = 1000
+  r.sample = (r.sample + 1) % 8
+
+proc advance(r: var Ride, jump: bool) =
+  var turn: -1 .. 1 = 0
+  if buttonDown(KeyLeft) or buttonDown(KeyA): turn = 1
+  if buttonDown(KeyRight) or buttonDown(KeyD): turn = -1
+  var flip: -1 .. 1 = 0
+  if buttonDown(KeyUp): flip = -1
+  if buttonDown(KeyDown): flip = 1
+  let drive = buttonDown(KeyW) or buttonDown(KeyUp)
+  let brake = buttonDown(KeyDown) or buttonDown(KeyS)
+  r.boosting = drive and (buttonDown(KeyLeftShift) or buttonDown(KeyRightShift))
+  r.splash = approach(r.splash, 0, 10)
+  r.banner = approach(r.banner, 0, 10)
+  if r.air == 0:
+    r.steer = approach(r.steer, turn * 1000, 68)
+    r.yaw = angle(r.yaw + r.steer * 22 / 1000)
+    var pace: Motion = 11800
+    if drive: pace = 16400
+    if r.boosting: pace = 25500
+    if brake: pace = 4900
+    # Gravity trades speed for height. Forward thrust still wins on steep faces.
+    let change = (pace - r.speed) / 58 - sine(r.pitch) * 103 / 1000
+    r.speed = bound(r.speed + change, 4100, 29500)
+
+  let sx = sine(r.yaw)
+  let cz = cosine(r.yaw)
+  var stride: Motion = r.airStride
+  if r.air == 0: stride = bound(r.speed * cosine(r.pitch) / 100000, 24, 315)
+  let dx = -sx * stride / 1000
+  let dz = -cz * stride / 1000
+  r.x = wrap(r.x + dx)
+  r.z = wrap(r.z + dz)
+  r.time = wrap(r.time + 10)
+  let water = surface(r.x, r.z, r.time)
+  let rise = surface(wrap(r.x - sx), wrap(r.z - cz), r.time) -
+    surface(wrap(r.x + sx), wrap(r.z + cz), r.time)
+  let pitch = bound(atan2Milli(rise, 2000), -1320, 1320)
+  # Carry the board's upward momentum over a convex lip. Space adds a pop.
+  let crest = r.speed > 14000 and r.vy > 6700 and pitch < 260 and water > 5200 and r.splash == 0
+  if r.air == 0 and (jump or crest):
+    r.heldFlip = 0
+    r.heldSpin = 0
+    r.air = 1
+    r.airStride = stride
+    r.flip = 0
+    r.spin = 0
+    r.roll = 0
+    r.banner = 0
+    r.award = 0
+    if jump:
+      # Use the moving surface at the new contact point as a minimum, even
+      # on the first frame before there is a velocity history.
+      let rising = bound((water - r.y) * 100, -26000, 26000)
+      if r.vy < rising: r.vy = rising
+      r.vy = bound(r.vy + 8350, 6200, 33100)
+    else:
+      # A natural launch should not turn an existing carve into a trick.
+      r.heldFlip = flip
+      r.heldSpin = turn
+      r.vy = bound(r.vy, 7500, 20500)
+  if r.air > 0:
+    if flip == r.heldFlip: flip = 0
+    else: r.heldFlip = 0
+    if turn == r.heldSpin: turn = 0
+    else: r.heldSpin = 0
+    var roll: -1 .. 1 = 0
+    if buttonDown(KeyZ): roll = 1
+    if buttonDown(KeyX): roll = -1
+    r.flip = trick(r.flip, flip)
+    r.spin = trick(r.spin, turn)
+    r.roll = trick(r.roll, roll)
+    r.air = bound(r.air + 10, 1, 10000)
+    r.vy = bound(r.vy - 195, -40000, 33500)
+    r.y = bound(r.y + r.vy / 100, -5000, 65000)
+    r.pitch = approach(r.pitch, bound(r.vy / 29, -415, 415), 24)
+    r.bank = approach(r.bank, 0, 34)
+    if r.y <= water:
+      land(r)
+  if r.air == 0:
+    let across = surface(wrap(r.x + cz / 2), wrap(r.z - sx / 2), r.time) -
+      surface(wrap(r.x - cz / 2), wrap(r.z + sx / 2), r.time)
+    r.vy = bound((r.vy * 7 + (water - r.y) * 100) / 8, -28000, 28000)
+    r.y = water
+    r.pitch = pitch
+    r.bank = bound(atan2Milli(across * cosine(pitch) / 1000, 1000), -1150, 1150)
+  trail(r, dx, dz)

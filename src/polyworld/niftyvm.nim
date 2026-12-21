@@ -11,7 +11,7 @@
 
 import
   std/[hashes, json, math, monotimes, strutils, tables, times],
-  nifty/scripting,
+  nifty/scripting, paddy/common, niftypads,
   flatty/binny, gltf, nifty2d, niftygraph, niftypack, niftyterrain, niftyeffects
 from windy/common import Button, KeyC
 from vmath import vec2, x, y, z
@@ -59,6 +59,7 @@ type
 
   FrameInput* = object
     down*, pressed*: set[Button]
+    gamepads*: seq[Gamepad]
     captured*, overUi*: bool
     frameIndex*: int64
     dtMilli*: int64
@@ -121,7 +122,7 @@ type
 
   NiftyVm* = ref object
     station*: Station
-    stationInput: FrameInput
+    frameInput: FrameInput
     walked: bool
     graphics*: Graphics2D
     graph*: SceneGraph
@@ -402,6 +403,7 @@ proc buildMainHost(target: BindingTarget): Host =
       raise newException(NiftyVmError, "Load PNG images during scene setup")
     vm.bundle.readAssetBytes(vm.graph.literal(path))
   vm.graphics.install2d(result, proc(work: int64) = vm.mainRuntime.chargeWork(work), readPng)
+  result.installPaddy(proc(): lent seq[Gamepad] = vm.frameInput.gamepads)
   if vm.graph != nil:
     let graph = vm.graph
     graph.installGraph(result)
@@ -429,7 +431,7 @@ proc buildMainHost(target: BindingTarget): Host =
       vm.walked = true
       let
         s = vm.station
-        i = vm.stationInput
+        i = vm.frameInput
         dt = milliToFloat(clamp(i.dtMilli, 0, 100))
       s.seconds = milliToFloat(i.timeMilli)
       s.mode = StationMode(mode)
@@ -856,7 +858,7 @@ proc reload*(vm: NiftyVm, preserveState = true): ReloadResult =
 proc step*(vm: NiftyVm, input: FrameInput) =
   ## Runs one frame of the game's Nifty script with fresh input and budgets.
   vm.walked = false
-  if vm.station != nil: vm.stationInput = input
+  vm.frameInput = input
   vm.scene.commands.setLen(0)
   vm.graphics.placements.setLen(0)
   if vm.graph != nil:

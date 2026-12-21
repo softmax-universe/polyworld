@@ -10,8 +10,11 @@ import vmath
 import
   std/[os, strutils, unittest],
   nifty/scripting,
+  paddy/common,
   zippy/ziparchives,
   polyworld/[niftypack, niftyvm, niftyeffects, particleshaders]
+when defined(windows):
+  import polyworld/niftysteampads
 
 proc buildZipFromFiles(zipPath: string, files: openArray[(string, string)]) =
   let stage = zipPath & "_stage"
@@ -29,6 +32,67 @@ proc buildZipFromFiles(zipPath: string, files: openArray[(string, string)]) =
 suite "Polyworld Nifty Engine":
   let tmpDir = "tmp/test_nifty_engine"
   createDir(tmpDir)
+
+  when defined(windows):
+    test "Steam Controller rear buttons and pad clicks reach Paddy independently of touch":
+      for (bit, key) in [(7, GamepadGripR), (8, GamepadGripR2), (17, GamepadGripL),
+                         (18, GamepadGripL2), (22, GamepadTouchpad), (26, GamepadTouchpad)]:
+        var report: array[54, byte]
+        report[0] = 0x47
+        report[4] = 0x30 # Right stick and trackpad touch sensors
+        report[5] = 0x33 # Left stick, left trackpad and both grips touched
+        var pad: Gamepad
+        check pad.decodeSteamReport(report)
+        check pad.buttons == 0
+        report[2 + bit div 8] = report[2 + bit div 8] or (1'u8 shl (bit mod 8))
+        check pad.decodeSteamReport(report)
+        check pad.buttons == (1'u64 shl key.ord)
+        check pad.buttonPressed(key)
+
+  test "Paddy reads sparse controller slots and frame edges across live reload":
+    let game = tmpDir / "pads"
+    createDir(game)
+    writeFile(game / "main.nifty", """
+import paddy
+thread main() =
+  let id = firstGamepad()
+  var bits = 0
+  if gamepadConnected(4): bits = bits + 1
+  if gamepadDown(id, GamepadA): bits = bits + 2
+  if gamepadPressed(id, GamepadA): bits = bits + 4
+  if gamepadReleased(id, GamepadA): bits = bits + 8
+  if gamepadConnected(MaxGamepads) or gamepadDown(id, 64) or gamepadPressed(id, -1): bits = bits + 16
+  discard setHudNumber(0, id)
+  discard setHudNumber(1, bits)
+  discard setHudNumber(2, gamepadAxis(id, GamepadLStickX))
+  discard setHudNumber(3, gamepadAxis(id, GamepadRStickY))
+  discard setHudNumber(4, gamepadPressure(id, GamepadR2))
+  discard setHudNumber(5, gamepadAxis(id, GamepadRTrigger))
+  discard setHudNumber(6, gamepadAxis(6, GamepadRStickX))
+  discard setHudNumber(7, gamepadAxis(id, -1) + gamepadAxis(id, 8))
+""")
+    let vm = initNiftyVm(game, requireNative = true)
+    defer: vm.close()
+    let neutral = [-1'i64, 0, 0, 0, 0, 0, 0, 0]
+    vm.step(FrameInput())
+    check vm.scene.hudNumbers == neutral
+    var pad = Gamepad(id: 4, buttons: 1, pressed: 1)
+    pad.axes[GamepadLStickX.int] = -0.312'f
+    pad.axes[GamepadRStickY.int] = 1.2'f
+    pad.pressures[GamepadR2.int] = 0.75'f
+    var other = Gamepad(id: 6)
+    other.axes[GamepadRStickX.int] = 0.437'f
+    vm.step(FrameInput(gamepads: @[pad, other]))
+    const down = when defined(macosx): -1000 else: 1000
+    check vm.scene.hudNumbers == [4'i64, 7, -312, down, 750, 750, 437, 0]
+    require vm.reload().ok
+    pad.pressed = 0
+    vm.step(FrameInput(gamepads: @[pad]))
+    check vm.scene.hudNumbers == [4'i64, 3, -312, down, 750, 750, 0, 0]
+    vm.step(FrameInput(gamepads: @[Gamepad(id: 4, released: 1)]))
+    check vm.scene.hudNumbers == [4'i64, 9, 0, 0, 0, 0, 0, 0]
+    vm.step(FrameInput())
+    check vm.scene.hudNumbers == neutral
 
   test "virtual path normalization rejects traversal and host paths":
     check normalizeVirtualPath("art/hero.glb") == "art/hero.glb"

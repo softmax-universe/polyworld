@@ -1,0 +1,79 @@
+# Sunvale
+
+Fly over a river valley with terraced meadows, woods, limestone bluffs and
+snowy peaks. Press **T** to see the same blocks at sunset. The island stays
+fixed while clouds drift overhead and ripples move through the reflections.
+
+From the Polyworld root, build the desktop OpenGL player and run the game
+directory. All terrain data is included.
+
+```sh
+nim c --nimcache:tmp/cache_polyworld_nifty --out:tmp/polyworld_nifty tools/polyworld_nifty.nim
+./tmp/polyworld_nifty examples/nifty_sunvale/game
+```
+
+On Windows, run `tmp\polyworld_nifty.exe examples\nifty_sunvale\game`.
+See the [Nifty examples](../nifty_examples.md) for dependency setup.
+
+| Input | Action |
+| --- | --- |
+| **W / S** | Fly forward or backward along the viewing direction |
+| **A / D** | Strafe |
+| **E** or **Space** / **Q** | Climb / descend |
+| **Shift** | Fly faster |
+| Hold the right mouse button and drag, or use the arrow keys | Look around |
+| **1 / 2 / 3 / 4** | River bend / treetops / high ridge / water level |
+| **T** | Switch between daylight and sunset |
+| **Escape** | Release the mouse or close the player |
+
+Try **3**, then **T**, and hold **W** to fly down through the bands of
+mist. The camera stays above the terrain and water at low altitude. You
+can pass through the trees. There is no editing or player simulation.
+
+## Terrain
+
+[generate.nim](generate.nim) creates a fixed 1,280 × 1,280 island. It warps
+mountain ridges, cuts a winding river through the hills and rounds the
+elevation to whole blocks. Each grove samples the local grade before
+planting trees with overlapping ellipsoidal crowns.
+
+The three PNGs in `game/` are raw data textures. Each channel stores one byte.
+Keep the RGB values even when alpha is zero.
+
+| File | Red | Green | Blue | Alpha |
+| --- | --- | --- | --- | --- |
+| `columns.png` | Ground height | Trunk top | Canopy base | Canopy top |
+| `surface.png` | Ground palette | Leaf palette | Day shadow height | Sunset shadow height |
+| `bounds.png` | 8 × 8 maximum height | 32 × 32 maximum | 128 × 128 maximum | Unused |
+
+After changing the seed or terrain formulas, regenerate the maps together
+and restart the example.
+
+```sh
+nim c -r --nimcache:tmp/cache_sunvale_gen --out:tmp/generate_sunvale examples/nifty_sunvale/generate.nim
+```
+
+## Renderer
+
+[main.nifty](game/main.nifty) creates a perspective camera and submits one
+full-screen triangle. [The shader](game/materials.nifty) traces rays across
+the XZ grid, skipping whole tiles when the ray stays above their highest
+block. Within a column it intersects ground and wood, then the separate
+canopy interval. This leaves open space under the branches. The first face
+hit gives the normal for lighting. Neighbouring blocks darken the corners.
+
+Each lighting preset uses a sweep across the columns to find the altitude
+where a point emerges from shadow. The daytime key light sits higher than
+the visible disc to keep shadows short. At sunset the shader also samples
+the shadow height along the view ray to illuminate the mist. The water
+traces a second ray for the reflected silhouettes.
+
+## Check
+
+The test regenerates the island, checks the packed data and tile bounds,
+and exercises the camera and light switch in both VM backends.
+
+```sh
+nim c -r --nimcache:tmp/cache_test_nifty_sunvale --out:tmp/test_nifty_sunvale tests/test_nifty_sunvale.nim
+./tmp/polyworld_nifty examples/nifty_sunvale/game --frames 2 --screenshot tmp/livetest/sunvale.png
+```

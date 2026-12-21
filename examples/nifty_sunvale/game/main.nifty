@@ -1,0 +1,110 @@
+import polyworld_scene
+import polyworld_materials
+import windy
+
+const Columns = staticText("columns.png")
+const Surface = staticText("surface.png")
+const Bounds = staticText("bounds.png")
+
+type Distance = 0 .. 1280000
+type Unit = -1000 .. 1000
+object Flight =
+  x: Distance
+  y: Distance
+  z: Distance
+  yaw: -3142 .. 3142
+  pitch: -1530 .. 1530
+
+var scene: Scene
+var camera: PerspectiveCamera
+var valley: ShaderMaterial[ValleyUniforms]
+var pilot: Flight
+var sunset: bool
+
+func unit(v: int): Unit =
+  if v < -1000: return -1000
+  if v > 1000: return 1000
+  return v
+
+func bound(v: int, lo: Distance, hi: Distance): Distance =
+  if v < lo: return lo
+  if v > hi: return hi
+  return v
+
+func delta(v: int): -250 .. 250 =
+  if v < -100000: return -250
+  if v > 100000: return 250
+  return v / 400
+
+proc overlook() =
+  pilot = Flight(642000, 80000, 861000, 43, -193)
+
+proc fly(dt: 0 .. 60) =
+  if buttonPressed(MouseRight): discard captureMouse()
+  if mouseCaptured() != 0 and not buttonDown(MouseRight): discard releaseMouse()
+  if buttonPressed(Key1): overlook()
+  if buttonPressed(Key2): pilot = Flight(755000, 61000, 742000, -990, -200)
+  if buttonPressed(Key3): pilot = Flight(488000, 164000, 1101000, 147, -190)
+  if buttonPressed(Key4): pilot = Flight(550000, 37400, 567000, 326, -70)
+  if buttonPressed(KeyT): sunset = not sunset
+  var yaw: -5000 .. 5000 = pilot.yaw
+  var pitch: -3000 .. 3000 = pilot.pitch
+  if buttonDown(MouseRight):
+    yaw = yaw + delta(mouseDeltaXMilli)
+    pitch = pitch - delta(mouseDeltaYMilli)
+  if buttonDown(KeyLeft): yaw = yaw - dt * 2
+  if buttonDown(KeyRight): yaw = yaw + dt * 2
+  if buttonDown(KeyDown): pitch = pitch - dt * 2
+  if buttonDown(KeyUp): pitch = pitch + dt * 2
+  if yaw > 3142: yaw = yaw - 6283
+  if yaw < -3142: yaw = yaw + 6283
+  if yaw >= -3142 and yaw <= 3142: pilot.yaw = yaw
+  if pitch < -1530: pilot.pitch = -1530
+  elif pitch > 1530: pilot.pitch = 1530
+  else: pilot.pitch = pitch
+  let sn = unit(sinMilli(pilot.yaw))
+  let cs = unit(cosMilli(pilot.yaw))
+  let dx = sn * unit(cosMilli(pilot.pitch)) / 1000
+  let dz = -cs * unit(cosMilli(pilot.pitch)) / 1000
+  let dy = unit(sinMilli(pilot.pitch))
+  var forward: -1 .. 1 = 0
+  var side: -1 .. 1 = 0
+  var lift: -1 .. 1 = 0
+  if buttonDown(KeyW): forward = 1
+  if buttonDown(KeyS): forward = -1
+  if buttonDown(KeyA): side = -1
+  if buttonDown(KeyD): side = 1
+  if buttonDown(KeySpace) or buttonDown(KeyE): lift = 1
+  if buttonDown(KeyQ): lift = -1
+  var speed: 34 .. 132 = 34
+  if buttonDown(KeyLeftShift) or buttonDown(KeyRightShift): speed = 132
+  let step = dt * speed
+  pilot.x = bound(pilot.x + (dx * forward + cs * side) * step / 1000, 1000, 1279000)
+  pilot.y = bound(pilot.y + (dy * forward + lift * 1000) * step / 1000, 26500, 440000)
+  pilot.z = bound(pilot.z + (dz * forward + sn * side) * step / 1000, 1000, 1279000)
+  camera.position = Vec3(pilot.x, pilot.y, pilot.z)
+  camera.lookAt(pilot.x + dx, pilot.y + dy, pilot.z + dz)
+  if sunset: valley.uniforms.dusk = 1.0
+  else: valley.uniforms.dusk = 0.0
+  valley.uniforms.time = float64(timeMilli) / 1000.0
+
+thread main() =
+  if setupFrame:
+    scene = newScene()
+    camera = newPerspectiveCamera(60, 50, 3000000)
+    scene.root.add(camera.node)
+    overlook()
+    valley = newValleyMaterial()
+    valley.uniforms.columns = loadTexture(Columns)
+    valley.uniforms.surface = loadTexture(Surface)
+    valley.uniforms.bounds = loadTexture(Bounds)
+    let screen = newBufferGeometry(3, 0)
+    screen.setVertexPosition(0, vec3(-1.0, -1.0, 0.0))
+    screen.setVertexPosition(1, vec3(3.0, -1.0, 0.0))
+    screen.setVertexPosition(2, vec3(-1.0, 3.0, 0.0))
+    scene.root.add(newMesh(screen, valley))
+  else:
+    if dtMilli < 0: fly(0)
+    elif dtMilli > 60: fly(60)
+    else: fly(dtMilli)
+    scene.render(camera)

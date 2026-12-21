@@ -1,0 +1,197 @@
+## Bake the static Sunvale island into byte-exact column and lighting textures.
+import std/[math, random]
+when isMainModule:
+  import std/os
+  from pixie/fileformats/png import encodePng
+
+const
+  Size* = 1280
+  Sea* = 24
+  Tile* = 8
+  Game* = "examples/nifty_sunvale/game"
+  Seed = 4219
+
+type
+  Column* = object
+    ground*, wood*, bottom*, crown*: uint8
+  Surface* = object
+    soil*, leaves*, day*, dusk*: uint8
+  World* = object
+    columns*: seq[Column]
+    surfaces*: seq[Surface]
+    bounds*: seq[array[3, uint8]]
+
+func blend(a, b, f: float): float = a + (b - a) * f
+
+func smooth(a, b, t: float): float =
+  let f = clamp((t - a) / (b - a), 0.0, 1.0)
+  f * f * (3 - 2 * f)
+
+func hash(x, z: int): float =
+  var n = uint32(x) * 0x8da6b343'u32 + uint32(z) * 0xd8163841'u32 + Seed
+  n = (n xor (n shr 16)) * 0x7feb352d'u32
+  n = (n xor (n shr 15)) * 0x846ca68b'u32
+  float(n xor (n shr 16)) / 2147483648.0 - 1
+
+func noise(x, z, span: float): float =
+  let
+    u = x / span
+    v = z / span
+    i = floor(u).int
+    j = floor(v).int
+    a = smooth(0, 1, u - i.float)
+    b = smooth(0, 1, v - j.float)
+  blend(blend(hash(i, j), hash(i + 1, j), a),
+        blend(hash(i, j + 1), hash(i + 1, j + 1), a), b)
+
+func sq(v: float): float = v * v
+
+func land(x, z: float): tuple[ground, soil: uint8] =
+  # Warp the ridgelines independently of the river. The low pass between
+  # the two northern ranges lets the setting sun reach the valley floor.
+  let
+    rough = noise(x, z, 26) * 0.7 + noise(x, z, 11) * 0.3
+    hill = noise(x, z, 113) * 15 + noise(x, z, 54) * 6 + rough * 3.2
+    u = x + 39 * noise(x + 311, z, 93) + 12 * rough
+    v = z + 36 * noise(x, z + 701, 85) + 8 * rough
+    coast = sqrt(sq((u - 640) / 608) + sq((v - 640) / 600))
+  var mountain = 0.0
+  for (a, b, height, radius) in [(272, 420, 165, 244), (390, 304, 178, 225),
+      (480, 220, 133, 187), (955, 305, 141, 196), (1093, 483, 168, 244),
+      (964, 571, 117, 171), (223, 805, 122, 209), (420, 1020, 93, 170),
+      (1058, 880, 128, 211), (822, 1090, 84, 162)]:
+    let d = sqrt(sq(u - a.float) + sq(v - b.float)) / radius.float
+    if d < 1:
+      let ridge = (1.0 - smooth(0, 1, d)) * 0.72 + (1.0 - d) * 0.28
+      mountain = max(mountain, 0.87 * height.float * ridge)
+  let
+    rock = mountain * (1.0 + rough * 0.08)
+    # Short, steep escarpments break up the long grassy slopes.
+    shelf = smooth(0.47, 0.66, noise(u + 20, v, 86) + rough * 0.12) * 21
+    highland = 20 + hill + rock + shelf
+    river = 605 + 64 * sin((z - 630) * 0.014) + 32 * sin((z - 480) * 0.026)
+    width = 16 + 6 * sin(z * 0.032) + 50 * exp(-sq((z - 571) / 64)) +
+      29 * exp(-sq((z - 959) / 73))
+    bank = abs(x - river) - width + rough * 4
+    valley = blend(clamp(bank * 0.28, -11.0, 5.0), highland, smooth(4, 121, bank))
+    elevation = blend(valley, -15, smooth(0.84, 1.0, coast))
+    h = clamp(round(elevation).int + Sea, 1, 230)
+    trail = river + 71 + 18 * sin(z * 0.026 + 2) + 9 * sin(z * 0.058)
+    fork = river - 80 + 32 * sin(z * 0.019)
+    path = min(abs(x - trail), abs(x - fork))
+    meadow = noise(x + 730, z, 72) * 0.6 + noise(x, z + 247, 24) * 0.4
+  var soil = clamp(66 + int(meadow * 37) + int(hill), 16, 120)
+  if h <= Sea + 1 + int(rough * 1.5): soil = 1
+  elif h > 138 + int(rough * 20): soil = 4
+  elif rock + 16 * rough > 49 or (shelf > 3 and shelf < 19): soil = 3
+  elif path < 3.6 + rough * 0.9: soil = 2
+  (h.uint8, soil.uint8)
+
+proc tree(world: var World, rng: var Rand, x, z: int) =
+  # Connected lobes with open space below them. A column can contain
+  # a trunk, a canopy, or both. The trunk never replaces the ground.
+  let
+    base = world.columns[z * Size + x].ground.int
+    scale = rng.rand(0.61 .. 1.33)
+    top = base + int(11 * scale)
+    hue = if rng.rand(100) < 7: rng.rand(205..249) else: rng.rand(1..174)
+  for dz in -2..2:
+    for dx in -2..2:
+      let
+        d = abs(dx) + abs(dz)
+        index = (z + dz) * Size + x + dx
+      if d <= 1 or (d == 2 and scale > 1.13 and abs(dx) == 1):
+        world.columns[index].wood = (top + 2).uint8
+      elif d == 2 and rng.rand(2) != 0:
+        world.columns[index].wood = (base + rng.rand(1..3)).uint8
+  let lobes = rng.rand(4..7)
+  let angle = rng.rand(2 * PI)
+  for lobe in 0..lobes:
+    let
+      a = angle + 2 * PI * lobe.float / lobes.float
+      spread = if lobe == 0: 0.0 else: scale * rng.rand(3.4 .. 6.9)
+      cx = x + round(cos(a) * spread).int
+      cz = z + round(sin(a) * spread).int
+      cy = top + (if lobe == 0: int(2.8 * scale) else: rng.rand(-2..2))
+      radius = scale * (if lobe == 0: 6.6 else: rng.rand(3.8 .. 6.0))
+      tall = radius * rng.rand(0.57 .. 0.88)
+      bound = ceil(radius).int
+      color = clamp(hue + rng.rand(-13..13), 1, 255).uint8
+    for dz in -bound..bound:
+      for dx in -bound..bound:
+        let d = 1 - float(dx * dx + dz * dz) / sq(radius)
+        if d <= 0: continue
+        let
+          height = max(1, round(tall * sqrt(d)).int)
+          i = (cz + dz) * Size + cx + dx
+          c = addr world.columns[i]
+          lo = max(c.ground.int + 1, cy - height)
+          hi = cy + height
+        if hi <= lo: continue
+        if c.bottom == 0 or lo < c.bottom.int: c.bottom = lo.uint8
+        if hi > c.crown.int:
+          c.crown = hi.uint8
+          world.surfaces[i].leaves = color
+
+func peak(c: Column): uint8 = max(c.ground, max(c.wood, c.crown))
+
+proc bakeSun(world: var World, slope, rise: float, sunset: bool) =
+  # Shear each scanline into light space and carry the highest shadow
+  # forward. Store its absolute altitude so faces and mist share the light.
+  for start in 0 ..< Size + int(ceil(slope * Size.float)):
+    var shadow = 0.0
+    for z in 0..<Size:
+      let x = start - int(round(z.float * slope))
+      if x >= Size: continue
+      if x < 0: break
+      let i = z * Size + x
+      if sunset: world.surfaces[i].dusk = uint8(round(shadow))
+      else: world.surfaces[i].day = uint8(round(shadow))
+      shadow = max(0.0, max(shadow, world.columns[i].peak.float) - rise)
+
+proc generate*(): World =
+  result.columns.setLen(Size * Size)
+  result.surfaces.setLen(Size * Size)
+  for z in 0..<Size:
+    for x in 0..<Size:
+      let i = z * Size + x
+      (result.columns[i].ground, result.surfaces[i].soil) = land(x.float, z.float)
+  var rng = initRand(Seed)
+  for z in countup(24, Size - 40, 13):
+    for x in countup(24, Size - 40, 13):
+      let
+        u = x + rng.rand(11)
+        v = z + rng.rand(11)
+        i = v * Size + u
+        c = result.columns[i]
+        grove = noise(u.float + 136, v.float, 57)
+      if result.surfaces[i].soil < 16 or c.ground < Sea + 4 or c.ground > 97 or
+          c.bottom != 0 or rng.rand(1.0) > 0.33 + grove * 0.56: continue
+      var flat = true
+      for off in [-3, 3, -3 * Size, 3 * Size]:
+        if abs(result.columns[i + off].ground.int - c.ground.int) > 2: flat = false
+      if flat: result.tree(rng, u, v)
+  result.bakeSun(0.42, 0.96, false)
+  result.bakeSun(0.13, 0.078, true)
+  # Store three conservative maxima per 8x8 tile, so a ray can skip
+  # 128, 32 or 8 columns based on a single texture lookup.
+  let stride = Size div Tile
+  result.bounds.setLen(stride * stride)
+  for channel, span in [Tile, 32, 128]:
+    for z in countup(0, Size - 1, span):
+      for x in countup(0, Size - 1, span):
+        var high = 0'u8
+        for j in z..<z + span:
+          for i in x..<x + span:
+            high = max(high, result.columns[j * Size + i].peak)
+        for j in countup(z, z + span - 1, Tile):
+          for i in countup(x, x + span - 1, Tile):
+            result.bounds[j div Tile * stride + i div Tile][channel] = high
+
+when isMainModule:
+  proc save[T](name: string, data: seq[T], side: int) =
+    writeFile(Game / name, encodePng(side, side, sizeof(T), data[0].addr, data.len * sizeof(T)))
+  let world = generate()
+  save("columns.png", world.columns, Size)
+  save("surface.png", world.surfaces, Size)
+  save("bounds.png", world.bounds, Size div Tile)

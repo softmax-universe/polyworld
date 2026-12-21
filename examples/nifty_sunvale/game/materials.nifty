@@ -1,0 +1,259 @@
+shader valley:
+  proc vertex(position: Vec3, viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
+              columns: Uniform[Sampler2D], direction: var Vec3, origin: var Vec3) =
+    let axes = transpose(mat3(viewMatrix))
+    direction = axes * vec3(position.x / projectionMatrix[0][0], position.y / projectionMatrix[1][1], -1.0)
+    let eye = axes * (-viewMatrix[3].xyz)
+    # Follow the terrain only at low altitude. Keep vertical travel
+    # responsive even when the pilot's sea-level altitude is below a hill.
+    let h = textureLod(columns, eye.xz / 1280.0, 0.0).r * 255.0
+    let ground = texelFetch(columns, ivec2(eye.xz), 0).r * 255.0
+    let floorHeight = max(ground + 1.3, h + 2.25)
+    let altitude = max(eye.y, floorHeight + 0.36 * (eye.y - 26.5))
+    origin = vec3(eye.x, altitude, eye.z)
+    gl_Position = vec4(position.xy, 0.0, 1.0)
+
+  func hash(p: Vec2): float32 =
+    var h = fract(p.xyx * vec3(0.1031, 0.103, 0.0973))
+    h = h + dot(h, h.yzx + 33.33)
+    return fract((h.x + h.y) * h.z)
+
+  func noise(p: Vec2): float32 =
+    let i = floor(p)
+    let v = fract(p)
+    let w = v * v * (3.0 - 2.0 * v)
+    return mix(mix(hash(i), hash(i + vec2(1,0)), w.x),
+               mix(hash(i + vec2(0,1)), hash(i + 1.0), w.x), w.y)
+
+  func column(cell: Vec2): Vec4 =
+    return floor(texelFetch(columns, ivec2(clamp(cell, vec2(0.0), vec2(1279.0))), 0) * 255.0 + 0.5)
+
+  func occupied(c: Vec4, y: float32): bool =
+    return y < max(c.r, c.g) or (y >= c.b and y < c.a)
+
+  # A horizontal DDA visits one column at a time. Intersect the two
+  # occupied vertical spans analytically, including canopy undersides.
+  # Return distance and outward face normal, or a negative distance.
+  func trace(eye: Vec3, ray: Vec3, limit: float32): Vec4 =
+    let inv = mix(vec3(-1.0), vec3(1.0), step(vec3(0.0), ray)) / max(abs(ray), vec3(0.000001))
+    let inc = step(vec2(0.0), ray.xz)
+    let side = inc * 2.0 - 1.0
+    var cell = floor(eye.xz)
+    var dist = 0.0
+    var n = vec3(0.0)
+    var inside = occupied(column(cell), eye.y)
+    let fall = min(0.0, ray.y) / max(0.000001, max(abs(ray.x), abs(ray.z)))
+    for i in 0 ..< 2561:
+      if dist >= limit or min(cell.x,cell.y) < 0.0 or max(cell.x,cell.y) >= 1280.0: break
+      let heights = texelFetch(bounds, ivec2(cell) / 8, 0).rgb * 255.0
+      let y = eye.y + ray.y * dist
+      if y > 231.0 and ray.y >= 0.0: break
+      var span = 1.0
+      if y + fall * 128.0 > heights.b: span = 128.0
+      elif y + fall * 32.0 > heights.g: span = 32.0
+      elif y + fall * 8.0 > heights.r: span = 8.0
+      let low = floor(cell / span) * span
+      let edge = low + inc * span
+      let end = (edge - eye.xz) * inv.xz
+      let exit = min(end.x, end.y)
+      if span < 2.0:
+        let c = column(cell)
+        let solid = occupied(c, y)
+        if not solid: inside = false
+        if solid and not inside: return vec4(dist, n)
+        if ray.y < 0.0:
+          var top = max(c.r, c.g)
+          if y >= c.a: top = max(top, c.a)
+          let t = (top - eye.y) * inv.y
+          if t >= dist and t < exit and t < limit: return vec4(t, 0.0, 1.0, 0.0)
+        elif ray.y > 0.0 and y < c.b:
+          let t = (c.b - eye.y) * inv.y
+          if t >= dist and t < exit and t < limit: return vec4(t, 0.0, -1.0, 0.0)
+      else:
+        inside = false
+      dist = exit
+      # Cross exactly one grid boundary, even at a corner. Stepping
+      # both axes with an epsilon can drop the thin end of a terrace.
+      cell = clamp(floor(eye.xz + ray.xz * dist), low, low + span - 1.0)
+      if end.x < end.y:
+        cell.x = edge.x + inc.x - 1.0
+        n = vec3(-side.x, 0.0, 0.0)
+      else:
+        cell.y = edge.y + inc.y - 1.0
+        n = vec3(0.0, 0.0, -side.y)
+    return vec4(-1.0)
+
+  func sun(): Vec3 =
+    return normalize(mix(vec3(0.42, 0.236, -1.0), vec3(0.13, 0.078, -1.0), dusk))
+
+  func sky(ray: Vec3): Vec3 =
+    let h = max(0.0, ray.y)
+    let d = length(ray - sun())
+    let blue = mix(vec3(0.63, 0.89, 1.0), vec3(0.015, 0.37, 0.91), 1.0 - exp(-6.7 * h))
+    let apricot = mix(vec3(1.0, 0.45, 0.29), vec3(0.23, 0.19, 0.42), smoothstep(0.0, 0.72, h))
+    let sunset = apricot + vec3(0.12, 0.234, 0.105) * exp(-d * d * 12.0)
+    let glow = mix(vec3(0.56, 0.41, 0.22), vec3(0.34, 0.21, 0.055), dusk)
+    let core = 1.0 - smoothstep(0.029, 0.031, d)
+    return mix(blue, sunset, dusk) + glow * (exp(-d * 6.0) + 0.54 * exp(-d * 21.0)) +
+      vec3(1.0, 0.91, 0.56) * core
+
+  func puff(p: Vec2): float32 =
+    return 0.55 * noise(p) + 0.24 * noise(p * 2.13 + 7.9) + 0.14 * noise(p * 5.07) + 0.07 * noise(p * 10.84)
+
+  func clouds(eye: Vec3, ray: Vec3): Vec3 =
+    let clear = sky(ray)
+    if ray.y <= 0.018: return clear
+    let base = (500.0 - eye.y) / ray.y
+    let uv = (eye.xz + ray.xz * base + vec2(time * 2.7, 0.0)) / vec2(495.0, 350.0)
+    let wind = ray.xz / (ray.y * vec2(495.0, 350.0))
+    var opacity = 0.0
+    var light = 0.0
+    let jitter = hash(gl_FragCoord.xy)
+    for i in 0 ..< 16:
+      let level = (float32(i) + jitter) * 0.5
+      let p = uv + wind * (level * 9.0)
+      let body = puff(p)
+      let density = body - 0.622 - 0.01 * (level - 3.0) * (level - 3.0)
+      if density > 0.0:
+        let weight = (1.0 - opacity) * smoothstep(0.0, 0.13, density)
+        let shade = clamp(0.57 + level * 0.08 - 1.87 * density +
+          2.32 * (body - puff(p + sun().xz * 0.12)), 0.0, 1.0)
+        light = light + shade * weight
+        opacity = opacity + weight
+    let distanceFade = 1.0 - smoothstep(1700.0, 8000.0, base)
+    let deep = mix(vec3(0.58, 0.72, 0.9), vec3(0.41, 0.24, 0.39), dusk)
+    let bright = mix(vec3(1.15, 1.14, 1.04), vec3(1.1, 0.57, 0.33), dusk)
+    let shade = mix(deep, bright, light / max(opacity, 0.001))
+    return mix(clear, shade, opacity * distanceFade * (1.0 - dusk * 0.48) * smoothstep(0.04, 0.19, length(ray - sun())))
+
+  # Distant terrain loses contrast first. At dusk, sample the stored
+  # shadow altitude along the ray for bands of illuminated river mist.
+  func atmosphere(rgb: Vec3, eye: Vec3, ray: Vec3, t: float32): Vec3 =
+    let p = eye + ray * t
+    let f = t * mix(0.00235, 0.00265, dusk)
+    let fog = 1.0 - exp(-f * (0.42 + 0.55 * f))
+    let haze = mix(vec3(0.055, 0.42, 0.945), vec3(0.63, 0.89, 1.0), smoothstep(200.0, 1000.0, t))
+    if dusk < 0.5: return mix(rgb, haze, fog)
+    let scatter = exp(-3.0 * dot(ray - sun(), ray - sun()))
+    let rose = mix(vec3(0.415, 0.174, 0.43), vec3(0.97, 0.46, 0.35), smoothstep(240.0, 980.0, t))
+    var mist = 0.0
+    let jitter = hash(gl_FragCoord.xy)
+    for i in 0 ..< 16:
+      let q = eye + (p - eye) * ((float32(i) + jitter) / 16.0)
+      let shade = textureLod(surface, q.xz / 1280.0, 0.0).a * 255.0
+      let valley = 1.0 - smoothstep(48.0, 88.0, q.y)
+      mist = mist + valley * (0.045 + 0.955 * smoothstep(shade - 2.0, shade + 6.0, q.y))
+    let shafts = (1.0 - exp(-mist * t * 0.00078)) * smoothstep(15.0, 175.0, t) * (0.29 + scatter * 0.71)
+    let vapor = mix(rose, vec3(1.0, 0.59, 0.37), scatter * 0.26)
+    return mix(mix(rgb, vapor, fog * 0.95), vec3(1.0, 0.64, 0.47), shafts * 0.95)
+
+  func contact(cell: Vec3, offset: Vec3, distance: float32): float32 =
+    let neighbor = cell + offset
+    if not occupied(column(neighbor.xz), neighbor.y): return 0.0
+    return 1.0 - smoothstep(0.0, 0.88, distance)
+
+  func occlusion(p: Vec3, n: Vec3, voxel: Vec3): float32 =
+    let outside = voxel + vec3(0.5) + n
+    let u = vec3(abs(n.y) + abs(n.z), 0.0, abs(n.x))
+    let v = abs(cross(n, u))
+    let f = p - voxel
+    let a = dot(f, u)
+    let b = dot(f, v)
+    let shade = contact(outside, -u, a) + contact(outside, u, 1.0 - a) +
+      contact(outside, -v, b) + contact(outside, v, 1.0 - b)
+    return exp(-0.49 * shade)
+
+  func shadeBlock(p: Vec3, n: Vec3): Vec3 =
+    let voxel = floor(p - n * 0.002)
+    let c = column(voxel.xz)
+    let data = texelFetch(surface, ivec2(voxel.xz), 0) * 255.0
+    let soil = data.r
+    let leaf = voxel.y >= c.b and voxel.y < c.a
+    let wood = not leaf and voxel.y >= c.r
+    let shade = textureLod(surface, (p.xz - n.xz * 0.35) / 1280.0, 0.0).ba * 255.0
+    let horizon = mix(shade.x, shade.y, dusk)
+    let open = smoothstep(-1.3, 1.8, p.y - horizon + 0.8)
+    let variation = hash(voxel.xz + voxel.y * 0.073)
+    var albedo = mix(vec3(0.12, 0.76, 0.48), vec3(0.69, 0.94, 0.23), soil / 120.0)
+    if leaf:
+      albedo = mix(vec3(0.035, 0.60, 0.32), vec3(0.54, 0.91, 0.115), data.g / 184.0)
+      if data.g > 189.0: albedo = mix(vec3(1.0, 0.54, 0.08), vec3(1.0, 0.88, 0.19), (data.g - 189.0) / 66.0)
+      albedo = albedo * (0.68 + 0.32 * smoothstep(c.b, c.a, p.y))
+    elif wood:
+      albedo = vec3(0.72, 0.345, 0.17)
+    elif soil < 1.5:
+      albedo = vec3(1.0, 0.87, 0.57)
+    elif soil < 2.5:
+      albedo = vec3(1.0, 0.725, 0.27)
+    elif soil < 3.5 or voxel.y < c.r - 2.5:
+      albedo = mix(vec3(0.60, 0.62, 0.76), vec3(0.81, 0.81, 0.91), 0.5 + 0.5 * sin(voxel.y * 0.32))
+    elif soil < 4.5:
+      albedo = vec3(0.95, 0.98, 1.0)
+    albedo = albedo * (0.967 + 0.064 * variation)
+    let top = max(0.0, n.y)
+    # Steeper daylight keeps the terraces lit while the sky disc
+    # stays within view. This direction matches generate.nim's sweep.
+    let keyDir = normalize(mix(vec3(0.42, 0.96, -1.0), vec3(0.13, 0.078, -1.0), dusk))
+    let lambert = max(dot(n, keyDir), 0.0)
+    let ambient = mix(vec3(0.34, 0.54, 0.70), vec3(0.215, 0.265, 0.49), dusk)
+    let key = mix(vec3(0.87, 0.72, 0.46), vec3(0.91, 0.405, 0.24), dusk)
+    let skyLight = ambient * (0.74 + top * 0.29 + n.x * 0.14 - n.z * 0.085)
+    let direct = key * open * (lambert * 0.54 + top * mix(0.265, 0.49, dusk) + 0.09)
+    var light = albedo * (skyLight + direct)
+    if not leaf and soil < 2.5: light = light + vec3(0.17, 0.075, 0.0) * (1.0 - dusk)
+    if not leaf and c.a > p.y: light = light * 0.71
+    if leaf: light = light + vec3(0.15, 0.19, 0.025) * (1.0 - 0.74 * dusk) * open * (0.35 + 0.65 * top)
+    let bounce = mix(vec3(0.015, 0.025, 0.058), vec3(0.034, 0.022, 0.102), dusk)
+    return (light + bounce) * occlusion(p, n, voxel)
+
+  func river(p: Vec3, ray: Vec3): Vec3 =
+    let depth = 24.3 - column(floor(p.xz)).r
+    let ripples = noise(p.xz * vec2(0.38, 1.8) + vec2(time * 0.54, time * 0.71)) - 0.5
+    let n = normalize(vec3(ripples * 0.08, 1.0, ripples * 0.056))
+    let mirrored = reflect(ray, n)
+    let r = vec3(mirrored.x, max(0.002, mirrored.y), mirrored.z)
+    let a = textureLod(surface, p.xz / 1280.0, 0.0).ba * 255.0
+    let light = 1.0 - smoothstep(24.0, 28.0, mix(a.x, a.y, dusk))
+    let shallow = mix(vec3(0.18, 0.86, 0.8), vec3(0.015, 0.34, 0.74), smoothstep(0.1, 9.0, depth))
+    let base = mix(shallow, vec3(0.19, 0.12, 0.34), dusk) * (0.64 + 0.36 * light)
+    let fresnel = 0.12 + 0.63 * pow(1.0 - max(-ray.y, 0.0), 3.5)
+    var reflected = sky(r)
+    let hit = trace(p + vec3(0.0,0.07,0.0), r, 370.0)
+    if hit.x > 0.0:
+      let shade = mix(vec3(0.065, 0.36, 0.37), vec3(0.29, 0.10, 0.28), dusk) + vec3(0.12 * hit.z)
+      reflected = mix(shade, reflected, smoothstep(105.0, 370.0, hit.x))
+    let glint = pow(max(0.0, dot(r, sun())), 590.0) * light
+    let foam = 1.0 - smoothstep(0.28, 0.95, depth + ripples)
+    return mix(base, reflected, fresnel) + vec3(1.0, 0.87, 0.58) * glint +
+      vec3((foam * 0.3 + ripples * 0.06) * (0.6 + 0.4 * light))
+
+  func landscape(start: Vec3, ray: Vec3): Vec3 =
+    var end = 1900.0
+    if ray.y < 0.0: end = min(end, (24.3 - start.y) / ray.y)
+    let hit = trace(start, ray, end)
+    var rgb = vec3(0.0)
+    if hit.x >= 0.0:
+      let p = start + ray * hit.x
+      rgb = atmosphere(shadeBlock(p, hit.yzw), start, ray, hit.x)
+    elif ray.y < 0.0:
+      let p = start + ray * end
+      rgb = atmosphere(river(p, ray), start, ray, end)
+      rgb = mix(rgb, sky(ray), smoothstep(920.0, 1900.0, end))
+    else:
+      rgb = clouds(start, ray)
+    return rgb
+
+  proc fragment(direction: Vec3, origin: Vec3, columns: Uniform[Sampler2D],
+                surface: Uniform[Sampler2D], bounds: Uniform[Sampler2D],
+                dusk: Uniform[float32], time: Uniform[float32], color: var Vec4) =
+    # The terrain is ray cast inside the fragment stage, so hardware
+    # multisampling alone won't catch the silhouettes of distant blocks.
+    let dx = dFdx(direction)
+    let dy = dFdy(direction)
+    var rgb = vec3(0.0)
+    for i in 0 ..< 4:
+      let side = float32(i % 2) * 2.0 - 1.0
+      let offset = if i < 2: dx * 0.375 + dy * 0.125 else: dx * 0.125 - dy * 0.375
+      rgb = rgb + landscape(origin, normalize(direction + side * offset))
+    let grain = (hash(gl_FragCoord.xy) - 0.5) / 255.0
+    color = vec4(rgb * 0.25 + grain, 1.0)

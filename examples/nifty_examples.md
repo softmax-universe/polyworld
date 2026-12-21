@@ -81,6 +81,18 @@ The [building script](nifty_blocks/game/main.nifty) handles movement, voxel
 occupancy, face picking, and placement. The same controls are exercised in
 [the native VM tests](../tests/test_nifty_examples.nim).
 
+## Sunvale
+
+[Fly over a static voxel island](nifty_sunvale/README.md) with grassy
+terraces, forests and a winding river. Hold the right mouse button and
+drag to look, fly with **WASD**, climb with **E** and descend with **Q**.
+Hold **Shift** for speed. Press **1–4** for viewpoints and **T** to switch
+between day and sunset. The terrain is included.
+
+```sh
+./tmp/polyworld_nifty examples/nifty_sunvale/game
+```
+
 ## Contour Lights
 
 This [ShaderMaterial example](nifty_materials/README.md) uses typed uniform

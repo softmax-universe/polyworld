@@ -2,7 +2,9 @@
 ## Positions and IK goals are in metres, angles in degrees, times in ms.
 import std/[math, tables], gltf, vmath
 
-const CutStep* = 5
+const
+  CutStep* = 5
+  GripTime = 1850
 
 type
   Key = tuple[ms: int, value: Vec3]
@@ -86,12 +88,12 @@ proc legs(rig: Rig, yaw: float32, ms: int) =
     # Keep the feet set through the draw.
     let
       right = curve(ms, [
-        k(0, -0.04, -0.82, 0.02), k(1765, -0.04, -0.82, 0.02),
-        k(1766, -0.135, -0.805, 0.03), k(2550, -0.146, -0.795, 0.06),
+        k(0, -0.04, -0.82, 0.02), k(1410, -0.04, -0.82, 0.02),
+        k(1880, -0.135, -0.805, 0.03), k(2550, -0.146, -0.795, 0.06),
         k(3032, -0.115, -0.79, 0.04)])
       left = curve(ms, [
-        k(0, 0.04, -0.82, -0.02), k(1765, 0.04, -0.82, -0.02),
-        k(1766, 0.14, -0.81, -0.05), k(2550, 0.155, -0.795, -0.02),
+        k(0, 0.04, -0.82, -0.02), k(1410, 0.04, -0.82, -0.02),
+        k(1880, 0.14, -0.81, -0.05), k(2550, 0.155, -0.795, -0.02),
         k(3032, 0.19, -0.795, -0.04)])
     for i, side in ["R_", "L_"]:
       let
@@ -144,13 +146,13 @@ proc legs(rig: Rig, yaw: float32, ms: int) =
       bone.rotateTo(rotation * axes(bone.rest), ms)
 
 proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
-  # Hard cuts at 1.766 and 3.033 seconds. The angles stay unwrapped to
+  # Cut to the lunge at 3.033 seconds. The angles stay unwrapped to
   # carry the momentum through the full airborne rotation.
   let
     hips = rig["C_Hips"]
     lift = curve(ms, [
-      k(0, 0, 0, 0), k(1765, 0, 0, 0),
-      k(1766, 0.03, -0.012, 0), k(2190, 0.04, -0.028, 0),
+      k(0, 0, 0, 0), k(1410, 0, 0, 0),
+      k(1880, 0.03, -0.012, 0), k(2190, 0.04, -0.028, 0),
       k(2520, 0.02, -0.036, 0), k(2840, -0.02, -0.02, 0),
       k(3032, -0.025, -0.04, 0),
       k(3033, -0.13, 0.22, 0), k(3170, -0.035, 0.06, 0.03),
@@ -158,13 +160,13 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       k(3550, -0.040, 0.044, 0), k(3680, -0.14, 0.095, 0.05),
       k(3810, -0.20, 0.056, 0.08), k(4000, -0.17, 0.015, 0.1)])
     pelvis = curve(ms, [
-      k(0, -3, 0, 0), k(1765, -3, 0, 0), k(1766, 12, 3, -7),
+      k(0, -3, 0, 0), k(1420, -3, 0, 0), k(1860, 12, 3, -7),
       k(2330, 8, 0, -4), k(2800, -8, -3, 5), k(3032, -5, 0, 4),
       k(3033, 38, 28, -9), k(3200, -6, 18, 0), k(3360, -94, 4, -12),
       k(3520, -132, -7, -8), k(3620, -157, -2, -4), k(3666, -259, 25, 3),
       k(3710, -278, 42, 7), k(3850, -287, 55, 4), k(4000, -295, 50, 2)])
     chest = curve(ms, [
-      k(0, -4, 0, 0), k(1765, 4, -2, -1), k(1766, 22, 2, -13),
+      k(0, -4, 0, 0), k(1420, 4, -2, -1), k(1850, 22, 2, -13),
       k(2060, 18, 4, -12), k(2280, 6, 1, -7), k(2480, 4, -2, -5),
       k(2740, -15, -4, 6), k(3032, -9, 1, 5),
       k(3033, 43, 62, -12), k(3170, 7, 55, -9),
@@ -175,8 +177,8 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       k(3880, -297, 82, -12), k(4000, -285, 76, -6)])
     head = curve(ms, [
       k(0, -1, 6, 1), k(225, -1, 5, 1), k(520, 0, 0, 0),
-      k(1130, 1, -2, -1), k(1765, -3, 0, -3),
-      k(1766, 18, 12, -11), k(2060, 11, 12, -10), k(2340, 1, 4, -5),
+      k(1130, 1, -2, -1), k(1500, -3, 0, -3),
+      k(1880, 18, 12, -11), k(2060, 11, 12, -10), k(2340, 1, 4, -5),
       k(2500, -6, 0, 0), k(2750, -19, 5, 7), k(3032, -5, 3, 6),
       k(3033, 12, 42, -11), k(3190, -3, 39, 6),
       k(3300, -46, 22, 4), k(3440, -88, 2, 5),
@@ -200,10 +202,13 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
   # draw it back for the lunge, then bring the blade through to camera.
   let
     swordArm = curve(ms, [
-      k(0, -0.09, -0.448, 0.04), k(1765, -0.10, -0.447, 0.03),
-      k(1766, -0.054, 0.175, -0.18), k(2030, -0.065, 0.20, -0.19),
-      k(2140, -0.21, 0.285, -0.11), k(2240, -0.4, 0.197, 0.09),
-      k(2340, -0.45, 0.195, 0.055), k(2480, -0.45, 0.164, 0.09),
+      k(0, -0.09, -0.448, 0.04), k(1410, -0.10, -0.447, 0.03),
+      k(1530, -0.18, -0.30, 0.19), k(1620, -0.244, 0.024, 0.24),
+      k(1710, -0.18, 0.214, 0.055), k(1800, -0.083, 0.195, -0.14),
+      k(GripTime, -0.054, 0.175, -0.18), k(1930, -0.054, 0.175, -0.18),
+      k(2030, -0.10, 0.221, -0.185), k(2130, -0.225, 0.28, -0.112),
+      k(2240, -0.37, 0.225, 0.019), k(2350, -0.415, 0.18, 0.055),
+      k(2480, -0.45, 0.164, 0.09),
       k(2660, -0.22, 0.075, 0.343), k(2820, -0.042, -0.07, 0.406),
       k(3032, 0.038, -0.261, 0.34),
       k(3033, -0.353, -0.053, -0.182), k(3180, -0.33, 0.179, -0.26),
@@ -215,8 +220,8 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       k(3780, -0.338, 0.124, 0.067), k(3850, -0.365, 0.011, 0.131),
       k(3910, -0.376, -0.026, 0.08), k(4000, -0.37, 0.057, 0.04)])
     freeArm = curve(ms, [
-      k(0, 0.106, -0.445, 0.02), k(1765, 0.11, -0.444, 0.03),
-      k(1766, 0.093, -0.445, -0.01), k(2350, 0.094, -0.443, 0.045),
+      k(0, 0.106, -0.445, 0.02), k(1460, 0.11, -0.444, 0.03),
+      k(1880, 0.093, -0.445, -0.01), k(2350, 0.094, -0.443, 0.045),
       k(2850, 0.21, -0.4, 0.052), k(3032, 0.214, -0.397, 0.065),
       k(3033, 0.048, -0.146, 0.37), k(3200, 0.12, -0.166, 0.352),
       k(3340, 0.17, -0.32, 0.228), k(3500, 0.31, 0.045, 0.293),
@@ -224,8 +229,10 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       k(3830, 0.32, -0.154, -0.244), k(3910, 0.27, -0.084, -0.34),
       k(4000, 0.326, -0.1, -0.255)])
     pole = curve(ms, [
-      k(1765, -0.2, -1, -0.85), k(1766, -1, 0.53, 0.7),
-      k(2170, -1, 0.4, 0.55), k(2280, -0.2, -0.4, -1),
+      k(1410, -0.2, -1, -0.85), k(1570, -1, -0.6, -0.35),
+      k(1690, -1, 0.04, 0.54), k(1850, -1, 0.53, 0.7),
+      k(1980, -1, 0.46, 0.69), k(2080, -0.95, -0.37, 0.5),
+      k(2190, -0.55, -0.98, 0.08), k(2340, -0.2, -0.4, -1),
       k(2520, -0.6, -0.7, -1), k(2800, -0.35, -1, -0.5),
       k(3032, -0.46, -1, -0.6), k(3033, -0.32, 1, 0.2),
       k(3250, -0.57, 1, 0.14), k(3440, -0.2, 0.8, 0.22),
@@ -238,13 +245,16 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
       swordArm, pole, facing, ms)
   rig["L_Hand"].rotateTo(free * axes(rig["L_Hand"].rest) * rotateX(0.5'f), ms)
 
+  # The open hand follows the forearm until it takes the hilt.
+  if ms < GripTime: return
+
   # Azimuth in the picture plane, elevation towards the lens, blade roll.
   let
     blade = curve(ms, [
-      k(1765, -136, -18, 0), k(1766, -48, -6, 0),
-      k(2040, -45, -8, 0), k(2160, -16, -29, -24),
-      k(2210, 7, -56, -34), k(2250, 57, -74, -8),
-      k(2310, 138, -29, 7), k(2380, 146, -5, 12),
+      k(GripTime, -48, -6, 0), k(1930, -48, -6, 0),
+      k(2030, -43, -10, 0), k(2130, -23, -30, -12),
+      k(2190, 2, -54, -16), k(2235, 52, -71, -8),
+      k(2280, 117, -50, 4), k(2340, 142, -15, 9), k(2400, 146, -4, 12),
       k(2475, 145, 2, 15), k(2580, 102, 27, 11),
       k(2700, 73, 53, 0), k(2850, 102, 36, 14), k(3032, 78, 16, 3),
       k(3033, 219, -10, -20), k(3210, 193, -27, 5),
@@ -264,6 +274,37 @@ proc pose(rig: Rig, rootTrack: AnimationChannel, ms: int) =
   for i, column in [normalize(cross(axis, palm)), palm, -axis]:
     for j in 0 .. 2: hand[i, j] = column[j]
   wrist.rotateTo(hand, ms)
+
+proc attachAtGrip(root, sword, chest, hand: Node, times: seq[float32]) =
+  # The katana is a child of the hand. Before contact, cancel the motion
+  # of the reaching arm so it rests against the back. Derive the socket
+  # from the final, smoothed pose to make both spaces coincide at contact.
+  let
+    clip = root.animations[0]
+    position = AnimationChannel(target: sword, path: AnimTranslation, interpolation: aiLinear)
+    rotation = AnimationChannel(target: sword, path: AnimRotation, interpolation: aiLinear)
+  clip.applyClipAt(GripTime.float32 / 1000)
+  root.updateTransforms()
+  let socket = inverse(chest.mat) * sword.mat
+  for time in times:
+    if time > GripTime.float32 / 1000: break
+    clip.applyClipAt(time)
+    root.updateTransforms()
+    let local = inverse(hand.mat) * chest.mat * socket
+    var q = normalize(quat(axes(local)))
+    if rotation.valuesQuat.len > 0 and dot(q, rotation.valuesQuat[^1]) < 0: q = -q
+    position.times.add time
+    position.valuesVec3.add local.pos
+    rotation.times.add time
+    rotation.valuesQuat.add q
+  clip.channels.add position
+  clip.channels.add rotation
+  sword.basePos = position.valuesVec3[0]
+  sword.baseRot = rotation.valuesQuat[0]
+  for channel in clip.channels:
+    channel.target.pos = channel.target.basePos
+    channel.target.rot = channel.target.baseRot
+  root.updateTransforms()
 
 proc animate*(root, sword: Node) =
   let clip = AnimationClip(name: "Draw", duration: 4)
@@ -286,19 +327,39 @@ proc animate*(root, sword: Node) =
           n = rig[side & finger & $i].node
           bend = if side == "R_": [-68'f, -79, -58][i-1] else: 11'f
         n.rot = quat(rotateZ(rad(bend)))
+        if side == "R_":
+          n.baseRot = quat(rotateZ(rad(-10)))
+          clip.channels.add AnimationChannel(target: n, path: AnimRotation,
+            interpolation: aiLinear, times: @[1.79'f, GripTime.float32 / 1000, 1.90'f],
+            valuesQuat: @[n.baseRot, quat(rotateZ(rad(bend*0.62))), n.rot])
   rig["R_Thumb1"].node.rot = quat(rotateX(-0.84'f) * rotateY(0.05'f))
   rig["R_Thumb2"].node.rot = quat(rotateY(-0.92'f) * rotateZ(-0.34'f))
   rig["R_Thumb3"].node.rot = quat(rotateY(-0.54'f))
   let translation = AnimationChannel(target: rig["C_Hips"].node,
     path: AnimTranslation, interpolation: aiLinear)
   clip.channels.add translation
-  for frame in 0 ..< 210:
-    let ms = frame * 1000 div 60
-    if ms == 1766 or ms == 3033: rig.pose(translation, ms - 1)
+  # Sample the draw and the finishing cut more finely than the held poses.
+  for frame in 0 ..< 84:
+    rig.pose(translation, frame * 1000 div 60)
+  for ms in countup(1400, 2499, CutStep):
     rig.pose(translation, ms)
-  # Sample the fast turn on the same clock as the luminous blade trail.
+  for frame in 150 ..< 210:
+    let ms = frame * 1000 div 60
+    if ms == 3033: rig.pose(translation, ms - 1)
+    rig.pose(translation, ms)
   for ms in countup(3500, 4000, CutStep):
     rig.pose(translation, ms)
+
+  # Turn the palm towards the handle in forearm space. Solving the grip
+  # before contact would flip the wrist as the arm passes the blade axis.
+  let
+    hand = rig["R_Hand"]
+    grip = hand.track.valuesQuat[0]
+    open = hand.node.baseRot
+  for (time, amount) in [(1.805'f, 0.96'f), (1.72'f, 0.70'f),
+                         (1.59'f, 0.18'f), (1.50'f, 0'f)]:
+    hand.track.times.insert(time, 0)
+    hand.track.valuesQuat.insert(nlerp(open, grip, amount), 0)
   # Ease the wrist roll over neighbouring samples, without smearing a cut.
   for name in ["R_LowerArm", "R_Hand"]:
     let channel = rig[name].track
@@ -313,4 +374,4 @@ proc animate*(root, sword: Node) =
       clip.channels.add bone.track
       bone.node.rot = bone.node.baseRot
       bone.node.pos = bone.node.basePos
-  root.updateTransforms()
+  root.attachAtGrip(sword, rig["C_UpperChest"].node, hand.node, translation.times)

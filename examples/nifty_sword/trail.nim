@@ -63,9 +63,12 @@ proc addTrail*(root, sword: Node) =
         index = skin.joints.len.uint16
         rest = vec3(u, j.float32, 0)
         joint = Node(name: "Trail " & $index, visible: true, scale: vec3(1),
-          rot: quat(0, 0, 0, 1), pos: path[0][j])
+          rot: quat(0, 0, 0, 1), pos: vec3(0, 1, 0))
+        # The player fits the camera to the first posed mesh bounds.
+        # Park all vertices together inside the torso before the stroke.
         track = AnimationChannel(target: joint, path: AnimTranslation,
-          interpolation: aiLinear)
+          interpolation: aiLinear, times: @[(Start - CutStep).float32 / 1000],
+          valuesVec3: @[joint.pos])
       for frame in 0 .. Frames:
         # Close the strip onto the live edge as the wrist comes to rest.
         let

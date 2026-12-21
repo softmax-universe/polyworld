@@ -5,7 +5,7 @@ shader boulevard:
 
   proc fragment(p: Vec2, crossing: Uniform[Sampler2D], time: Uniform[float32], aspect: Uniform[float32], color: var Vec4) =
     # The longer portrait lens frames a smaller, more defocused patch of street.
-    let portrait = 1.0 - step(1.766, time)
+    let portrait = 1.0 - smoothstep(1.49, 2.09, time)
     let dolly = smoothstep(1.766, 2.6, time)
     let zoom = mix(0.81 + 0.14 * dolly, 0.62 + time * 0.11, portrait)
     let crop = vec2(min(1.0, aspect * 0.5625), min(1.0, 1.77778 / aspect))

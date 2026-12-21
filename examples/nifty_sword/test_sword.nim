@@ -3,6 +3,36 @@ import gltf, vmath
 import polyworld/niftyvm
 import katana
 
+proc checkDraw(root, sword, hand, chest: Node) =
+  var lastTip, lastStep, lastHand, socket, grip: Vec3
+  var lastRotation: Quat
+  for frame in 84 .. 150:
+    let ms = frame * 1000 div 60
+    root.animTime = ms.float32 / 1000
+    root.updateAnimation(0)
+    root.updateTransforms()
+    let
+      tip = sword.mat * bladeCenter(1)
+      step = tip - lastTip
+      onBack = inverse(chest.mat) * sword.mat.pos
+    if frame == 84:
+      socket = onBack
+      doAssert length(hand.mat.pos - sword.mat.pos) > 0.5
+    else:
+      doAssert length(hand.mat.pos - lastHand) < 0.09
+      doAssert abs(dot(hand.rot, lastRotation)) > 0.94
+      doAssert length(step) < 0.30
+      if frame > 85: doAssert length(step - lastStep) < 0.13
+    if ms <= 1850: doAssert length(onBack - socket) < 0.004
+    if ms == 1850:
+      grip = sword.pos
+      doAssert length(hand.mat.pos - sword.mat.pos) < 0.08
+    if ms > 1850: doAssert length(sword.pos - grip) < 0.001
+    lastStep = step
+    lastTip = tip
+    lastHand = hand.mat.pos
+    lastRotation = hand.rot
+
 proc checkCut(root, sword, trail: Node) =
   let mesh = trail.mesh.primitives[0]
   doAssert mesh.material.alphaMode == BlendAlphaMode
@@ -76,8 +106,10 @@ proc checkTake(vm: NiftyVm) =
   doAssert blink >= 0 and mouth >= 0
   root.activeClips = @[0]
   vm.graphics.viewport = ivec2(1280, 720)
-  let marks = [0, 300, 400, 1000, 1700, 1766, 2030, 2380, 2950, 3033,
+  let marks = [0, 300, 400, 1000, 1490, 1600, 1700, 1750, 1766, 1800,
+               1850, 1900, 2000, 2030, 2090, 2380, 2950, 3033,
                3540, 3600, 3700, 3733, 3800, 3850, 3900, 3940, 4000, 5000]
+  var previousZ: float32
   for i, t in marks:
     let dt = if i < marks.high: marks[i+1] - t else: 16
     vm.step(FrameInput(frameIndex: i, dtMilli: dt, timeMilli: t))
@@ -97,10 +129,17 @@ proc checkTake(vm: NiftyVm) =
       doAssert rightFoot.mat.pos.y > rightHip.mat.pos.y
       doAssert leftFoot.mat.pos.y < leftKnee.mat.pos.y
       doAssert leftKnee.mat.pos.y < leftHip.mat.pos.y
+    let z = vm.scene.camera.eyeZ
+    if t in 1600 .. 2090:
+      doAssert z > previousZ and z - previousZ < (t - marks[i-1]).float32 * 0.007
+    previousZ = z
     case t
     of 0:
       doAssert face.morphWeights[blink] == 1 and vm.scene.camera.eyeZ < 0.5
       doAssert face.morphWeights[mouth] < 0.25
+      # The inactive trail must not increase the height used to frame the face.
+      for joint in trail.skin.joints:
+        doAssert joint.mat.pos.y in 0'f .. 1.7'f
     of 300: doAssert face.morphWeights[blink] in 0.5'f .. 0.85'f
     of 400:
       doAssert face.morphWeights[blink] == 0
@@ -108,8 +147,8 @@ proc checkTake(vm: NiftyVm) =
     of 1000: doAssert face.morphWeights[mouth] in 0.5'f .. 0.7'f
     of 1700:
       doAssert face.morphWeights[mouth] > 0.75
-      doAssert vm.scene.camera.eyeZ in 0.7'f .. 1.0'f
-    of 1766: doAssert vm.graphics.placements.len > 0 and vm.scene.camera.eyeZ > 2
+      doAssert z in 1.3'f .. 1.6'f
+    of 1766: doAssert vm.graphics.placements.len > 0 and z in 1.6'f .. 2.0'f
     of 2030: doAssert blade.x > 0.5 and blade.y < -0.5
     of 2380: doAssert blade.x < -0.7 and blade.y > 0.5
     of 2950: doAssert blade.y > 0.7
@@ -123,6 +162,7 @@ proc checkTake(vm: NiftyVm) =
       doAssert vm.graphics.placements.len == 0
       doAssert blade.x > 0.4 and blade.y < -0.7
     else: discard
+  checkDraw(root, sword, hand, chest)
   checkCut(root, sword, trail)
 
 checkTake(initNiftyVm("examples/nifty_sword/game", ["tmp/nifty_sword/sword_art"]))

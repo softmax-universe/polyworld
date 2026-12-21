@@ -26,15 +26,24 @@ proc backdrop(): Node =
   street.uniforms.crossing = loadTexture(Crossing)
   return newMesh(triangle, street)
 
+func reveal(t: 0 .. 4000): 0 .. 1000 =
+  # Ease the camera out of the close-up as the hand reaches the hilt.
+  if t <= 1490: return 0
+  if t >= 2090: return 1000
+  let u = (t - 1490) * 1000 / 600
+  let amount = u * u * (3000 - 2 * u) / 1000000
+  if amount < 0: return 0
+  if amount > 1000: return 1000
+  return amount
+
 proc frameShot(t: 0 .. 4000) =
-  if t < 1766:
-    # Let the chin and shoulders enter the frame as she looks up.
+  let wide = reveal(t)
+  if t < 3033:
     let pull = t * 1000 / (t + 360)
-    camera.position = Vec3(9 - pull / 62, 1516 + pull / 90 - t / 50, 397 + pull * 31 / 100 + t / 12)
-  elif t < 3033:
-    let dt = t - 1766
-    let pull = dt * 1000 / (dt + 185)
-    camera.position = Vec3(-119 + dt / 48, 1425 - pull / 25 - dt / 38, 2070 + pull * 16 / 10)
+    let x = 9 - pull / 62 - wide * 105 / 1000
+    let y = 1516 + pull / 90 - t / 50 - wide * 93 / 1000
+    let z = 397 + pull * 31 / 100 + t / 12 + wide * (1830 + t / 4) / 1000
+    camera.position = Vec3(x, y, z)
   else:
     let dt = t - 3033
     camera.position = Vec3(0, 1290 - dt / 7, 4310 - dt / 5)
@@ -43,12 +52,12 @@ proc frameShot(t: 0 .. 4000) =
   let size = viewportSize()
   if size.x > 0 and size.y > 0:
     street.uniforms.aspect = float64(size.x) / float64(size.y)
-    if t >= 1766 and size.x * 100 < size.y * 169:
+    if wide > 0 and size.x * 100 < size.y * 169:
       let extra = 1690 * size.y / size.x - 1000
       if extra > 0 and extra <= 900:
         let p = camera.position
         if p.z > 0 and p.z <= 10000:
-          camera.position = Vec3(p.x, p.y, p.z + p.z * extra / 1000)
+          camera.position = Vec3(p.x, p.y, p.z + p.z * extra / 1000 * wide / 1000)
 
 proc glint(t: 0 .. 4000) =
   let size = viewportSize()
@@ -57,8 +66,9 @@ proc glint(t: 0 .. 4000) =
       let x = ((i * 353 + t / 16) % 1000) * size.x / 1000
       let y = ((i * 587 + 2000 - t / (6 + i % 6)) % 1000) * size.y / 1000
       spark.drawImage(ivec2(x - 48, y - 48))
-  if t >= 1766 and t < 1910:
-    let opacity = ((1910 - t) * 190) / 144
+  if t >= 1600 and t < 1940:
+    let offset = t - 1770
+    let opacity = (28900 - offset * offset) * 44 / 28900
     if opacity >= 0 and opacity <= 255:
       flash.fill(rgba(255, 242, 206, opacity))
       for y in 0 ..< 9:

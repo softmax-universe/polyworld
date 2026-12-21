@@ -40,11 +40,12 @@ to `tmp/nifty_sword/katana.glb`. The character and game packages stay under
 
 ## How it works
 
-- [motion.nim](motion.nim) keys the hips, spine, head and limb targets in
-  three shots. Two-bone inverse kinematics places the elbows and planted
+- [motion.nim](motion.nim) animates the reach and draw in one shot.
+  The [katana](katana.nim) rests against Ember’s back until her fingers
+  close around the hilt at 1.85 seconds. The camera cuts to the lunge at
+  3.033 seconds. Two-bone inverse kinematics places the elbows and planted
   feet. During the spin each knee bends around a single hinge, letting
-  the trailing heel fold up behind the hip. The hand drives the
-  [curved sword](katana.nim) through the whole take.
+  the trailing heel fold up behind the hip.
 - [expressions.nim](expressions.nim) keys Ember's eyelids and mouth corners
   as her smile settles into a focused look. The skeleton and facial motion
   share one four-second glTF clip.

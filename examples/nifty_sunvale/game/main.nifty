@@ -17,6 +17,10 @@ const Crowns = staticText("crowns.png")
 const Traveler = staticText("traveler.png")
 const WalkMap = staticText("walk.png")
 
+# Sea level is 24.3. At 23 the shoulders reach the waterline.
+const FloatHeight = 23000
+const FarZoom = 13000
+
 type Distance = 0 .. 1280000
 type Unit = -1000 .. 1000
 type Angle = -3142 .. 3142
@@ -42,6 +46,11 @@ var facing: Angle
 var followY: Distance
 var clearance: Distance
 var zoom: Distance
+var airborne: bool
+var jumpTime: 0 .. 6000
+var launchY: Distance
+var leap: Distance
+var swim: Distance
 var phase: Distance
 var gait: Distance
 var sunset: bool
@@ -88,12 +97,17 @@ proc ground(x: int, z: int): 0 .. 255 =
 
 proc passable(x: int, z: int, h: 0 .. 255): bool =
   let next = ground(x, z)
-  return next > 24 and next < 255 and next >= h - 1 and next <= h + 1
+  if next == 255: return false
+  if airborne: return next * 1000 <= walker.y
+  if next <= 24: return h <= 25
+  if h <= 24: return next == 25
+  return next >= h - 1 and next <= h + 1
 
 proc support(x: Distance, z: Distance): Distance =
   # Test the boot footprint. Start lifting as the toes meet the riser
   # and keep weight on the upper tread until the heels clear it.
   let h = ground(x, z)
+  if h < 24: return FloatHeight
   if ground(x - 240, z) == h + 1 or ground(x + 240, z) == h + 1: return (h + 1) * 1000
   if ground(x, z - 240) == h + 1 or ground(x, z + 240) == h + 1:
     return (h + 1) * 1000
@@ -101,23 +115,61 @@ proc support(x: Distance, z: Distance): Distance =
 
 proc resetWalker() =
   walking = true
-  walker = View(507500, 0, 685500, 910, -225)
+  walker = View(507500, 0, 685500, 910, -425)
   walker.y = support(walker.x, walker.z)
   facing = 340
   followY = walker.y
   clearance = 0
-  zoom = 6900
+  zoom = FarZoom
+  airborne = false
+  jumpTime = 0
+  leap = 0
+  swim = 0
   phase = 0
   gait = 0
 
-proc walk(dt: 0 .. 60, moveX: int, moveZ: int, sprint: bool) =
+# Evaluate the arc from takeoff to avoid rounding drift on short frames.
+# 10.8 tiles/s against 24 tiles/s² clears a two-block ledge.
+proc vertical(dt: 0 .. 60) =
+  let bed = ground(walker.x, walker.z)
+  if airborne:
+    let floorY = bound(bed * 1000, FloatHeight, 255000)
+    let elapsed = jumpTime + dt
+    if elapsed <= 6000: jumpTime = elapsed
+    let arc = launchY + jumpTime * (10800 - 12 * jumpTime) / 1000
+    walker.y = bound(arc, floorY, 260000)
+    if jumpTime >= 450 and arc <= floorY: airborne = false
+  else:
+    let feet = support(walker.x, walker.z)
+    walker.y = bound(feet, bound(walker.y - dt * 10, 0, 255000), bound(walker.y + dt * 12, 0, 255000))
+
+  # Let the jump rise in the frame. Follow a long fall closely enough
+  # that the boots stay visible, even with the camera zoomed in.
+  var focus = walker.y
+  if airborne and focus > launchY:
+    focus = bound(launchY + (walker.y - launchY) / 4, 0, 260000)
+  let smoothY = followY + (focus - followY) * dt / 100
+  followY = bound(smoothY, bound(walker.y - zoom / 5, 0, 260000), bound(walker.y + zoom / 15, 0, 260000))
+  if airborne: leap = bound(leap + dt * 10, 0, 1000)
+  else: leap = bound(leap - dt * 8, 0, 1000)
+  if bed < 24 and not airborne: swim = bound(swim + dt * 7, 0, 1000)
+  else: swim = bound(swim - dt * 7, 0, 1000)
+
+proc walk(dt: 0 .. 60, moveX: int, moveZ: int, sprint: bool, jump: bool) =
   # Resolve each axis independently so the courier slides along a bluff
-  # or shoreline. Look ahead by half a boot to avoid walking into trunks.
+  # or trunk. Test the leading corners as well as the center.
   let x = walker.x
   let z = walker.z
   let h = ground(x, z)
-  var speed: 3 .. 6 = 3
+  if jump and not airborne and h >= 24:
+    airborne = true
+    launchY = walker.y
+    jumpTime = 0
+  var speed: 2 .. 6 = 3
   if sprint: speed = 6
+  if h < 24 and not airborne:
+    if sprint: speed = 4
+    else: speed = 2
   let step = dt * speed
   let dx = unit(moveX) * step / 1000
   let dz = unit(moveZ) * step / 1000
@@ -136,10 +188,7 @@ proc walk(dt: 0 .. 60, moveX: int, moveZ: int, sprint: bool) =
 
   let mx = walker.x - x
   let mz = walker.z - z
-  let feet = support(walker.x, walker.z)
-  walker.y = bound(feet, bound(walker.y - dt * 10, 0, 255000), bound(walker.y + dt * 12, 0, 255000))
-  # Dampen camera motion separately from the shorter step animation.
-  followY = bound(followY + (walker.y - followY) * dt / 100, 0, 255000)
+  vertical(dt)
   if mx != 0 or mz != 0:
     let heading = wrapAngle(atan2Milli(mx, -mz))
     let turn = wrapAngle(heading - facing)
@@ -149,8 +198,9 @@ proc walk(dt: 0 .. 60, moveX: int, moveZ: int, sprint: bool) =
     else: facing = heading
     let distance = bound(sqrtMilli((mx * mx + mz * mz) * 1000) / 1000, 0, 510)
     # One complete cycle covers 1.55 tiles walking, 2.25 running.
-    var stride: 1550 .. 2250 = 1550
+    var stride: 1550 .. 3400 = 1550
     if sprint: stride = 2250
+    if swim > 0: stride = 3400
     phase = bound((phase + distance * 6283 / stride) % 6283, 0, 6282)
     if sprint: gait = bound(gait + dt * 10, 0, 1500)
     else: gait = bound(gait + dt * 10, 0, 1000)
@@ -162,7 +212,7 @@ proc follow(dt: 0 .. 60) =
   let sn = unit(sinMilli(walker.yaw))
   let cs = unit(cosMilli(walker.yaw))
   let target = followY + 1720
-  zoom = bound(zoom - unit(mouseScrollMilli) * 3 / 4, 4500, 13000)
+  zoom = bound(zoom - unit(mouseScrollMilli) * 3 / 4, 4500, FarZoom)
   # Swing the boom up over nearby terraces. Relax it gradually after
   # clearing an obstacle. Tree cutaways are handled by the ray tracer.
   clearance = bound(clearance - dt * 3, 0, 1250)
@@ -174,8 +224,15 @@ proc follow(dt: 0 .. 60) =
   var pitch: -1530 .. 1530 = walker.pitch
   if clearance > 0 and clearance <= 1250 and pitch > -clearance: pitch = -clearance
   let radius = unit(cosMilli(pitch)) * zoom / 1000
-  camera.position = Vec3(walker.x - sn * radius / 1000, target - unit(sinMilli(pitch)) * zoom / 1000, walker.z + cs * radius / 1000)
+  # Even at full zoom and the shallowest pitch, keep the eye above water.
+  let altitude = bound(target - unit(sinMilli(pitch)) * zoom / 1000, 24700, 280000)
+  camera.position = Vec3(walker.x - sn * radius / 1000, altitude, walker.z + cs * radius / 1000)
   camera.lookAt(walker.x, target, walker.z)
+  # At full zoom the center of the courier sits 20% up the screen.
+  # Reduce the shift when zooming in so the boots stay in frame.
+  if zoom >= 4500:
+    valley.uniforms.frameShift = float64(bound(860 - 3600000 / zoom, 0, 580)) / 1000.0
+  valley.uniforms.pose = vec2(float64(leap) / 1000.0, float64(swim) / 1000.0)
   valley.uniforms.actor = vec4(float64(walker.x) / 1000.0, float64(walker.y) / 1000.0, float64(walker.z) / 1000.0, 1.0)
   valley.uniforms.motion = vec3(float64(facing) / 1000.0, float64(phase) / 1000.0, float64(gait) / 1000.0)
 
@@ -240,9 +297,10 @@ proc update(dt: 0 .. 60) =
     else: walker.pitch = pitch
     let sn = unit(sinMilli(walker.yaw))
     let cs = unit(cosMilli(walker.yaw))
-    if gamepadDown(pad, GamepadUp): zoom = bound(zoom - dt * 5, 4500, 13000)
-    if gamepadDown(pad, GamepadDown): zoom = bound(zoom + dt * 5, 4500, 13000)
-    walk(dt, (sn * forward + cs * side) / 1000, (sn * side - cs * forward) / 1000, sprint)
+    if gamepadDown(pad, GamepadUp): zoom = bound(zoom - dt * 5, 4500, FarZoom)
+    if gamepadDown(pad, GamepadDown): zoom = bound(zoom + dt * 5, 4500, FarZoom)
+    let jump = buttonPressed(KeySpace) or gamepadPressed(pad, GamepadB)
+    walk(dt, (sn * forward + cs * side) / 1000, (sn * side - cs * forward) / 1000, sprint, jump)
     follow(dt)
   else:
     valley.uniforms.actor = vec4(0.0, 0.0, 0.0, 0.0)

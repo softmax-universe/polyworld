@@ -24,7 +24,8 @@ at the same time. Holding **WASD** takes priority over the left stick.
 | Action | Controller | Keyboard and mouse |
 | --- | --- | --- |
 | Move relative to the camera | Left stick | **W A S D** |
-| Run or fly faster | Hold **RT** or **A** | Hold **Shift** |
+| Jump | **B** | **Space** |
+| Run, swim or fly faster | Hold **RT** or **A** | Hold **Shift** |
 | Orbit the courier or look around in flight | Right stick | Right mouse drag or arrow keys |
 | Zoom in / out on foot | D-pad up / down | Mouse wheel |
 | Fly from here or return to the courier | **Y** | **F** |
@@ -36,10 +37,15 @@ at the same time. Holding **WASD** takes priority over the left stick.
 | Look up at the voxel clouds over the river bend | — | **6** |
 | Release the mouse or close the player | — | **Escape** |
 
-On foot, hold **W** to follow the slope down across the trail. The courier
-steps up and down one-block terraces automatically. Water, tree trunks
-and steeper ledges block movement. The camera lifts over slopes and cuts
-away leaves and wood between you and the courier.
+Start at maximum zoom distance with Rook about a fifth of the way up the
+screen. Zoom in to center him for a closer view. The camera lifts over
+slopes and cuts away leaves and wood between you and the courier.
+
+Hold **W** to follow the slope down across the trail. Rook steps up and
+down one-block terraces automatically. Jump to clear two-block ledges.
+Walk or jump into the river to swim. Rook wades in the shallows, paddles
+in deeper water and treads water when you stop moving. Head back toward
+a low bank to climb out.
 
 The **1–6** viewpoints enter flight. Try **3**, then **T**, and hold **W**
 to fly through the mist. The flight camera stays above the terrain and
@@ -149,10 +155,10 @@ cloud passing over the sun also dims its glint.
 The test regenerates the island and checks the packed data, planting density,
 model footprints, canopy gaps, tile bounds, coarse shoreline and cloud
 heights. It checks empty sky distances across the grid seams and exercises
-walking, sprinting, shoreline collision, camera controls, flight, the wind
-clock and the light switch in both VM backends. Paddy snapshots cover
-stick drift, partial and diagonal movement, camera control, running,
-flight and disconnects.
+walking, sprinting, jumps at different frame rates, swimming, camera
+controls, flight, the wind clock and the light switch in both VM backends.
+Paddy snapshots cover stick drift, partial and diagonal movement, camera
+control, running, jumping, flight and disconnects.
 
 ```sh
 nim c -r --nimcache:tmp/cache_test_nifty_sunvale --out:tmp/test_nifty_sunvale tests/test_nifty_sunvale.nim

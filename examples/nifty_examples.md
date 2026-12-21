@@ -103,6 +103,8 @@ In flight, climb with **E** and descend with **Q**. Press **1–6** for
 flight viewpoints, **7** for the starting meadow and **T** for sunset.
 With a controller, move with the left stick, orbit with the right stick
 and hold **RT** or **A** to run. Press **Y** to toggle flight.
+Jump with **Space** or controller **B**. Rook starts swimming automatically
+in deep water.
 
 ```sh
 ./tmp/polyworld_nifty examples/nifty_sunvale/game

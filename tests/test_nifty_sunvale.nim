@@ -290,19 +290,74 @@ proc checkWalker(vm: NiftyVm) =
   vm.step(FrameInput(pressed: {KeyF}))
   doAssert vm.scene.camera == moved and actor(3) == 1
 
-  # Cross the meadow, take several steps down to the river, then walk
-  # back up. No frame may land in the water, even at maximum speed.
+  # Full zoom frames the courier one fifth from the bottom, then eases
+  # toward the center as the zoom tightens enough to crop his boots.
   vm.step(FrameInput(pressed: {Key7}))
-  for i in 0..<230:
+  doAssert get("frameShift", 0) in 0.57'f32 .. 0.60'f32
+  vm.step(FrameInput(mouseScrollMilli: -1000))
+  doAssert vm.scene.camera == start
+  for i in 0..<14: vm.step(FrameInput(mouseScrollMilli: 1000))
+  doAssert get("frameShift", 0) < 0.1
+
+  # An extra press in midair must not restart the jump. Compare B on
+  # the controller and Space at different frame rates.
+  for ms in [10, 50]:
+    vm.step(FrameInput(pressed: {Key7}))
+    let floorY = actor(1)
+    for i in 0..<1100 div ms:
+      var input = FrameInput(dtMilli: ms, down: {KeyW})
+      if i == 0 and ms == 10:
+        input.gamepads = @[Gamepad(id: 0, pressed: 1'u64 shl GamepadB.ord)]
+      elif i == 0 or i == 300 div ms:
+        input.pressed = {KeySpace}
+      vm.step(input)
+      if i + 1 == 450 div ms:
+        doAssert actor(1) - floorY in 2.38'f32 .. 2.46'f32
+        doAssert get("pose", 0) == 1 and get("pose", 1) == 0
+        doAssert actor(0) > start.targetX and actor(2) < start.targetZ
+    doAssert actor(1) == floorY and get("pose", 0) == 0
+
+  # Run down the bank, wade, paddle over the submerged riverbed, then
+  # turn around and climb out without changing modes.
+  vm.step(FrameInput(pressed: {Key7}))
+  var waded = false
+  for i in 0..<250:
     vm.step(FrameInput(dtMilli: 50, down: {KeyW, KeyLeftShift}))
-    checkLand()
+    let bed = lib.textures[0].data[actor(2).int * Size + actor(0).int].r
+    if bed > Sea: checkLand()
+    if bed == Sea: waded = true
     if i == 20: doAssert motion(2) == 1.5
-  for i in 0..<5: vm.step(FrameInput(dtMilli: 50))
-  doAssert actor(1) == Sea + 1 and motion(2) == 0
-  for i in 0..<100:
+    doAssert actor(1) >= 23
+  doAssert waded and get("pose", 1) == 1
+  let deep = actor(0)
+  doAssert lib.textures[0].data[actor(2).int * Size + deep.int].r < Sea - 1
+  for i in 0..<6: vm.step(FrameInput(dtMilli: 50))
+  doAssert actor(1) == 23 and actor(0) == deep and motion(2) == 0
+  vm.step(FrameInput(dtMilli: 50, pressed: {KeySpace}))
+  doAssert actor(1) == 23 and get("pose", 0) == 0
+  for i in 0..<160:
     vm.step(FrameInput(dtMilli: 50, down: {KeyS, KeyLeftShift}))
-    checkLand()
-  doAssert actor(1) > Sea + 5
+  checkLand()
+  doAssert actor(1) > Sea + 5 and get("pose", 1) == 0
+
+  # Jump from the bank. Crossing the shoreline while airborne should
+  # not start a stroke until the courier actually reaches the surface.
+  vm.step(FrameInput(pressed: {Key7}))
+  for i in 0..<196:
+    vm.step(FrameInput(dtMilli: 50, down: {KeyW, KeyLeftShift}))
+  var overWater = false
+  for i in 0..<60:
+    var input = FrameInput(dtMilli: 50, down: {KeyW, KeyLeftShift})
+    if i == 0: input.pressed = {KeySpace}
+    vm.step(input)
+    let bed = lib.textures[0].data[actor(2).int * Size + actor(0).int].r
+    if bed < Sea and actor(1) > Sea + 1:
+      overWater = true
+      doAssert get("pose", 1) == 0
+  doAssert overWater and actor(1) == 23 and get("pose", 1) == 1
+  for i in 0..<8:
+    vm.step(FrameInput(dtMilli: 50, down: {KeyUp}))
+    doAssert vm.scene.camera.eyeY > 24.3
 
   # These bearings point into a trunk west of the meadow and at the
   # foot of a limestone bluff. Check every crossed tile against the
@@ -489,4 +544,4 @@ for interpreted in [false, true]:
   checkWalker(vm)
   checkFlight(vm)
   checkController(vm)
-echo "Sunvale clouds, ground cover, terrain LOD, tile bounds, lighting, walking, flight and Paddy controls passed"
+echo "Sunvale clouds, ground cover, terrain LOD, tile bounds, lighting, walking, jumping, swimming, flight and Paddy controls passed"

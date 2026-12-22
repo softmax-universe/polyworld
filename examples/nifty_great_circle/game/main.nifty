@@ -97,6 +97,27 @@ proc ribbon(): BufferGeometry =
     g.setIndex(t+5,h+3)
   return g
 
+# The overlay screen bows outward like an old tube. The engine follows this
+# mesh to find what the pointer is over and to pin labels to the globe.
+proc tube(): BufferGeometry =
+  let across = 32
+  let down = 18
+  let g = newBufferGeometry((across+1)*(down+1),across*down*6)
+  for i in 0 ..< (across+1)*(down+1):
+    let x = float64(i%(across+1))*2.0/float64(across)-1.0
+    let y = float64(i/(across+1))*2.0/float64(down)-1.0
+    g.setVertexPosition(i,vec3(x,y,0.0))
+    g.setUV(i,vec2(0.5+0.5*x*(1.006+0.022*y*y),0.5+0.5*y*(1.006+0.036*x*x)))
+  for i in 0 ..< across*down:
+    let v = i/across*(across+1)+i%across
+    g.setIndex(i*6,v)
+    g.setIndex(i*6+1,v+1)
+    g.setIndex(i*6+2,v+across+2)
+    g.setIndex(i*6+3,v)
+    g.setIndex(i*6+4,v+across+2)
+    g.setIndex(i*6+5,v+across+1)
+  return g
+
 proc attach(n: Node) =
   n.visible = false
   scene.root.add(n)
@@ -107,6 +128,7 @@ proc buildWorld() =
   lens = newPerspectiveCamera(34,1000,120000)
   scene.root.add(lens.node)
   setupHud()
+  renderHud(tube(),newPhosphorMaterial())
   let sky = newBufferGeometry(3,0)
   sky.setVertexPosition(0,vec3(-1.0,-1.0,0.0))
   sky.setVertexPosition(1,vec3(3.0,-1.0,0.0))

@@ -395,3 +395,31 @@ shader finish:
     rgb = vec3(1.0)-exp(-rgb*1.7)
     rgb = pow(clamp(rgb,vec3(0.0),vec3(1.0)),vec3(0.4545))
     color = vec4(rgb+(noise-0.5)*0.012,1.0)
+
+# The interface is drawn in plain grays. This pass turns them phosphor green,
+# keeps the colored side marks and adds a soft glow and faint scan lines.
+# hudColor and the result are both premultiplied by alpha.
+shader phosphor:
+  proc vertex(position: Vec3,uv: Vec2,st: var Vec2) =
+    st = uv
+    gl_Position = vec4(position.xy,0.0,1.0)
+
+  func tint(c: Vec3): Vec3 =
+    let high = max(c.r,max(c.g,c.b))
+    let low = min(c.r,min(c.g,c.b))
+    let gray = 1.0-smoothstep(0.15,0.45,(high-low)/max(0.001,high))
+    return mix(c,vec3(0.56,1.0,0.68)*high,gray)
+
+  proc fragment(st: Vec2,hudColor: Uniform[Sampler2D],color: var Vec4) =
+    let size = vec2(textureSize(hudColor,0))
+    let inside = step(0.0,st.x)*step(st.x,1.0)*step(0.0,st.y)*step(st.y,1.0)
+    let ink = textureLod(hudColor,st,0.0)
+    # Gather light from the bright ink nearby. Plates are too dark to count.
+    var glow = vec3(0.0)
+    for i in 0 ..< 48:
+      let t = sqrt((float32(i)+0.5)/48.0)
+      let a = float32(i)*2.39996
+      let c = textureLod(hudColor,st+vec2(cos(a),sin(a))*t*0.0135*vec2(size.y/size.x,1.0),0.0).rgb
+      glow = glow+tint(c)*smoothstep(0.12,0.6,max(c.r,max(c.g,c.b)))*exp(-t*t*2.4)
+    let line = 0.95+0.05*cos(st.y*size.y*2.0944)
+    color = vec4(tint(ink.rgb)*line+glow*0.026,ink.a)*inside

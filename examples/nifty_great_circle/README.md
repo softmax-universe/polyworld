@@ -95,6 +95,10 @@ These parts are estimates made for the game:
 - [`materials.nifty`](game/materials.nifty) traces the globe per pixel. The
   `track` vertex shader solves Kepler's equation for each warhead. Eight
   tracks share a mesh, so 4,096 need at most 512 draws.
+- [`hud.nifty`](game/hud.nifty) draws a plain gray interface. The engine
+  collects it in a texture, the `phosphor` shader turns it green and adds
+  the glow, and a bowed mesh bends it. The pointer and city labels follow
+  the same [HUD mesh](../../docs/nifty-engine-design.md#hud-shaders-and-curved-screens).
 - The engine draws meshes without blending. Dim line edges write a slightly
   deeper `gl_FragDepth` so the bright core wins, and `finish` adds the glow.
 

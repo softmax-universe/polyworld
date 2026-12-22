@@ -45,8 +45,8 @@ proc upload(resources: var MeshResources, lib: MaterialLibrary) =
     if geo.indices.len > 0:
       mesh.indices = newIndexBuffer(geo.indices)
       mesh.count = geo.indices.len
-  for image in lib.textures:
-    resources.textures.add newTexture(image)
+  for i, image in lib.textures:
+    resources.textures.add newTexture(image, repeat = lib.tiled[i], mipmaps = lib.tiled[i])
 
 proc close*(r: var MaterialRenderer) =
   for p in r.passes: p.gpu.destroy()
@@ -73,7 +73,8 @@ proc link(d: MaterialDef, vertex, fragment: string): MeshPass =
   let layout = VertexLayout(stride: sizeof(MeshVertex), attributes: @[
     VertexAttribute(name: "position", format: Float3, offset: offsetOf(MeshVertex, position)),
     VertexAttribute(name: "normal", format: Float3, offset: offsetOf(MeshVertex, normal)),
-    VertexAttribute(name: "uv", format: Float2, offset: offsetOf(MeshVertex, uv))])
+    VertexAttribute(name: "uv", format: Float2, offset: offsetOf(MeshVertex, uv)),
+    VertexAttribute(name: "uv1", format: Float2, offset: offsetOf(MeshVertex, uv1))])
   try:
     let inputs = if d.character: ModelLayout else: layout
     let gpu = newProgram(vertex, fragment, inputs)

@@ -1,0 +1,262 @@
+import host
+import polyworld_scene
+import polyworld_materials
+
+# Everything in Suncroft that moves by itself. Positions are millimetres.
+
+const World = staticText("world.glb")
+const RobotMesh = staticText("robot")
+const LegMesh = staticText("leg")
+const ArmMesh = staticText("arm")
+const PodMesh = staticText("pod")
+const WingMesh = staticText("wing")
+const KiteMesh = staticText("kite")
+const RotorMesh = staticText("rotor")
+const TetherMesh = staticText("tether")
+const LanternA = staticText("lanternA")
+const LanternB = staticText("lanternB")
+const LanternC = staticText("lanternC")
+const LampMesh = staticText("lamp")
+const BulbMesh = staticText("bulb")
+
+const Pickers = 3
+const Drones = 6
+const Kites = 6
+const Lanterns = 9
+const StrideMs = 640
+
+type Milli = -1000 .. 1000
+type Angle = -3142 .. 3142
+type Place = -400000 .. 400000
+type Clock = 0 .. 3600000
+
+object Picker =
+  body: Node
+  legs: array[4, Node]
+  arms: array[2, Node]
+  lane: Place
+  left: Place
+  right: Place
+  x: Place
+  east: bool
+  pause: 0 .. 4000
+  travel: 0 .. 4000
+  yaw: Angle
+
+object Drone =
+  body: Node
+  wings: array[2, Node]
+  x: Place
+  y: Place
+  z: Place
+  reach: 0 .. 30000
+  pace: 1 .. 20
+  offset: 0 .. 6283
+
+object Kite =
+  pin: Node
+  line: Node
+  ring: Node
+  rotor: Node
+  long: 0 .. 200000
+  offset: 0 .. 6283
+
+var pickers: array[Pickers, Picker]
+var drones: array[Drones, Drone]
+var kites: array[Kites, Kite]
+var lanterns: array[Lanterns, Node]
+var lamp: Node
+var now: Clock
+
+func milli(v: int): Milli =
+  if v < -1000: return -1000
+  if v > 1000: return 1000
+  return v
+
+func wave(phase: int): Milli =
+  return milli(sinMilli(phase % 6283))
+
+func swing(phase: int): Milli =
+  return milli(cosMilli(phase % 6283))
+
+func place(v: int): Place =
+  if v < -400000: return -400000
+  if v > 400000: return 400000
+  return v
+
+proc addPicker(scene: Scene, i: 0 .. Pickers-1, paint: ShaderMaterial[PaintUniforms], lane: Place, left: Place, right: Place, x: Place) =
+  let body = newMesh(loadGeometry(World, RobotMesh), paint)
+  let leg = loadGeometry(World, LegMesh)
+  let arm = loadGeometry(World, ArmMesh)
+  pickers[i].body = body
+  pickers[i].lane = lane
+  pickers[i].left = left
+  pickers[i].right = right
+  pickers[i].x = x
+  pickers[i].east = i != 1
+  pickers[i].yaw = 1571
+  for k in 0 ..< 4:
+    pickers[i].legs[k] = newMesh(leg, paint)
+    body.add(pickers[i].legs[k])
+  for k in 0 ..< 2:
+    pickers[i].arms[k] = newMesh(arm, paint)
+    pickers[i].arms[k].position = Vec3(k * 680 - 340, 860, 40)
+    body.add(pickers[i].arms[k])
+  scene.root.add(body)
+
+proc addDrone(scene: Scene, i: 0 .. Drones-1, paint: ShaderMaterial[PaintUniforms], x: Place, y: Place, z: Place, reach: 0 .. 30000, pace: 1 .. 20) =
+  let body = newMesh(loadGeometry(World, PodMesh), paint)
+  let wing = loadGeometry(World, WingMesh)
+  drones[i].body = body
+  drones[i].x = x
+  drones[i].y = y
+  drones[i].z = z
+  drones[i].reach = reach
+  drones[i].pace = pace
+  drones[i].offset = i * 1000
+  for k in 0 ..< 2:
+    drones[i].wings[k] = newMesh(wing, paint)
+    body.add(drones[i].wings[k])
+  scene.root.add(body)
+
+proc addKite(scene: Scene, i: 0 .. Kites-1, paint: ShaderMaterial[PaintUniforms], x: Place, y: Place, z: Place, long: 0 .. 200000) =
+  kites[i].pin = newGroup()
+  kites[i].pin.position = Vec3(x, y, z)
+  kites[i].line = newMesh(loadGeometry(World, TetherMesh), paint)
+  kites[i].line.scale = Vec3(45, long, 45)
+  kites[i].ring = newMesh(loadGeometry(World, KiteMesh), paint)
+  kites[i].rotor = newMesh(loadGeometry(World, RotorMesh), paint)
+  kites[i].ring.add(kites[i].rotor)
+  kites[i].pin.add(kites[i].line)
+  kites[i].pin.add(kites[i].ring)
+  kites[i].long = long
+  kites[i].offset = i * 1040
+  scene.root.add(kites[i].pin)
+
+proc hangLantern(scene: Scene, i: 0 .. Lanterns-1, paint: ShaderMaterial[PaintUniforms], x: Place, y: Place, z: Place) =
+  var node: Node
+  if i % 3 == 0: node = newMesh(loadGeometry(World, LanternA), paint)
+  elif i % 3 == 1: node = newMesh(loadGeometry(World, LanternB), paint)
+  else: node = newMesh(loadGeometry(World, LanternC), paint)
+  node.position = Vec3(x, y, z)
+  lanterns[i] = node
+  scene.root.add(node)
+
+proc addMachines(scene: Scene, paint: ShaderMaterial[PaintUniforms], glow: ShaderMaterial[GlowUniforms]) =
+  # Two pickers share the lanes between the beds. One tends the lower path.
+  scene.addPicker(0, paint, 9150, -16400, -7000, -12600)
+  scene.addPicker(1, paint, 12250, -16400, -7000, -8400)
+  scene.addPicker(2, paint, 16100, -15000, -2600, -5200)
+  scene.addDrone(0, paint, -11000, 12100, 10600, 4300, 6)
+  scene.addDrone(1, paint, -7000, 11300, 12000, 5200, 5)
+  scene.addDrone(2, paint, 1000, 12600, 8000, 7500, 4)
+  scene.addDrone(3, paint, -3000, 15500, -2000, 16000, 3)
+  scene.addDrone(4, paint, 12000, 12800, -10000, 6000, 5)
+  scene.addDrone(5, paint, -62000, 5500, 14000, 14000, 3)
+  # Pin heights come from land() in world/land.nim.
+  scene.addKite(0, paint, 27000, 1500, -33000, 44000)
+  scene.addKite(1, paint, -52000, -1500, -78000, 66000)
+  scene.addKite(2, paint, 92000, -4000, -120000, 78000)
+  scene.addKite(3, paint, 6000, -9000, -190000, 90000)
+  scene.addKite(4, paint, 170000, -11000, -250000, 110000)
+  scene.addKite(5, paint, -150000, -10000, -230000, 100000)
+  scene.hangLantern(0, paint, 9300, 13500, -1100)
+  scene.hangLantern(1, paint, 11000, 14100, -2300)
+  scene.hangLantern(2, paint, 7600, 13900, -1900)
+  scene.hangLantern(3, paint, 4600, 13700, 1800)
+  scene.hangLantern(4, paint, 12200, 13600, -300)
+  scene.hangLantern(5, paint, 3300, 14000, 5200)
+  scene.hangLantern(6, paint, 9900, 13800, -4100)
+  scene.hangLantern(7, paint, 5600, 13900, 7900)
+  scene.hangLantern(8, paint, 11800, 13900, 6200)
+  lamp = newMesh(loadGeometry(World, LampMesh), paint)
+  lamp.add(newMesh(loadGeometry(World, BulbMesh), glow))
+  scene.root.add(lamp)
+
+proc walkPicker(i: 0 .. Pickers-1, dt: 0 .. 60) =
+  var goal: Angle = 1571
+  if not pickers[i].east: goal = -1571
+  let turn = goal - pickers[i].yaw
+  let facing = turn > -60 and turn < 60
+  if not facing:
+    var step = dt * 2
+    if turn < 0: step = -step
+    let next = pickers[i].yaw + step
+    if next >= -3142 and next <= 3142: pickers[i].yaw = next
+  elif pickers[i].pause > dt: pickers[i].pause = pickers[i].pause - dt
+  elif pickers[i].pause > 0: pickers[i].pause = 0
+  else:
+    var step = dt * 11 / 20
+    if not pickers[i].east: step = -step
+    pickers[i].x = place(pickers[i].x + step)
+    if pickers[i].travel + dt > 2900:
+      pickers[i].travel = 0
+      pickers[i].pause = 2600
+    else: pickers[i].travel = pickers[i].travel + dt
+    if pickers[i].x > pickers[i].right: pickers[i].east = false
+    if pickers[i].x < pickers[i].left: pickers[i].east = true
+  let walking = facing and pickers[i].pause == 0
+  let phase = now * 6283 / StrideMs
+  var lift: Milli = 0
+  if walking: lift = wave(phase * 2)
+  pickers[i].body.position = Vec3(pickers[i].x, 9000 + lift / 60, pickers[i].lane)
+  pickers[i].body.rotation = Vec3(0, pickers[i].yaw, lift / 40)
+  for k in 0 ..< 4:
+    var gait: Milli = 0
+    var raise: Milli = 0
+    if walking or not facing:
+      gait = wave(phase + (k % 2) * 3141)
+      raise = swing(phase + (k % 2) * 3141)
+      if raise < 0: raise = 0
+    let corner = 785 + k * 1571
+    let x = swing(corner) * 24 / 100
+    let z = -wave(corner) * 24 / 100
+    pickers[i].legs[k].position = Vec3(x, 500, z)
+    pickers[i].legs[k].rotation = Vec3(0, corner % 6283 + gait * 3 / 10, raise * 22 / 100)
+  # While it rests, one arm reaches for the row and the other holds still.
+  var reach = -420
+  if pickers[i].pause > 0: reach = -500 + wave(pickers[i].pause * 6283 / 1300) * 55 / 100
+  pickers[i].arms[0].rotation = Vec3(reach, -250, 0)
+  pickers[i].arms[1].rotation = Vec3(-300, 250, 0)
+
+proc flyDrone(i: 0 .. Drones-1) =
+  let t = now * drones[i].pace / 20 + drones[i].offset
+  let x = drones[i].x + wave(t) * drones[i].reach / 1000
+  let z = drones[i].z + swing(t) * drones[i].reach / 1500
+  let y = drones[i].y + wave(now * 2 + drones[i].offset) * 28 / 100 + wave(t * 3) * 4 / 10
+  let vx = swing(t) * 3
+  let vz = -wave(t) * 2
+  drones[i].body.position = Vec3(x, y, z)
+  drones[i].body.rotation = Vec3(120, atan2Milli(vx, vz), wave(t * 3) / 7)
+  let flap = 180 + wave(now * 48 + drones[i].offset) * 48 / 100
+  drones[i].wings[0].rotation = Vec3(0, 0, flap)
+  drones[i].wings[1].rotation = Vec3(0, 3142, flap)
+
+proc flyKite(i: 0 .. Kites-1) =
+  # The line leans downwind. The ring rides at its far end facing the wind.
+  let t = now / 4 + kites[i].offset
+  let lean = 430 + wave(t) * 5 / 100
+  let drift = wave(t * 2 / 3 + 900) * 6 / 100
+  let long = kites[i].long
+  let x = wave(lean) * long / 1000
+  let y = swing(lean) * long / 1000
+  kites[i].line.rotation = Vec3(drift, 0, -lean)
+  let slide = wave(drift) * y / 1000
+  kites[i].ring.position = Vec3(x, y, slide)
+  kites[i].ring.rotation = Vec3(wave(t * 2) / 25, 500 + wave(t) / 12, wave(t * 3 / 2) / 14)
+  kites[i].rotor.rotation = Vec3(0, 0, (now * 2 + kites[i].offset) % 6283)
+
+proc runMachines(dt: 0 .. 60) =
+  if now + dt < 3600000: now = now + dt
+  else: now = 0
+  for i in 0 ..< Pickers: walkPicker(i, dt)
+  for i in 0 ..< Drones: flyDrone(i)
+  for i in 0 ..< Kites: flyKite(i)
+  for i in 0 ..< Lanterns:
+    lanterns[i].rotation = Vec3(wave(now + i * 700) / 24, i * 500, wave(now * 5 / 4 + i * 900) / 20)
+  lamp.position = Vec3(-11300, 11390 + wave(now) / 22, -1900)
+  lamp.rotation = Vec3(wave(now / 2) / 26, now / 4 % 6283, 0)
+
+# Footprints for the soft shadows in the ground shader, in metres.
+proc pickerShadow(i: 0 .. Pickers-1): UniformVec3 =
+  return vec3(float64(pickers[i].x) / 1000.0, float64(pickers[i].lane) / 1000.0, 0.62)

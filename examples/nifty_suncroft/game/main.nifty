@@ -1,0 +1,332 @@
+import polyworld_scene
+import polyworld_materials
+import machines
+import windy
+import paddy
+import pixie
+import vmath
+
+# Suncroft: walk around a solarpunk smallholding. world.glb and the maps come
+# from generate.nim. The paintings come from paint.nim.
+
+const World = staticText("world.glb")
+const WalkMap = staticText("walk.png")
+const ShadowMap = staticText("shadows.png")
+const NearMap = staticText("nearground.png")
+const FieldMap = staticText("fields.png")
+const SkyArt = staticText("sky.png")
+
+const GroundMesh = staticText("ground")
+const GrassTile = staticText("grass.png")
+const PathTile = staticText("path.png")
+const GlowMesh = staticText("glow")
+
+const BrickMesh = staticText("brick")
+const BrickArt = staticText("brick.png")
+const PlasterMesh = staticText("plaster")
+const PlasterArt = staticText("plaster.png")
+const WoodMesh = staticText("wood")
+const WoodArt = staticText("wood.png")
+const PlanksMesh = staticText("planks")
+const PlanksArt = staticText("planks.png")
+const FloorMesh = staticText("floor")
+const FloorArt = staticText("floor.png")
+const RoofMesh = staticText("roof")
+const RoofArt = staticText("roof.png")
+const SolarMesh = staticText("solar")
+const SolarArt = staticText("solar.png")
+const StoneMesh = staticText("stone")
+const StoneArt = staticText("stone.png")
+const BarkMesh = staticText("bark")
+const BarkArt = staticText("bark.png")
+const SoilMesh = staticText("soil")
+const SoilArt = staticText("soil.png")
+const RunnerMesh = staticText("runner")
+const RunnerArt = staticText("runner.png")
+const RugMesh = staticText("rug")
+const RugArt = staticText("rug.png")
+const SwatchesArt = staticText("swatches.png")
+const PaintMesh = staticText("paint")
+const LeavesMesh = staticText("leaves")
+const FoliageArt = staticText("foliage.png")
+const MeadowMesh = staticText("meadow")
+const MeadowArt = staticText("meadow.png")
+const CropsMesh = staticText("crops")
+const CropsArt = staticText("crops.png")
+const HangingMesh = staticText("hanging")
+const HangingArt = staticText("hanging.png")
+const IndoorMesh = staticText("indoor")
+const IndoorArt = staticText("indoor.png")
+const GreensMesh = staticText("greens")
+const GreensArt = staticText("greens.png")
+const CityMesh = staticText("city")
+const CityArt = staticText("city.png")
+const WheatArt = staticText("wheat.png")
+
+const Sheets = 7
+const EyeHeight = 1620
+const Span = 176000
+
+type Distance = -88000 .. 88000
+type Height = -40000 .. 120000
+type Unit = -1000 .. 1000
+type Heading = -3142 .. 3142
+
+object View =
+  x: Distance
+  y: Height
+  z: Distance
+  yaw: Heading
+  pitch: -1500 .. 1500
+
+object Stick =
+  x: Unit
+  y: Unit
+
+var scene: Scene
+var camera: PerspectiveCamera
+var player: View
+var flying: bool
+var brush: bool
+var ground: ShaderMaterial[GroundUniforms]
+var foliage: array[Sheets, ShaderMaterial[FoliageUniforms]]
+var glow: ShaderMaterial[GlowUniforms]
+var heavens: ShaderMaterial[HeavensUniforms]
+var finish: ShaderMaterial[FinishUniforms]
+var walkMap: Image
+var step: Height
+var bob: 0 .. 6283
+
+func unit(v: int): Unit =
+  if v < -1000: return -1000
+  if v > 1000: return 1000
+  return v
+
+func distance(v: int): Distance =
+  if v < -87000: return -87000
+  if v > 87000: return 87000
+  return v
+
+func height(v: int): Height =
+  if v < -40000: return -40000
+  if v > 120000: return 120000
+  return v
+
+func heading(v: int): Heading =
+  if v > 3142 and v <= 9425: return v - 6283
+  if v < -3142 and v >= -9425: return v + 6283
+  if v >= -3142 and v <= 3142: return v
+  return 0
+
+func stick(x: Unit, y: Unit): Stick =
+  let radius = sqrtMilli((x * x + y * y) / 1000)
+  if radius <= 170 or radius > 1500: return Stick(0, 0)
+  let power = unit((radius - 170) * 1000 / 830)
+  return Stick(unit(x * power / radius), unit(y * power / radius))
+
+# Red and green hold the ground in 1/256 m above -64 m. Blue marks obstacles.
+proc cell(x: Distance, z: Distance): int =
+  return walkMap.getPixel(ivec2((x + Span / 2) * 1024 / Span, (z + Span / 2) * 1024 / Span)).packed
+
+proc floorAt(x: Distance, z: Distance): Height =
+  return height(cell(x, z) / 65536 % 65536 * 1000 / 256 - 64000)
+
+proc clearAt(x: Distance, z: Distance): bool =
+  return cell(x, z) / 256 % 256 == 0
+
+proc start(view: View) =
+  player = view
+  flying = view.y > 0
+  step = floorAt(view.x, view.z)
+  if not flying: player.y = height(step + EyeHeight)
+
+proc tile(mesh: int, art: int, shadows: Texture, tone: UniformVec3, cream: float64, gloss: float64) =
+  let ink = newPaintMaterial()
+  ink.uniforms.tile = loadTiledTexture(art)
+  ink.uniforms.shadows = shadows
+  ink.uniforms.tone = tone
+  ink.uniforms.cream = cream
+  ink.uniforms.gloss = gloss
+  scene.root.add(newMesh(loadGeometry(World, mesh), ink))
+
+proc cards(i: 0 .. Sheets-1, mesh: int, art: int, shadows: Texture, tone: UniformVec3) =
+  let leaf = newFoliageMaterial()
+  leaf.uniforms.sheet = loadTiledTexture(art)
+  leaf.uniforms.shadows = shadows
+  leaf.uniforms.tone = tone
+  foliage[i] = leaf
+  scene.root.add(newMesh(loadGeometry(World, mesh), leaf))
+
+proc screen(material: ShaderMaterial[HeavensUniforms]): Node =
+  let geo = newBufferGeometry(3, 0)
+  geo.setVertexPosition(0, vec3(-1.0, -1.0, 0.0))
+  geo.setVertexPosition(1, vec3(3.0, -1.0, 0.0))
+  geo.setVertexPosition(2, vec3(-1.0, 3.0, 0.0))
+  return newMesh(geo, material)
+
+proc build() =
+  let shadows = loadTexture(ShadowMap)
+  let plain = vec3(1.0, 1.0, 1.0)
+  tile(BrickMesh, BrickArt, shadows, vec3(0.96, 0.98, 1.0), 0.0, 0.0)
+  tile(PlasterMesh, PlasterArt, shadows, vec3(1.08, 1.0, 1.05), 0.86, 0.0)
+  tile(WoodMesh, WoodArt, shadows, vec3(0.98, 1.12, 1.15), 0.12, 0.0)
+  tile(PlanksMesh, PlanksArt, shadows, vec3(0.92, 0.92, 0.98), 0.1, 0.08)
+  tile(FloorMesh, FloorArt, shadows, vec3(0.94, 0.94, 0.98), 0.1, 0.12)
+  tile(RoofMesh, RoofArt, shadows, plain, 0.0, 0.0)
+  tile(SolarMesh, SolarArt, shadows, vec3(1.1, 1.15, 1.05), 0.0, 1.0)
+  tile(StoneMesh, StoneArt, shadows, plain, 0.15, 0.0)
+  tile(BarkMesh, BarkArt, shadows, vec3(1.15, 1.12, 1.12), 0.1, 0.0)
+  tile(SoilMesh, SoilArt, shadows, vec3(1.6, 1.5, 1.4), 0.0, 0.0)
+  tile(RunnerMesh, RunnerArt, shadows, plain, 0.0, 0.0)
+  tile(RugMesh, RugArt, shadows, plain, 0.0, 0.0)
+
+  # The paint chart colours food, crockery, metal and every machine.
+  let chart = newPaintMaterial()
+  chart.uniforms.tile = loadTexture(SwatchesArt)
+  chart.uniforms.shadows = shadows
+  chart.uniforms.tone = plain
+  chart.uniforms.gloss = 0.7
+  scene.root.add(newMesh(loadGeometry(World, PaintMesh), chart))
+
+  cards(0, LeavesMesh, FoliageArt, shadows, vec3(0.93, 1.0, 1.0))
+  cards(1, MeadowMesh, MeadowArt, shadows, vec3(0.94, 1.04, 1.0))
+  cards(2, CropsMesh, CropsArt, shadows, plain)
+  cards(3, HangingMesh, HangingArt, shadows, vec3(1.05, 1.05, 1.05))
+  cards(4, IndoorMesh, IndoorArt, shadows, vec3(1.03, 1.03, 1.03))
+  cards(5, GreensMesh, GreensArt, shadows, plain)
+  cards(6, CityMesh, CityArt, shadows, vec3(1.0, 0.98, 0.95))
+
+  ground = newGroundMaterial()
+  ground.uniforms.grass = loadTiledTexture(GrassTile)
+  ground.uniforms.path = loadTiledTexture(PathTile)
+  ground.uniforms.soil = loadTiledTexture(SoilArt)
+  ground.uniforms.wheat = loadTiledTexture(WheatArt)
+  ground.uniforms.near = loadTexture(NearMap)
+  ground.uniforms.fields = loadTexture(FieldMap)
+  ground.uniforms.shadows = shadows
+  scene.root.add(newMesh(loadGeometry(World, GroundMesh), ground))
+
+  glow = newGlowMaterial()
+  scene.root.add(newMesh(loadGeometry(World, GlowMesh), glow))
+  scene.addMachines(chart, glow)
+
+  heavens = newHeavensMaterial()
+  heavens.uniforms.art = loadTiledTexture(SkyArt)
+  scene.root.add(screen(heavens))
+  finish = newFinishMaterial()
+
+proc turn(dt: 0 .. 60, pad: int) =
+  let look = stick(gamepadAxis(pad, GamepadRStickX), gamepadAxis(pad, GamepadRStickY))
+  if buttonPressed(MouseLeft) or buttonPressed(MouseRight): discard captureMouse()
+  if buttonPressed(KeyEscape) and mouseCaptured() != 0: discard releaseMouse()
+  var yaw = player.yaw + look.x * dt * 5 / 2200
+  var pitch = player.pitch - look.y * dt * 2 / 1000
+  if mouseCaptured() != 0:
+    yaw = yaw + mouseDeltaXMilli / 450
+    pitch = pitch - mouseDeltaYMilli / 450
+  if buttonDown(KeyLeft): yaw = yaw - dt * 2
+  if buttonDown(KeyRight): yaw = yaw + dt * 2
+  if buttonDown(KeyUp): pitch = pitch + dt * 3 / 2
+  if buttonDown(KeyDown): pitch = pitch - dt * 3 / 2
+  player.yaw = heading(yaw)
+  if pitch > 1450: player.pitch = 1450
+  elif pitch < -1450: player.pitch = -1450
+  else: player.pitch = pitch
+
+proc travel(dt: 0 .. 60, pad: int) =
+  let move = stick(gamepadAxis(pad, GamepadLStickX), gamepadAxis(pad, GamepadLStickY))
+  var side: Unit = 0
+  var ahead: Unit = 0
+  if buttonDown(KeyD): side = 1000
+  elif buttonDown(KeyA): side = -1000
+  if buttonDown(KeyW): ahead = 1000
+  elif buttonDown(KeyS): ahead = -1000
+  if side != 0 and ahead != 0:
+    side = side * 707 / 1000
+    ahead = ahead * 707 / 1000
+  if side == 0 and ahead == 0:
+    side = move.x
+    ahead = unit(-move.y)
+  let fast = buttonDown(KeyLeftShift) or gamepadDown(pad, GamepadA) or gamepadAxis(pad, GamepadRTrigger) > 250
+  var speed: 27 .. 232 = 27
+  if fast: speed = 58
+  if flying:
+    speed = 108
+    if fast: speed = 232
+  let sn = unit(sinMilli(player.yaw))
+  let cs = unit(cosMilli(player.yaw))
+  # Speeds are in tenths of a millimetre per millisecond.
+  let dx = unit((sn * ahead + cs * side) / 1000) * speed * dt / 10000
+  let dz = unit((sn * side - cs * ahead) / 1000) * speed * dt / 10000
+  if flying:
+    var lift: Unit = unit(unit(sinMilli(player.pitch)) * ahead / 1000)
+    if buttonDown(KeyE) or buttonDown(KeySpace) or gamepadDown(pad, GamepadR1): lift = 1000
+    if buttonDown(KeyQ) or gamepadDown(pad, GamepadL1): lift = -1000
+    player.x = distance(player.x + dx)
+    player.z = distance(player.z + dz)
+    let low = height(floorAt(player.x, player.z) + 500)
+    player.y = height(player.y + lift * speed * dt / 10000)
+    if player.y < low: player.y = height(low)
+    return
+  # Slide along walls by testing each axis. Someone already inside an
+  # obstacle, such as after landing, may always walk out.
+  let stuck = not clearAt(player.x, player.z)
+  if stuck or clearAt(distance(player.x + dx), player.z): player.x = distance(player.x + dx)
+  if stuck or clearAt(player.x, distance(player.z + dz)): player.z = distance(player.z + dz)
+  let goal = floorAt(player.x, player.z)
+  step = height(step + (goal - step) * dt / 90)
+  var nod = 0
+  if dx != 0 or dz != 0:
+    let next = bob + dt * speed / 5
+    if next <= 6283: bob = next
+    else: bob = 0
+    nod = unit(sinMilli(bob)) * 22 / 1000
+  player.y = height(step + EyeHeight + nod)
+
+proc shortcuts(pad: int) =
+  if buttonPressed(KeyF) or gamepadPressed(pad, GamepadY):
+    flying = not flying
+    step = height(player.y - EyeHeight)
+  if buttonPressed(KeyB) or gamepadPressed(pad, GamepadX): brush = not brush
+  # A height of zero keeps a viewpoint on foot.
+  if buttonPressed(Key1): start(View(4300, 0, 20500, -300, 60))
+  if buttonPressed(Key2): start(View(11600, 0, -400, -190, -330))
+  if buttonPressed(Key3): start(View(-4900, 0, 700, -1010, 30))
+  if buttonPressed(Key4): start(View(-9000, 0, 17600, -200, -90))
+  if buttonPressed(Key5): start(View(15000, 0, -7000, 200, 60))
+  if buttonPressed(Key6): start(View(-6000, 24000, 40000, 260, -330))
+  if buttonPressed(Key7): start(View(-13300, 0, 1000, 1000, -20))
+
+thread main() =
+  if setupFrame:
+    scene = newScene()
+    camera = newPerspectiveCamera(58, 80, 2600000)
+    scene.root.add(camera.node)
+    walkMap = loadImage(WalkMap)
+    brush = true
+    build()
+    runMachines(16)
+    start(View(4300, 0, 20500, -300, 60))
+  else:
+    var dt: 0 .. 60 = 0
+    if dtMilli > 60: dt = 60
+    elif dtMilli >= 0: dt = dtMilli
+    let pad = firstGamepad()
+    shortcuts(pad)
+    turn(dt, pad)
+    travel(dt, pad)
+    runMachines(dt)
+    camera.position = Vec3(player.x, player.y, player.z)
+    let flat = unit(cosMilli(player.pitch))
+    camera.lookAt(player.x + unit(sinMilli(player.yaw)) * flat / 100, player.y + unit(sinMilli(player.pitch)) * 10, player.z - unit(cosMilli(player.yaw)) * flat / 100)
+    let time = float64(timeMilli) / 1000.0
+    for i in 0 ..< Sheets: foliage[i].uniforms.time = time
+    ground.uniforms.time = time
+    ground.uniforms.botA = pickerShadow(0)
+    ground.uniforms.botB = pickerShadow(1)
+    ground.uniforms.botC = pickerShadow(2)
+    glow.uniforms.time = time
+    heavens.uniforms.time = time
+    if brush: finish.uniforms.brush = 1.0
+    else: finish.uniforms.brush = 0.0
+    scene.renderPost(camera, finish, 1)

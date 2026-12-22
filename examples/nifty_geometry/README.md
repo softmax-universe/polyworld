@@ -53,7 +53,14 @@ when it links. Switching a texture writes a numeric handle. Shader body
 edits keep the uploaded resources. Changes to setup or packed art rebuild
 them. A failed setup or shader link leaves the live scene intact.
 
-Each game can allocate up to 1,024 geometries, 262,144 vertices and
-1,048,576 indices in total. Up to 128 textures can share 4,194,304 pixels,
+`loadTiledTexture(Tile)` reads a PNG the same way but repeats it and builds
+mipmaps. Use it for surfaces and leaf atlases, and `loadTexture` for data maps.
+
+`loadGeometry(World, Name)` copies the triangles below a named node of a
+packed GLB, in the node's local space. A shader can read the second UV set as
+`uv1: Vec2`. [Suncroft](../nifty_suncroft/README.md) uses it for baked light.
+
+Each game can allocate up to 1,024 geometries, 1,048,576 vertices and
+4,194,304 indices in total. Up to 128 textures can share 33,554,432 pixels,
 with each side at most 2,048 pixels. The VM work budget and Pixie surface
 limits also apply.

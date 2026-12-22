@@ -1,0 +1,280 @@
+shaderlib daylight:
+  # Keep the sun and shadow frames in step with world/land.nim and generate.nim.
+  func toSun(): Vec3 = return vec3(-0.5271,0.6962,0.4873)
+
+  func hash(p: Vec2): float32 =
+    return fract(52.982*fract(dot(p,vec2(0.06711,0.005837))))
+
+  func ripple(p: Vec2): float32 =
+    let i = floor(p)
+    let f = fract(p)
+    let u = f*f*(3.0-2.0*f)
+    let a = fract(sin(dot(i,vec2(12.99,78.23)))*4375.85)
+    let b = fract(sin(dot(i+vec2(1.0,0.0),vec2(12.99,78.23)))*4375.85)
+    let c = fract(sin(dot(i+vec2(0.0,1.0),vec2(12.99,78.23)))*4375.85)
+    let d = fract(sin(dot(i+vec2(1.0,1.0),vec2(12.99,78.23)))*4375.85)
+    return mix(mix(a,b,u.x),mix(c,d,u.x),u.y)
+
+  # Each texel packs two sixteen-bit distances along the sun ray. The first
+  # covers the garden at 26 mm per texel, the second the farm at 22 cm.
+  func sunlit(map: Sampler2D, world: Vec3, n: Vec3): float32 =
+    let ax = vec3(0.6789,0.0,0.7343)
+    let ay = vec3(0.5112,0.7179,-0.4727)
+    let d = world-vec3(-1.5,11.0,2.0)
+    var s = vec2(dot(d,ax),dot(d,ay))
+    var height = dot(d,toSun())/120.0+0.5
+    var bias = 0.0004
+    var wide = 0.0
+    if max(abs(s.x),abs(s.y)) < 26.5: s = (s/54.0+vec2(0.5))*2048.0
+    else:
+      wide = 1.0
+      s = (vec2(dot(world,ax),dot(world,ay))/460.0+vec2(0.5))*2048.0
+      height = dot(world,toSun())/600.0+0.5
+      bias = 0.0007
+      if min(s.x,s.y) < 3.0 or max(s.x,s.y) > 2045.0: return 1.0
+    let base = floor(s-vec2(0.5))
+    let f = s-vec2(0.5)-base
+    var light = 0.0
+    for y in 0 ..< 4:
+      for x in 0 ..< 4:
+        let t = texelFetch(map,ivec2(base+vec2(float32(x)-1.0,float32(y)-1.0)),0)
+        var h = (t.x*65280.0+t.y*255.0)/65535.0
+        if wide > 0.5: h = (t.z*65280.0+t.w*255.0)/65535.0
+        var w = 1.0
+        if x == 0: w = 1.0-f.x
+        if x == 3: w = f.x
+        if y == 0: w = w*(1.0-f.y)
+        if y == 3: w = w*f.y
+        light = light+w*step(h-bias,height)
+    light = light/9.0
+    # Gaps between the oak's leaves drop coins of light on whatever is below.
+    let under = world-vec3(6.9,18.2,4.4)
+    let across = vec2(dot(under,ax),dot(under,ay))
+    let deep = dot(under,toSun())
+    if deep < -3.5 and length(across) < 9.5:
+      let gaps = ripple(across*2.1)*0.62+ripple(across*4.7+vec2(3.0,8.0))*0.38
+      light = max(light,smoothstep(0.55,0.66,gaps)*smoothstep(-3.5,-6.0,deep)*0.95)
+    return light
+
+  # Warm sun, cool sky and a little candle-coloured bounce where the sky is shut out.
+  func illuminate(albedo: Vec3, n: Vec3, world: Vec3, open: float32, sun: float32): Vec3 =
+    let sky = mix(vec3(0.53,0.52,0.63),vec3(0.60,0.71,0.92),0.5+0.5*n.y)
+    var light = vec3(0.71,0.59,0.36)*sun+sky*mix(0.52,0.86,open)
+    light = light+vec3(0.42,0.29,0.17)*(1.0-open)
+    # The floating lamp and the hearth
+    let a = world-vec3(-11.3,11.5,-1.9)
+    let b = world-vec3(-13.2,9.9,-4.0)
+    if world.x > -15.2 and world.x < -2.8 and world.z > -6.2 and world.z < 2.2 and world.y < 16.0:
+      light = light+vec3(0.62,0.45,0.23)/(1.0+0.22*dot(a,a))+vec3(0.75,0.30,0.08)/(1.0+1.8*dot(b,b))
+    return albedo*light
+
+  func haze(rgb: Vec3, seen: Vec3): Vec3 =
+    let d = length(seen)
+    let f = 1.0-exp(-max(d-45.0,0.0)/950.0)
+    return mix(rgb,mix(vec3(0.60,0.76,0.86),vec3(0.93,0.90,0.80),smoothstep(0.15,0.8,f)),f*0.70)
+
+shader paint:
+  include daylight
+  proc vertex(position: Vec3, normal: Vec3, uv: Vec2, uv1: Vec2, modelMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
+              projectionMatrix: Uniform[Mat4], world: var Vec3, seen: var Vec3, n: var Vec3, st: var Vec2, open: var float32) =
+    let p = modelMatrix*vec4(position,1.0)
+    world = p.xyz
+    seen = (viewMatrix*p).xyz
+    n = mat3(modelMatrix)*normal
+    st = uv
+    open = uv1.x
+    gl_Position = projectionMatrix*viewMatrix*p
+
+  proc fragment(world: Vec3, seen: Vec3, n: Vec3, st: Vec2, open: float32, tile: Uniform[Sampler2D],
+                shadows: Uniform[Sampler2D], viewMatrix: Uniform[Mat4], tone: Uniform[Vec3], cream: Uniform[float32],
+                gloss: Uniform[float32], color: var Vec4) =
+    let normal = normalize(n)
+    var albedo = texture(tile,st).rgb*tone
+    let value = dot(albedo,vec3(0.3,0.59,0.11))
+    albedo = mix(albedo,value*vec3(1.13,1.03,0.87),cream)
+    albedo = albedo*(0.93+0.14*ripple(world.xz*0.7+vec2(world.y*0.9,world.y*0.4)))
+    let facing = smoothstep(-0.04,0.42,dot(normal,toSun()))
+    let sun = facing*sunlit(shadows,world+normal*0.03,normal)
+    var rgb = illuminate(albedo,normal,world,open,sun)
+    let view = normalize(-seen)
+    let bright = max(dot(reflect(-view,normalize(mat3(viewMatrix)*normal)),mat3(viewMatrix)*toSun()),0.0)
+    let edge = pow(1.0-clamp(dot(view,normalize(mat3(viewMatrix)*normal)),0.0,1.0),3.0)
+    rgb = rgb+gloss*(vec3(1.0,0.93,0.76)*(smoothstep(0.90,0.96,bright)*0.5*sun+0.10*smoothstep(0.7,0.95,bright))+vec3(0.34,0.42,0.5)*edge*open*0.5)
+    color = vec4(haze(rgb,seen),1.0)
+
+shader foliage:
+  include daylight
+  proc vertex(position: Vec3, normal: Vec3, uv: Vec2, uv1: Vec2, time: Uniform[float32], modelMatrix: Uniform[Mat4],
+              viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4], world: var Vec3, seen: var Vec3,
+              n: var Vec3, st: var Vec2, open: var float32) =
+    var p = modelMatrix*vec4(position,1.0)
+    let gust = 0.65+0.35*sin(p.x*0.11+p.z*0.07-time*0.8)
+    let sway = uv1.y*gust
+    p = p+vec4(sin(time*1.7+p.x*0.9+p.z*0.6)*sway,0.0,cos(time*1.3+p.z*0.8)*sway*0.7,0.0)
+    world = p.xyz
+    seen = (viewMatrix*p).xyz
+    n = normal
+    st = uv
+    open = uv1.x
+    gl_Position = projectionMatrix*viewMatrix*p
+
+  proc fragment(world: Vec3, seen: Vec3, n: Vec3, st: Vec2, open: float32, sheet: Uniform[Sampler2D],
+                shadows: Uniform[Sampler2D], tone: Uniform[Vec3], color: var Vec4) =
+    let texel = texture(sheet,st)
+    if texel.a < 0.42: discardFragment()
+    # A card seen along its edge is a sliver. Drop it and let its neighbours show.
+    let plane = normalize(cross(dFdx(seen),dFdy(seen)))
+    if abs(dot(plane,normalize(seen))) < 0.16: discardFragment()
+    let normal = normalize(n)
+    let facing = 0.42+0.58*smoothstep(-0.35,0.6,dot(normal,toSun()))
+    let sun = facing*sunlit(shadows,world+toSun()*0.12,normal)
+    # Shaded leaves lean blue green, as in the paintings.
+    let albedo = mix(texel.rgb*vec3(0.86,0.98,1.04),texel.rgb,sun)*tone
+    color = vec4(haze(illuminate(albedo,normal,world,open,sun),seen),1.0)
+
+shader ground:
+  include daylight
+  proc vertex(position: Vec3, normal: Vec3, uv1: Vec2, viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
+              world: var Vec3, seen: var Vec3, n: var Vec3, open: var float32) =
+    world = position
+    seen = (viewMatrix*vec4(position,1.0)).xyz
+    n = normal
+    open = uv1.x
+    gl_Position = projectionMatrix*viewMatrix*vec4(position,1.0)
+
+  func cast(p: Vec2, blob: Vec3): float32 =
+    let d = (p-blob.xy-vec2(0.22,-0.2))/max(blob.z,0.01)
+    return 1.0-0.55*smoothstep(1.0,0.35,length(d))*step(0.02,blob.z)
+
+  proc fragment(world: Vec3, seen: Vec3, n: Vec3, open: float32, grass: Uniform[Sampler2D], path: Uniform[Sampler2D],
+                soil: Uniform[Sampler2D], wheat: Uniform[Sampler2D], near: Uniform[Sampler2D], fields: Uniform[Sampler2D],
+                shadows: Uniform[Sampler2D], botA: Uniform[Vec3], botB: Uniform[Vec3], botC: Uniform[Vec3],
+                time: Uniform[float32], color: var Vec4) =
+    let p = world.xz
+    let d = length(seen)
+    let normal = normalize(n)
+    let field = texture(fields,p/2800.0+vec2(0.5))
+    let turf = mix(texture(grass,p/3.1).rgb,texture(grass,p.yx/8.7+vec2(0.3,0.6)).rgb,0.45)
+    let texturing = dot(turf,vec3(0.3,0.59,0.11))/0.47
+    # Close by the lawn keeps its painted colours. Further out it takes the field's.
+    let home = 1.0-smoothstep(52.0,74.0,length(p))
+    var albedo = field.rgb*mix(texturing,1.0,smoothstep(60.0,260.0,d)*0.7)
+    let lawn = turf*vec3(1.16,1.08,0.74)*(0.9+0.25*ripple(p*0.23))
+    albedo = mix(albedo,lawn,home*0.9)
+    # Long furrows follow the slope of each strip.
+    let row = p.y*0.93-p.x*0.36+3.0*ripple(p*0.03)
+    let furrow = 0.5+0.5*sin(row*1.9)
+    let yellow = smoothstep(0.12,0.42,field.r-field.b)*(1.0-home)
+    albedo = albedo*(1.0-0.16*furrow*yellow*(1.0-smoothstep(120.0,420.0,d)))
+    if max(abs(p.x),abs(p.y)) < 127.5:
+      let kind = texture(near,p/256.0+vec2(0.5))
+      albedo = mix(albedo,texture(wheat,p.yx/5.0).rgb*vec3(1.1,1.02,0.76),kind.b)
+      albedo = mix(albedo,texture(soil,p/2.3).rgb*1.55,kind.g)
+      albedo = mix(albedo,texture(path,p/2.9).rgb*vec3(0.97,0.90,0.80),smoothstep(0.25,0.7,kind.r+(texturing-1.0)*0.5))
+    var sun = smoothstep(0.0,0.55,dot(normal,toSun()))*sunlit(shadows,world+vec3(0.0,0.03,0.0),normal)
+    # Slow cloud shadows cross the valley.
+    let cloud = smoothstep(0.53,0.68,ripple(p*0.0052+vec2(time*0.006,0.0))*0.7+ripple(p*0.013+vec2(time*0.011,0.0))*0.3)
+    sun = sun*(1.0-0.62*cloud*smoothstep(70.0,170.0,length(p)))
+    var rgb = illuminate(albedo,normal,world,open,sun)
+    rgb = rgb*cast(p,botA)*cast(p,botB)*cast(p,botC)
+    let wet = 1.0-field.a
+    if wet > 0.3:
+      let glint = ripple(p*vec2(0.6,1.7)+vec2(time*0.5,time*0.2))
+      let water = mix(vec3(0.33,0.62,0.73),vec3(0.80,0.92,0.93),smoothstep(0.45,0.8,glint))
+      rgb = mix(rgb,water+vec3(0.3,0.24,0.12)*smoothstep(0.82,0.9,glint),smoothstep(0.3,0.7,wet))
+    color = vec4(haze(rgb,seen),1.0)
+
+shader glow:
+  include daylight
+  proc vertex(position: Vec3, normal: Vec3, uv: Vec2, modelMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
+              projectionMatrix: Uniform[Mat4], world: var Vec3, n: var Vec3, seen: var Vec3, st: var Vec2) =
+    let p = modelMatrix*vec4(position,1.0)
+    world = p.xyz
+    seen = (viewMatrix*p).xyz
+    n = mat3(viewMatrix)*mat3(modelMatrix)*normal
+    st = uv
+    gl_Position = projectionMatrix*viewMatrix*p
+  proc fragment(world: Vec3, n: Vec3, seen: Vec3, st: Vec2, time: Uniform[float32], color: var Vec4) =
+    let kind = floor(st.x*4.0)
+    let facing = abs(dot(normalize(n),normalize(-seen)))
+    var rgb = vec3(0.36,0.95,0.24)
+    if kind < 0.5:
+      let bubbles = ripple(vec2((world.x+world.z)*9.0-time*1.3,world.y*9.0-time*1.1))
+      rgb = mix(vec3(0.14,0.56,0.16),vec3(0.68,1.10,0.34),smoothstep(0.35,0.75,bubbles))
+      rgb = mix(vec3(0.76,0.98,0.84),rgb,smoothstep(0.15,0.6,facing))
+    elif kind < 1.5: rgb = vec3(0.42,0.92,1.25)*(0.85+0.15*sin(time*2.4+world.x*5.0))
+    elif kind < 2.5: rgb = vec3(1.5,1.22,0.76)
+    else:
+      let flame = ripple(vec2(world.z*7.0,world.y*5.0-time*2.2))
+      rgb = mix(vec3(0.95,0.25,0.05),vec3(1.5,1.05,0.35),smoothstep(0.3,0.75,flame-(world.y-9.7)*0.6))
+    color = vec4(rgb,1.0)
+
+shader heavens:
+  include daylight
+  proc vertex(position: Vec3, projectionMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4], ray: var Vec3) =
+    let eye = inverse(projectionMatrix)*vec4(position.xy,1.0,1.0)
+    ray = transpose(mat3(viewMatrix))*(eye.xyz/eye.w)
+    gl_Position = vec4(position.xy,0.99999,1.0)
+  proc fragment(ray: Vec3, art: Uniform[Sampler2D], time: Uniform[float32], color: var Vec4) =
+    let dir = normalize(ray)
+    let turn = atan2(dir.x,-dir.z)/6.28318
+    let rise = asin(clamp(dir.y,-1.0,1.0))
+    let v = 1.0-clamp(rise*1.05+0.17,0.0,0.995)
+    var rgb = textureLod(art,vec2(fract(turn*2.0+0.62+time*0.0005),v),0.0).rgb
+    rgb = mix(rgb,vec3(0.40,0.68,0.80),smoothstep(0.55,0.95,rise))
+    rgb = mix(rgb,vec3(0.93,0.91,0.80),smoothstep(0.10,-0.02,rise)*0.75)
+    let sun = max(dot(dir,toSun()),0.0)
+    rgb = rgb+vec3(0.45,0.32,0.14)*pow(sun,9.0)*0.5+vec3(1.0,0.9,0.6)*smoothstep(0.9985,0.9993,sun)
+    color = vec4(rgb,1.0)
+
+shader finish:
+  proc vertex(position: Vec3, uv: Vec2, st: var Vec2) =
+    st = uv
+    gl_Position = vec4(position,1.0)
+
+  # A Kuwahara brush: each pixel takes the mean of its calmest sectors, so
+  # flat strokes pool together while edges stay where they were drawn.
+  proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], brush: Uniform[float32], color: var Vec4) =
+    let size = vec2(textureSize(sceneColor,0))
+    let at = st*size
+    let source = texture(sceneColor,st).rgb
+    var rgb = source
+    if brush > 0.5:
+      var total = vec3(0.0)
+      var weight = 0.0
+      for q in 0 ..< 8:
+        let a = float32(q)*0.785398
+        let ahead = vec2(cos(a),sin(a))*brush
+        let side = vec2(-ahead.y,ahead.x)
+        var mean = source*0.5
+        var square = source*source*0.5
+        var count = 0.5
+        for i in 1 ..< 4:
+          for j in 0 ..< 3:
+            let k = float32(i)
+            let offset = ahead*k+side*(float32(j)-1.0)*k*0.38
+            let c = texture(sceneColor,(at+offset)/size).rgb
+            mean = mean+c
+            square = square+c*c
+            count = count+1.0
+        mean = mean/count
+        let spread = dot(abs(square/count-mean*mean),vec3(1.0))
+        let w = 1.0/(1.0+pow(spread*700.0,3.0))+0.00001
+        total = total+mean*w
+        weight = weight+w
+      rgb = mix(source,total/weight,0.88)
+    # Light spills a little from anything brighter than paper.
+    var spill = vec3(0.0)
+    for i in 0 ..< 12:
+      let a = float32(i)*2.4
+      let r = 5.0+float32(i)*2.6
+      let c = texture(sceneColor,(at+vec2(cos(a),sin(a))*r*size.y/900.0)/size).rgb
+      spill = spill+max(c-vec3(0.93),vec3(0.0))
+    rgb = rgb+spill/12.0*0.55
+    # Soft shoulder, richer midtones and a trace of paper grain
+    let value = dot(rgb,vec3(0.3,0.59,0.11))
+    rgb = mix(vec3(value),rgb,1.10)
+    rgb = mix(rgb,vec3(1.0)-exp(-rgb*1.9),smoothstep(0.72,1.5,value)*0.7)
+    let grain = fract(sin(dot(floor(at/1.5),vec2(12.99,78.23)))*4375.85)-0.5
+    let edge = st-vec2(0.5)
+    color = vec4(rgb*(1.0-0.28*dot(edge,edge))+grain*0.018,1.0)

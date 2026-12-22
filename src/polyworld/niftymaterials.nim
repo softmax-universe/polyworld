@@ -27,7 +27,7 @@ type
     values*: seq[MaterialValue]
   MeshVertex* = object
     position*, normal*: Vec3
-    uv*: Vec2
+    uv*, uv1*: Vec2
   BufferGeometry* = ref object
     vertices*: seq[MeshVertex]
     indices*: seq[uint32]
@@ -35,6 +35,7 @@ type
   MaterialLibrary* = ref object
     geometries*: seq[BufferGeometry]
     textures*: seq[Image]
+    tiled*: seq[bool]
     vertexCount*, indexCount*, pixelCount*: int
     definitions*: seq[MaterialDef]
     instances*: seq[MaterialInstance]

@@ -1,17 +1,18 @@
 ## Setup-only geometry and texture builders. Shared resources belong to the
 ## same library as the material slots, including across shader-only reloads.
-import nifty/scripting, pixie, pixie/fileformats/png
+import std/tables
+import nifty/scripting, pixie, gltf, pixie/fileformats/png
 from pixie/internal import toStraightAlpha
 from images import decodeTexturePng
 import niftymaterials, nifty2d, niftygraph
 
 const
   MaxGeometries = 1024
-  MaxVertices = 262144
-  MaxIndices = 1048576
+  MaxVertices = 1048576
+  MaxIndices = 4194304
   MaxTextures = 128
   MaxTextureSide = 2048
-  MaxPixels = 4194304
+  MaxPixels = 33554432
 
 proc geometry(lib: MaterialLibrary, id: int64): BufferGeometry =
   if id < 1 or id > lib.geometries.len:
@@ -45,9 +46,31 @@ proc checkSize(lib: MaterialLibrary, width, height: int) =
       height notin 1..MaxTextureSide or width * height > MaxPixels - lib.pixelCount:
     raise newException(ScriptError, "Texture storage limit reached")
 
+proc bakedGeometry(root: Node, name: string): BufferGeometry =
+  ## Copy every triangle primitive below a named node. Shaders receive
+  ## TEXCOORD_1 as uv1, so a bake can carry light or motion weights.
+  let node = root[name]
+  if node == nil: raise newException(ScriptError, "Missing GLB mesh " & name)
+  result = BufferGeometry()
+  for child in node.walkNodes:
+    if child.mesh == nil: continue
+    for p in child.mesh.primitives:
+      if p.mode != TrianglesMode: continue
+      let base = result.vertices.len
+      for i, point in p.points:
+        result.vertices.add MeshVertex(position: point,
+          normal: if i < p.normals.len: p.normals[i] else: vec3(0, 0, 1),
+          uv: if i < p.uvs.len: p.uvs[i] else: vec2(0, 0),
+          uv1: if i < p.uvs1.len: p.uvs1[i] else: vec2(0, 0))
+      for i in p.indices16: result.indices.add (base + i.int).uint32
+      for i in p.indices32: result.indices.add (base + i.int).uint32
+      if p.indices16.len + p.indices32.len == 0:
+        for i in 0 ..< p.points.len: result.indices.add (base + i).uint32
+
 proc installGeometry*(host: var Host, graph: SceneGraph, graphics: Graphics2D,
     setupLibrary: proc(): MaterialLibrary, charge: proc(work: int64),
-    readAsset: proc(path: string): string) =
+    readAsset: proc(path: string): string,
+    readScene: proc(path: string): Node) =
   host.addFunction("materialCharacter", 2, proc(a: openArray[int64]): int64 =
     setupLibrary().checkPass(a[1], false, character = true)
     graph.setCharacterMaterial(a[0], a[1])
@@ -60,17 +83,20 @@ proc installGeometry*(host: var Host, graph: SceneGraph, graphics: Graphics2D,
     let snapshot = img.copy()
     snapshot.data.toStraightAlpha()
     lib.textures.add snapshot
+    lib.tiled.add false
     lib.pixelCount += img.data.len
     lib.textures.len)
 
-  host.addFunction("materialLoadTexture", 1, proc(a: openArray[int64]): int64 =
+  host.addFunction("materialLoadTexture", 2, proc(a: openArray[int64]): int64 =
     let lib = setupLibrary()
     let bytes = readAsset(graph.literal(a[0]))
     let info = decodePngDimensions(bytes)
     lib.checkSize(info.width, info.height)
-    charge(info.width * info.height)
+    # Decoding runs natively, unlike the per-pixel work of a script drawing.
+    charge(info.width * info.height div 16)
     let img = decodeTexturePng(bytes)
     lib.textures.add img
+    lib.tiled.add a[1] != 0
     lib.pixelCount += img.data.len
     lib.textures.len, workUnits = 1000)
 
@@ -94,6 +120,19 @@ proc installGeometry*(host: var Host, graph: SceneGraph, graphics: Graphics2D,
     lib.indexCount += count.int
     lib.geometries.add geo
     lib.geometries.len)
+
+  host.addFunction("materialLoadGeometry", 2, proc(a: openArray[int64]): int64 =
+    let lib = setupLibrary()
+    let geo = readScene(graph.literal(a[0])).bakedGeometry(graph.literal(a[1]))
+    if lib.geometries.len >= MaxGeometries or geo.vertices.len notin 3 .. MaxVertices - lib.vertexCount or
+        geo.indices.len > MaxIndices - lib.indexCount or geo.indices.len mod 3 != 0:
+      raise newException(ScriptError, "BufferGeometry size outside limits")
+    charge((geo.vertices.len + geo.indices.len) div 16)
+    geo.seal()
+    lib.vertexCount += geo.vertices.len
+    lib.indexCount += geo.indices.len
+    lib.geometries.add geo
+    lib.geometries.len, workUnits = 1000)
 
   const xyz = [IntValue, IntValue, FloatValue, FloatValue, FloatValue]
   host.addFunction("materialPosition", xyz, IntValue, proc(a: openArray[Value]): Value =

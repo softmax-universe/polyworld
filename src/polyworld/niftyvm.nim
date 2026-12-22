@@ -439,9 +439,15 @@ proc buildMainHost(target: BindingTarget): Host =
       if not vm.inSetup or vm.bundle.shaders.materials == nil:
         raise newException(NiftyVmError, "Build material resources during scene setup")
       vm.bundle.shaders.materials
+    var bakedScenes: Table[string, Node]
     result.installGeometry(graph, vm.graphics, setupLibrary,
       proc(work: int64) = vm.mainRuntime.chargeWork(work),
-      proc(path: string): string = vm.bundle.readAssetBytes(path))
+      proc(path: string): string = vm.bundle.readAssetBytes(path),
+      proc(path: string): Node =
+        # Several meshes usually come from one file. Parse it once per setup.
+        if path notin bakedScenes:
+          bakedScenes[path] = readGlbFromBytes(vm.bundle.readAssetBytes(path), path).root
+        bakedScenes[path])
     result.addFunction("materialNew", 1, proc(a: openArray[int64]): int64 =
       if not vm.inSetup: raise newException(NiftyVmError, "Create ShaderMaterial during setup")
       vm.bundle.shaders.materials.create(a[0]), workUnits = 100)

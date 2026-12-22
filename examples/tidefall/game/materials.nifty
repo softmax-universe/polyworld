@@ -36,8 +36,7 @@ shader landscape:
     gl_Position = projectionMatrix*viewMatrix*vec4(world,1.0)
 
   func bumps(p: Vec2): float32 =
-    let ledge = abs(noise(p*2.6+rough(p*1.3)*1.4)-0.5)
-    return rough(p*3.4)*0.085+noise(p*17.0)*0.024+noise(p*41.0)*0.010+0.05*smoothstep(0.0,0.22,ledge)
+    return rough(p*3.4)*0.085+noise(p*17.0)*0.024+noise(p*41.0)*0.010+noise(p*0.9)*0.16
 
   proc fragment(world: Vec3,survey: Uniform[Sampler2D],surface: Uniform[Sampler2D],
                 viewMatrix: Uniform[Mat4],clock: Uniform[float32],target: Uniform[Vec3],
@@ -58,11 +57,13 @@ shader landscape:
       let steep = smoothstep(0.32,0.95,length(vec2(hx,hz))/(2.0*e))
       let warp = vec2(noise(p*9.0),noise(p*9.0+31.0))-0.5
       rgb = texture(surface,(p+warp*0.22)/128.0+0.5).rgb
-      rgb = rgb*rgb*vec3(0.80,0.74,0.76)
+      rgb = rgb*rgb*vec3(0.98,0.98,0.96)
       let strata = noise(vec2(world.y*19.0+noise(p*2.0)*3.0,p.x*0.4))
       rgb = mix(rgb,mix(vec3(0.085,0.072,0.068),vec3(0.27,0.205,0.15),strata),steep*0.78)
-      let pebble = smoothstep(0.70,0.79,noise(p*23.0))*smoothstep(0.42,0.6,noise(p*2.7))
-      rgb = mix(rgb,vec3(0.22,0.18,0.15)*(0.5+noise(p*47.0)),pebble*0.8)
+      let tuft = smoothstep(0.52,0.68,noise(p*14.0)*0.6+noise(p*37.0)*0.4)
+      rgb = rgb*mix(0.80,1.16,tuft)
+      let pebble = smoothstep(0.72,0.80,noise(p*19.0))*smoothstep(0.46,0.62,noise(p*1.9))
+      rgb = mix(rgb,vec3(0.17,0.14,0.12)*(0.5+noise(p*47.0)),pebble*0.7)
       rgb = rgb*(0.62+0.62*rough(p*6.0))
       let wet = 1.0-smoothstep(0.0,0.09,h)
       rgb = rgb*mix(1.0,0.42,wet)
@@ -75,15 +76,17 @@ shader landscape:
       let c = noise(q*2.7-vec2(clock*0.24,clock*0.42))
       let d = noise(q*7.0+vec2(clock*0.7,0.0))
       let n = normalize(vec3((a-0.5)*0.34+(d-0.5)*0.16,1.0,(c-0.5)*0.34+(d-0.5)*0.12))
-      let shelf = smoothstep(-0.85,-0.02,h)
-      rgb = mix(vec3(0.004,0.030,0.046),vec3(0.020,0.205,0.195),shelf*shelf)
-      rgb = rgb*(0.75+0.5*a)
-      let fresnel = 0.02+0.35*pow(1.0-max(0.0,-dot(ray,n)),4.0)
+      let mottled = h+(rough(p*0.55)-0.5)*0.62
+      rgb = mix(vec3(0.004,0.013,0.050),vec3(0.010,0.072,0.128),smoothstep(-1.15,-0.42,mottled))
+      rgb = mix(rgb,vec3(0.022,0.155,0.205),smoothstep(-0.55,-0.10,h+(a-0.5)*0.12))
+      rgb = mix(rgb,vec3(0.14,0.34,0.37),smoothstep(-0.15,0.0,h)*0.75)
+      rgb = rgb*(0.80+0.4*a)
+      let fresnel = 0.02+0.22*pow(1.0-max(0.0,-dot(ray,n)),4.0)
       let r = reflect(ray,n)
-      rgb = rgb+vec3(0.30,0.36,0.38)*fresnel+vec3(0.30,0.23,0.15)*pow(max(0.0,dot(r,sunward())),140.0)*smoothstep(0.35,0.75,d)
+      rgb = rgb+vec3(0.17,0.26,0.36)*fresnel+vec3(0.30,0.23,0.15)*pow(max(0.0,dot(r,sunward())),140.0)*smoothstep(0.35,0.75,d)
       let line = h+0.06*(a-0.5)+0.035*sin(clock*0.8+a*5.0)
       let foam = smoothstep(-0.10,-0.01,line)*smoothstep(0.38,0.7,d*0.6+c*0.4)
-      rgb = mix(rgb,vec3(0.62,0.63,0.56),foam*0.8)
+      rgb = mix(rgb,vec3(0.62,0.63,0.56),foam*0.5)
     let cell = abs(fract(p+0.5)-0.5)
     let edge = (0.5-cell)/max(fwidth(p),vec2(0.0001))
     let near = min(0.5-cell.x,0.5-cell.y)
@@ -211,9 +214,9 @@ shader plating:
     if k == 13: c = vec3(0.085,0.055,0.045)
     if k == 14: c = mix(vec3(0.075,0.062,0.057),vec3(0.245,0.185,0.135),blotch)
     if k == 15:
-      c = mix(vec3(0.05,0.10,0.15),vec3(0.24,0.42,0.47),blotch)
+      c = mix(vec3(0.17,0.12,0.045),vec3(0.62,0.50,0.20),blotch)
       gloss = 1.0
-      glow = vec3(0.035,0.12,0.15)
+      glow = vec3(0.10,0.07,0.015)
     if k == 16: c = mix(vec3(0.042,0.058,0.030),vec3(0.21,0.205,0.085),smoothstep(0.0,0.3,local.y))
     if k == 17:
       c = vec3(0.085,0.079,0.073)*(0.6+0.75*blotch)
@@ -317,8 +320,8 @@ shader atmosphere:
     let distance2 = length(p)
     let drift = rough(world.xz*0.22+vec2(clock*0.018,clock*0.011))
     let low = exp(-max(0.0,world.y)*1.5)
-    let haze = (1.0-exp(-max(0.0,distance2-7.0)*0.0085))*(0.42+0.58*low)+smoothstep(0.56,0.8,drift)*low*0.13
-    let warm = mix(vec3(0.34,0.285,0.24),vec3(0.46,0.31,0.20),smoothstep(-0.2,1.0,dot(normalize(p),light)))
+    let haze = (1.0-exp(-max(0.0,distance2-7.0)*0.0085))*(0.42+0.58*low)+smoothstep(0.56,0.8,drift)*low*0.06
+    let warm = mix(vec3(0.20,0.215,0.25),vec3(0.34,0.25,0.20),smoothstep(-0.2,1.0,dot(normalize(p),light)))
     rgb = mix(rgb,warm,clamp(haze,0.0,0.86))
     var bloom = vec3(0.0)
     for i in 0 ..< 56:

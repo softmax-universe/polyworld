@@ -110,21 +110,32 @@ for j in 0..<pixels:
       grain = hash(i,j)-0.5
       q = fbm(x*1.3+32,z*1.3)-0.5
       soil = biome(x,z)+grain*0.052
-    var rgb = shade(0x4a4a37,0x7d6b48,(soil-0.31)*5.2)
-    rgb = mix(rgb,tint(0x96643f),ease(0.44,0.58,soil+q*0.10).float32)
-    rgb = mix(rgb,shade(0x4e2226,0xa64a32,grain+0.55),ease(0.575,0.67,soil).float32)
-    rgb = mix(rgb,shade(0x4a403d,0x8f7a62,q*2+0.55+grain*0.36),
-              max(ease(0.19,0.68,slope+q*0.54),ease(0.74,1.9,h)).float32)
-    rgb = mix(rgb,tint(0xc9bda6),ease(2.15,2.9,h+q*1.1-slope*0.51).float32)
-    rgb = mix(rgb,tint(0xa08560),ease(0.20,0.02,h+q*0.15).float32)
+      broad = fbm(x*0.21+91,z*0.21+17)
+      damp = broad*0.62+(0.62-soil)*0.55-h*0.10+q*0.22
+    # Oxblood clay lies over umber, with moss in wet hollows and bare
+    # basalt wherever the ground is steep or high.
+    var rgb = shade(0x4a3327,0x6b4a35,q*1.6+0.5+grain*0.3)
+    rgb = mix(rgb,shade(0x532926,0x77392f,q*1.8+0.5+grain*0.5),
+              (ease(0.46,0.62,soil+q*0.22)*0.9).float32)
+    rgb = mix(rgb,shade(0x72502f,0x8c6a42,q+0.5),(ease(0.56,0.68,broad+q*0.2)*0.55).float32)
+    rgb = mix(rgb,shade(0x26321f,0x4a5230,q*1.7+0.5+grain*0.5),
+              (ease(0.31,0.41,damp)*(1-ease(0.5,1.1,h))*0.94).float32)
+    # Old lava flows break through as dark, branching outcrops.
+    let flow = abs(fbm(x*0.33+41,z*0.33+63)-0.5)+q*0.05
+    rgb = mix(rgb,shade(0x25211f,0x473c36,q*2+0.5+grain*0.6),
+              (ease(0.030,0.008,flow)*0.85).float32)
+    rgb = mix(rgb,shade(0x3a302e,0x7d6654,q*2+0.5+grain*0.36),
+              max(ease(0.24,0.72,slope+q*0.5),ease(0.95,2.0,h)).float32)
+    rgb = mix(rgb,tint(0xb5a48e),ease(2.2,2.95,h+q*1.1-slope*0.51).float32)
+    rgb = mix(rgb,tint(0x8f7459),ease(0.15,0.02,h+q*0.12).float32)
     var occlusion = 0.0
     for k in [1,2,3,5,8,13,20]:
       let top = ground(a-k.float,b+0.31*k.float)
       occlusion = max(occlusion, ease(0.0,0.28,top-h-k.float*0.24))
-    rgb *= float32((0.86+0.2*lit.float+q*0.5+grain*0.13)*(1-0.5*occlusion))
+    rgb *= float32((0.74+0.36*lit.float+q*0.4+grain*0.13)*(1-0.5*occlusion))
     if h < 0:
-      rgb = shade(0x0b2545,0x14607a,ease(-1.42,-0.12,h))
-      rgb = mix(rgb,tint(0x4bc9bf),ease(-0.42,0,h+q*0.13).float32)
+      rgb = shade(0x0a1c40,0x175a7c,ease(-1.45,-0.10,h+q*0.5))
+      rgb = mix(rgb,tint(0x7fb9bd),ease(-0.20,0,h+q*0.13).float32)
       rgb *= (1+q*0.31+grain*0.046).float32
     template ch(c: float32): uint8 = uint8(clamp(round(c),0,255))
     surface[i,j] = rgbx(ch(rgb.x),ch(rgb.y),ch(rgb.z),255)

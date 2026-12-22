@@ -1,0 +1,333 @@
+shaderlib weather:
+  func hash(p: Vec2): float32 =
+    var a = fract(p.xyx*vec3(0.1031,0.1030,0.0973))
+    a = a+dot(a,a.yzx+33.33)
+    return fract((a.x+a.y)*a.z)
+
+  func noise(p: Vec2): float32 =
+    let a = floor(p)
+    let b = fract(p)
+    let f = b*b*(3.0-2.0*b)
+    return mix(mix(hash(a),hash(a+vec2(1.0,0.0)),f.x),
+               mix(hash(a+vec2(0.0,1.0)),hash(a+vec2(1.0)),f.x),f.y)
+
+  func rough(p: Vec2): float32 =
+    return noise(p)*0.55+noise(p*2.3+7.1)*0.28+noise(p*5.1+3.7)*0.17
+
+  func ground(survey: Sampler2D,p: Vec2): float32 =
+    return (textureLod(survey,(p*4.0+256.5)/513.0,0.0).r*255.0-64.0)*0.025
+
+  func sunward(): Vec3 =
+    return normalize(vec3(-0.80,0.62,0.22))
+
+  func daylight(n: Vec3): Vec3 =
+    let sun = max(0.0,dot(n,sunward()))
+    let sky = mix(vec3(0.16,0.12,0.10),vec3(0.27,0.35,0.42),n.y*0.5+0.5)
+    return sky+vec3(1.75,1.28,0.86)*sun
+
+# Relief comes from the survey. Finer strata, scree and lichen stay in the
+# fragment shader so the coast holds up in close views.
+shader landscape:
+  include weather
+  proc vertex(position: Vec3, modelMatrix: Uniform[Mat4],viewMatrix: Uniform[Mat4],
+              projectionMatrix: Uniform[Mat4],survey: Uniform[Sampler2D],world: var Vec3) =
+    world = (modelMatrix*vec4(position,1.0)).xyz
+    world.y = max(0.0,ground(survey,world.xz))
+    gl_Position = projectionMatrix*viewMatrix*vec4(world,1.0)
+
+  func bumps(p: Vec2): float32 =
+    let ledge = abs(noise(p*2.6+rough(p*1.3)*1.4)-0.5)
+    return rough(p*3.4)*0.085+noise(p*17.0)*0.024+noise(p*41.0)*0.010+0.05*smoothstep(0.0,0.22,ledge)
+
+  proc fragment(world: Vec3,survey: Uniform[Sampler2D],surface: Uniform[Sampler2D],
+                viewMatrix: Uniform[Mat4],clock: Uniform[float32],target: Uniform[Vec3],
+                grid: Uniform[float32],color: var Vec4) =
+    let p = world.xz
+    let h = ground(survey,p)
+    let eye = -(transpose(mat3(viewMatrix))*viewMatrix[3].xyz)
+    let ray = normalize(world-eye)
+    var rgb = vec3(0.0)
+    if h > 0.0:
+      let e = 0.25
+      let hx = ground(survey,p+vec2(e,0.0))-ground(survey,p-vec2(e,0.0))
+      let hz = ground(survey,p+vec2(0.0,e))-ground(survey,p-vec2(0.0,e))
+      let k = 0.013
+      let b = bumps(p)
+      let grade = vec2(hx,hz)/(2.0*e)+vec2(bumps(p+vec2(k,0.0))-b,bumps(p+vec2(0.0,k))-b)/k
+      let n = normalize(vec3(-grade.x,1.0,-grade.y))
+      let steep = smoothstep(0.32,0.95,length(vec2(hx,hz))/(2.0*e))
+      let warp = vec2(noise(p*9.0),noise(p*9.0+31.0))-0.5
+      rgb = texture(surface,(p+warp*0.22)/128.0+0.5).rgb
+      rgb = rgb*rgb*vec3(0.80,0.74,0.76)
+      let strata = noise(vec2(world.y*19.0+noise(p*2.0)*3.0,p.x*0.4))
+      rgb = mix(rgb,mix(vec3(0.085,0.072,0.068),vec3(0.27,0.205,0.15),strata),steep*0.78)
+      let pebble = smoothstep(0.70,0.79,noise(p*23.0))*smoothstep(0.42,0.6,noise(p*2.7))
+      rgb = mix(rgb,vec3(0.22,0.18,0.15)*(0.5+noise(p*47.0)),pebble*0.8)
+      rgb = rgb*(0.62+0.62*rough(p*6.0))
+      let wet = 1.0-smoothstep(0.0,0.09,h)
+      rgb = rgb*mix(1.0,0.42,wet)
+      rgb = rgb*daylight(n)
+      let r = reflect(ray,n)
+      rgb = rgb+vec3(1.0,0.7,0.42)*wet*0.35*pow(max(0.0,dot(r,sunward())),18.0)
+    else:
+      let q = p*vec2(1.7,3.9)
+      let a = noise(q+vec2(0.0,clock*0.31))
+      let c = noise(q*2.7-vec2(clock*0.24,clock*0.42))
+      let d = noise(q*7.0+vec2(clock*0.7,0.0))
+      let n = normalize(vec3((a-0.5)*0.34+(d-0.5)*0.16,1.0,(c-0.5)*0.34+(d-0.5)*0.12))
+      let shelf = smoothstep(-0.85,-0.02,h)
+      rgb = mix(vec3(0.004,0.030,0.046),vec3(0.020,0.205,0.195),shelf*shelf)
+      rgb = rgb*(0.75+0.5*a)
+      let fresnel = 0.02+0.35*pow(1.0-max(0.0,-dot(ray,n)),4.0)
+      let r = reflect(ray,n)
+      rgb = rgb+vec3(0.30,0.36,0.38)*fresnel+vec3(0.30,0.23,0.15)*pow(max(0.0,dot(r,sunward())),140.0)*smoothstep(0.35,0.75,d)
+      let line = h+0.06*(a-0.5)+0.035*sin(clock*0.8+a*5.0)
+      let foam = smoothstep(-0.10,-0.01,line)*smoothstep(0.38,0.7,d*0.6+c*0.4)
+      rgb = mix(rgb,vec3(0.62,0.63,0.56),foam*0.8)
+    let cell = abs(fract(p+0.5)-0.5)
+    let edge = (0.5-cell)/max(fwidth(p),vec2(0.0001))
+    let near = min(0.5-cell.x,0.5-cell.y)
+    let line = 1.0-smoothstep(0.02,1.1,min(edge.x,edge.y))
+    rgb = mix(rgb,vec3(0.75,0.62,0.42),line*grid*(if h > 0.0: 1.0 else: 0.35))
+    if max(abs(p.x-target.x),abs(p.y-target.y)) < 0.5:
+      var hue = vec3(0.9,0.72,0.42)
+      if target.z > 0.5: hue = vec3(0.16,1.1,0.95)
+      if target.z < -0.5: hue = vec3(1.5,0.16,0.07)
+      let border = 1.0-smoothstep(0.022,0.034,near)
+      rgb = mix(rgb,hue,0.12+0.85*border)
+    color = vec4(rgb,1.0)
+
+# Vertices fetch their packed data from the foundry atlas by index.
+shader plating:
+  include weather
+  proc vertex(position: Vec3,modelMatrix: Uniform[Mat4],viewMatrix: Uniform[Mat4],
+              projectionMatrix: Uniform[Mat4],survey: Uniform[Sampler2D],
+              castings: Uniform[Sampler2D],rising: Uniform[bool],
+              first: Uniform[float32],count: Uniform[float32],top: Uniform[float32],follow: Uniform[bool],
+              world: var Vec3,local: var Vec3,norm: var Vec3,facing: var Vec3,
+              pigment: var float32,open: var float32,limit: var float32) =
+    let i = int(first+min(position.x,count-1.0)+0.5)*3
+    let a = floor(texelFetch(castings,ivec2(i%1024,i/1024),0)*255.0+0.5)
+    let b = floor(texelFetch(castings,ivec2((i+1)%1024,(i+1)/1024),0)*255.0+0.5)
+    let c = floor(texelFetch(castings,ivec2((i+2)%1024,(i+2)/1024),0)*255.0+0.5)
+    local = vec3(a.x*256.0+a.y,a.z*256.0+a.w,b.x*256.0+b.y)/16384.0-1.0
+    let o = b.zw/127.5-1.0
+    var n = vec3(o.x,1.0-abs(o.x)-abs(o.y),o.y)
+    if n.y < 0.0:
+      let x = n.x
+      n.x = (1.0-abs(n.z))*(if x < 0.0: -1.0 else: 1.0)
+      n.z = (1.0-abs(x))*(if n.z < 0.0: -1.0 else: 1.0)
+    norm = normalize(n)
+    facing = normalize(mat3(modelMatrix)*norm)
+    pigment = c.x/10.0
+    open = c.y/255.0
+    limit = 99.0
+    let size = length(modelMatrix[0].xyz)
+    if rising: limit = (size-0.9)*10.0*(top+0.45)-0.42
+    if size > 0.9985: limit = 99.0
+    world = (modelMatrix*vec4(local,1.0)).xyz
+    if follow: world.y = max(0.0,ground(survey,world.xz))+local.y+0.012
+    gl_Position = projectionMatrix*viewMatrix*vec4(world,1.0)
+
+  # Project on the dominant local axis so seams line up on each wall.
+  func wall(p: Vec3,n: Vec3): Vec2 =
+    let a = abs(n)
+    if a.y > a.x and a.y > a.z: return p.xz
+    if a.x > a.z: return p.zy
+    return p.xy
+
+  proc fragment(world: Vec3,local: Vec3,norm: Vec3,facing: Vec3,pigment: float32,
+                open: float32,limit: float32,viewMatrix: Uniform[Mat4],
+                clock: Uniform[float32],ghost: Uniform[bool],color: var Vec4) =
+    if local.y > limit: discardFragment()
+    let k = int(pigment+0.5)
+    var n = normalize(facing)
+    let eye = -(transpose(mat3(viewMatrix))*viewMatrix[3].xyz)
+    let v = normalize(eye-world)
+    if ghost:
+      let rim = pow(1.0-abs(dot(n,v)),2.0)
+      if fract((world.y+world.x*0.2)*22.0-clock*0.6) < 0.42: discardFragment()
+      color = vec4(vec3(0.9,0.52,0.16)*(0.22+rim*1.5+0.35*max(0.0,n.y)),1.0)
+      return
+    let uv = wall(local,norm)
+    let site = floor(world.xz+0.5)
+    let grain = rough(uv*31.0+site*3.1)
+    let blotch = rough(uv*6.5+site*1.7)
+    let drip = noise(vec2(uv.x*42.0,uv.y*3.5)+site)*(1.0-abs(norm.y))
+    let cavity = 1.0-open
+    # Uneven plates share one seam grid and rivets along each edge.
+    let row = floor(uv.y/0.082)
+    let plate = vec2(uv.x/0.135+hash(vec2(row,3.0))*0.8,uv.y/0.082)
+    let cell = fract(plate)
+    let seam = 1.0-smoothstep(0.012,0.055,min(min(cell.x,1.0-cell.x)*1.6,min(cell.y,1.0-cell.y)))
+    let tone = hash(floor(plate)+site*0.37)
+    var c = vec3(0.075,0.078,0.082)
+    var gloss = 0.35
+    var metal = 0.6
+    var seams = 1.0
+    var glow = vec3(0.0)
+    if k == 1:
+      c = mix(vec3(0.17,0.155,0.138),vec3(0.34,0.305,0.26),blotch)
+      gloss = 0.05
+      metal = 0.0
+      seams = 0.55
+    if k == 2:
+      c = mix(vec3(0.125,0.024,0.017),vec3(0.29,0.062,0.034),blotch)
+      metal = 0.2
+    if k == 3:
+      let patina = smoothstep(0.24,0.50,blotch*0.65+drip*0.35+cavity*0.2)
+      c = mix(vec3(0.27,0.125,0.055),vec3(0.085,0.225,0.19),patina)
+      metal = 0.8-0.6*patina
+      gloss = 0.6-0.3*patina
+    if k == 4:
+      c = vec3(0.50,0.45,0.355)
+      metal = 0.05
+    if k == 5:
+      let pane = floor(uv/vec2(0.034,0.041))
+      let gap = fract(uv/vec2(0.034,0.041))
+      c = vec3(0.012,0.022,0.027)
+      gloss = 1.0
+      seams = 0.0
+      if hash(pane+site) > 0.68 and min(gap.x,gap.y) > 0.2: glow = vec3(1.7,0.80,0.25)*(0.35+hash(pane+3.0+site))
+    if k == 6: glow = vec3(2.3,1.12,0.36)
+    if k == 7: glow = vec3(0.26,1.55,1.42)*(1.25+0.25*sin(clock*2.2+world.y*5.0))
+    if k == 8:
+      c = mix(vec3(0.44,0.235,0.043),vec3(0.55,0.33,0.075),blotch)
+      metal = 0.1
+    if k == 9:
+      c = vec3(0.012,0.018,0.05)
+      gloss = 1.0
+      metal = 0.4
+      seams = 0.0
+      let wire = fract(uv*vec2(26.0,19.0))
+      if min(wire.x,wire.y) < 0.12: c = vec3(0.11,0.115,0.14)
+    if k == 10:
+      c = mix(vec3(0.09,0.20,0.04),vec3(0.42,0.44,0.10),smoothstep(0.1,0.19,local.y))
+      metal = 0.0
+      gloss = 0.05
+      seams = 0.0
+    if k == 11: c = vec3(0.042,0.026,0.017)*(0.6+grain)
+    if k == 12: c = mix(vec3(0.19,0.026,0.026),vec3(0.52,0.135,0.055),smoothstep(0.1,0.45,local.y))
+    if k == 13: c = vec3(0.085,0.055,0.045)
+    if k == 14: c = mix(vec3(0.075,0.062,0.057),vec3(0.245,0.185,0.135),blotch)
+    if k == 15:
+      c = mix(vec3(0.05,0.10,0.15),vec3(0.24,0.42,0.47),blotch)
+      gloss = 1.0
+      glow = vec3(0.035,0.12,0.15)
+    if k == 16: c = mix(vec3(0.042,0.058,0.030),vec3(0.21,0.205,0.085),smoothstep(0.0,0.3,local.y))
+    if k == 17:
+      c = vec3(0.085,0.079,0.073)*(0.6+0.75*blotch)
+      gloss = 0.12
+      metal = 0.0
+      seams = 0.0
+    if k == 18: c = vec3(0.022)
+    if k >= 10 and k <= 16: metal = 0.0
+    if k >= 10 and k <= 14 or k == 16:
+      gloss = 0.04
+      seams = 0.0
+    # Built surfaces collect rust, soot and pale salt below ledges.
+    if k <= 4 or k == 8 or k == 17:
+      c = c*mix(0.72,1.18,tone*seams+0.5*(1.0-seams))
+      let streak = smoothstep(0.52,0.78,drip)*(0.4+0.6*blotch)
+      c = mix(c,vec3(0.055,0.038,0.026),streak*0.62)
+      let rust = smoothstep(0.56,0.70,blotch*0.6+grain*0.4+cavity*0.16)
+      if k != 1 and k != 17: c = mix(c,mix(vec3(0.085,0.030,0.012),vec3(0.27,0.10,0.030),grain),rust*(if k == 3: 0.35 else: 0.75))
+      else: c = mix(c,vec3(0.12,0.072,0.043),rust*0.45)
+      c = mix(c,c*0.22,seam*seams*0.8)
+      c = mix(c,vec3(0.15,0.105,0.07),(1.0-smoothstep(-0.02,0.19,local.y+blotch*0.08))*0.6)
+      gloss = gloss*(1.0-rust*0.75)
+      metal = metal*(1.0-rust)
+    c = c*(0.72+0.56*grain)
+    let tilt = (vec3(noise(uv*57.0),noise(uv*57.0+19.0),noise(uv*57.0+41.0))-0.5)*0.20
+    if k != 5 and k != 9: n = normalize(n+tilt)
+    let ao = open*open*0.86+0.14
+    let l = sunward()
+    let r = reflect(-v,n)
+    let half2 = normalize(l+v)
+    let power = 8.0+110.0*gloss*gloss
+    let spec = pow(max(0.0,dot(n,half2)),power)*(power+8.0)*0.025
+    let fresnel = 0.04+0.96*pow(1.0-max(0.0,dot(n,v)),5.0)
+    let tint = mix(vec3(0.05),c*1.7,metal)
+    let sky = mix(vec3(0.10,0.075,0.055),mix(vec3(0.75,0.52,0.34),vec3(0.20,0.28,0.35),smoothstep(0.0,0.7,r.y)),smoothstep(-0.2,0.12,r.y))
+    var rgb = c*(1.0-metal*0.55)*daylight(n)*vec3(ao)
+    rgb = rgb+(tint+vec3(fresnel*gloss))*sky*gloss*ao
+    rgb = rgb+(tint+vec3(fresnel*0.4))*vec3(1.9,1.35,0.86)*spec*gloss*step(0.0,dot(n,l))*ao
+    color = vec4(rgb+glow,1.0)
+
+# Depth supplies cast shadows, crevice shade and layered coastal haze.
+shader atmosphere:
+  include weather
+  proc vertex(position: Vec3,uv: Vec2,st: var Vec2) =
+    st = uv
+    gl_Position = vec4(position,1.0)
+
+  func viewPoint(depth: Sampler2D,m: Mat4,st: Vec2): Vec3 =
+    let d = textureLod(depth,st,0.0).r*2.0-1.0
+    let z = m[3][2]/(d+m[2][2])
+    let p = (st*2.0-1.0)*z/vec2(m[0][0],m[1][1])
+    return vec3(p,-z)
+
+  func bright(scene: Sampler2D,st: Vec2): Vec3 =
+    let c = min(textureLod(scene,st,0.0).rgb,vec3(4.0))
+    return c*smoothstep(1.0,1.9,max(c.r,max(c.g,c.b)))
+
+  proc fragment(st: Vec2,sceneColor: Uniform[Sampler2D],sceneDepth: Uniform[Sampler2D],
+                viewMatrix: Uniform[Mat4],projectionMatrix: Uniform[Mat4],
+                clock: Uniform[float32],color: var Vec4) =
+    let size = vec2(textureSize(sceneColor,0))
+    let source = textureLod(sceneColor,st,0.0).rgb
+    let p = viewPoint(sceneDepth,projectionMatrix,st)
+    let px = vec2(1.0)/size
+    let grain = hash(st*size)
+    let pr = viewPoint(sceneDepth,projectionMatrix,st+vec2(px.x,0.0))
+    let pl = viewPoint(sceneDepth,projectionMatrix,st-vec2(px.x,0.0))
+    let pu = viewPoint(sceneDepth,projectionMatrix,st+vec2(0.0,px.y))
+    let pd = viewPoint(sceneDepth,projectionMatrix,st-vec2(0.0,px.y))
+    var dx = pr-p
+    if abs(pl.z-p.z) < abs(dx.z): dx = p-pl
+    var dy = pu-p
+    if abs(pd.z-p.z) < abs(dy.z): dy = p-pd
+    let n = normalize(cross(dx,dy))
+    var shade = 0.0
+    let light = normalize(mat3(viewMatrix)*sunward())
+    if dot(n,light) > 0.02:
+      for i in 0 ..< 44:
+        let t = 0.025+(float32(i)+grain)*0.058
+        let q = p+n*0.018+light*t
+        let c = projectionMatrix*vec4(q,1.0)
+        let uv = c.xy/c.w*0.5+0.5
+        if min(uv.x,uv.y) < 0.0 or max(uv.x,uv.y) > 1.0: break
+        let gap = viewPoint(sceneDepth,projectionMatrix,uv).z-q.z
+        if gap > 0.012 and gap < 0.62:
+          shade = 1.0-smoothstep(1.5,2.6,t)
+          break
+    var hollow = 0.0
+    for i in 0 ..< 14:
+      let a = (float32(i)+grain)*2.39996
+      let r = 0.27*sqrt((float32(i)+0.5)/14.0)
+      let q = viewPoint(sceneDepth,projectionMatrix,st+vec2(cos(a),sin(a))*r*vec2(projectionMatrix[0][0],projectionMatrix[1][1])*0.5/max(1.0,-p.z))
+      let d = q-p
+      let far = length(d)
+      hollow = hollow+max(0.0,dot(n,d)/(far+0.001)-0.13)*(1.0-smoothstep(0.18,0.55,far))
+    let lit = max(source.r,max(source.g,source.b))
+    let keep = smoothstep(1.1,1.7,lit)
+    var rgb = source*mix(mix(vec3(1.0),vec3(0.27,0.33,0.42),shade),vec3(1.0),keep)
+    rgb = rgb*mix(clamp(1.0-hollow/14.0*2.5,0.22,1.0),1.0,keep)
+    let world = transpose(mat3(viewMatrix))*(p-viewMatrix[3].xyz)
+    let distance2 = length(p)
+    let drift = rough(world.xz*0.22+vec2(clock*0.018,clock*0.011))
+    let low = exp(-max(0.0,world.y)*1.5)
+    let haze = (1.0-exp(-max(0.0,distance2-7.0)*0.0085))*(0.42+0.58*low)+smoothstep(0.56,0.8,drift)*low*0.13
+    let warm = mix(vec3(0.34,0.285,0.24),vec3(0.46,0.31,0.20),smoothstep(-0.2,1.0,dot(normalize(p),light)))
+    rgb = mix(rgb,warm,clamp(haze,0.0,0.86))
+    var bloom = vec3(0.0)
+    for i in 0 ..< 56:
+      let a = float32(i)*2.39996+grain*0.5
+      let r = 0.017*(float32(i)+0.5+grain*0.5)/56.0
+      bloom = bloom+bright(sceneColor,st+vec2(cos(a),sin(a))*r*vec2(size.y/size.x,1.0))
+    rgb = rgb+bloom*0.0085
+    let e = st-0.5
+    rgb = rgb*(1.10-0.95*dot(e,e))*1.24
+    rgb = rgb*(rgb*2.51+0.03)/(rgb*(rgb*2.43+0.59)+0.14)
+    rgb = pow(clamp(rgb,vec3(0.0),vec3(1.0)),vec3(0.4545))
+    color = vec4(rgb+(grain-0.5)*0.022,1.0)

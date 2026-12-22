@@ -1,0 +1,402 @@
+import host
+import pixie
+import vmath
+
+const Survey = staticText("survey.png")
+const Size = 128
+const Lots = 640
+const Towns = 8
+const Wings = 12
+const Road = 1
+const Farm = 2
+const Solar = 3
+const Mine = 4
+const Lab = 5
+const Reef = 6
+const City = 7
+const Spire = 8
+const Clear = 9
+const House = 10
+const Ark = 11
+type Kind = 0 .. Ark
+type Order = 0 .. Clear
+type Tile = 0 .. Size*Size-1
+type Slot = 0 .. Lots
+type Meter = -200000 .. 200000
+type Stock = 0 .. 99999
+type Level = 0 .. 4
+type Pace = 0 .. 8
+type TownId = 0 .. Towns-1
+type WingId = 0 .. Wings-1
+
+object Site =
+  kind: Kind
+  tile: Tile
+  born: Stock
+  work: 0 .. 100
+  claimed: bool
+
+object Town =
+  tile: Tile
+  people: 0 .. 99
+  growth: 0 .. 100
+  districts: 0 .. 33
+
+object Drone =
+  x: Meter
+  z: Meter
+  job: Slot
+  yaw: Meter
+
+var survey: Image
+var plots: array[Size*Size, Slot]
+var sites: array[Lots+1, Site]
+var highest: Slot
+var towns: array[Towns, Town]
+var drones: array[Wings, Drone]
+var census: 0 .. Towns
+var crew: 0 .. Wings
+var counts: array[Ark+1, 0 .. Lots]
+var queued: 0 .. Lots
+var newTowns: 0 .. Towns
+var population: Stock
+var food: Stock
+var alloy: Stock
+var power: Meter
+var science: Stock
+var level: Level
+var foodRate: Meter
+var alloyRate: Meter
+var scienceRate: Meter
+var elapsed: Stock
+var clockTick: 0 .. 9
+var pace: Pace
+var resumeSpeed: Pace
+var landing: 0 .. 36
+var revision: 0 .. 10000000
+var notice: 0 .. 20
+var noticeTime: 0 .. 5000
+
+func bounded(x: int, a: Meter, b: Meter): Meter =
+  if x < a: return a
+  if x > b: return b
+  return x
+
+func stored(x: int): Stock =
+  if x < 0: return 0
+  if x > 99999: return 99999
+  return x
+
+func positive(n: Meter): 0 .. 200000 =
+  if n < 0: return -n
+  return n
+
+func tx(t: Tile): -64 .. 63 =
+  return t%Size-64
+
+func tz(t: Tile): -64 .. 63 =
+  return t/Size-64
+
+func tile(x: int, z: int): Tile =
+  if x < -64 or x > 63 or z < -64 or z > 63: return 0
+  return (z+64)*Size+x+64
+
+func closest(x: Meter, z: Meter): Tile =
+  return tile((x+64500)/1000-64,(z+64500)/1000-64)
+
+func distance(a: Tile,b: Tile): 0 .. 33000 =
+  let x = tx(a)-tx(b)
+  let z = tz(a)-tz(b)
+  return x*x+z*z
+
+proc sampleMap(x: int,z: int): 0 .. 4294967295 =
+  if x < 0 or z < 0 or x > 512 or z > 512: return 0
+  let data = survey.getPixel(ivec2(x,z)).packed
+  if data < 0 or data > 4294967295: return 0
+  return data
+
+proc info(t: Tile): 0 .. 4294967295 =
+  return sampleMap((t%Size)*4,(t/Size)*4)
+
+proc height(t: Tile): -1600 .. 4775 =
+  return (info(t)/16777216-64)*25
+
+proc soil(t: Tile): 0 .. 255 =
+  return info(t)/256%256
+
+# Interpolate the two triangles meeting along the same diagonal as the GPU.
+proc elevation(x: Meter,z: Meter): Meter =
+  if x < -64000 or x >= 64000 or z < -64000 or z >= 64000: return 0
+  let u = (x+64000)/250
+  let v = (z+64000)/250
+  let a = (x+64000)%250
+  let b = (z+64000)%250
+  let h1 = sampleMap(u+1,v)/16777216
+  let h2 = sampleMap(u,v+1)/16777216
+  if a+b < 250:
+    return ((250-a-b)*(sampleMap(u,v)/16777216)+a*h1+b*h2)/10-1600
+  return ((a+b-250)*(sampleMap(u+1,v+1)/16777216)+(250-b)*h1+(250-a)*h2)/10-1600
+
+func cost(k: Kind): 0 .. 500 =
+  if k == Road: return 2
+  if k == Farm: return 12
+  if k == Solar: return 16
+  if k == Mine: return 24
+  if k == Lab: return 40
+  if k == Reef: return 30
+  if k == City: return 95
+  if k == Spire: return 260
+  return 0
+
+func requires(k: Kind): Level =
+  if k >= Lab and k <= Spire: return k-Lab+1
+  return 0
+
+func threshold(l: Level): 1 .. 5000 =
+  if l == 0: return 80
+  if l == 1: return 240
+  if l == 2: return 550
+  if l == 3: return 1400
+  return 5000
+
+proc report(code: 0 .. 20) =
+  notice = code
+  noticeTime = 2600
+
+proc changed() =
+  revision = (revision+1)%10000000
+
+proc available(): Slot =
+  for i in 1 ..< Lots+1:
+    if sites[i].kind == 0: return i
+  return 0
+
+# Zero means valid. Preview, mouse painting and construction use one rule set.
+proc checkSite(k: Order,t: Tile): 0 .. 20 =
+  let s = sites[plots[t]]
+  if k == Clear:
+    if s.kind == 0: return 2
+    if s.work == 100 and s.kind >= City and s.kind != Spire: return 3
+    return 0
+  if level < requires(k): return 4
+  if s.kind != 0: return 5
+  if k == 0 or t == 0: return 6
+  let h = height(t)
+  if k == Reef:
+    if h >= 0 or h < -1250: return 7
+  else:
+    if h < 75: return 8
+    if h > 1680: return 9
+    for i in 0 ..< 4:
+      let edge = sampleMap(t%Size*4+i%2*4-2,t/Size*4+i/2*4-2)/16777216
+      if positive((edge-64)*25-h) > 280: return 9
+  if k == City:
+    if census+newTowns >= Towns: return 10
+    for i in 1 ..< Lots+1:
+      if i <= highest and sites[i].kind == City and distance(t,sites[i].tile) < 49: return 11
+  if alloy < cost(k): return 12
+  if highest == Lots and available() == 0: return 13
+  return 0
+
+proc newSite(k: Kind,t: Tile): Slot =
+  let i = available()
+  if i == 0: return 0
+  if i > highest: highest = i
+  plots[t] = i
+  sites[i] = Site(k,t,elapsed,0,false)
+  if queued < Lots: queued = queued+1
+  if k == City and newTowns < Towns: newTowns = newTowns+1
+  changed()
+  return i
+
+proc addDrone(t: Tile) =
+  if crew >= Wings: return
+  drones[crew] = Drone(tx(t)*1000+crew%3*420-380,tz(t)*1000+510,0,0)
+  crew = crew+1
+
+proc complete(i: Slot) =
+  let k = sites[i].kind
+  let t = sites[i].tile
+  sites[i].work = 100
+  sites[i].claimed = false
+  if queued > 0: queued = queued-1
+  if counts[k] < Lots: counts[k] = counts[k]+1
+  if k == City and census < Towns:
+    if newTowns > 0: newTowns = newTowns-1
+    towns[census] = Town(t,3,0,0)
+    census = census+1
+    addDrone(t)
+  if k == Spire: report(18)
+  changed()
+
+proc place(k: Order,t: Tile): bool =
+  let why = checkSite(k,t)
+  if why != 0:
+    report(why)
+    return false
+  if k == Clear:
+    let i = plots[t]
+    let old = sites[i].kind
+    if sites[i].work < 100:
+      if old == City and newTowns > 0: newTowns = newTowns-1
+      for j in 0 ..< Wings:
+        if drones[j].job == i: drones[j].job = 0
+      if queued > 0: queued = queued-1
+      alloy = stored(alloy+cost(old))
+    else:
+      if counts[old] > 0: counts[old] = counts[old]-1
+      alloy = stored(alloy+cost(old)/2)
+    plots[t] = 0
+    sites[i].kind = 0
+    changed()
+  else:
+    if newSite(k,t) == 0: return false
+    alloy = stored(alloy-cost(k))
+  noticeTime = 0
+  return true
+
+# Find the closest vacant district to the original core. Other reservations
+# always win. Expanding the radius makes a ring of player roads harmless.
+proc expand(c: TownId) =
+  let origin = towns[c].tile
+  var best: Tile = 0
+  var score: Meter = 10000
+  for i in 0 ..< 169:
+    let x = i%13-6
+    let z = i/13-6
+    let d = x*x+z*z
+    if d < score:
+      let t = tile(tx(origin)+x,tz(origin)+z)
+      if plots[t] == 0 and height(t) >= 125 and height(t) <= 1400:
+        if positive(height(t)-height(origin)) < 380:
+          best = t
+          score = d
+  if best == 0: return
+  let i = newSite(House,best)
+  if i > 0:
+    complete(i)
+    if towns[c].districts < 33: towns[c].districts = towns[c].districts+1
+
+proc rates() =
+  var people: Stock = 0
+  for c in 0 ..< Towns:
+    if c < census: people = stored(people+towns[c].people)
+  population = people
+  # Positive grid capacity is shared by the whole expedition.
+  power = census*7+counts[Solar]*9-people/2-counts[Mine]*2-counts[Farm]-counts[Lab]*4-counts[Reef]*2-counts[Spire]*8
+  var harvest: Meter = counts[Farm]*6+counts[Reef]*10
+  var ore: Meter = counts[Mine]*3
+  for i in 1 ..< Lots+1:
+    if i <= highest and sites[i].work == 100:
+      if sites[i].kind == Farm and soil(sites[i].tile) == 1: harvest = bounded(harvest+3,0,20000)
+      if sites[i].kind == Mine and soil(sites[i].tile) == 2: ore = bounded(ore+5,0,20000)
+  var divisor: 1 .. 2 = 1
+  if power < 0: divisor = 2
+  foodRate = bounded(harvest/divisor+census*3-people,-99999,99999)
+  alloyRate = bounded(1+people/6+ore/divisor,0,99999)
+  scienceRate = bounded(1+people/4+counts[Lab]*6/divisor+counts[Spire]*15,0,99999)
+
+proc economy() =
+  elapsed = stored(elapsed+1)
+  rates()
+  food = stored(food+foodRate)
+  alloy = stored(alloy+alloyRate)
+  science = stored(science+scienceRate)
+  if level < 4 and science >= threshold(level):
+    science = stored(science-threshold(level))
+    level = level+1
+    report(13+level)
+  for c in 0 ..< Towns:
+    if c < census:
+      let p = towns[c].people
+      if food >= 12 and foodRate > 0 and power >= 0 and p < 99:
+        let next = towns[c].growth+7
+        if next >= 100:
+          food = stored(food-12)
+          towns[c].people = p+1
+          towns[c].growth = 0
+          if (p+1)%9 == 0: addDrone(towns[c].tile)
+        else: towns[c].growth = next
+      if towns[c].districts < towns[c].people/3: expand(c)
+  rates()
+
+# Survey drones fly over water. A road's induction strip boosts nearby craft.
+# Age discounts the flight distance by one tile every two seconds.
+proc dispatch(j: WingId) =
+  var best: Slot = 0
+  var low: Meter = 200000
+  let x = drones[j].x
+  let z = drones[j].z
+  for i in 1 ..< Lots+1:
+    if i <= highest and sites[i].kind != 0 and sites[i].work < 100 and not sites[i].claimed:
+      let t = sites[i].tile
+      let d = bounded(vectorLength(x-tx(t)*1000,z-tz(t)*1000),0,200000)
+      let score = d/100+(sites[i].born-elapsed)*5
+      if score < low:
+        low = bounded(score,-200000,200000)
+        best = i
+  if best > 0:
+    sites[best].claimed = true
+    drones[j].job = best
+
+proc construct(j: WingId) =
+  if drones[j].job == 0:
+    if queued == 0: return
+    dispatch(j)
+  let i = drones[j].job
+  if i == 0: return
+  let t = sites[i].tile
+  let x = drones[j].x
+  let z = drones[j].z
+  let dx = tx(t)*1000-x
+  let dz = tz(t)*1000+350-z
+  let d = bounded(vectorLength(dx,dz),1,200000)
+  if d <= 130:
+    var step: 1 .. 25 = 4
+    if sites[i].kind == Road: step = 20
+    if sites[i].kind == City or sites[i].kind == Spire: step = 2
+    let work = sites[i].work+step
+    if work >= 100:
+      complete(i)
+      drones[j].job = 0
+      rates()
+    else: sites[i].work = work
+  elif d > 130:
+    let under = sites[plots[closest(x,z)]]
+    var speed: 1 .. 420 = 170
+    if under.kind == Road and under.work == 100: speed = 400
+    if d < speed: speed = d
+    drones[j].yaw = bounded(atan2Milli(dx,dz),-3142,3142)
+    drones[j].x = bounded(x+dx*speed/d,-64000,64000)
+    drones[j].z = bounded(z+dz*speed/d,-64000,64000)
+
+proc tick() =
+  if landing > 0:
+    landing = landing-1
+    if landing == 0: changed()
+    return
+  for j in 0 ..< Wings:
+    if j < crew: construct(j)
+  clockTick = (clockTick+1)%10
+  if clockTick == 0: economy()
+
+proc found() =
+  survey = loadImage(Survey)
+  pace = 1
+  resumeSpeed = 1
+  landing = 36
+  food = 48
+  alloy = 145
+  complete(newSite(City,tile(0,0)))
+  complete(newSite(Ark,tile(-1,1)))
+  complete(newSite(House,tile(-1,0)))
+  complete(newSite(House,tile(0,-1)))
+  complete(newSite(Road,tile(0,1)))
+  complete(newSite(Road,tile(1,1)))
+  complete(newSite(Farm,tile(1,0)))
+  complete(newSite(Solar,tile(1,-1)))
+  towns[0].people = 6
+  towns[0].districts = 2
+  addDrone(tile(1,1))
+  addDrone(tile(0,1))
+  rates()

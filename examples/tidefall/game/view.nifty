@@ -1,0 +1,121 @@
+import colony
+import polyworld_scene
+import windy
+import vmath
+
+# A yawing orbit camera over the shared height samples.
+type Lift = 4500 .. 34000
+type Coord = -60000 .. 60000
+type Angle = 0 .. 6282
+type Eye = -110000 .. 110000
+
+var lens: PerspectiveCamera
+var focusX: Coord
+var focusZ: Coord
+var lift: Lift
+var yaw: Angle
+var eyeX: Eye
+var eyeY: 0 .. 60000
+var eyeZ: Eye
+var baseY: 0 .. 6000
+var held: bool
+var gripX: Meter
+var gripZ: Meter
+
+func clampCoord(n: int): Coord =
+  if n < -60000: return -60000
+  if n > 60000: return 60000
+  return n
+
+func clampEye(n: int): Eye =
+  if n < -110000: return -110000
+  if n > 110000: return 110000
+  return n
+
+func unit(n: int): -1000 .. 1000 =
+  if n < -1000: return -1000
+  if n > 1000: return 1000
+  return n
+
+func frameTime(n: int): 0 .. 100 =
+  if n < 0: return 0
+  if n > 100: return 100
+  return n
+
+proc aim() =
+  let h = elevation(focusX,focusZ)
+  var want: 0 .. 6000 = 0
+  if h > 0 and h <= 6000: want = h
+  baseY = (baseY*7+want)/8
+  let reach = lift*92/100
+  eyeX = clampEye(focusX+unit(sinMilli(yaw))*reach/1000)
+  eyeZ = clampEye(focusZ+unit(cosMilli(yaw))*reach/1000)
+  eyeY = baseY+lift
+  lens.position = Vec3(eyeX,eyeY,eyeZ)
+  lens.lookAt(focusX,baseY,focusZ)
+  lens.useCamera()
+
+proc startView() =
+  focusX = 300
+  focusZ = 300
+  lift = 10500
+  yaw = 700
+  baseY = 300
+  held = false
+  aim()
+
+object Pick =
+  hit: bool
+  tile: Tile
+
+# Walk down the pointer ray and stop at the first sample under the ground.
+proc pointerTile(): Pick =
+  let p = pointerOnGround()
+  if not p.valid or eyeY < 1000: return Pick(false,0)
+  let px = bounded(p.x,-200000,200000)
+  let pz = bounded(p.z,-200000,200000)
+  for i in 0 ..< 97:
+    let h = (96-i)*50
+    if h < eyeY:
+      let x = bounded(px+(eyeX-px)*h/eyeY,-200000,200000)
+      let z = bounded(pz+(eyeZ-pz)*h/eyeY,-200000,200000)
+      if h == 0 or elevation(x,z) >= h:
+        if x < -63500 or x > 63400 or z < -63500 or z > 63400: return Pick(false,0)
+        return Pick(true,closest(x,z))
+  return Pick(false,0)
+
+proc navigate() =
+  let dt = frameTime(dtMilli)
+  var side: -1 .. 1 = 0
+  var ahead: -1 .. 1 = 0
+  if buttonDown(KeyA) or buttonDown(KeyLeft): side = -1
+  elif buttonDown(KeyD) or buttonDown(KeyRight): side = 1
+  if buttonDown(KeyW) or buttonDown(KeyUp): ahead = -1
+  elif buttonDown(KeyS) or buttonDown(KeyDown): ahead = 1
+  if buttonDown(KeyQ): yaw = (yaw+6283-dt*2)%6283
+  if buttonDown(KeyE): yaw = (yaw+dt*2)%6283
+  let s = unit(sinMilli(yaw))
+  let c = unit(cosMilli(yaw))
+  let step = lift*dt/1000
+  focusX = clampCoord(focusX+(side*c+ahead*s)*step/1000)
+  focusZ = clampCoord(focusZ+(ahead*c-side*s)*step/1000)
+  let wheel = bounded(mouseScrollMilli,-4000,4000)
+  let next = lift-lift*wheel/9000
+  if next < 4500: lift = 4500
+  elif next > 34000: lift = 34000
+  else: lift = next
+  aim()
+  if buttonDown(MouseMiddle):
+    let p = pointerOnGround()
+    if p.valid:
+      let x = bounded(p.x,-200000,200000)
+      let z = bounded(p.z,-200000,200000)
+      if held:
+        focusX = clampCoord(focusX+gripX-x)
+        focusZ = clampCoord(focusZ+gripZ-z)
+        aim()
+      else:
+        gripX = x
+        gripZ = z
+        held = true
+  else: held = false

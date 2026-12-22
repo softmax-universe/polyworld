@@ -1,0 +1,411 @@
+import hud
+import view
+import castings
+import colony
+import materials
+import polyworld_scene
+import polyworld_materials
+import pixie
+import windy
+
+const Surface = staticText("surface.png")
+const Foundry = staticText("foundry.png")
+const Tenement = 9
+const Craft = 12
+const Scaffolding = 13
+const Woods = 14
+const Crossway = 18
+const Trail = 19
+const Docks = 19
+type Model = 0 .. Docks
+const Solids = 960
+const Ghosts = 260
+const Flora = 700
+const Frames = 64
+const Span = 25
+
+var scene: Scene
+var land: ShaderMaterial[LandscapeUniforms]
+var solids: array[Docks+1, ShaderMaterial[PlatingUniforms]]
+var ghosts: array[Docks+1, ShaderMaterial[PlatingUniforms]]
+var relief: Texture
+var metal: Texture
+var finish: ShaderMaterial[AtmosphereUniforms]
+var runs: array[4, BufferGeometry]
+var ready: bool
+
+# Pools are laid out by model. Each kind owns a run of retained nodes.
+var solid: array[Solids, Node]
+var solidAt: array[Docks+2, 0 .. Solids]
+var ghost: array[Ghosts, Node]
+var ghostAt: array[Docks+2, 0 .. Ghosts]
+var plant: array[Flora, Node]
+var plantUsed: array[4, 0 .. 175]
+var frames: array[Frames, Node]
+var crafts: array[Wings, Node]
+var beams: array[Wings, Node]
+var cursor: array[Clear+1, Node]
+var used: array[Docks+1, 0 .. Solids]
+var usedGhost: array[Docks+1, 0 .. Ghosts]
+var lastX: array[Wings, Meter]
+var lastZ: array[Wings, Meter]
+var seen: 0 .. 10000000
+var floraX: -100 .. 100
+var floraZ: -100 .. 100
+var floraWas: 0 .. 10000000
+var tickTime: 0 .. 200000
+var clock: 0 .. 3600000
+var painting: bool
+var lastTile: Tile
+
+func pool(m: Model): 0 .. 264 =
+  if m == House or m == Tenement: return 132
+  if m == Road: return 230
+  if m == Crossway: return 90
+  if m == Farm: return 120
+  if m == Solar: return 90
+  if m == Mine or m == Lab or m == Reef: return 45
+  if m == City or m == Spire: return 8
+  if m == Ark: return 1
+  return 0
+
+func ghostPool(m: Model): 0 .. 90 =
+  if m == Road: return 80
+  if m >= Farm and m <= Reef: return 24
+  if m == City or m == Spire: return 4
+  return 0
+
+proc patch(): BufferGeometry =
+  let g = newBufferGeometry(33*33,32*32*6)
+  for i in 0 ..< 33*33:
+    g.setVertexPosition(i,vec3(float64(i%33)*0.25,0.0,float64(i/33)*0.25))
+    if i%33 < 32 and i/33 < 32:
+      let j = (i/33*32+i%33)*6
+      g.setIndex(j,i)
+      g.setIndex(j+1,i+33)
+      g.setIndex(j+2,i+1)
+      g.setIndex(j+3,i+33)
+      g.setIndex(j+4,i+34)
+      g.setIndex(j+5,i+1)
+  return g
+
+# Models share index buffers by size. Uniforms select a run of the foundry
+# atlas and the shader collapses any spare vertices.
+func sizeClass(m: Model): 0 .. 3 =
+  let n = meshCount(m)
+  if n <= 1200: return 0
+  if n <= 4700: return 1
+  if n <= 8400: return 2
+  return 3
+
+proc indices(count: 3 .. 20000): BufferGeometry =
+  let g = newBufferGeometry(count,0)
+  for i in 0 ..< count: g.setVertexPosition(i,vec3(float64(i),0.0,0.0))
+  return g
+
+proc plate(m: Model,ghosted: bool,grows: bool): ShaderMaterial[PlatingUniforms] =
+  let p = newPlatingMaterial()
+  p.uniforms.survey = relief
+  p.uniforms.castings = metal
+  p.uniforms.first = float64(meshStart(m))
+  p.uniforms.count = float64(meshCount(m))
+  p.uniforms.top = float64(meshTop(m))*0.001
+  p.uniforms.follow = meshFollows(m)
+  p.uniforms.ghost = ghosted
+  p.uniforms.rising = grows
+  return p
+
+proc spawn(m: Model,material: ShaderMaterial[PlatingUniforms]): Node =
+  let n = newMesh(runs[sizeClass(m)],material)
+  n.visible = false
+  scene.root.add(n)
+  return n
+
+proc firstPass() =
+  ready = true
+  found()
+  discard clearScene(10,34,64)
+  scene = newScene()
+  lens = newPerspectiveCamera(32,500,230000)
+  scene.root.add(lens.node)
+  land = newLandscapeMaterial()
+  finish = newAtmosphereMaterial()
+  metal = loadTexture(Foundry)
+  relief = newTexture(survey)
+  land.uniforms.survey = relief
+  land.uniforms.surface = loadTexture(Surface)
+  let groundMesh = patch()
+  for i in 0 ..< 256:
+    let n = newMesh(groundMesh,land)
+    n.position = Vec3((i%16-8)*8000,0,(i/16-8)*8000)
+    scene.root.add(n)
+  setupHud()
+  runs[0] = indices(1200)
+  runs[1] = indices(4701)
+  discard requestSetupPass()
+
+proc secondPass() =
+  runs[2] = indices(8400)
+  runs[3] = indices(16800)
+  for m in 1 ..< Docks+1:
+    solids[m] = plate(m,false,m <= Ark or m == Crossway)
+    if m < Craft: ghosts[m] = plate(m,true,false)
+  ghosts[Scaffolding] = plate(Scaffolding,true,false)
+  var a: 0 .. Solids = 0
+  var b: 0 .. Ghosts = 0
+  for m in 0 ..< Docks+1:
+    solidAt[m] = a
+    ghostAt[m] = b
+    for i in 0 ..< pool(m):
+      if a < Solids-1:
+        solid[a] = spawn(m,solids[m])
+        a = a+1
+    for i in 0 ..< ghostPool(m):
+      if b < Ghosts-1:
+        ghost[b] = spawn(m,ghosts[m])
+        b = b+1
+  solidAt[Docks+1] = a
+  ghostAt[Docks+1] = b
+  for i in 0 ..< Flora: plant[i] = spawn(Woods+i/175,solids[Woods+i/175])
+  for i in 0 ..< Frames: frames[i] = spawn(Scaffolding,solids[Scaffolding])
+  for i in 0 ..< Wings:
+    crafts[i] = spawn(Craft,solids[Craft])
+    beams[i] = spawn(Trail,solids[Trail])
+  for i in 1 ..< Clear: cursor[i] = spawn(i,ghosts[i])
+  cursor[Clear] = spawn(Scaffolding,ghosts[Scaffolding])
+  startView()
+  seen = 9999999
+  floraWas = 9999999
+
+proc paved(x: int,z: int): bool =
+  return sites[plots[tile(x,z)]].kind == Road
+
+# Work out which straight or crossing piece joins the neighboring roads.
+proc roadModel(t: Tile): Model =
+  let x = tx(t)
+  let z = tz(t)
+  if (paved(x-1,z) or paved(x+1,z)) and (paved(x,z-1) or paved(x,z+1)): return Crossway
+  return Road
+
+proc roadTurn(t: Tile): 0 .. 1571 =
+  if paved(tx(t)-1,tz(t)) or paved(tx(t)+1,tz(t)): return 1571
+  return 0
+
+func groundOf(h: Meter): Meter =
+  if h < 0: return 0
+  return h
+
+proc arrange() =
+  for m in 0 ..< Docks+1:
+    used[m] = 0
+    usedGhost[m] = 0
+  var framed: 0 .. Frames = 0
+  for i in 1 ..< Lots+1:
+    if i <= highest and sites[i].kind > 0:
+      let s = sites[i]
+      let t = s.tile
+      var m: Model = s.kind
+      var turn: 0 .. 6283 = 0
+      if s.kind == Road:
+        m = roadModel(t)
+        if m == Road: turn = roadTurn(t)
+      elif s.kind == House:
+        if (tx(t)*3+tz(t)*5+320)%7 < 3: m = Tenement
+        turn = (t*7+t/Size*3)%4*1571%6284%6283
+      let at = Vec3(tx(t)*1000,groundOf(height(t)),tz(t)*1000)
+      if s.work > 0:
+        let k = solidAt[m]+used[m]
+        if k < solidAt[m+1] and k < Solids and used[m] < Solids:
+          used[m] = used[m]+1
+          let n = solid[k]
+          n.position = at
+          n.rotation = Vec3(0,turn,0)
+          if s.work >= 100: n.scale = Vec3(1000,1000,1000)
+          else:
+            let size = 900+s.work*98/100
+            n.scale = Vec3(size,size,size)
+          n.visible = landing == 0 or s.kind == Ark
+      if s.work < 100:
+        let g: Model = s.kind
+        let k = ghostAt[g]+usedGhost[g]
+        if k < ghostAt[g+1] and k < Ghosts and usedGhost[g] < Ghosts:
+          usedGhost[g] = usedGhost[g]+1
+          let n = ghost[k]
+          n.position = at
+          n.rotation = Vec3(0,turn,0)
+          n.scale = Vec3(1000,1000,1000)
+          n.visible = true
+        if framed < Frames and s.kind != Road:
+          frames[framed].position = at
+          frames[framed].visible = true
+          framed = framed+1
+  for m in 0 ..< Docks+1:
+    for k in solidAt[m]+used[m] ..< solidAt[m+1]:
+      if k < Solids: solid[k].visible = false
+    for k in ghostAt[m]+usedGhost[m] ..< ghostAt[m+1]:
+      if k < Ghosts: ghost[k].visible = false
+  for k in framed ..< Frames: frames[k].visible = false
+
+func gridCell(n: Coord): -60 .. 60 =
+  let c = n/1000
+  if c < -60: return -60
+  if c > 60: return 60
+  return c
+
+# Move the pooled groves with the view and leave construction lots bare.
+proc plantFlora() =
+  for m in 0 ..< 4: plantUsed[m] = 0
+  floraX = gridCell(focusX)
+  floraZ = gridCell(focusZ)
+  floraWas = revision
+  for i in 0 ..< (Span*2+1)*(Span*2+1):
+    let x = floraX+i%(Span*2+1)-Span
+    let z = floraZ+i/(Span*2+1)-Span
+    let t = tile(x,z)
+    let f = info(t)/65536%256
+    if t > 0 and f > 0 and plots[t] == 0 and (f == 4 or (t*37+t/Size*11)%5 < 2):
+      let m = f-1
+      if m >= 0 and m < 4:
+        let k = plantUsed[m]
+        if k < 175:
+          plantUsed[m] = k+1
+          let n = plant[m*175+k]
+          n.position = Vec3(x*1000,height(t),z*1000)
+          n.rotation = Vec3(0,(t*331)%6283,0)
+          let size = 620+(t*53)%330
+          n.scale = Vec3(size,size,size)
+          n.visible = true
+  for m in 0 ..< 4:
+    for k in plantUsed[m] ..< 175: plant[m*175+k].visible = false
+
+proc build(t: Tile) =
+  if tool == 0: return
+  let k = tool
+  if k > 0 and checkSite(k,t) == 0: discard place(k,t)
+
+# Fill every tile between frames so a quick drag leaves no gaps.
+proc paint(t: Tile) =
+  var x: -64 .. 63 = tx(lastTile)
+  var z: -64 .. 63 = tz(lastTile)
+  for i in 0 ..< 128:
+    if x == tx(t) and z == tz(t): return
+    let dx = positive(tx(t)-x)
+    let dz = positive(tz(t)-z)
+    if dx >= dz:
+      if x < tx(t) and x < 63: x = x+1
+      elif x > -64: x = x-1
+    else:
+      if z < tz(t) and z < 63: z = z+1
+      elif z > -64: z = z-1
+    build(tile(x,z))
+
+proc edit() =
+  hover = Pick(false,0)
+  hoverWhy = 0
+  if not over: hover = pointerTile()
+  if tool > 0 and hover.hit: hoverWhy = checkSite(tool,hover.tile)
+  if not buttonDown(MouseLeft): painting = false
+  if over or not hover.hit or tool == 0: return
+  if buttonPressed(MouseLeft):
+    if place(tool,hover.tile):
+      painting = tool != City and tool != Spire
+    else: painting = tool == Road
+    lastTile = hover.tile
+  elif painting and hover.tile != lastTile:
+    paint(hover.tile)
+    lastTile = hover.tile
+
+proc drawCursor() =
+  for i in 1 ..< Clear+1: cursor[i].visible = false
+  land.uniforms.grid = 0.0
+  land.uniforms.target = vec3(999.0,999.0,0.0)
+  if not hover.hit: return
+  let t = hover.tile
+  var hue = 0.0
+  if tool > 0:
+    land.uniforms.grid = 0.22
+    hue = 1.0
+    if hoverWhy > 0: hue = -1.0
+    elif tool != Clear:
+      cursor[tool].visible = true
+      cursor[tool].position = Vec3(tx(t)*1000,groundOf(height(t)),tz(t)*1000)
+  land.uniforms.target = vec3(float64(tx(t)),float64(tz(t)),hue)
+
+proc fly() =
+  let f = tickTime/1000
+  for j in 0 ..< Wings:
+    crafts[j].visible = j < crew and landing == 0
+    beams[j].visible = false
+    if j < crew:
+      let d = drones[j]
+      let x = bounded(lastX[j]+(d.x-lastX[j])*f/100,-64000,64000)
+      let z = bounded(lastZ[j]+(d.z-lastZ[j])*f/100,-64000,64000)
+      let g = groundOf(elevation(x,z))
+      let bob = sinMilli(clock*3+j*1700)/22
+      crafts[j].position = Vec3(x,g+880+bounded(bob,-60,60),z)
+      crafts[j].rotation = Vec3(0,d.yaw,0)
+      crafts[j].scale = Vec3(620,620,620)
+      if d.job > 0:
+        let w = sites[d.job].work
+        if w > 0 and w < 100:
+          beams[j].visible = landing == 0
+          beams[j].position = Vec3(x,g,z)
+          beams[j].scale = Vec3(1000,880,1000)
+
+proc remember() =
+  for j in 0 ..< Wings:
+    lastX[j] = drones[j].x
+    lastZ[j] = drones[j].z
+
+# The Petrel settles on its feet before the first buildings unfold.
+proc descend() =
+  if landing == 0 and started: return
+  let k = solidAt[Ark]
+  if k >= Solids: return
+  var up: 0 .. 3700 = 3600
+  if started: up = landing*100
+  let rest = groundOf(height(tile(-1,1)))
+  let part = tickTime/1000
+  if started and up >= part and part <= 100: up = up-part
+  solid[k].position = Vec3(-1000,rest+up*up/1700,1000)
+  solid[k].visible = true
+
+thread main() =
+  if setupFrame:
+    if not ready: firstPass()
+    else: secondPass()
+  else:
+    let dt = frameTime(dtMilli)
+    clock = (clock+dt)%3600000
+    if started and landing == 0: navigate()
+    else: aim()
+    drawHud()
+    if started and landing == 0:
+      edit()
+      if noticeTime > dt: noticeTime = noticeTime-dt
+      else: noticeTime = 0
+    if started and pace > 0:
+      var pending: 0 .. 1000000 = tickTime+dt*pace*1000
+      for i in 0 ..< 9:
+        if pending >= 100000:
+          pending = pending-100000
+          remember()
+          tick()
+          if queued > 0: seen = 9999999
+      tickTime = pending%100000
+    if revision != seen or landing > 0:
+      arrange()
+      seen = revision
+    let mx = positive(focusX/1000-floraX)
+    let mz = positive(focusZ/1000-floraZ)
+    if (revision != floraWas or mx > 2 or mz > 2): plantFlora()
+    descend()
+    fly()
+    drawCursor()
+    let seconds = float64(clock)*0.001
+    land.uniforms.clock = seconds
+    for m in 1 ..< Docks+1: solids[m].uniforms.clock = seconds
+    for m in 1 ..< Craft: ghosts[m].uniforms.clock = seconds
+    ghosts[Scaffolding].uniforms.clock = seconds
+    finish.uniforms.clock = seconds
+    scene.renderPost(lens,finish,1)

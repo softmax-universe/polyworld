@@ -1,0 +1,390 @@
+import view
+import colony
+import silky
+import pixie
+import vmath
+import bumpy
+import windy
+
+const Bold = staticText("Bold")
+const Body = staticText("Hud")
+const TChartPng = staticText("chart.png")
+const TIconsStatsSvg = staticText("icons/stats.svg")
+const TIconsResearchSvg = staticText("icons/research.svg")
+const TIconsClockSvg = staticText("icons/clock.svg")
+const TIconsInfoSvg = staticText("icons/info.svg")
+const TIconsMapSvg = staticText("icons/map.svg")
+const TIconsToastSvg = staticText("icons/toast.svg")
+const TIconsCardSvg = staticText("icons/card.svg")
+const TIconsCardhotSvg = staticText("icons/cardhot.svg")
+const TIconsCardonSvg = staticText("icons/cardon.svg")
+const TIconsTitleSvg = staticText("icons/title.svg")
+const TIconsGoSvg = staticText("icons/go.svg")
+const TIconsLockSvg = staticText("icons/lock.svg")
+const TIconsI1Svg = staticText("icons/i1.svg")
+const TIconsI2Svg = staticText("icons/i2.svg")
+const TIconsI3Svg = staticText("icons/i3.svg")
+const TIconsI4Svg = staticText("icons/i4.svg")
+const TIconsI5Svg = staticText("icons/i5.svg")
+const TIconsI6Svg = staticText("icons/i6.svg")
+const TIconsI7Svg = staticText("icons/i7.svg")
+const TIconsI8Svg = staticText("icons/i8.svg")
+const TIconsI9Svg = staticText("icons/i9.svg")
+const TCauseway = staticText("Causeway")
+const TCanopy = staticText("Canopy")
+const TSunLoom = staticText("Sun loom")
+const TDeepBore = staticText("Deep bore")
+const TGlassLab = staticText("Glass lab")
+const TReef = staticText("Reef")
+const THaven = staticText("Haven")
+const TSkyglass = staticText("Skyglass")
+const TReclaim = staticText("Reclaim")
+const THabitat = staticText("Habitat")
+const TTheLanderPetrel = staticText("The lander Petrel")
+const TOpenGround = staticText("Open ground")
+const TDronesCrossItTwiceAsFast = staticText("Drones cross it twice as fast")
+const T6Food9OnRichSoil = staticText("+6 food, +9 on rich soil")
+const T9Power = staticText("+9 power")
+const T3Alloy8OnACrystalVein = staticText("+3 alloy, +8 on a crystal vein")
+const T6ScienceUses4Power = staticText("+6 science, uses 4 power")
+const T10FoodShallowWaterOnly = staticText("+10 food, shallow water only")
+const TFoundsATown7TilesApart = staticText("Founds a town, 7 tiles apart")
+const T15ScienceUses8Power = staticText("+15 science, uses 8 power")
+const TCancelOrSalvageForHalf = staticText("Cancel or salvage for half")
+const THomesForTheGrowingTown = staticText("Homes for the growing town")
+const TItBroughtEveryoneHere = staticText("It brought everyone here")
+const TPickABlueprintBelow = staticText("Pick a blueprint below")
+const TNothingToReclaimHere = staticText("Nothing to reclaim here")
+const TPeopleLiveHereItStays = staticText("People live here. It stays.")
+const TNeedsMoreResearch = staticText("Needs more research")
+const TThisTileIsTaken = staticText("This tile is taken")
+const TReefsNeedShallowWater = staticText("Reefs need shallow water")
+const TTooWetToBuildOn = staticText("Too wet to build on")
+const TTooSteepToBuildOn = staticText("Too steep to build on")
+const TEightHavensIsTheLimit = staticText("Eight havens is the limit")
+const TTooCloseToAnotherHaven = staticText("Too close to another haven")
+const TNotEnoughAlloy = staticText("Not enough alloy")
+const TEveryBuildingLotIsInUse = staticText("Every building lot is in use")
+const TDiscoveryGlassLabsUnlocked = staticText("Discovery: Glass labs unlocked")
+const TDiscoveryReefsUnlocked = staticText("Discovery: Reefs unlocked")
+const TDiscoveryNewHavensUnlocked = staticText("Discovery: New havens unlocked")
+const TDiscoverySkyglassUnlocked = staticText("Discovery: Skyglass unlocked")
+const TSkyglassIsLitThisWorldIsHome = staticText("Skyglass is lit. This world is home.")
+const TCannotBuildHere = staticText("Cannot build here")
+const TStudyingGlassLabs = staticText("Studying   Glass labs")
+const TStudyingReefs = staticText("Studying   Reefs")
+const TStudyingNewHavens = staticText("Studying   New havens")
+const TStudyingSkyglass = staticText("Studying   Skyglass")
+const TAllBlueprintsKnown = staticText("All blueprints known")
+const TSign = staticText("+")
+const TSign2 = staticText("!")
+const TSettlers = staticText("SETTLERS")
+const TFood = staticText("FOOD")
+const TAlloy = staticText("ALLOY")
+const TSparePower = staticText("SPARE POWER")
+const TShortage = staticText("SHORTAGE")
+const TScience = staticText("SCIENCE")
+const TDay = staticText("DAY")
+const TIi = staticText("II")
+const T1x = staticText("1x")
+const T2x = staticText("2x")
+const T4x = staticText("4x")
+const T8x = staticText("8x")
+const TAlloy2 = staticText("alloy")
+const TTidalWater = staticText("Tidal water")
+const TRichSoil = staticText("Rich soil")
+const TCrystalVein = staticText("Crystal vein")
+const TPlainGround = staticText("Plain ground")
+const TBuilt = staticText("Built %")
+const TTIDEFALL = staticText("T I D E F A L L")
+const TOneLanderOneCoastMakeItHome = staticText("One lander. One coast. Make it home.")
+const TLayBlueprintsByClickOrDragDr = staticText("Lay blueprints, by click or drag. Drones build the nearest and oldest first.")
+const TFoodGrowsTheTownPeopleAndLab = staticText("Food grows the town. People and labs find new blueprints.")
+const T19ToolsSpacePauseSpeedRightC = staticText("1-9 tools     Space pause     [ ] speed     Right-click cancel")
+const TWasdOrMiddleDragPanWheelZoom = staticText("WASD or middle-drag pan     Wheel zoom     Q E turn     H home")
+const TMakeLandfall = staticText("MAKE LANDFALL")
+const TPlans = staticText("Plans")
+const Tools = 10
+type Tool = 0 .. Clear
+
+var tool: Tool
+var started: bool
+var chart: Image
+var art: array[14, HudSvg]
+var icons: array[Tools, HudSvg]
+var over: bool
+var hover: Pick
+var hoverWhy: 0 .. 20
+var width: 0 .. 32000
+var tall: 0 .. 32000
+
+const Stats = 0
+const Research = 1
+const Clock = 2
+const Info = 3
+const MapFrame = 4
+const Toast = 5
+const Card = 6
+const CardHot = 7
+const CardOn = 8
+const TitleCard = 9
+const Go = 10
+const Padlock = 11
+
+proc setupHud() =
+  fitHud(1280,720,900,900,1100)
+  chart = loadImage(TChartPng)
+  art[Stats] = loadHudSvg(TIconsStatsSvg,640,58)
+  art[Research] = loadHudSvg(TIconsResearchSvg,300,40)
+  art[Clock] = loadHudSvg(TIconsClockSvg,300,58)
+  art[Info] = loadHudSvg(TIconsInfoSvg,268,132)
+  art[MapFrame] = loadHudSvg(TIconsMapSvg,148,148)
+  art[Toast] = loadHudSvg(TIconsToastSvg,420,38)
+  art[Card] = loadHudSvg(TIconsCardSvg,78,88)
+  art[CardHot] = loadHudSvg(TIconsCardhotSvg,78,88)
+  art[CardOn] = loadHudSvg(TIconsCardonSvg,78,88)
+  art[TitleCard] = loadHudSvg(TIconsTitleSvg,560,330)
+  art[Go] = loadHudSvg(TIconsGoSvg,220,44)
+  art[Padlock] = loadHudSvg(TIconsLockSvg,38,38)
+  icons[1] = loadHudSvg(TIconsI1Svg,38,38)
+  icons[2] = loadHudSvg(TIconsI2Svg,38,38)
+  icons[3] = loadHudSvg(TIconsI3Svg,38,38)
+  icons[4] = loadHudSvg(TIconsI4Svg,38,38)
+  icons[5] = loadHudSvg(TIconsI5Svg,38,38)
+  icons[6] = loadHudSvg(TIconsI6Svg,38,38)
+  icons[7] = loadHudSvg(TIconsI7Svg,38,38)
+  icons[8] = loadHudSvg(TIconsI8Svg,38,38)
+  icons[9] = loadHudSvg(TIconsI9Svg,38,38)
+
+func nameOf(k: Kind): int =
+  if k == Road: return TCauseway
+  if k == Farm: return TCanopy
+  if k == Solar: return TSunLoom
+  if k == Mine: return TDeepBore
+  if k == Lab: return TGlassLab
+  if k == Reef: return TReef
+  if k == City: return THaven
+  if k == Spire: return TSkyglass
+  if k == Clear: return TReclaim
+  if k == House: return THabitat
+  if k == Ark: return TTheLanderPetrel
+  return TOpenGround
+
+func purpose(k: Kind): int =
+  if k == Road: return TDronesCrossItTwiceAsFast
+  if k == Farm: return T6Food9OnRichSoil
+  if k == Solar: return T9Power
+  if k == Mine: return T3Alloy8OnACrystalVein
+  if k == Lab: return T6ScienceUses4Power
+  if k == Reef: return T10FoodShallowWaterOnly
+  if k == City: return TFoundsATown7TilesApart
+  if k == Spire: return T15ScienceUses8Power
+  if k == Clear: return TCancelOrSalvageForHalf
+  if k == House: return THomesForTheGrowingTown
+  if k == Ark: return TItBroughtEveryoneHere
+  return TPickABlueprintBelow
+
+func reason(n: 0 .. 20): int =
+  if n == 2: return TNothingToReclaimHere
+  if n == 3: return TPeopleLiveHereItStays
+  if n == 4: return TNeedsMoreResearch
+  if n == 5: return TThisTileIsTaken
+  if n == 7: return TReefsNeedShallowWater
+  if n == 8: return TTooWetToBuildOn
+  if n == 9: return TTooSteepToBuildOn
+  if n == 10: return TEightHavensIsTheLimit
+  if n == 11: return TTooCloseToAnotherHaven
+  if n == 12: return TNotEnoughAlloy
+  if n == 13: return TEveryBuildingLotIsInUse
+  if n == 14: return TDiscoveryGlassLabsUnlocked
+  if n == 15: return TDiscoveryReefsUnlocked
+  if n == 16: return TDiscoveryNewHavensUnlocked
+  if n == 17: return TDiscoverySkyglassUnlocked
+  if n == 18: return TSkyglassIsLitThisWorldIsHome
+  return TCannotBuildHere
+
+proc studying(): int =
+  if level == 0: return TStudyingGlassLabs
+  if level == 1: return TStudyingReefs
+  if level == 2: return TStudyingNewHavens
+  if level == 3: return TStudyingSkyglass
+  return TAllBlueprintsKnown
+
+proc inside(x: int,y: int,w: int,h: int): bool =
+  let px = hudPointerX()
+  let py = hudPointerY()
+  return px >= x and py >= y and px < bounded(x,-32000,32000)+bounded(w,0,32000) and py < bounded(y,-32000,32000)+bounded(h,0,32000)
+
+proc panel(id: 0 .. 13,x: int,y: int,w: int,h: int) =
+  hudImage(art[id],x,y)
+  if inside(x,y,w,h): over = true
+
+proc rate(n: Meter,x: int,y: int) =
+  if n >= 0: hudLabel(Body,TSign,x,y,116,226,176)
+  else: hudLabel(Body,TSign2,x,y,255,112,74)
+  hudNumber(Body,n,bounded(x,0,32000)+12,y)
+
+proc speedButton(label: int,value: Pace,x: 0 .. 32000) =
+  let hot = inside(x,10,38,38)
+  if pace == value:
+    hudRect(x,46,38,3,240)
+    hudLabel(Bold,label,x+8,16,255,190,86)
+  elif hot: hudLabel(Bold,label,x+8,16,255,255,255)
+  else: hudLabel(Bold,label,x+8,16,132,164,184)
+  if hot and buttonPressed(MouseLeft):
+    pace = value
+    if value > 0: resumeSpeed = value
+
+proc togglePause() =
+  if pace > 0:
+    resumeSpeed = pace
+    pace = 0
+  elif resumeSpeed > 0: pace = resumeSpeed
+  else: pace = 1
+
+proc keys() =
+  if buttonPressed(KeySpace): togglePause()
+  if buttonPressed(KeyRightBracket):
+    if pace == 0: togglePause()
+    elif pace <= 4: pace = pace*2
+  if buttonPressed(KeyLeftBracket) and pace > 1: pace = pace/2
+  if buttonPressed(Key1): tool = Road
+  if buttonPressed(Key2): tool = Farm
+  if buttonPressed(Key3): tool = Solar
+  if buttonPressed(Key4): tool = Mine
+  if buttonPressed(Key5): tool = Lab
+  if buttonPressed(Key6): tool = Reef
+  if buttonPressed(Key7): tool = City
+  if buttonPressed(Key8): tool = Spire
+  if buttonPressed(Key9) or buttonPressed(KeyX): tool = Clear
+  if buttonPressed(KeyEscape) or buttonPressed(MouseRight): tool = 0
+  if buttonPressed(KeyH):
+    focusX = 300
+    focusZ = 300
+
+proc drawStats() =
+  panel(Stats,16,14,640,58)
+  hudLabel(Body,TSettlers,32,18,132,190,206)
+  hudNumber(Bold,population,32,40)
+  hudLabel(Body,TFood,150,18,132,190,206)
+  hudNumber(Bold,food,150,40)
+  rate(foodRate,206,42)
+  hudLabel(Body,TAlloy,282,18,132,190,206)
+  hudNumber(Bold,alloy,282,40)
+  rate(alloyRate,338,42)
+  hudLabel(Body,TSparePower,414,18,132,190,206)
+  if power < 0: hudLabel(Body,TShortage,462,42,255,112,74)
+  hudNumber(Bold,power,414,40)
+  hudLabel(Body,TScience,550,18,132,190,206)
+  rate(scienceRate,550,42)
+  panel(Research,16,78,300,40)
+  hudLabel(Body,studying(),32,80,190,232,226)
+  hudLabel(Body,TPlans,222,80,132,190,206)
+  hudNumber(Body,queued,270,80)
+  hudRect(32,106,264,4,50)
+  if level < 4: hudRect(32,106,science*264/threshold(level)%265,4,225)
+
+proc drawClock() =
+  let x = width-316
+  if x < 0: return
+  panel(Clock,x,14,300,58)
+  hudLabel(Body,TDay,x+18,18,132,190,206)
+  hudNumber(Bold,elapsed/24+1,x+18,40)
+  speedButton(TIi,0,x+76)
+  speedButton(T1x,1,x+118)
+  speedButton(T2x,2,x+160)
+  speedButton(T4x,4,x+202)
+  speedButton(T8x,8,x+244)
+
+proc drawCards() =
+  let x = width/2-381
+  let y = tall-102
+  if x < 0 or y < 0: return
+  for i in 1 ..< Tools:
+    let cx = x+(i-1)*85
+    let locked = level < requires(i)
+    let hot = inside(cx,y,78,88)
+    if tool == i: panel(CardOn,cx,y,78,88)
+    elif hot: panel(CardHot,cx,y,78,88)
+    else: panel(Card,cx,y,78,88)
+    if locked: hudImage(art[Padlock],cx+20,y+8)
+    else: hudImage(icons[i],cx+20,y+8)
+    if locked: hudLabel(Body,nameOf(i),cx+7,y+47,112,130,145)
+    else: hudLabel(Body,nameOf(i),cx+7,y+47,238,244,240)
+    hudNumber(Body,i,cx+7,y+66)
+    if i != Clear:
+      if alloy < cost(i): hudLabel(Body,TAlloy2,cx+38,y+4,255,112,74)
+      hudNumber(Body,cost(i),cx+48,y+66)
+    if hot and buttonPressed(MouseLeft):
+      if locked: report(4)
+      elif tool == i: tool = 0
+      else: tool = i
+
+proc drawInfo() =
+  let y = tall-250
+  if y < 0: return
+  panel(Info,16,y,268,132)
+  var k: Kind = tool
+  if tool == 0 and hover.hit: k = sites[plots[hover.tile]].kind
+  hudLabel(Bold,nameOf(k),32,y+10,255,196,104)
+  hudLabel(Body,purpose(k),32,y+38,222,234,236)
+  if hover.hit:
+    let s = soil(hover.tile)
+    if height(hover.tile) < 0: hudLabel(Body,TTidalWater,32,y+66,116,210,238)
+    elif s == 1: hudLabel(Body,TRichSoil,32,y+66,116,226,176)
+    elif s == 2: hudLabel(Body,TCrystalVein,32,y+66,158,190,255)
+    else: hudLabel(Body,TPlainGround,32,y+66,170,184,190)
+    let site = sites[plots[hover.tile]]
+    if tool > 0 and hoverWhy > 0: hudLabel(Body,reason(hoverWhy),32,y+94,255,122,84)
+    elif site.kind > 0 and site.work < 100:
+      hudLabel(Body,TBuilt,32,y+94,170,184,190)
+      hudNumber(Body,site.work,96,y+94)
+
+proc drawMap() =
+  let x = width-164
+  let y = tall-266
+  if x < 0 or y < 0: return
+  panel(MapFrame,x,y,148,148)
+  chart.drawImage(ivec2(x+10,y+10))
+  # The overlay image pass is last, so its markers go around the edges.
+  if inside(x+10,y+10,128,128) and buttonDown(MouseLeft):
+    focusX = clampCoord((bounded(hudPointerX(),0,32000)-x-74)*1000)
+    focusZ = clampCoord((bounded(hudPointerY(),0,32000)-y-74)*1000)
+  hudRect(x+72+focusX/1000,y+3,5,5,235)
+  hudRect(x+3,y+72+focusZ/1000,5,5,235)
+
+proc drawTitle() =
+  let x = width/2-280
+  let y = tall/2-165
+  if x < 0 or y < 0: return
+  hudImage(art[TitleCard],x,y)
+  over = true
+  hudLabel(Bold,TTIDEFALL,x+130,y+44,255,205,122)
+  hudLabel(Body,TOneLanderOneCoastMakeItHome,x+130,y+74,200,226,230)
+  hudLabel(Body,TLayBlueprintsByClickOrDragDr,x+40,y+130,222,234,236)
+  hudLabel(Body,TFoodGrowsTheTownPeopleAndLab,x+40,y+154,222,234,236)
+  hudLabel(Body,T19ToolsSpacePauseSpeedRightC,x+40,y+190,140,198,212)
+  hudLabel(Body,TWasdOrMiddleDragPanWheelZoom,x+40,y+214,140,198,212)
+  hudImage(art[Go],x+170,y+262)
+  hudLabel(Bold,TMakeLandfall,x+212,y+273,20,28,38)
+  if (inside(x+170,y+262,220,44) and buttonPressed(MouseLeft)) or buttonPressed(KeyEnter): started = true
+
+proc drawHud() =
+  over = false
+  let v = viewportSize()
+  if v.x < 1 or v.y < 1 or v.x > 32000 or v.y > 32000: return
+  width = v.x
+  tall = v.y
+  if not started:
+    drawTitle()
+    return
+  if landing > 0: return
+  keys()
+  drawStats()
+  drawClock()
+  drawInfo()
+  drawMap()
+  drawCards()
+  if noticeTime > 0 and width > 420:
+    hudImage(art[Toast],width/2-210,130)
+    hudLabel(Body,reason(notice),width/2-186,138,255,232,214)

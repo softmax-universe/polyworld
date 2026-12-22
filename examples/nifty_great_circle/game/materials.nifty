@@ -171,8 +171,11 @@ shader symbol:
     if kind == 0: d = length(q)-0.42
     if kind == 1: d = max(abs(q.x)*0.866+q.y*0.5,-q.y)-0.44
     if kind == 2: d = abs(q.x)+abs(q.y)*1.5-0.86
-    if kind == 3: d = max(abs(q.x),abs(q.y))-0.56
-    if kind != 0: d = abs(d+0.12)-0.11
+    if kind == 3: d = max(abs(q.x),abs(q.y))-0.50
+    if kind == 4: d = max(abs(q.x)-0.62,abs(q.y+0.1)-0.40)
+    if kind == 5: d = min(max(abs(q.x)-0.74,abs(q.y)-0.20),max(abs(q.x)-0.20,abs(q.y)-0.74))
+    if kind == 6: d = max(abs(q.x)*0.866-q.y*0.5,q.y)-0.40
+    if kind != 0 and kind != 5: d = abs(d+0.12)-0.11
     if burnt:
       let glow = exp(-dot(q,q)*5.0)
       if glow < 0.12: discardFragment()
@@ -226,25 +229,76 @@ shader track:
     if nu < 0.0: nu = nu+6.2831853
     return clamp(nu-3.1415927+phi*0.5,0.0,phi)
 
-  proc vertex(position: Vec3,viewMatrix: Uniform[Mat4],projectionMatrix: Uniform[Mat4],
-              source: Uniform[Vec3],goal: Uniform[Vec3],times: Uniform[Vec3],clock: Uniform[float32],thick: Uniform[float32],
-              q: var Vec2,mode: var float32,arc: var float32) =
+  # Eight tracks share a mesh, so four thousand warheads need 512 draws.
+  # times holds launch, full flight, finish and kind. Odd kinds are western
+  # and kinds above two are aircraft, which hug the surface.
+  proc vertex(position: Vec3,uv: Vec2,viewMatrix: Uniform[Mat4],projectionMatrix: Uniform[Mat4],
+              a0: Uniform[Vec3],a1: Uniform[Vec3],a2: Uniform[Vec3],a3: Uniform[Vec3],
+              a4: Uniform[Vec3],a5: Uniform[Vec3],a6: Uniform[Vec3],a7: Uniform[Vec3],
+              b0: Uniform[Vec3],b1: Uniform[Vec3],b2: Uniform[Vec3],b3: Uniform[Vec3],
+              b4: Uniform[Vec3],b5: Uniform[Vec3],b6: Uniform[Vec3],b7: Uniform[Vec3],
+              t0: Uniform[Vec4],t1: Uniform[Vec4],t2: Uniform[Vec4],t3: Uniform[Vec4],
+              t4: Uniform[Vec4],t5: Uniform[Vec4],t6: Uniform[Vec4],t7: Uniform[Vec4],
+              clock: Uniform[float32],thick: Uniform[float32],
+              q: var Vec2,mode: var float32,arc: var float32,ink: var Vec3,life: var float32) =
+    var source = a0
+    var goal = b0
+    var times = t0
+    let k = int(uv.x+0.5)
+    if k == 1:
+      source = a1
+      goal = b1
+      times = t1
+    if k == 2:
+      source = a2
+      goal = b2
+      times = t2
+    if k == 3:
+      source = a3
+      goal = b3
+      times = t3
+    if k == 4:
+      source = a4
+      goal = b4
+      times = t4
+    if k == 5:
+      source = a5
+      goal = b5
+      times = t5
+    if k == 6:
+      source = a6
+      goal = b6
+      times = t6
+    if k == 7:
+      source = a7
+      goal = b7
+      times = t7
+    let air = times.w > 2.5
+    q = vec2(0.0)
+    arc = 0.0
+    mode = position.z
+    life = 1.0-clamp((clock-times.z)/420.0,0.0,1.0)
+    ink = if times.w == 1.0 or times.w == 3.0: vec3(0.34,0.80,1.0) else: vec3(1.0,0.36,0.13)
+    gl_Position = vec4(2.0,2.0,2.0,1.0)
+    if times.w < 0.5 or life <= 0.0: return
     let phi = acos(clamp(dot(source,goal),-1.0,1.0))
     let half1 = sin(phi*0.5)
-    let axis = (1.0+half1)*0.5
-    let ecc = max(0.001,cos(phi*0.5)/(1.0+half1))
-    let flown = min(clock,times.z)-times.x
-    let head = swept(phi,axis,ecc,clamp(flown/times.y,0.0,1.0))
+    var axis = (1.0+half1)*0.5
+    var ecc = max(0.001,cos(phi*0.5)/(1.0+half1))
+    let part = clamp((min(clock,times.z)-times.x)/times.y,0.0,1.0)
+    var head = phi*part
+    if air:
+      axis = 1.006
+      ecc = 0.0
+    else: head = swept(phi,axis,ecc,part)
     let m = projectionMatrix*viewMatrix
     let aspect = vec2(projectionMatrix[1][1]/projectionMatrix[0][0],1.0)
-    mode = position.z
     if mode > 0.5:
-      # The warhead itself, as a small glowing disc.
+      # The warhead or aircraft itself, as a small glowing disc.
+      if clock > times.z: return
       q = position.xy
-      arc = 0.0
       var p = m*vec4(orbit(source,goal,phi,axis,ecc,head),1.0)
-      if clock > times.z: p = vec4(2.0,2.0,2.0,1.0)
-      p.xy = p.xy+position.xy*thick*2.3/aspect*p.w
+      p.xy = p.xy+position.xy*thick*(if air: 3.4 else: 2.5)/aspect*p.w
       gl_Position = p
       return
     let s = position.x
@@ -261,19 +315,18 @@ shader track:
     arc = head*s
     gl_Position = p
 
-  proc fragment(q: Vec2,mode: float32,arc: float32,ink: Uniform[Vec3],times: Uniform[Vec3],clock: Uniform[float32],color: var Vec4) =
+  proc fragment(q: Vec2,mode: float32,arc: float32,ink: Vec3,life: float32,color: var Vec4) =
     if mode > 0.5:
       let r = length(q)
       if r > 0.95: discardFragment()
       let v = exp(-r*r*6.0)
       gl_FragDepth = gl_FragCoord.z+(1.0-v)*0.00001-0.00001
-      color = vec4(mix(ink,vec3(1.0),0.30+0.5*v)*v*2.2,1.0)
+      color = vec4(mix(ink,vec3(1.0),0.25+0.5*v)*v*1.9,1.0)
       return
-    let fade = 1.0-clamp((clock-times.z)/420.0,0.0,1.0)
     let core = 1.0-smoothstep(0.25,1.0,abs(q.y))
     let dash = smoothstep(0.10,0.24,abs(fract(arc*21.0)-0.5))
-    let trail = 0.17+0.12*q.x+1.05*pow(q.x,9.0)
-    let v = core*fade*trail*(0.45+0.55*dash)
+    let trail = 0.12+0.09*q.x+0.95*pow(q.x,11.0)
+    let v = core*life*trail*(0.45+0.55*dash)
     if v < 0.02: discardFragment()
     gl_FragDepth = gl_FragCoord.z+(1.0-v)*0.00001
     color = vec4(ink*v,1.0)

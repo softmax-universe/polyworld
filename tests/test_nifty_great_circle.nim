@@ -40,20 +40,22 @@ proc dead(t: Table, side: int): int = t.number(Panels[side]+14,652)
 
 type Result = object
   hits, dead: array[2, int]
-  frames, tracks: int
+  frames, sorties, work: int
 
 proc play(t: Table): Result =
   ## Run at full speed until both arsenals are spent.
-  t.step({KeyRightBracket})
+  for i in 0..1: t.step({KeyRightBracket})
   while not t.shows("No launchers left to fire"):
     t.step()
     inc result.frames
-    doAssert result.frames < 4000
+    result.work = max(result.work,t.vm.lastWorkUnits.int)
+    doAssert result.frames < 9000
   for side in 0..1:
     doAssert t.ready(side) == 0 and t.flying(side) == 0
     result.hits[side] = t.hits(side)
     result.dead[side] = t.dead(side)
-  result.tracks = t.number(715,574)
+  result.sorties = t.number(683,574)
+  doAssert result.work < 4_500_000, $result.work
 
 proc main(interpreted: bool) =
   let t = open(interpreted)
@@ -61,7 +63,7 @@ proc main(interpreted: bool) =
   t.step()
   doAssert t.shows("Standing by") and t.shows("East") and t.shows("Mixed") and t.shows("Launch on warning")
   let start = [t.ready(0), t.ready(1)]
-  doAssert start == [224,300], $start
+  doAssert start == [822,1038], $start
   for i in 0..100: t.step()
   doAssert [t.ready(0), t.ready(1)] == start, "nothing may fly before the order"
 
@@ -82,8 +84,8 @@ proc main(interpreted: bool) =
   doAssert t.shows("Paused") and [t.ready(0), t.flying(0), t.ready(1), t.flying(1)] == held
   t.step({KeySpace})
   let r = t.play()
-  doAssert r.hits[0] > 100 and r.hits[1] > 60 and r.dead[0] > 40 and r.dead[1] > 5, $r
-  doAssert r.tracks > r.hits[0]+r.hits[1], "some boosters fail"
+  doAssert r.hits[0] > 1000 and r.hits[1] > 1000 and r.dead[0] > 40 and r.dead[1] > 5, $r
+  doAssert r.sorties > 1500 and r.sorties <= 822+1038
   echo "Launch on warning ", r
 
   t.step({KeyN})
@@ -113,7 +115,7 @@ proc testOrders() =
   doAssert ridden.hits[1] < warned.hits[1], "riding out the attack must cost launchers"
   doAssert forces.dead[0] < warned.dead[0] and warned.dead[0] <= cities.dead[0]
   doAssert western.hits[0] < warned.hits[0]
-  doAssert mutual.tracks > warned.tracks
+  doAssert mutual.sorties >= warned.sorties
 
 proc testCamera() =
   let t = open()
@@ -136,19 +138,21 @@ proc testCamera() =
   doAssert t.vm.graph.closeRequested
 
 proc testSteps() =
-  ## Frame rate and speed cannot change the outcome.
-  proc run(ms: int, slow: bool): (int, int, int) =
+  ## Frame rate and speed cannot change how a war ends.
+  proc run(ms, faster: int): (int, int, int, int, int) =
     let t = open()
     defer: t.vm.close()
     t.step()
-    t.step({KeyEnter},ms = 0)
-    if slow: t.step({KeyLeftBracket},ms = 0)
-    # Forty simulated minutes.
-    let rate = if slow: 15 else: 60
-    for i in 0..<2400*1000 div (rate*ms): t.step(ms = ms)
-    (t.ready(0), t.hits(0), t.dead(0))
-  let a = run(50,false)
-  doAssert a == run(20,false) and a == run(80,true), $a
+    t.step({KeyEnter}, ms = ms)
+    for i in 0..<faster: t.step({KeyRightBracket}, ms = ms)
+    var frames = 0
+    while not t.shows("No launchers left to fire"):
+      t.step(ms = ms)
+      inc frames
+      doAssert frames < 40000
+    (t.hits(0), t.hits(1), t.dead(0), t.dead(1), t.number(683,574))
+  let a = run(50,2)
+  doAssert a == run(16,2) and a == run(33,1) and a == run(90,1), $a
 
 testCamera()
 main(false)

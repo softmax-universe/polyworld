@@ -258,8 +258,8 @@ between four speeds. No art pack is required.
 
 ## Great Circle
 
-[Launch a nuclear exchange](nifty_great_circle/README.md) across a globe in
-1983. Drag to turn it, choose who strikes first and press **Enter**. Tracks
+[Launch the nuclear forces of 2026](nifty_great_circle/README.md) across a
+globe. Drag to turn it, choose who strikes first and press **Enter**. Tracks
 follow real ballistic arcs over the pole. Pause with **Space** and change
 speed with **[** and **]**. No art pack is required.
 

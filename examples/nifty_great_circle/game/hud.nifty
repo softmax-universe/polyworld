@@ -40,6 +40,8 @@ const D9 = staticText("icons/d9.svg")
 const WestText = staticText("WEST")
 const EastText = staticText("EAST")
 const BothText = staticText("Both at once")
+const WestWho = staticText("US, UK, France and allies")
+const EastWho = staticText("Russia and China")
 const WestFirst = staticText("West")
 const EastFirst = staticText("East")
 const FirstText = staticText("First strike")
@@ -50,7 +52,7 @@ const MixedText = staticText("Mixed")
 const CitiesText = staticText("Cities")
 const WarningText = staticText("Launch on warning")
 const RideText = staticText("Ride out the attack")
-const ReadyText = staticText("Ready")
+const ReadyText = staticText("Launchers")
 const FlyingText = staticText("In flight")
 const StruckText = staticText("Hits taken")
 const MillionText = staticText("million dead")
@@ -68,13 +70,13 @@ const ResetText = staticText("Reset")
 const PauseText = staticText("II")
 const SlowText = staticText("15x")
 const RealText = staticText("60x")
-const FastText = staticText("180x")
+const FastText = staticText("240x")
+const RushText = staticText("1200x")
 const HelpText = staticText("Drag to turn    Wheel to zoom    1-5 views    Enter to launch")
 const PlayText = staticText("Drag to turn    Wheel to zoom    1-5 views    Space to pause")
-const VerdictText = staticText("million dead. Tracks flown:")
+const VerdictText = staticText("million dead. Sorties:")
 const CrowdText = staticText("thousand people")
-const MissileText = staticText("missile tracks ready")
-const BaseText = staticText("Base or warning radar")
+const BaseText = staticText("Base or command site")
 const RuinText = staticText("Struck")
 
 const Title = 0
@@ -89,7 +91,7 @@ const Tip = 10
 const ClockPlate = 11
 const Digits = 12
 const Tag = 22
-type Pace = 0 .. 3
+type Pace = 0 .. 4
 
 var art: array[23, HudSvg]
 var onUi: bool
@@ -182,6 +184,8 @@ proc drawSide(s: 1 .. 2,x: 0 .. 32000) =
   panel(s,x,y,240,132)
   if s == West: sideText(Bold,WestText,x+14,y+10,s)
   else: sideText(Bold,EastText,x+14,y+10,s)
+  if s == West: quiet(WestWho,x+76,y+13)
+  else: quiet(EastWho,x+76,y+13)
   quiet(ReadyText,x+14,y+40)
   hudNumber(Bold,ready[s],x+14,y+54)
   quiet(FlyingText,x+84,y+40)
@@ -200,18 +204,18 @@ proc drawLog() =
     let e = entries[at]
     let y = 50+i*20
     if e.kind > 0:
-      pair(Hud,e.time/60%100,x+14,y)
+      pair(Hud,e.time/3600,x+14,y)
       hudText(Hud,ColonText,x+33,y)
-      pair(Hud,e.time%60,x+38,y)
+      pair(Hud,e.time/60%60,x+38,y)
       if e.kind == Ordered:
         if e.place == East: sideText(Hud,EastText,x+70,y,East)
         else: sideText(Hud,WestText,x+70,y,West)
-        quiet(ReplyText,x+232,y+2)
+        quiet(ReplyText,x+246,y+2)
       else:
         sideText(Hud,sites[e.place].name,x+70,y,sites[e.place].side)
-        if e.kind == SawLaunch: hudLabel(Small,LaunchText,x+232,y+2,255,196,130)
-        elif e.kind == CityHit: hudLabel(Small,tolls[mostly(e.toll)],x+232,y+2,240,246,248)
-        else: quiet(LostText,x+232,y+2)
+        if e.kind == SawLaunch: hudLabel(Small,LaunchText,x+246,y+2,255,196,130)
+        elif e.kind == CityHit: hudLabel(Small,tolls[mostly(e.toll)],x+246,y+2,240,246,248)
+        else: quiet(LostText,x+246,y+2)
     elif i == 0: quiet(QuietText,x+14,y)
     at = (at+Entries-1)%Entries
 
@@ -274,20 +278,21 @@ proc drawBar() =
     let total = (dead[West]+dead[East])/1000
     hudNumber(Huge,total,x+22,v+26)
     hudLabel(Hud,VerdictText,x+92,v+38,214,232,238)
-    hudNumber(Bold,shotCount,x+290,v+36)
+    hudNumber(Bold,sorties,x+258,v+36)
   panel(Bar,x,y,430,46)
   speed(PauseText,0,edge(x+10),y)
   speed(SlowText,1,edge(x+70),y)
   speed(RealText,2,edge(x+136),y)
-  speed(FastText,3,edge(x+202),y)
-  let hot = inside(edge(x+330),y,90,46)
-  if hot: hudLabel(Bold,ResetText,x+346,y+13,255,255,255)
-  else: hudLabel(Bold,ResetText,x+346,y+13,122,206,255)
+  speed(FastText,3,edge(x+198),y)
+  speed(RushText,4,edge(x+260),y)
+  let hot = inside(edge(x+336),y,90,46)
+  if hot: hudLabel(Bold,ResetText,x+352,y+13,255,255,255)
+  else: hudLabel(Bold,ResetText,x+352,y+13,122,206,255)
   hudLabel(Small,PlayText,x+44,tall-24,104,136,148)
   if hot and buttonPressed(MouseLeft) or buttonPressed(KeyN) or gamepadPressed(firstGamepad(),GamepadB): restarted = true
   if buttonPressed(KeySpace) or gamepadPressed(firstGamepad(),GamepadStart): togglePause()
   if buttonPressed(KeyLeftBracket) and pace > 1: pace = pace-1
-  if buttonPressed(KeyRightBracket) and pace < 3: pace = pace+1
+  if buttonPressed(KeyRightBracket) and pace < 4: pace = pace+1
 
 proc project(p: Place): ScreenPoint =
   let q = sites[p]
@@ -346,9 +351,9 @@ proc drawTip() =
   if q.kind == City:
     hudNumber(Small,people[hovered],x+10,y+27)
     quiet(CrowdText,x+52,y+27)
-  elif q.kind == Silo or q.kind == Boat:
+  elif q.kind != Base:
     hudNumber(Small,stock[hovered],x+10,y+27)
-    quiet(MissileText,x+30,y+27)
+    quiet(q.arm,x+36,y+27)
   elif hits[hovered] > 0: hudLabel(Small,RuinText,x+10,y+27,255,150,96)
   else: quiet(BaseText,x+10,y+27)
 

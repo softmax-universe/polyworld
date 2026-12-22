@@ -162,8 +162,8 @@ proc navigate(overUi: bool, lift: bool) =
     wantSpan = reach(Radius+(wantSpan-Radius)*(9000-screen(wheel))/9000)
   if buttonPressed(Key1): lookOver(326,61)
   if buttonPressed(Key2): lookOver(262,42)
-  if buttonPressed(Key3): lookOver(60,52)
-  if buttonPressed(Key4): lookOver(140,40)
+  if buttonPressed(Key3): lookOver(70,55)
+  if buttonPressed(Key4): lookOver(105,38)
   if buttonPressed(Key5): lookOver(320,85)
   if buttonPressed(Key1) or buttonPressed(Key2) or buttonPressed(Key3) or buttonPressed(Key4) or buttonPressed(Key5): touched = true
   span = reach(span+(wantSpan-span)*dt/160)

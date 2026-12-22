@@ -1,0 +1,309 @@
+import host
+import places
+import war
+import view
+import hud
+import materials
+import polyworld_scene
+import polyworld_materials
+import vmath
+import windy
+
+const AtlasPng = staticText("atlas.png")
+const LinesPng = staticText("lines.png")
+const LineCount = 19132
+const Sheet = 2048
+const Steps = 56
+const Flares = 20
+
+var scene: Scene
+var globe: ShaderMaterial[PlanetUniforms]
+var ink: array[10, ShaderMaterial[VectorsUniforms]]
+var lamps: ShaderMaterial[FinishUniforms]
+var marks: array[8, ShaderMaterial[SymbolUniforms]]
+var ember: ShaderMaterial[SymbolUniforms]
+var living: array[PlaceCount, Node]
+var burning: array[PlaceCount, Node]
+var arcs: array[Tracks, Node]
+var arcInk: array[Tracks, ShaderMaterial[TrackUniforms]]
+var rings: array[Blasts, Node]
+var ringInk: array[Blasts, ShaderMaterial[ShockUniforms]]
+var ripples: array[Pings, Node]
+var rippleInk: array[Pings, ShaderMaterial[ShockUniforms]]
+var fraction: 0 .. 999999
+var elapsed: 0 .. 100000000
+var haze: 0 .. 1000
+var secondPass: bool
+
+proc quads(count: 1 .. 5000): BufferGeometry =
+  let g = newBufferGeometry(count*4,count*6)
+  for i in 0 ..< count:
+    let v = i*4
+    for k in 0 ..< 4: g.setVertexPosition(v+k,vec3(float64(v+k),0.0,0.0))
+    g.setIndex(i*6,v)
+    g.setIndex(i*6+1,v+1)
+    g.setIndex(i*6+2,v+2)
+    g.setIndex(i*6+3,v)
+    g.setIndex(i*6+4,v+2)
+    g.setIndex(i*6+5,v+3)
+  return g
+
+proc disc(n: 1 .. 16): BufferGeometry =
+  let w = n+1
+  let g = newBufferGeometry(w*w,n*n*6)
+  for i in 0 ..< w*w:
+    g.setVertexPosition(i,vec3(float64(i%w)*2.0/float64(n)-1.0,float64(i/w)*2.0/float64(n)-1.0,0.0))
+  for i in 0 ..< n*n:
+    let v = i/n*w+i%n
+    g.setIndex(i*6,v)
+    g.setIndex(i*6+1,v+1)
+    g.setIndex(i*6+2,v+w+1)
+    g.setIndex(i*6+3,v)
+    g.setIndex(i*6+4,v+w+1)
+    g.setIndex(i*6+5,v+w)
+  return g
+
+# The tail runs along x from 0 to 1. The last four vertices are the warhead.
+proc ribbon(): BufferGeometry =
+  let g = newBufferGeometry((Steps+1)*2+4,Steps*6+6)
+  for i in 0 ..< Steps+1:
+    let s = float64(i)/float64(Steps)
+    g.setVertexPosition(i*2,vec3(s,-1.0,0.0))
+    g.setVertexPosition(i*2+1,vec3(s,1.0,0.0))
+  for i in 0 ..< Steps:
+    let v = i*2
+    g.setIndex(i*6,v)
+    g.setIndex(i*6+1,v+2)
+    g.setIndex(i*6+2,v+3)
+    g.setIndex(i*6+3,v)
+    g.setIndex(i*6+4,v+3)
+    g.setIndex(i*6+5,v+1)
+  let h = (Steps+1)*2
+  g.setVertexPosition(h,vec3(-1.0,-1.0,1.0))
+  g.setVertexPosition(h+1,vec3(1.0,-1.0,1.0))
+  g.setVertexPosition(h+2,vec3(1.0,1.0,1.0))
+  g.setVertexPosition(h+3,vec3(-1.0,1.0,1.0))
+  let k = Steps*6
+  g.setIndex(k,h)
+  g.setIndex(k+1,h+1)
+  g.setIndex(k+2,h+2)
+  g.setIndex(k+3,h)
+  g.setIndex(k+4,h+2)
+  g.setIndex(k+5,h+3)
+  return g
+
+proc attach(n: Node) =
+  n.visible = false
+  scene.root.add(n)
+
+proc buildWorld() =
+  discard clearScene(0,0,0)
+  scene = newScene()
+  lens = newPerspectiveCamera(34,1000,120000)
+  scene.root.add(lens.node)
+  setupHud()
+  let sky = newBufferGeometry(3,0)
+  sky.setVertexPosition(0,vec3(-1.0,-1.0,0.0))
+  sky.setVertexPosition(1,vec3(3.0,-1.0,0.0))
+  sky.setVertexPosition(2,vec3(-1.0,3.0,0.0))
+  globe = newPlanetMaterial()
+  globe.uniforms.atlas = loadTexture(AtlasPng)
+  scene.root.add(newMesh(sky,globe))
+  let charts = loadTexture(LinesPng)
+  let sheet = quads(Sheet)
+  for i in 0 ..< 10:
+    let m = newVectorsMaterial()
+    m.uniforms.charts = charts
+    m.uniforms.first = float64(i*Sheet)
+    m.uniforms.limit = float64(LineCount)
+    m.uniforms.thick = 0.0031
+    scene.root.add(newMesh(sheet,m))
+    ink[i] = m
+  lamps = newFinishMaterial()
+
+proc inkOf(s: Side): UniformVec3 =
+  if s == West: return vec3(0.34,0.80,1.0)
+  return vec3(1.0,0.36,0.13)
+
+proc site(p: Place): Vec3 =
+  let q = sites[p]
+  return Vec3(q.x*1003/100000,q.y*1003/100000,q.z*1003/100000)
+
+proc buildForces() =
+  fillPlaces()
+  fillLabels()
+  let card = disc(1)
+  for i in 0 ..< 8:
+    let m = newSymbolMaterial()
+    m.uniforms.kind = i%4
+    m.uniforms.size = 0.0135
+    if i < 4: m.uniforms.ink = vec3(0.42,0.80,0.98)
+    else: m.uniforms.ink = vec3(1.0,0.50,0.27)
+    marks[i] = m
+  ember = newSymbolMaterial()
+  ember.uniforms.burnt = true
+  ember.uniforms.size = 0.017
+  for i in 0 ..< PlaceCount:
+    let q = sites[i]
+    var k: 0 ..< 8 = q.kind
+    if q.side == East: k = q.kind+4
+    let n = newMesh(card,marks[k])
+    let b = newMesh(card,ember)
+    n.position = site(i)
+    b.position = site(i)
+    var size = 1000
+    if q.kind == City: size = 420+bounded(sqrtMilli(q.people*1000)/1000,0,300)*6/2
+    size = bounded(size,420,1100)
+    n.scale = Vec3(size,size,size)
+    b.scale = Vec3(size,size,size)
+    attach(n)
+    attach(b)
+    living[i] = n
+    burning[i] = b
+  let tail = ribbon()
+  for i in 0 ..< Tracks:
+    arcInk[i] = newTrackMaterial()
+    arcInk[i].uniforms.thick = 0.0036
+    arcs[i] = newMesh(tail,arcInk[i])
+    attach(arcs[i])
+  let shell = disc(12)
+  for i in 0 ..< Blasts:
+    ringInk[i] = newShockMaterial()
+    ringInk[i].uniforms.ink = vec3(1.0,0.80,0.58)
+    ringInk[i].uniforms.heat = 1.0
+    rings[i] = newMesh(shell,ringInk[i])
+    attach(rings[i])
+  for i in 0 ..< Pings:
+    rippleInk[i] = newShockMaterial()
+    rippleInk[i].uniforms.reach = 0.055
+    ripples[i] = newMesh(shell,rippleInk[i])
+    attach(ripples[i])
+  opener = East
+  aim = Mixed
+  seed = 1983
+  resetWar()
+  pace = 2
+  startCamera()
+
+proc unitOf(p: Place): UniformVec3 =
+  let q = sites[p]
+  return vec3(float64(q.x)/1000000.0,float64(q.y)/1000000.0,float64(q.z)/1000000.0)
+
+proc drawArcs(clock: float64) =
+  for i in 0 ..< Tracks:
+    if i >= shotCount: arcs[i].visible = false
+    else:
+      let s = shots[i]
+      if fresh[i]:
+        fresh[i] = false
+        arcInk[i].uniforms.source = unitOf(s.source)
+        arcInk[i].uniforms.goal = unitOf(s.goal)
+        arcInk[i].uniforms.ink = inkOf(sites[s.source].side)
+        arcInk[i].uniforms.times = vec3(float64(s.start),float64(flightTime(s.source,s.goal)),float64(s.finish))
+      let shown = now < s.finish+420
+      arcs[i].visible = shown
+      if shown: arcInk[i].uniforms.clock = clock
+
+proc setFlare(i: 0 ..< Flares,v: UniformVec4) =
+  if i == 0: lamps.uniforms.f0 = v
+  if i == 1: lamps.uniforms.f1 = v
+  if i == 2: lamps.uniforms.f2 = v
+  if i == 3: lamps.uniforms.f3 = v
+  if i == 4: lamps.uniforms.f4 = v
+  if i == 5: lamps.uniforms.f5 = v
+  if i == 6: lamps.uniforms.f6 = v
+  if i == 7: lamps.uniforms.f7 = v
+  if i == 8: lamps.uniforms.f8 = v
+  if i == 9: lamps.uniforms.f9 = v
+  if i == 10: lamps.uniforms.f10 = v
+  if i == 11: lamps.uniforms.f11 = v
+  if i == 12: lamps.uniforms.f12 = v
+  if i == 13: lamps.uniforms.f13 = v
+  if i == 14: lamps.uniforms.f14 = v
+  if i == 15: lamps.uniforms.f15 = v
+  if i == 16: lamps.uniforms.f16 = v
+  if i == 17: lamps.uniforms.f17 = v
+  if i == 18: lamps.uniforms.f18 = v
+  if i == 19: lamps.uniforms.f19 = v
+
+# A flash peaks within a few frames and decays for a second and a half.
+func flash(age: 0 .. 100000,power: 0 .. 100): float64 =
+  let p = float64(power)*0.01
+  if age < 70: return p*float64(age)/70.0
+  if age >= 1700: return 0.0
+  let t = 1.0-float64(age-70)/1630.0
+  return p*t*t*t
+
+proc drawShocks() =
+  var at: 0 ..< Blasts = (blastAt+Blasts-1)%Blasts
+  for i in 0 ..< Blasts:
+    let b = blasts[at]
+    let shown = b.age < 2200
+    rings[at].visible = shown
+    if shown:
+      rings[at].position = site(b.place)
+      ringInk[at].uniforms.age = float64(b.age)/2200.0
+      ringInk[at].uniforms.reach = 0.045+float64(b.power)*0.0006
+    if i < Flares:
+      let u = unitOf(b.place)
+      setFlare(i,vec4(u.x,u.y,u.z,flash(b.age,b.power)))
+    at = (at+Blasts-1)%Blasts
+  for i in 0 ..< Pings:
+    let b = pings[i]
+    let shown = b.age < 1300
+    ripples[i].visible = shown
+    if shown:
+      ripples[i].position = site(b.place)
+      rippleInk[i].uniforms.ink = inkOf(sites[b.place].side)
+      rippleInk[i].uniforms.age = float64(b.age)/1300.0
+
+proc drawPlaces() =
+  for i in 0 ..< PlaceCount:
+    let lit = hits[i] > 0
+    living[i].visible = not lit
+    burning[i].visible = lit
+
+proc simulate(dt: 0 .. 100) =
+  if not running or pace == 0: return
+  var rate = 15
+  if pace == 2: rate = 60
+  if pace == 3: rate = 180
+  # Millionths of a simulated second, stepped one whole second at a time.
+  let due = fraction+dt*rate*1000
+  for i in 0 ..< due/1000000: tick()
+  fraction = due%1000000
+  ageEffects(dt)
+
+thread main() =
+  if setupFrame:
+    if not secondPass:
+      secondPass = true
+      buildWorld()
+      discard requestSetupPass()
+    else: buildForces()
+  else:
+    let dt = frameTime(dtMilli)
+    elapsed = (elapsed+dt)%100000000
+    measure()
+    navigate(onUi,not running or over)
+    drawHud()
+    if buttonPressed(KeyEscape): discard requestWindowClose()
+    if restarted:
+      restarted = false
+      resetWar()
+      fraction = 0
+      haze = 0
+      pace = 2
+    simulate(dt)
+    # Lights fail and smoke builds as the hits add up.
+    let want = bounded((struck[West]+struck[East])*3,0,1000)
+    if haze < want and elapsed%3 == 0 and haze < 1000: haze = haze+1
+    let seconds = float64(elapsed)*0.001
+    globe.uniforms.clock = seconds
+    globe.uniforms.soot = float64(haze)*0.001
+    globe.uniforms.power = vec2(1.0-float64(bounded(struck[West],0,120))/132.0,1.0-float64(bounded(struck[East],0,120))/132.0)
+    ember.uniforms.clock = seconds
+    drawArcs(float64(now)+float64(fraction)*0.000001)
+    drawShocks()
+    drawPlaces()
+    scene.renderPost(lens,lamps,1)

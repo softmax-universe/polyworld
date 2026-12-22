@@ -1,0 +1,370 @@
+import host
+import places
+import war
+import view
+import silky
+import pixie
+import windy
+import paddy
+import vmath
+import polyworld_scene
+
+const Small = staticText("Small")
+const Hud = staticText("Hud")
+const Bold = staticText("Bold")
+const Huge = staticText("H1")
+const TitleArt = staticText("icons/title.svg")
+const WestArt = staticText("icons/west.svg")
+const EastArt = staticText("icons/east.svg")
+const LogArt = staticText("icons/log.svg")
+const OrdersArt = staticText("icons/orders.svg")
+const RowArt = staticText("icons/row.svg")
+const LaunchArt = staticText("icons/launch.svg")
+const LaunchHotArt = staticText("icons/launchhot.svg")
+const BarArt = staticText("icons/bar.svg")
+const VerdictArt = staticText("icons/verdict.svg")
+const TipArt = staticText("icons/tip.svg")
+const ClockArt = staticText("icons/clock.svg")
+const TagArt = staticText("icons/tag.svg")
+const D0 = staticText("icons/d0.svg")
+const D1 = staticText("icons/d1.svg")
+const D2 = staticText("icons/d2.svg")
+const D3 = staticText("icons/d3.svg")
+const D4 = staticText("icons/d4.svg")
+const D5 = staticText("icons/d5.svg")
+const D6 = staticText("icons/d6.svg")
+const D7 = staticText("icons/d7.svg")
+const D8 = staticText("icons/d8.svg")
+const D9 = staticText("icons/d9.svg")
+
+const WestText = staticText("WEST")
+const EastText = staticText("EAST")
+const BothText = staticText("Both at once")
+const WestFirst = staticText("West")
+const EastFirst = staticText("East")
+const FirstText = staticText("First strike")
+const TargetText = staticText("Targets")
+const AnswerText = staticText("Response")
+const ForcesText = staticText("Military sites")
+const MixedText = staticText("Mixed")
+const CitiesText = staticText("Cities")
+const WarningText = staticText("Launch on warning")
+const RideText = staticText("Ride out the attack")
+const ReadyText = staticText("Ready")
+const FlyingText = staticText("In flight")
+const StruckText = staticText("Hits taken")
+const MillionText = staticText("million dead")
+const ColonText = staticText(":")
+const StandbyText = staticText("Standing by")
+const UnderText = staticText("Exchange under way")
+const PausedText = staticText("Paused")
+const OverText = staticText("No launchers left to fire")
+const LogText = staticText("Event log")
+const QuietText = staticText("No launches detected")
+const LaunchText = staticText("Launch")
+const ReplyText = staticText("Reply ordered")
+const LostText = staticText("Struck")
+const ResetText = staticText("Reset")
+const PauseText = staticText("II")
+const SlowText = staticText("15x")
+const RealText = staticText("60x")
+const FastText = staticText("180x")
+const HelpText = staticText("Drag to turn    Wheel to zoom    1-5 views    Enter to launch")
+const PlayText = staticText("Drag to turn    Wheel to zoom    1-5 views    Space to pause")
+const VerdictText = staticText("million dead. Tracks flown:")
+const CrowdText = staticText("thousand people")
+const MissileText = staticText("missile tracks ready")
+const BaseText = staticText("Base or warning radar")
+const RuinText = staticText("Struck")
+
+const Title = 0
+const LogPanel = 3
+const Orders = 4
+const RowGlow = 5
+const Go = 6
+const GoHot = 7
+const Bar = 8
+const Verdict = 9
+const Tip = 10
+const ClockPlate = 11
+const Digits = 12
+const Tag = 22
+type Pace = 0 .. 3
+
+var art: array[23, HudSvg]
+var onUi: bool
+var pace: Pace
+var resumePace: Pace
+var width: 0 .. 32000
+var tall: 0 .. 32000
+var hovered: Place
+var restarted: bool
+
+proc setupHud() =
+  fitHud(1280,720,980,900,1250)
+  art[Title] = loadHudSvg(TitleArt,330,60)
+  art[West] = loadHudSvg(WestArt,240,132)
+  art[East] = loadHudSvg(EastArt,240,132)
+  art[LogPanel] = loadHudSvg(LogArt,330,196)
+  art[Orders] = loadHudSvg(OrdersArt,430,136)
+  art[RowGlow] = loadHudSvg(RowArt,418,32)
+  art[Go] = loadHudSvg(LaunchArt,430,54)
+  art[GoHot] = loadHudSvg(LaunchHotArt,430,54)
+  art[Bar] = loadHudSvg(BarArt,430,46)
+  art[Verdict] = loadHudSvg(VerdictArt,430,92)
+  art[Tip] = loadHudSvg(TipArt,210,48)
+  art[Tag] = loadHudSvg(TagArt,118,36)
+  art[ClockPlate] = loadHudSvg(ClockArt,250,72)
+  art[Digits+0] = loadHudSvg(D0,24,30)
+  art[Digits+1] = loadHudSvg(D1,24,30)
+  art[Digits+2] = loadHudSvg(D2,24,30)
+  art[Digits+3] = loadHudSvg(D3,24,30)
+  art[Digits+4] = loadHudSvg(D4,24,30)
+  art[Digits+5] = loadHudSvg(D5,24,30)
+  art[Digits+6] = loadHudSvg(D6,24,30)
+  art[Digits+7] = loadHudSvg(D7,24,30)
+  art[Digits+8] = loadHudSvg(D8,24,30)
+  art[Digits+9] = loadHudSvg(D9,24,30)
+
+func edge(n: int): 0 .. 32000 =
+  if n < 0: return 0
+  if n > 32000: return 32000
+  return n
+
+proc inside(x: -1000 .. 40000,y: -1000 .. 40000,w: 0 .. 1000,h: 0 .. 1000): bool =
+  let px = hudPointerX()
+  let py = hudPointerY()
+  return px >= x and py >= y and px < x+w and py < y+h
+
+proc panel(id: 0 .. 21,x: 0 .. 32000,y: 0 .. 32000,w: 0 .. 1000,h: 0 .. 1000) =
+  hudImage(art[id],x,y)
+  if inside(x,y,w,h): onUi = true
+
+proc sideText(font: int,label: int,x: int,y: int,s: Side) =
+  if s == East: hudLabel(font,label,x,y,255,124,78)
+  elif s == West: hudLabel(font,label,x,y,122,206,255)
+  else: hudLabel(font,label,x,y,190,214,220)
+
+proc quiet(label: int,x: int,y: int) =
+  hudLabel(Small,label,x,y,128,160,172)
+
+proc pair(font: int,n: Second,x: int,y: int) =
+  hudText(font,pairs[n%100],x,y)
+
+proc mostly(n: Souls): 0 .. 249 =
+  let t = n/100
+  if t > 249: return 249
+  return t
+
+proc digits(n: 0 .. 99,x: int,y: int) =
+  hudImage(art[Digits+n/10],x,y)
+  hudImage(art[Digits+n%10],screen(x)+25,y)
+
+proc colon(x: int,y: int) =
+  hudRect(x,screen(y)+9,3,3,150)
+  hudRect(x,screen(y)+20,3,3,150)
+
+proc drawClock() =
+  let x = edge(width/2-87)
+  hudImage(art[ClockPlate],width/2-125,0)
+  digits(now/3600,x,10)
+  colon(x+55,10)
+  digits(now/60%60,x+63,10)
+  colon(x+118,10)
+  digits(now%60,x+126,10)
+  if not running: hudLabel(Hud,StandbyText,x+48,47,128,160,172)
+  elif over: hudLabel(Hud,OverText,x+6,47,230,240,244)
+  elif pace == 0: hudLabel(Hud,PausedText,x+63,47,255,190,120)
+  else: hudLabel(Hud,UnderText,x+20,47,255,150,96)
+
+proc drawSide(s: 1 .. 2,x: 0 .. 32000) =
+  let y = edge(tall-152)
+  panel(s,x,y,240,132)
+  if s == West: sideText(Bold,WestText,x+14,y+10,s)
+  else: sideText(Bold,EastText,x+14,y+10,s)
+  quiet(ReadyText,x+14,y+40)
+  hudNumber(Bold,ready[s],x+14,y+54)
+  quiet(FlyingText,x+84,y+40)
+  hudNumber(Bold,flying[s],x+84,y+54)
+  quiet(StruckText,x+158,y+40)
+  hudNumber(Bold,struck[s],x+158,y+54)
+  hudNumber(Huge,dead[s]/1000,x+14,y+84)
+  quiet(MillionText,x+84,y+98)
+
+proc drawLog() =
+  let x = edge(width-350)
+  panel(LogPanel,x,20,330,196)
+  quiet(LogText,x+14,28)
+  var at: 0 ..< Entries = entryAt
+  for i in 0 ..< Entries:
+    let e = entries[at]
+    let y = 50+i*20
+    if e.kind > 0:
+      pair(Hud,e.time/60%100,x+14,y)
+      hudText(Hud,ColonText,x+33,y)
+      pair(Hud,e.time%60,x+38,y)
+      if e.kind == Ordered:
+        if e.place == East: sideText(Hud,EastText,x+70,y,East)
+        else: sideText(Hud,WestText,x+70,y,West)
+        quiet(ReplyText,x+232,y+2)
+      else:
+        sideText(Hud,sites[e.place].name,x+70,y,sites[e.place].side)
+        if e.kind == SawLaunch: hudLabel(Small,LaunchText,x+232,y+2,255,196,130)
+        elif e.kind == CityHit: hudLabel(Small,tolls[mostly(e.toll)],x+232,y+2,240,246,248)
+        else: quiet(LostText,x+232,y+2)
+    elif i == 0: quiet(QuietText,x+14,y)
+    at = (at+Entries-1)%Entries
+
+proc row(label: int,value: int,x: 0 .. 32000,y: 0 .. 32000,glows: Side): bool =
+  let hot = inside(x+6,y,418,32)
+  if hot: hudImage(art[RowGlow],x+6,y)
+  hudLabel(Hud,label,x+20,y+7,128,160,172)
+  sideText(Bold,value,x+190,y+6,glows)
+  return hot and buttonPressed(MouseLeft)
+
+proc fire() =
+  if running: return
+  begin()
+  pace = 2
+
+proc drawOrders() =
+  let x = edge(width/2-215)
+  let y = edge(tall-232)
+  panel(Orders,x,y,430,136)
+  var who = BothText
+  if opener == West: who = WestFirst
+  if opener == East: who = EastFirst
+  if row(FirstText,who,x,edge(y+18),opener) or buttonPressed(KeyF): opener = (opener+1)%3
+  var what = MixedText
+  if aim == 0: what = ForcesText
+  if aim == 2: what = CitiesText
+  if row(TargetText,what,x,edge(y+54),0) or buttonPressed(KeyT): aim = (aim+1)%3
+  var how = WarningText
+  if rideOut: how = RideText
+  if row(AnswerText,how,x,edge(y+90),0) or buttonPressed(KeyG): rideOut = not rideOut
+  let top = edge(tall-86)
+  let hot = inside(x,top,430,54)
+  if hot: panel(GoHot,x,top,430,54)
+  else: panel(Go,x,top,430,54)
+  hudLabel(Small,HelpText,x+40,tall-24,104,136,148)
+  if hot and buttonPressed(MouseLeft) or buttonPressed(KeyEnter) or gamepadPressed(firstGamepad(),GamepadA): fire()
+
+proc speed(label: int,value: Pace,x: 0 .. 32000,y: 0 .. 32000) =
+  let hot = inside(x,y,56,46)
+  if pace == value: hudLabel(Bold,label,x+12,y+13,255,176,112)
+  elif hot: hudLabel(Bold,label,x+12,y+13,255,255,255)
+  else: hudLabel(Bold,label,x+12,y+13,120,152,164)
+  if hot and buttonPressed(MouseLeft):
+    if value == 0: resumePace = pace
+    pace = value
+
+proc togglePause() =
+  if pace > 0:
+    resumePace = pace
+    pace = 0
+  elif resumePace > 0: pace = resumePace
+  else: pace = 2
+
+proc drawBar() =
+  let x = edge(width/2-215)
+  let y = edge(tall-78)
+  if over:
+    let v = edge(y-104)
+    panel(Verdict,x,v,430,92)
+    let total = (dead[West]+dead[East])/1000
+    hudNumber(Huge,total,x+22,v+26)
+    hudLabel(Hud,VerdictText,x+92,v+38,214,232,238)
+    hudNumber(Bold,shotCount,x+290,v+36)
+  panel(Bar,x,y,430,46)
+  speed(PauseText,0,edge(x+10),y)
+  speed(SlowText,1,edge(x+70),y)
+  speed(RealText,2,edge(x+136),y)
+  speed(FastText,3,edge(x+202),y)
+  let hot = inside(edge(x+330),y,90,46)
+  if hot: hudLabel(Bold,ResetText,x+346,y+13,255,255,255)
+  else: hudLabel(Bold,ResetText,x+346,y+13,122,206,255)
+  hudLabel(Small,PlayText,x+44,tall-24,104,136,148)
+  if hot and buttonPressed(MouseLeft) or buttonPressed(KeyN) or gamepadPressed(firstGamepad(),GamepadB): restarted = true
+  if buttonPressed(KeySpace) or gamepadPressed(firstGamepad(),GamepadStart): togglePause()
+  if buttonPressed(KeyLeftBracket) and pace > 1: pace = pace-1
+  if buttonPressed(KeyRightBracket) and pace < 3: pace = pace+1
+
+proc project(p: Place): ScreenPoint =
+  let q = sites[p]
+  return worldToScreen(q.x*1003/100000,q.y*1003/100000,q.z*1003/100000)
+
+# Name the newest city hits beside their flashes, skipping any that collide.
+proc drawTolls() =
+  var usedX: array[8, -100000 .. 100000]
+  var usedY: array[8, -100000 .. 100000]
+  var used: 0 .. 8 = 0
+  var at: 0 ..< Blasts = (blastAt+Blasts-1)%Blasts
+  for i in 0 ..< 24:
+    let b = blasts[at]
+    if used < 8 and b.age < 3200 and b.power > 50 and b.toll > 150 and facing(b.place):
+      let p = project(b.place)
+      let x = bounded(p.x,-90000,90000)+22
+      let y = bounded(p.y,-90000,90000)-18
+      var free = p.visible and x > 20 and x < width-120 and y > 84 and y < tall-250
+      if y < 226 and x > width-480: free = false
+      for j in 0 ..< used:
+        let dx = usedX[j]-x
+        let dy = usedY[j]-y
+        if dx > -124 and dx < 124 and dy > -40 and dy < 40: free = false
+      if free and used < 8 and x >= -100000 and x <= 100000 and y >= -100000 and y <= 100000:
+        usedX[used] = x
+        usedY[used] = y
+        used = used+1
+        hudImage(art[Tag],x,y)
+        sideText(Hud,sites[b.place].name,x+9,y+2,sites[b.place].side)
+        hudLabel(Small,tolls[mostly(b.toll)],x+9,y+19,236,242,244)
+    at = (at+Blasts-1)%Blasts
+
+proc drawTip() =
+  if onUi or dragging: return
+  let px = screen(hudPointerX())
+  let py = screen(hudPointerY())
+  var best = 150
+  var found = false
+  for i in 0 ..< PlaceCount:
+    if facing(i):
+      let p = project(i)
+      if p.visible:
+        let dx = screen(p.x)-px
+        let dy = screen(p.y)-py
+        let d = dx*dx+dy*dy
+        if d < best:
+          best = d
+          hovered = i
+          found = true
+  if not found: return
+  let q = sites[hovered]
+  let x = px+18
+  let y = py-24
+  hudImage(art[Tip],x,y)
+  sideText(Hud,q.name,x+10,y+6,q.side)
+  if q.kind == City:
+    hudNumber(Small,people[hovered],x+10,y+27)
+    quiet(CrowdText,x+52,y+27)
+  elif q.kind == Silo or q.kind == Boat:
+    hudNumber(Small,stock[hovered],x+10,y+27)
+    quiet(MissileText,x+30,y+27)
+  elif hits[hovered] > 0: hudLabel(Small,RuinText,x+10,y+27,255,150,96)
+  else: quiet(BaseText,x+10,y+27)
+
+proc measure() =
+  let size = viewportSize()
+  width = edge(size.x)
+  tall = edge(size.y)
+
+proc drawHud() =
+  onUi = false
+  drawTolls()
+  hudImage(art[Title],20,14)
+  drawClock()
+  drawSide(West,20)
+  drawSide(East,edge(width-260))
+  drawLog()
+  if running: drawBar()
+  else: drawOrders()
+  drawTip()

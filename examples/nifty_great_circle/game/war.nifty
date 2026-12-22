@@ -1,0 +1,334 @@
+import host
+import places
+
+# The whole exchange runs in one-second steps of simulated time. The
+# renderer interpolates between them, so speed never changes the outcome.
+const West = 1
+const East = 2
+const City = 0
+const Silo = 1
+const Boat = 2
+const Tracks = 560
+const Blasts = 64
+const Pings = 40
+const Entries = 7
+type Side = 0 .. 2
+type Track = 0 .. 559
+type Second = 0 .. 40000
+type Count = 0 .. 100000
+type Souls = 0 .. 100000000
+
+# Orders chosen before launch.
+const BothFirst = 0
+const Mixed = 1
+var opener: Side
+var aim: 0 .. 2
+var rideOut: bool
+
+object Shot =
+  live: bool
+  dud: bool
+  source: Place
+  goal: Place
+  start: Second
+  finish: Second
+
+object Blast =
+  place: Place
+  age: 0 .. 100000
+  power: 0 .. 100
+  toll: Count
+
+object Entry =
+  kind: 0 .. 5
+  place: Place
+  time: Second
+  toll: Count
+
+const SawLaunch = 1
+const CityHit = 2
+const SiteHit = 3
+const Ordered = 4
+
+var shots: array[Tracks, Shot]
+var fresh: array[Tracks, bool]
+var shotCount: 0 .. Tracks
+var blasts: array[Blasts, Blast]
+var blastAt: 0 ..< Blasts
+var pings: array[Pings, Blast]
+var pingAt: 0 ..< Pings
+var entries: array[Entries, Entry]
+var entryAt: 0 ..< Entries
+
+var now: Second
+var running: bool
+var over: bool
+var seed: 0 .. 2147483647
+var alarm: array[3, Second]
+var orderAt: array[3, Second]
+var ordered: array[3, bool]
+var stock: array[PlaceCount, 0 .. 40]
+var held: array[PlaceCount, 0 .. 40]
+var people: array[PlaceCount, 0 .. 60000]
+var hits: array[PlaceCount, 0 .. 1000]
+var aimed: array[PlaceCount, 0 .. 1000]
+var nextAt: array[PlaceCount, Second]
+var fired: array[PlaceCount, bool]
+var reachCos: array[PlaceCount, -1000 .. 1000]
+var ready: array[3, Count]
+var flying: array[3, Count]
+var struck: array[3, Count]
+var dead: array[3, Souls]
+
+func other(s: Side): Side =
+  if s == West: return East
+  return West
+
+func second(n: int): Second =
+  if n < 0: return 0
+  if n > 40000: return 40000
+  return n
+
+func bounded(n: int, lo: -1000000000 .. 1000000000, hi: -1000000000 .. 1000000000): -1000000000 .. 1000000000 =
+  if n < lo: return lo
+  if n > hi: return hi
+  if n < -1000000000 or n > 1000000000: return lo
+  return n
+
+func crowd(n: int): 0 .. 60000 =
+  if n < 0: return 0
+  if n > 60000: return 60000
+  return n
+
+# Saturating counters keep every total inside its declared range.
+func more(n: 0 .. 1000): 0 .. 1000 =
+  if n < 1000: return n+1
+  return n
+
+func adjust(n: Count, by: -100000 .. 100000): Count =
+  let m = n+by
+  if m < 0: return 0
+  if m > 100000: return 100000
+  return m
+
+func natural(n: int): 0 .. 4000000000000 =
+  if n < 0: return 0
+  if n > 4000000000000: return 4000000000000
+  return n
+
+proc roll(n: 1 .. 100000): 0 .. 99999 =
+  seed = (seed*1103515245+12345)%2147483648
+  let r = seed/64%n
+  if r < 0 or r > 99999: return 0
+  return r
+
+proc note(kind: 0 .. 5, place: Place, toll: Count) =
+  entryAt = (entryAt+1)%Entries
+  entries[entryAt] = Entry(kind,place,now,toll)
+
+proc resetWar() =
+  now = 0
+  running = false
+  over = false
+  shotCount = 0
+  for i in 0 ..< Tracks:
+    shots[i].live = false
+    fresh[i] = true
+  for i in 0 ..< Blasts: blasts[i].age = 100000
+  for i in 0 ..< Pings: pings[i].age = 100000
+  for i in 0 ..< Entries: entries[i].kind = 0
+  for s in 0 ..< 3:
+    alarm[s] = 0
+    orderAt[s] = 0
+    ordered[s] = false
+    ready[s] = 0
+    flying[s] = 0
+    struck[s] = 0
+    dead[s] = 0
+  for i in 0 ..< PlaceCount:
+    let p = sites[i]
+    stock[i] = p.stock
+    held[i] = 0
+    if p.kind == Boat: held[i] = p.stock/2
+    people[i] = p.people
+    hits[i] = 0
+    aimed[i] = 0
+    nextAt[i] = 0
+    fired[i] = false
+    let angle = cosMilli(p.reach*1000/6371)
+    if angle >= -1000 and angle <= 1000: reachCos[i] = angle
+    ready[p.side] = (ready[p.side]+p.stock)%100000
+
+func micro(n: int): Micro =
+  if n < -1000000: return -1000000
+  if n > 1000000: return 1000000
+  return n
+
+proc cosine(a: Place, b: Place): Micro =
+  let p = sites[a]
+  let q = sites[b]
+  return micro((p.x*q.x+p.y*q.y+p.z*q.z)/1000000)
+
+# Square root of a non-negative whole number, to the nearest whole number.
+proc root(n: 0 .. 4000000000000): 0 .. 2000000 =
+  let r = sqrtMilli(n*1000)/1000
+  if r < 0: return 0
+  if r > 2000000: return 2000000
+  return r
+
+# Time of flight along the minimum-energy ellipse joining two points on a
+# still, airless Earth. The arc shader follows the same ellipse.
+proc flightTime(a: Place, b: Place): Second =
+  let k = cosine(a,b)
+  let s = root((1000000-k)*500000)
+  let c = root((1000000+k)*500000)
+  let axis = float64(1000000+s)/2000000.0
+  let ecc = float64(c+1)/float64(1000000+s)
+  let x = (axis-1.0)/axis/ecc
+  let xm = micro((x*1000000.0).toInt)
+  let y = root(1000000000000-xm*xm)
+  let e1 = float64(atan2Milli(y,xm))/1000.0
+  let half = 3.14159265-e1+ecc*float64(y)/1000000.0
+  let speed = float64(root(natural((axis*1000000000000.0).toInt)))/1000000.0
+  let t = 2.0*half*805.5*axis*speed
+  return second(t.toInt)
+
+proc worth(p: Place, late: bool): 0 .. 21000 =
+  let q = sites[p]
+  var plan = aim
+  if late and aim == Mixed: plan = 2
+  if q.kind == City:
+    if plan == 0: return 3
+    let v = 260+q.people/9
+    if plan == 2: return v*3
+    return v
+  if q.kind == Silo:
+    if plan == 0: return 2600
+    if plan == 2: return 160
+    return 900
+  if plan == 0: return 1500
+  if plan == 2: return 220
+  return 700
+
+object Choice =
+  found: bool
+  place: Place
+
+proc choose(source: Place, late: bool): Choice =
+  let enemy = other(sites[source].side)
+  var best = 0
+  var at: Place = 0
+  for i in 0 ..< PlaceCount:
+    if sites[i].side == enemy and sites[i].kind != Boat:
+      if cosine(source,i)/1000 >= reachCos[source]:
+        let n = aimed[i]+1
+        let score = worth(i,late)*1000/n*(70+roll(60))/100
+        if score > best:
+          best = score
+          at = i
+  return Choice(best > 0,at)
+
+proc giveOrder(s: Side, late: 0 .. 600) =
+  if ordered[s]: return
+  ordered[s] = true
+  orderAt[s] = second(now+late)
+  for i in 0 ..< PlaceCount:
+    if sites[i].side == s and stock[i] > 0:
+      if sites[i].kind == Boat: nextAt[i] = second(now+late+roll(150))
+      else: nextAt[i] = second(now+late+20+roll(320))
+
+proc begin() =
+  if running: return
+  running = true
+  if opener != East: giveOrder(West,0)
+  if opener != West: giveOrder(East,0)
+
+proc launch(p: Place) =
+  let have = stock[p]
+  let slot = shotCount
+  if have == 0 or slot >= Tracks: return
+  let s = sites[p].side
+  let late = now > orderAt[s]+1400
+  let c = choose(p,late)
+  if not c.found:
+    stock[p] = 0
+    return
+  stock[p] = have-1
+  ready[s] = adjust(ready[s],-1)
+  flying[s] = adjust(flying[s],1)
+  aimed[c.place] = more(aimed[c.place])
+  let dud = roll(100) < 8
+  var finish = second(now+flightTime(p,c.place))
+  if dud: finish = second(now+100+roll(160))
+  shots[slot] = Shot(true,dud,p,c.place,now,finish)
+  fresh[slot] = true
+  shotCount = slot+1
+  pings[pingAt] = Blast(p,0,1,0)
+  pingAt = (pingAt+1)%Pings
+  if not fired[p]:
+    fired[p] = true
+    note(SawLaunch,p,0)
+  if alarm[other(s)] == 0: alarm[other(s)] = now
+  if sites[p].kind == Boat: nextAt[p] = second(now+12+roll(16))
+  else: nextAt[p] = second(now+24+roll(34))
+
+proc impact(i: Track) =
+  let shot = shots[i]
+  shots[i].live = false
+  let owner = sites[shot.source].side
+  flying[owner] = adjust(flying[owner],-1)
+  if shot.dud: return
+  let q = shot.goal
+  let victim = sites[q].side
+  struck[victim] = adjust(struck[victim],1)
+  hits[q] = more(hits[q])
+  # Fallout around a hardened target still kills.
+  var toll: Count = adjust(40,roll(120))
+  var power: 0 .. 100 = 45
+  if sites[q].kind == City:
+    toll = adjust(0,crowd(people[q]*(34+roll(22))/100))
+    people[q] = crowd(people[q]-toll)
+    power = 60
+    if toll > 1200: power = 100
+    if toll >= 100: note(CityHit,q,toll)
+  else:
+    let left = stock[q]*(15+roll(25))/100
+    let lost = stock[q]-left
+    if left >= 0 and left <= 40: stock[q] = left
+    ready[victim] = adjust(ready[victim],0-lost)
+    if hits[q] == 1: note(SiteHit,q,toll)
+  if dead[victim] < 90000000: dead[victim] = dead[victim]+toll
+  blasts[blastAt] = Blast(q,0,power,toll)
+  blastAt = (blastAt+1)%Blasts
+
+proc tick() =
+  if not running or over or now >= 39000: return
+  now = now+1
+  # Early warning takes about a minute and a decision five more. Riding out
+  # the attack means answering with whatever survives the first wave.
+  for s in West .. East:
+    if not ordered[s] and alarm[s] > 0:
+      var delay = 360
+      if rideOut: delay = 2400
+      if now > alarm[s]+delay:
+        giveOrder(s,0)
+        note(Ordered,s,0)
+  var pending = false
+  for i in 0 ..< PlaceCount:
+    if stock[i] > 0:
+      let s = sites[i].side
+      pending = true
+      if ordered[s] and now >= nextAt[i]:
+        # Half of each boat's missiles wait for the second wave.
+        if stock[i] > held[i] or now > orderAt[s]+1500: launch(i)
+  for i in 0 ..< shotCount:
+    if shots[i].live:
+      pending = true
+      if now >= shots[i].finish: impact(i)
+  if not pending: over = true
+
+proc ageEffects(dt: 0 .. 100) =
+  for i in 0 ..< Blasts:
+    if blasts[i].age < 90000: blasts[i].age = blasts[i].age+dt
+  for i in 0 ..< Pings:
+    if pings[i].age < 90000: pings[i].age = pings[i].age+dt

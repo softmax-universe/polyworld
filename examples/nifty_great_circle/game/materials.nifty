@@ -1,0 +1,344 @@
+shaderlib globe:
+  const Unit = 10
+  func spot(texel: Vec4): Vec3 =
+    let v = floor(texel*255.0+0.5)
+    let lon = (v.x*256.0+v.y)/65535.0*6.2831853-3.1415927
+    let lat = (v.z*256.0+v.w)/65535.0*3.1415927-1.5707963
+    return vec3(cos(lat)*cos(lon),sin(lat),-cos(lat)*sin(lon))
+
+  func bloc(k: float32): Vec3 =
+    if k < 0.5: return vec3(0.16,0.42,0.36)
+    if k < 1.5: return vec3(0.22,0.72,1.0)
+    return vec3(1.0,0.30,0.13)
+
+  # The camera position, recovered from the engine's view matrix.
+  func viewer(v: Mat4): Vec3 =
+    return -(transpose(mat3(v))*v[3].xyz)
+
+# One triangle covers the frame. The globe is traced per pixel, so its limb
+# stays round at every zoom, and it writes depth for the vectors above it.
+shader planet:
+  include globe
+  proc vertex(position: Vec3,ndc: var Vec2) =
+    ndc = position.xy
+    gl_Position = vec4(position.xy,0.5,1.0)
+
+  func hash(p: Vec3): float32 =
+    var a = fract(p*vec3(0.1031,0.1030,0.0973))
+    a = a+dot(a,a.yzx+33.33)
+    return fract((a.x+a.y)*a.z)
+
+  func noise(p: Vec3): float32 =
+    let i = floor(p)
+    let t = fract(p)
+    let f = t*t*(3.0-2.0*t)
+    let a = mix(mix(hash(i),hash(i+vec3(1.0,0.0,0.0)),f.x),mix(hash(i+vec3(0.0,1.0,0.0)),hash(i+vec3(1.0,1.0,0.0)),f.x),f.y)
+    let b = mix(mix(hash(i+vec3(0.0,0.0,1.0)),hash(i+vec3(1.0,0.0,1.0)),f.x),mix(hash(i+vec3(0.0,1.0,1.0)),hash(i+vec3(1.0,1.0,1.0)),f.x),f.y)
+    return mix(a,b,f.z)
+
+  func stripe(offset: float32,pixel: float32): float32 =
+    return 1.0-smoothstep(0.4,1.3,abs(offset)/pixel)
+
+  proc fragment(ndc: Vec2,viewMatrix: Uniform[Mat4],projectionMatrix: Uniform[Mat4],
+                atlas: Uniform[Sampler2D],clock: Uniform[float32],soot: Uniform[float32],
+                power: Uniform[Vec2],color: var Vec4) =
+    let eye = viewer(viewMatrix)
+    let ray = normalize(transpose(mat3(viewMatrix))*vec3(ndc.x/projectionMatrix[0][0],ndc.y/projectionMatrix[1][1],-1.0))
+    let b = dot(eye,ray)
+    let near = eye-ray*b
+    let miss = length(near)/10.0
+    let c = dot(eye,eye)-100.0
+    let d = b*b-c
+    gl_FragDepth = 0.99999
+    if d < 0.0:
+      let cell = floor(ray*190.0)
+      let star = hash(cell)
+      let away = length(fract(ray*190.0)-0.5)
+      let shine = smoothstep(0.9965,1.0,star)*(1.0-smoothstep(0.1,0.42,away))
+      var rgb = vec3(0.0022,0.0026,0.0042)+vec3(0.55,0.62,0.75)*shine*0.75
+      rgb = rgb+vec3(0.028,0.092,0.13)*exp(-(miss-1.0)*42.0)+vec3(0.003,0.010,0.017)*exp(-(miss-1.0)*8.0)
+      color = vec4(rgb,1.0)
+      return
+    let hit = eye+ray*(-b-sqrt(d))
+    let n = hit*0.1
+    let clip = projectionMatrix*viewMatrix*vec4(hit,1.0)
+    gl_FragDepth = clip.z/clip.w*0.5+0.5
+    let lon = atan2(-n.z,n.x)
+    let lat = asin(clamp(n.y,-1.0,1.0))
+    let map = textureLod(atlas,vec2(lon/6.2831853+0.5,0.5-lat/3.1415927),0.0)
+    let shore = (map.r-0.5)*8.0
+    let facing = max(0.0,-dot(ray,n))
+    # Width of one pixel on the ground, in radians.
+    let pixel = 2.0/(projectionMatrix[1][1]*float32(textureSize(atlas,0).y))*(-b-sqrt(d))*0.1*1.5
+    let tint = bloc(0.0)*(1.0-map.g-map.b)+bloc(1.0)*map.g+bloc(2.0)*map.b
+    let land = smoothstep(-0.03,0.03,shore)
+    var rgb = vec3(0.0026,0.0050,0.0092)
+    rgb = rgb+tint*0.052*exp(shore*1.5)*(1.0-land)
+    # Meridians, parallels and the polar circle.
+    let level = max(0.02,cos(lat))
+    let grid = 0.2617994
+    let mx = (fract(lon/grid+0.5)-0.5)*grid*level
+    let my = (fract(lat/grid+0.5)-0.5)*grid
+    let mesh = max(stripe(mx,pixel)*smoothstep(0.09,0.14,level),stripe(my,pixel))
+    rgb = rgb+vec3(0.010,0.028,0.038)*mesh
+    let arctic = stripe(abs(lat)-1.1608,pixel)*step(0.5,fract(lon*28.6479))
+    rgb = rgb+vec3(0.018,0.060,0.075)*arctic
+    # Land carries a fine hatch that fades before it can shimmer.
+    let pitch = 0.0116
+    let rows = 0.5+0.5*cos(lat/pitch*6.2831853)
+    let hatch = mix(0.36,rows*rows,1.0-smoothstep(0.14,0.42,pixel/pitch))
+    let ground = vec3(0.0048,0.0078,0.0108)+tint*(0.012+0.014*hatch+0.05*exp(-shore*2.6))
+    rgb = mix(rgb,ground,land)
+    let live = map.g*power.x+map.b*power.y+(1.0-map.g-map.b)
+    let lamp = clamp((1.0-map.a)*1.02,0.0,1.0)
+    rgb = rgb+vec3(1.0,0.66,0.33)*(lamp*lamp*0.30+lamp*0.03)*live*land*(1.0-soot*0.5)
+    # Smoke from burning cities spreads along the westerlies.
+    let flow = vec3(n.x,n.y*2.6,n.z)*3.1
+    let drift = noise(flow+vec3(clock*0.05,0.0,clock*0.03))*0.6+noise(flow*2.7+vec3(0.0,clock*0.04,clock*0.07))*0.4
+    let belt = smoothstep(0.12,0.75,lat)*(1.0-smoothstep(1.05,1.45,lat))
+    let smoke = smoothstep(0.86-soot*0.62,1.12-soot*0.42,drift+belt*0.24)*soot
+    rgb = mix(rgb,vec3(0.030,0.020,0.016)*(0.5+drift),smoke*0.78)
+    let rim = pow(1.0-facing,3.2)
+    rgb = rgb*(0.45+0.65*facing)+vec3(0.022,0.082,0.120)*rim
+    color = vec4(rgb,1.0)
+
+# Coast and border segments. Two texels hold the end points and a third the
+# owner and kind. Quads widen in screen space. Dim edge pixels sit slightly
+# deeper, so the bright core always wins where segments meet.
+shader vectors:
+  include globe
+  proc vertex(position: Vec3,charts: Uniform[Sampler2D],first: Uniform[float32],limit: Uniform[float32],
+              thick: Uniform[float32],viewMatrix: Uniform[Mat4],projectionMatrix: Uniform[Mat4],
+              across: var float32,ink: var Vec3) =
+    let v = int(position.x)
+    let s = v/4+int(first)
+    let k = v%4
+    if float32(s) >= limit:
+      gl_Position = vec4(2.0,2.0,2.0,1.0)
+      across = 0.0
+      ink = vec3(0.0)
+      return
+    let row = s/512
+    let col = (s%512)*3
+    let a = spot(texelFetch(charts,ivec2(col,row),0))*10.014
+    let b = spot(texelFetch(charts,ivec2(col+1,row),0))*10.014
+    let info = floor(texelFetch(charts,ivec2(col+2,row),0)*2.55+0.1)
+    let m = projectionMatrix*viewMatrix
+    let ca = m*vec4(a,1.0)
+    let cb = m*vec4(b,1.0)
+    let aspect = vec2(projectionMatrix[1][1]/projectionMatrix[0][0],1.0)
+    var along = (cb.xy/cb.w-ca.xy/ca.w)*aspect
+    along = along/max(0.000001,length(along))
+    let side = vec2(-along.y,along.x)
+    let border = info.y > 0.5
+    let wide = thick*(if border: 0.75 else: 1.0)
+    var p = ca
+    var end = -1.0
+    if k == 1 or k == 2:
+      p = cb
+      end = 1.0
+    across = if k < 2: -1.0 else: 1.0
+    p.xy = p.xy+(side*across+along*end*0.35)*wide/aspect*p.w
+    let n = normalize(a)
+    let turn = clamp(dot(n,normalize(viewer(viewMatrix)-a))*3.0,0.25,1.0)
+    ink = bloc(info.x)*(if border: 0.20 else: 0.62)*turn
+    if border and info.x > 0.5: ink = ink*1.5
+    gl_Position = p
+
+  proc fragment(across: float32,ink: Vec3,color: var Vec4) =
+    let core = 1.0-smoothstep(0.30,1.0,abs(across))
+    gl_FragDepth = gl_FragCoord.z+(1.0-core)*0.000006
+    color = vec4(ink*core+vec3(0.004,0.007,0.010),1.0)
+
+# Cities, silos, boats and bases as flat map symbols.
+shader symbol:
+  include globe
+  proc vertex(position: Vec3,modelMatrix: Uniform[Mat4],viewMatrix: Uniform[Mat4],projectionMatrix: Uniform[Mat4],
+              size: Uniform[float32],q: var Vec2) =
+    let at = modelMatrix[3].xyz
+    let scale = modelMatrix[0][0]
+    let eye = viewer(viewMatrix)
+    q = position.xy
+    if dot(normalize(at),eye) < 10.03:
+      gl_Position = vec4(2.0,2.0,2.0,1.0)
+      return
+    var p = projectionMatrix*viewMatrix*vec4(at+normalize(eye-at)*0.3,1.0)
+    p.xy = p.xy+position.xy*size*scale*vec2(projectionMatrix[0][0]/projectionMatrix[1][1],1.0)*p.w
+    gl_Position = p
+
+  proc fragment(q: Vec2,kind: Uniform[int],ink: Uniform[Vec3],burnt: Uniform[bool],clock: Uniform[float32],color: var Vec4) =
+    var d = 1.0
+    if kind == 0: d = length(q)-0.42
+    if kind == 1: d = max(abs(q.x)*0.866+q.y*0.5,-q.y)-0.44
+    if kind == 2: d = abs(q.x)+abs(q.y)*1.5-0.86
+    if kind == 3: d = max(abs(q.x),abs(q.y))-0.56
+    if kind != 0: d = abs(d+0.12)-0.11
+    if burnt:
+      let glow = exp(-dot(q,q)*5.0)
+      if glow < 0.12: discardFragment()
+      let flicker = 0.75+0.25*sin(clock*5.0+gl_FragCoord.x*0.31+gl_FragCoord.y*0.17)
+      color = vec4(vec3(1.0,0.23,0.045)*glow*glow*1.5*flicker+vec3(0.03,0.007,0.002),1.0)
+      return
+    if d > 0.03: discardFragment()
+    color = vec4(ink,1.0)
+
+# A launch ripple or a detonation, laid over the curve of the Earth.
+shader shock:
+  include globe
+  proc vertex(position: Vec3,modelMatrix: Uniform[Mat4],viewMatrix: Uniform[Mat4],projectionMatrix: Uniform[Mat4],
+              reach: Uniform[float32],q: var Vec2) =
+    let n = normalize(modelMatrix[3].xyz)
+    let u = normalize(cross(vec3(0.02,1.0,0.03),n))
+    let v = cross(n,u)
+    q = position.xy
+    let p = normalize(n+(u*position.x+v*position.y)*reach)*10.022
+    gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0)
+
+  proc fragment(q: Vec2,age: Uniform[float32],heat: Uniform[float32],ink: Uniform[Vec3],color: var Vec4) =
+    let r = length(q)
+    let front = 1.0-pow(1.0-clamp(age,0.0,1.0),2.4)
+    let gone = 1.0-clamp(age,0.0,1.0)
+    let width = 0.020+0.018*age
+    let ring = exp(-pow((r-front*0.9)/width,2.0))*gone*gone
+    let core = exp(-r*r*(26.0+90.0*age))*heat*gone*gone
+    let v = ring+core*3.0
+    if v < 0.03: discardFragment()
+    gl_FragDepth = gl_FragCoord.z+max(0.0,1.0-v)*0.000008
+    color = vec4(ink*ring*1.15+vec3(1.0,0.86,0.66)*core*6.0,1.0)
+
+# A missile track. Each vertex solves for the head once with Kepler's
+# equation, then lies on the same ellipse the simulation timed.
+shader track:
+  include globe
+  func orbit(a: Vec3,b: Vec3,phi: float32,axis: float32,ecc: float32,angle: float32): Vec3 =
+    let r = axis*(1.0-ecc*ecc)/(1.0+ecc*cos(3.1415927-phi*0.5+angle))
+    let s = max(0.0001,sin(phi))
+    return (a*sin(phi-angle)+b*sin(angle))/s*r*10.0
+
+  func swept(phi: float32,axis: float32,ecc: float32,part: float32): float32 =
+    let e1 = acos(clamp((1.0-1.0/axis)/ecc,-1.0,1.0))
+    let m1 = e1-ecc*sin(e1)
+    let m = mix(m1,6.2831853-m1,part)
+    var e = m+ecc*sin(m)
+    for i in 0 ..< 6:
+      e = e-(e-ecc*sin(e)-m)/max(0.05,1.0-ecc*cos(e))
+    var nu = atan2(sqrt(1.0-ecc*ecc)*sin(e),cos(e)-ecc)
+    if nu < 0.0: nu = nu+6.2831853
+    return clamp(nu-3.1415927+phi*0.5,0.0,phi)
+
+  proc vertex(position: Vec3,viewMatrix: Uniform[Mat4],projectionMatrix: Uniform[Mat4],
+              source: Uniform[Vec3],goal: Uniform[Vec3],times: Uniform[Vec3],clock: Uniform[float32],thick: Uniform[float32],
+              q: var Vec2,mode: var float32,arc: var float32) =
+    let phi = acos(clamp(dot(source,goal),-1.0,1.0))
+    let half1 = sin(phi*0.5)
+    let axis = (1.0+half1)*0.5
+    let ecc = max(0.001,cos(phi*0.5)/(1.0+half1))
+    let flown = min(clock,times.z)-times.x
+    let head = swept(phi,axis,ecc,clamp(flown/times.y,0.0,1.0))
+    let m = projectionMatrix*viewMatrix
+    let aspect = vec2(projectionMatrix[1][1]/projectionMatrix[0][0],1.0)
+    mode = position.z
+    if mode > 0.5:
+      # The warhead itself, as a small glowing disc.
+      q = position.xy
+      arc = 0.0
+      var p = m*vec4(orbit(source,goal,phi,axis,ecc,head),1.0)
+      if clock > times.z: p = vec4(2.0,2.0,2.0,1.0)
+      p.xy = p.xy+position.xy*thick*2.3/aspect*p.w
+      gl_Position = p
+      return
+    let s = position.x
+    let here = orbit(source,goal,phi,axis,ecc,head*s)
+    let more = orbit(source,goal,phi,axis,ecc,head*min(1.0,s+0.01))
+    let less = orbit(source,goal,phi,axis,ecc,head*max(0.0,s-0.01))
+    var p = m*vec4(here,1.0)
+    let a = m*vec4(less,1.0)
+    let b = m*vec4(more,1.0)
+    var along = (b.xy/b.w-a.xy/a.w)*aspect
+    along = along/max(0.000001,length(along))
+    p.xy = p.xy+vec2(-along.y,along.x)*position.y*thick/aspect*p.w
+    q = vec2(s,position.y)
+    arc = head*s
+    gl_Position = p
+
+  proc fragment(q: Vec2,mode: float32,arc: float32,ink: Uniform[Vec3],times: Uniform[Vec3],clock: Uniform[float32],color: var Vec4) =
+    if mode > 0.5:
+      let r = length(q)
+      if r > 0.95: discardFragment()
+      let v = exp(-r*r*6.0)
+      gl_FragDepth = gl_FragCoord.z+(1.0-v)*0.00001-0.00001
+      color = vec4(mix(ink,vec3(1.0),0.30+0.5*v)*v*2.2,1.0)
+      return
+    let fade = 1.0-clamp((clock-times.z)/420.0,0.0,1.0)
+    let core = 1.0-smoothstep(0.25,1.0,abs(q.y))
+    let dash = smoothstep(0.10,0.24,abs(fract(arc*21.0)-0.5))
+    let trail = 0.17+0.12*q.x+1.05*pow(q.x,9.0)
+    let v = core*fade*trail*(0.45+0.55*dash)
+    if v < 0.02: discardFragment()
+    gl_FragDepth = gl_FragCoord.z+(1.0-v)*0.00001
+    color = vec4(ink*v,1.0)
+
+# Phosphor bloom, soft edges and the light of recent detonations.
+shader finish:
+  include globe
+  proc vertex(position: Vec3,uv: Vec2,st: var Vec2) =
+    st = uv
+    gl_Position = vec4(position,1.0)
+
+  func grain(p: Vec2): float32 =
+    return fract(52.982*fract(dot(p,vec2(0.06711,0.005837))))
+
+  func bright(scene: Sampler2D,st: Vec2): Vec3 =
+    let c = min(textureLod(scene,st,0.0).rgb,vec3(2.6))
+    return c*smoothstep(0.10,0.75,max(c.r,max(c.g,c.b)))
+
+  # xyz is the unit position and w the strength of the flash.
+  func flare(f: Vec4,q: Vec2,m: Mat4,eye: Vec3,aspect: float32): float32 =
+    if f.w <= 0.001: return 0.0
+    let shown = smoothstep(9.6,10.6,dot(f.xyz,eye))
+    if shown <= 0.0: return 0.0
+    let p = m*vec4(f.xyz*10.05,1.0)
+    let d = (p.xy/p.w)*vec2(aspect,1.0)-q
+    let near = 32.0/p.w
+    let r = dot(d,d)/(near*near)
+    let star = exp(-abs(d.y)*150.0/near)*exp(-abs(d.x)*9.0/near)
+    return f.w*shown*(exp(-r*2600.0/max(0.25,f.w))*2.6+0.0011/(r+0.0022)*exp(-r*9.0)+star*0.35*f.w)
+
+  proc fragment(st: Vec2,sceneColor: Uniform[Sampler2D],viewMatrix: Uniform[Mat4],projectionMatrix: Uniform[Mat4],
+                f0: Uniform[Vec4],f1: Uniform[Vec4],f2: Uniform[Vec4],f3: Uniform[Vec4],f4: Uniform[Vec4],f5: Uniform[Vec4],
+                f6: Uniform[Vec4],f7: Uniform[Vec4],f8: Uniform[Vec4],f9: Uniform[Vec4],f10: Uniform[Vec4],f11: Uniform[Vec4],
+                f12: Uniform[Vec4],f13: Uniform[Vec4],f14: Uniform[Vec4],f15: Uniform[Vec4],f16: Uniform[Vec4],f17: Uniform[Vec4],
+                f18: Uniform[Vec4],f19: Uniform[Vec4],color: var Vec4) =
+    let size = vec2(textureSize(sceneColor,0))
+    let px = vec2(1.0)/size
+    var rgb = textureLod(sceneColor,st,0.0).rgb
+    # Blend along strong steps to smooth thin lines.
+    let na = textureLod(sceneColor,st+px*vec2(0.5,0.5),0.0).rgb
+    let nb = textureLod(sceneColor,st+px*vec2(-0.5,0.5),0.0).rgb
+    let nc = textureLod(sceneColor,st+px*vec2(0.5,-0.5),0.0).rgb
+    let nd = textureLod(sceneColor,st+px*vec2(-0.5,-0.5),0.0).rgb
+    rgb = mix(rgb,(na+nb+nc+nd)*0.25,0.6)
+    let noise = grain(gl_FragCoord.xy)
+    # Tight golden-angle taps gather a smooth glow without dither.
+    var haze = vec3(0.0)
+    for i in 0 ..< 72:
+      let t = sqrt((float32(i)+0.5)/72.0)
+      let a = float32(i)*2.39996
+      haze = haze+bright(sceneColor,st+vec2(cos(a),sin(a))*t*0.0155*vec2(size.y/size.x,1.0))*exp(-t*t*2.6)
+    rgb = rgb+haze*0.026
+    let eye = viewer(viewMatrix)
+    let m = projectionMatrix*viewMatrix
+    let aspect = projectionMatrix[1][1]/projectionMatrix[0][0]
+    let q = (st*2.0-1.0)*vec2(aspect,1.0)
+    var light = flare(f0,q,m,eye,aspect)+flare(f1,q,m,eye,aspect)+flare(f2,q,m,eye,aspect)+flare(f3,q,m,eye,aspect)
+    light = light+flare(f4,q,m,eye,aspect)+flare(f5,q,m,eye,aspect)+flare(f6,q,m,eye,aspect)+flare(f7,q,m,eye,aspect)
+    light = light+flare(f8,q,m,eye,aspect)+flare(f9,q,m,eye,aspect)+flare(f10,q,m,eye,aspect)+flare(f11,q,m,eye,aspect)
+    light = light+flare(f12,q,m,eye,aspect)+flare(f13,q,m,eye,aspect)+flare(f14,q,m,eye,aspect)+flare(f15,q,m,eye,aspect)
+    light = light+flare(f16,q,m,eye,aspect)+flare(f17,q,m,eye,aspect)+flare(f18,q,m,eye,aspect)+flare(f19,q,m,eye,aspect)
+    rgb = rgb+mix(vec3(1.0,0.52,0.24),vec3(1.0,0.95,0.86),clamp(light*1.1,0.0,1.0))*light
+    let e = st-0.5
+    rgb = rgb*(1.08-0.7*dot(e,e))
+    rgb = max(vec3(0.0),rgb-vec3(0.0022))
+    rgb = vec3(1.0)-exp(-rgb*1.7)
+    rgb = pow(clamp(rgb,vec3(0.0),vec3(1.0)),vec3(0.4545))
+    color = vec4(rgb+(noise-0.5)*0.012,1.0)

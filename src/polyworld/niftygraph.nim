@@ -98,6 +98,7 @@ type
     normal*, narrow*: Vec2
     aspectMilli*: int
     vectors*: seq[HudVector]
+    mesh*, material*: int ## Composite pass. Mesh zero is a flat screen.
 
   SceneGraph* = ref object
     hud*: HudDesign

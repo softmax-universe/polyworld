@@ -17,7 +17,7 @@ type
   MaterialDef* = object
     id*: int64
     name*: string
-    post*, character*: bool
+    post*, character*, hud*: bool
     fields*: seq[ShaderUniform]
   MaterialValue* = object
     integer*: int32
@@ -68,7 +68,7 @@ proc definitions(stages: openArray[ShaderSource]): seq[MaterialDef] =
         if u.kind != expected or u.arrayLen != (if u.name == "toonJointMatrices": 128 else: 0):
           raise newException(ScriptError, "Wrong character uniform type for " & u.name)
         continue
-      if result[^1].character and (u.name in MatrixNames or u.name in ["sceneColor","sceneDepth"]):
+      if result[^1].character and (u.name in MatrixNames or u.name in ["sceneColor","sceneDepth","hudColor"]):
         raise newException(ScriptError, "Character materials use toonModel, toonView and toonProj")
       if u.name in MatrixNames:
         if u.kind != gMat4 or u.arrayLen != 0:
@@ -78,6 +78,13 @@ proc definitions(stages: openArray[ShaderSource]): seq[MaterialDef] =
         if u.kind != gSampler2D or u.arrayLen != 0:
           raise newException(ScriptError, u.name & " must be Uniform[Sampler2D]")
         result[^1].post = true
+        if result[^1].hud: raise newException(ScriptError, "Sample the scene or the HUD in one material, not both")
+        continue
+      if u.name == "hudColor":
+        if u.kind != gSampler2D or u.arrayLen != 0:
+          raise newException(ScriptError, "hudColor must be Uniform[Sampler2D]")
+        result[^1].hud = true
+        if result[^1].post: raise newException(ScriptError, "Sample the scene or the HUD in one material, not both")
         continue
       if u.name == "materialToken":
         raise newException(ScriptError, "Reserved ShaderMaterial handle field " & u.name)
@@ -166,10 +173,12 @@ proc instance*(lib: MaterialLibrary, token: int64): MaterialInstance =
     raise newException(ScriptError, "Invalid ShaderMaterial handle")
   lib.instances[token.int-1]
 
-proc checkPass*(lib: MaterialLibrary, token: int64, post: bool, character = false) =
+proc checkPass*(lib: MaterialLibrary, token: int64, post: bool, character = false, hud = false) =
   let m = lib.instance(token)
   if lib.definitions[m.definition].character != character:
     raise newException(ScriptError, "Character materials require a skinned model")
+  if lib.definitions[m.definition].hud != hud:
+    raise newException(ScriptError, "Declare hudColor only on a material passed to renderHud")
   if lib.definitions[m.definition].post != post:
     raise newException(ScriptError, "Declare sceneColor or sceneDepth only on a post-process material")
 

@@ -114,6 +114,13 @@ proc installGeometry*(host: var Host, graph: SceneGraph, graphics: Graphics2D,
       raise newException(ScriptError, "BufferGeometry index out of range")
     geo.indices[a[1]] = a[2].uint32
     0)
+  host.addFunction("materialHud", 2, proc(a: openArray[int64]): int64 =
+    let lib = setupLibrary()
+    lib.checkPass(a[1], false, hud = true)
+    if a[0] != 0: lib.geometry(a[0]).seal()
+    graph.hud.mesh = a[0].int
+    graph.hud.material = a[1].int
+    0)
   host.addFunction("materialMesh", 2, proc(a: openArray[int64]): int64 =
     let lib = setupLibrary()
     lib.checkPass(a[1], false)

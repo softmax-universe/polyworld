@@ -1,6 +1,7 @@
 ## User-authored ShaderMaterial passes for the standard scene.
 import std/[tables, strutils]
 import vmath, passapi
+from chroma import color
 from nifty/glsltypes import ShaderStage, ShaderSource, GType
 import ../../[niftymaterials, niftypack, niftygraph]
 from ../passes/meshes import ModelLayout
@@ -16,14 +17,14 @@ type
     gpu: ShaderProgram
     vertex, fragment: string
     matrices: array[MatrixNames.len, GLint]
-    sceneUnit, depthUnit: int
+    sceneUnit, depthUnit, hudUnit: int
     locations: seq[GLint]
   MaterialRenderer* = object
     shaders: GameShaders
     passes: seq[MeshPass]
     box: MeshBuffers
     screen: MeshBuffers
-    world: RenderTarget
+    world, hud: RenderTarget
     resources: MeshResources
 
 proc destroy(mesh: MeshBuffers) =
@@ -53,6 +54,7 @@ proc close*(r: var MaterialRenderer) =
   r.box.destroy()
   r.screen.destroy()
   r.world.destroy()
+  r.hud.destroy()
   r.resources.destroy()
   r = MaterialRenderer()
 
@@ -80,6 +82,7 @@ proc link(d: MaterialDef, vertex, fragment: string): MeshPass =
     result = MeshPass(gpu: gpu, vertex: vertex, fragment: fragment)
     result.sceneUnit = gpu.samplerUnits.getOrDefault("sceneColor", -1)
     result.depthUnit = gpu.samplerUnits.getOrDefault("sceneDepth", -1)
+    result.hudUnit = gpu.samplerUnits.getOrDefault("hudColor", -1)
     for name in gpu.attributes.keys:
       var known = name.startsWith("gl_")
       for attr in inputs.attributes:
@@ -157,7 +160,7 @@ proc characterProgram*(r: MaterialRenderer, token: int): ShaderProgram =
     else: raiseAssert "unvalidated character material type"
 
 proc drawPass(r: MaterialRenderer, token: int, mesh: MeshBuffers, model, view,
-              projection: Mat4, index32, post: bool) =
+              projection: Mat4, index32, post: bool, hud = false) =
   let m = r.shaders.materials.instance(token)
   let pass = r.passes[m.definition]
   if gameOwnsDrawState(): beginSceneDraws()
@@ -186,7 +189,9 @@ proc drawPass(r: MaterialRenderer, token: int, mesh: MeshBuffers, model, view,
       pass.gpu.samplers[pass.sceneUnit].image = r.world.color
     if post and pass.depthUnit >= 0:
       pass.gpu.samplers[pass.depthUnit].image = r.world.depth
-    let state = if post: DrawState() else: DrawState(depthTest: true, depthWrite: true, cull: CullBack)
+    if hud and pass.hudUnit >= 0:
+      pass.gpu.samplers[pass.hudUnit].image = r.hud.color
+    let state = if hud: DrawState(blend: PremultipliedAlpha) elif post: DrawState() else: DrawState(depthTest: true, depthWrite: true, cull: CullBack)
     pass.gpu.draw(mesh.vertices, mesh.count, state, indices = mesh.indices, index32 = index32)
 
 proc drawMaterial*(r: MaterialRenderer, cmd: DrawCommand, view, projection: Mat4) =
@@ -197,13 +202,16 @@ proc drawMaterial*(r: MaterialRenderer, cmd: DrawCommand, view, projection: Mat4
     let model = cmd.matrixWorld * scale(vec3(cmd.boxSx, cmd.boxSy, cmd.boxSz))
     r.drawPass(cmd.boxMaterial, r.box, model, view, projection, false, false)
 
-proc beginPost*(r: var MaterialRenderer, size: IVec2) =
+proc prepareScreen(r: var MaterialRenderer) =
   if r.screen.vertices == nil:
     r.screen.vertices = newBuffer([
       MeshVertex(position: vec3(-1,-1,0), uv: vec2(0,0)),
       MeshVertex(position: vec3(3,-1,0), uv: vec2(2,0)),
       MeshVertex(position: vec3(-1,3,0), uv: vec2(0,2))])
     r.screen.count = 3
+
+proc beginPost*(r: var MaterialRenderer, size: IVec2) =
+  r.prepareScreen()
   if r.world == nil or r.world.width != size.x or r.world.height != size.y:
     r.world.destroy()
     r.world = newRenderTarget(size.x, size.y, colorFormat = Rgba16f)
@@ -212,3 +220,18 @@ proc beginPost*(r: var MaterialRenderer, size: IVec2) =
 proc finishPost*(r: MaterialRenderer, material: int, view, projection: Mat4) =
   popTarget()
   r.drawPass(material, r.screen, mat4(), view, projection, false, true)
+
+proc beginHud*(r: var MaterialRenderer, size: IVec2) =
+  ## Collect the overlays in a transparent texture, premultiplied by alpha.
+  r.prepareScreen()
+  if r.hud == nil or r.hud.width != size.x or r.hud.height != size.y:
+    r.hud.destroy()
+    r.hud = newRenderTarget(size.x, size.y, depth = false)
+  pushTarget(r.hud)
+  clear(color(0, 0, 0, 0), depth = false)
+
+proc finishHud*(r: MaterialRenderer, material, mesh: int) =
+  ## Composite that texture over the frame, on a mesh when the game has one.
+  popTarget()
+  r.drawPass(material, if mesh == 0: r.screen else: r.resources.meshes[mesh-1],
+    mat4(), mat4(), mat4(), mesh != 0, false, true)

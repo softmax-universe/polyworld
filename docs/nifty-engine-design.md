@@ -124,6 +124,40 @@ the scale changes. `hudLabel(font, label, x, y, r, g, b)` draws a colored
 text constant. See [Slipstream](../examples/nifty_slipstream/game/lettering.nifty)
 for a complete setup and draw example.
 
+### HUD shaders and curved screens
+
+A desktop OpenGL game can draw its whole overlay into a texture and
+composite it with its own shader. Tint it, blur it for a glow, add noise or
+wrap it around a mesh. Call `renderHud` once during setup.
+
+```nim
+import polyworld_materials
+
+renderHud(curvedScreen(), newPhosphorMaterial())
+```
+
+- Declare `hudColor: Uniform[Sampler2D]` in the shader. That reserved
+  sampler holds every Silky and Pixie overlay at window resolution. Colors
+  are premultiplied by alpha, and the shader must return them that way.
+  Color with zero alpha adds light, which suits a glow.
+- The first argument is a `BufferGeometry` with positions in clip space, from
+  (-1,-1) at the bottom left to (1,1). Its UVs select the part of the overlay
+  shown at each vertex. The vertex stage must pass both through unchanged.
+  `renderFlatHud(material)` covers the window without bending it.
+- **The mesh is also the pointer map.** The player finds the triangle under
+  the mouse and converts its position to HUD coordinates before the script
+  runs. `hudPointerX()`, `hudPointerY()` and the built-in Silky controls all
+  use it. `worldToScreen` does the same, so labels stay on their targets.
+- Outside the mesh the pointer reads (-1, -1). Extend the mesh past the
+  overlay if a drag should continue there, and return zero from the shader
+  where the UVs leave 0 to 1.
+- Bend the picture with the mesh and never with the shader's sampling
+  coordinates, because the pointer cannot follow those. Picking the 3D
+  scene still uses the real window position.
+
+[Great Circle](../examples/nifty_great_circle/game/main.nifty) bends a
+grayscale HUD like an old tube and its `phosphor` shader turns it green.
+
 ### Specialized renderers
 
 The renderer chooses the world pass from the visible commands submitted by

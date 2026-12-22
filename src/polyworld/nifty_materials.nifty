@@ -40,6 +40,16 @@ proc renderPost(scene: Scene, camera: PerspectiveCamera, material: ShaderMateria
   scene.render(camera)
   discard materialPost(material.uniforms.materialToken, divisor)
 
+# Setup only. Draw every overlay into a texture and composite it with a
+# shader. The geometry places the texture in clip space, and its UVs also
+# carry the pointer and projected points back to HUD coordinates.
+proc renderHud(geometry: BufferGeometry, material: ShaderMaterial[$T]) =
+  discard materialHud(geometry.token, material.uniforms.materialToken)
+
+# The same on a flat screen.
+proc renderFlatHud(material: ShaderMaterial[$T]) =
+  discard materialHud(0, material.uniforms.materialToken)
+
 # Local coordinates are in shader units. Zero indices selects a triangle list.
 proc newBufferGeometry(vertexCount: int, indexCount: int): BufferGeometry =
   return BufferGeometry(materialGeometry(vertexCount, indexCount))

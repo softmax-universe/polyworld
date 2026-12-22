@@ -13,7 +13,7 @@ import
 import niftyterrain, pathing, quadterrain
 import niftyeffects, particles, clickmarks
 import niftyduplex
-import niftyhud, niftyoverlay
+import niftyhud, niftyoverlay, niftyhudmaps
 when defined(windows):
   import niftysteampads
 const DesktopGL = not (defined(useDirectX) or defined(useVulkan) or defined(useMetal4) or defined(emscripten))
@@ -641,6 +641,7 @@ proc runEngine*(options: EngineOptions) =
   var
     hud = design()
     hudZoom = 1'f32
+    hudMap: HudMap
   let sk = newHudUi(window, hud.hudSources(), hud.fitScale(window.size))
   var overlay: ImageOverlay
   defer: overlay.release(sk)
@@ -652,8 +653,9 @@ proc runEngine*(options: EngineOptions) =
       let clip = camera.projection * (camera.view * vec4(x.float32 / 1000,
         y.float32 / 1000, z.float32 / 1000, 1))
       if clip.w > 0 and abs(clip.x) <= clip.w and abs(clip.y) <= clip.w and abs(clip.z) <= clip.w:
-        result = (true, round((1 + clip.x / clip.w) * sk.size.x / 2).int64,
-          round((1 - clip.y / clip.w) * sk.size.y / 2).int64)
+        # Overlays pinned to this point must land on it after the HUD bends.
+        let at = hudMap.toHud(vec2(1 + clip.x / clip.w, 1 - clip.y / clip.w) * sk.size / 2, sk.size)
+        result = (at.hit, round(at.position.x).int64, round(at.position.y).int64)
     vm.graph.pickGround = proc(): GroundHit =
       let camera = cameraMatrices(vm.scene.camera, window.size)
       let (origin, ray) = mouseRay(window.mousePos.vec2, window.size.vec2, camera.projection * camera.view)
@@ -729,8 +731,8 @@ proc runEngine*(options: EngineOptions) =
     if sk.mouseConsumed: return true
     let
       scale = max(1.0'f32, window.contentScale) * max(0.25'f32, sk.uiScale)
-      mx = window.mousePos.x.float32 / scale
-      my = window.mousePos.y.float32 / scale
+      mx = if hudMap != nil: sk.mousePos.x else: window.mousePos.x.float32 / scale
+      my = if hudMap != nil: sk.mousePos.y else: window.mousePos.y.float32 / scale
     for w in vm.uiWindows:
       if not w.visible: continue
       var pos = vec2(w.x, w.y)
@@ -1121,7 +1123,14 @@ proc runEngine*(options: EngineOptions) =
       vm.uiWindows.setLen(0)
       vm.uiWidgets.setLen(0)
     if hud.normal.x > 0: hudZoom.updateHudZoom(window)
-    sk.beginHud(window, window.size, vm.graph, hudZoom)
+    let composite = if vm.graph != nil: vm.graph.hud.material else: 0
+    if composite != 0 and not DesktopGL:
+      raise newException(NiftyVmError, "HUD shaders require desktop OpenGL")
+    if composite == 0 or vm.graph.hud.mesh == 0: hudMap = nil
+    else:
+      let mesh = vm.bundle.shaders.materials.geometries[vm.graph.hud.mesh-1]
+      if not hudMap.matches(mesh): hudMap = newHudMap(mesh)
+    sk.beginHud(window, window.size, vm.graph, hudZoom, hudMap)
     vm.graphics.viewport = sk.size.ivec2
     let recording = vm.voice.phase == VoiceRecording
     let talkHeld = vm.voice.voiceKeys(input.down, input.pressed,
@@ -1186,7 +1195,11 @@ proc runEngine*(options: EngineOptions) =
       finally:
         sk.endDsl()
     overlay.draw(sk, vm.graphics)
+    when DesktopGL:
+      if composite != 0: materials.beginHud(window.size)
     sk.finishUi()
+    when DesktopGL:
+      if composite != 0: materials.finishHud(composite, vm.graph.hud.mesh)
 
     if statusPending:
       writeStatusJson(options.statusFilePath, vm, ok = vm.lastReloadError.len == 0,

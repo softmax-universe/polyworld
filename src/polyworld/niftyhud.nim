@@ -1,6 +1,6 @@
 ## Silky overlays use the drawable's pixel size. Keep the original sources
 ## so beginGameUi can replace the raster when a window moves or resizes.
-import std/math, chroma, silky, vmath, niftygraph, viewers
+import std/math, chroma, silky, vmath, niftygraph, niftyhudmaps, viewers
 
 proc hudSources*(design: HudDesign): AtlasSources =
   result = newHudSources(newHudArt())
@@ -30,10 +30,15 @@ proc updateHudZoom*(zoom: var float32, window: Window) =
     elif window.buttonPressed[Key0]:
       zoom = 1
 
-proc beginHud*(sk: Silky, window: Window, size: IVec2, graph: SceneGraph, zoom: float32) =
+proc beginHud*(sk: Silky, window: Window, size: IVec2, graph: SceneGraph, zoom: float32,
+               map: HudMap = nil) =
   if graph != nil:
     sk.uiScale = graph.hud.fitScale(size, zoom)
   sk.beginGameUi(window, size)
+  if map != nil:
+    # Nothing is under a pointer that has left a curved or partial screen.
+    let mapped = map.toHud(sk.mousePos, sk.size)
+    sk.mousePos = if mapped.hit: mapped.position else: vec2(-1)
   if graph != nil:
     graph.pointerX = floor(sk.mousePos.x).int
     graph.pointerY = floor(sk.mousePos.y).int

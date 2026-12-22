@@ -31,6 +31,8 @@ var rippleInk: array[Pings, ShaderMaterial[ShockUniforms]]
 var fraction: 0 .. 999999
 var elapsed: 0 .. 100000000
 var drawn: 0 .. Tracks
+var tubeInk: ShaderMaterial[PhosphorUniforms]
+var alert: 0 .. 1000
 var haze: 0 .. 1000
 var secondPass: bool
 
@@ -128,7 +130,8 @@ proc buildWorld() =
   lens = newPerspectiveCamera(34,1000,120000)
   scene.root.add(lens.node)
   setupHud()
-  renderHud(tube(),newPhosphorMaterial())
+  tubeInk = newPhosphorMaterial()
+  renderHud(tube(),tubeInk)
   let sky = newBufferGeometry(3,0)
   sky.setVertexPosition(0,vec3(-1.0,-1.0,0.0))
   sky.setVertexPosition(1,vec3(3.0,-1.0,0.0))
@@ -368,6 +371,12 @@ thread main() =
       haze = 0
       pace = 2
     simulate(dt)
+    # The interface turns red with the launch order and green again on reset.
+    if running and alert <= 800: alert = alert+dt*2
+    elif running: alert = 1000
+    elif alert >= 200: alert = alert-dt*2
+    else: alert = 0
+    tubeInk.uniforms.alert = float64(alert)*0.001
     # Lights fail and smoke builds as the hits add up.
     let want = bounded((struck[West]+struck[East])/3,0,1000)
     if haze < want and elapsed%3 == 0 and haze < 1000: haze = haze+1

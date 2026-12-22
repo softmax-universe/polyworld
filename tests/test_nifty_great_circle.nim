@@ -4,7 +4,7 @@ import std/strutils
 import vmath
 from windy/common import Button, KeyEnter, KeySpace, KeyF, KeyT, KeyG, KeyN, KeyEscape,
   Key5, KeyRightBracket, KeyLeftBracket, MouseLeft
-import polyworld/[niftyvm, niftygraph]
+import polyworld/[niftyvm, niftygraph, niftymaterials, niftypack]
 
 type Table = ref object
   vm: NiftyVm
@@ -137,6 +137,30 @@ proc testCamera() =
   t.step({KeyEscape})
   doAssert t.vm.graph.closeRequested
 
+proc testAlert() =
+  ## The interface is green on standby, red after launch and green on reset.
+  let t = open()
+  defer: t.vm.close()
+  proc alert(): float32 =
+    let lib = t.vm.bundle.shaders.materials
+    let m = lib.instance(t.vm.graph.hud.material)
+    for i, field in lib.definitions[m.definition].fields:
+      if field.name == "alert": return m.values[i].numbers[0]
+    raiseAssert "missing alert"
+  for i in 0..20: t.step()
+  doAssert alert() == 0
+  t.step({KeyEnter})
+  t.step()
+  doAssert alert() > 0 and alert() < 1
+  for i in 0..20: t.step()
+  doAssert alert() == 1
+  t.step({KeySpace})
+  for i in 0..20: t.step()
+  doAssert alert() == 1, "a pause is still a war"
+  t.step({KeyN})
+  for i in 0..20: t.step()
+  doAssert alert() == 0
+
 proc testSteps() =
   ## Frame rate and speed cannot change how a war ends.
   proc run(ms, faster: int): (int, int, int, int, int) =
@@ -155,6 +179,7 @@ proc testSteps() =
   doAssert a == run(16,2) and a == run(33,1) and a == run(90,1), $a
 
 testCamera()
+testAlert()
 main(false)
 main(true)
 testSteps()

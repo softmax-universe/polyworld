@@ -155,8 +155,8 @@ renderHud(curvedScreen(), newPhosphorMaterial())
   coordinates, because the pointer cannot follow those. Picking the 3D
   scene still uses the real window position.
 
-[Great Circle](../examples/nifty_great_circle/game/main.nifty) bends a
-grayscale HUD like an old tube and its `phosphor` shader turns it green.
+Great Circle, in the `polyworld_nifty` repository, bends a grayscale HUD
+like an old tube and its `phosphor` shader turns it green.
 
 ### Specialized renderers
 

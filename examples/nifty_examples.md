@@ -256,17 +256,6 @@ between four speeds. No art pack is required.
 ./tmp/polyworld_nifty examples/tidefall/game
 ```
 
-## Great Circle
-
-[Launch the nuclear forces of 2026](nifty_great_circle/README.md) across a
-globe. Drag to turn it, choose who strikes first and press **Enter**. Tracks
-follow real ballistic arcs over the pole. Pause with **Space** and change
-speed with **[** and **]**. No art pack is required.
-
-```sh
-./tmp/polyworld_nifty examples/nifty_great_circle/game
-```
-
 ## Tokyo Subway and Poseidon
 
 These examples use the same player and scene API with specialized desktop

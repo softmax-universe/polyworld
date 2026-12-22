@@ -55,7 +55,9 @@ let
     trail(vec2(-11.2, 2.6), vec2(-9.5, 4.6), vec2(-4.2, 5.4)),
     trail(vec2(9, 42), vec2(-12, 48), vec2(-38, 46), vec2(-70, 60), vec2(-130, 62)),
     trail(vec2(34, 70), vec2(48, 40), vec2(43, 0), vec2(34, -46), vec2(20, -110), vec2(34, -220), vec2(10, -400), vec2(0, -560)),
-    trail(vec2(34, -46), vec2(0, -58), vec2(-34, -52), vec2(-80, -80), vec2(-190, -120))]
+    trail(vec2(34, -46), vec2(0, -58), vec2(-34, -52), vec2(-80, -80), vec2(-190, -120)),
+    trail(vec2(-34, -52), vec2(-38, -26), vec2(-46, -17), vec2(-70, -16), vec2(-100, -18), vec2(-150, -8)),
+    trail(vec2(-46, -17), vec2(-41, 4), vec2(-42, 26), vec2(-38, 46))]
   stream = trail(vec2(-420, -40), vec2(-240, -20), vec2(-120, -30), vec2(-66, -92), vec2(-10, -128), vec2(60, -150), vec2(140, -140), vec2(260, -200), vec2(330, -330), vec2(240, -480), vec2(80, -600))
 
 proc pathGap(p: Vec2): float32 =
@@ -84,16 +86,16 @@ type Field = object
   edge: float32
 
 proc field(p: Vec2): Field =
-  ## A patchwork of skewed strips separated by hedgerows.
+  ## A patchwork of broad, skewed fields separated by hedgerows.
   let q = vec2(p.x * 0.93 + p.y * 0.36, p.y * 0.93 - p.x * 0.36) +
     vec2(fbm(p.x / 80, p.y / 80), fbm(p.x / 80 + 40, p.y / 80)) * 46
-  let row = floor(q.y / 58)
-  let u = q.x / 92 + row * 0.37
-  let (fx, fy) = (abs(u - floor(u) - 0.5) * 2, abs(q.y / 58 - row - 0.5) * 2)
-  Field(id: (hash(floor(u).int + 50, row.int + 90) * 997).int, edge: min((1 - fx) * 46, (1 - fy) * 29))
+  let row = floor(q.y / 76)
+  let u = q.x / 124 + row * 0.37
+  let (fx, fy) = (abs(u - floor(u) - 0.5) * 2, abs(q.y / 76 - row - 0.5) * 2)
+  Field(id: (hash(floor(u).int + 50, row.int + 90) * 997).int, edge: min((1 - fx) * 62, (1 - fy) * 38))
 
 proc inWheat(p: Vec2): bool =
-  p.x in 50'f32 .. 128'f32 and p.y in -66'f32 .. 30'f32 and pathGap(p) > 2.5
+  (p.x in 50'f32 .. 128'f32 and p.y in -66'f32 .. 30'f32 or p.x in -100'f32 .. -50'f32 and p.y in -44'f32 .. -19'f32) and pathGap(p) > 1.6
 proc inOrchard(p: Vec2): bool = p.x in -92'f32 .. -44'f32 and p.y in -14'f32 .. 38'f32
 proc inHouse(p: Vec2, room = 0'f32): bool =
   p.x in X0 - room .. X1 + room and p.y in Z0 - room .. Z1 + room

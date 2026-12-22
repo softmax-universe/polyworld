@@ -127,7 +127,8 @@ switch travel modes, check the controls or quit.
 [Walk around a painted solarpunk farm](nifty_suncroft/README.md) with **WASD**
 and the mouse. Follow the path through the arch to the glass sunroom, or turn
 right at the oak for the garden feast. Press **1–7** for viewpoints, **F** to
-fly and **B** to compare the scene with and without its paint filter.
+fly, **T** for dusk and **B** to compare the scene with and without its ink
+and brushwork.
 
 ```sh
 ./tmp/polyworld_nifty examples/nifty_suncroft/game

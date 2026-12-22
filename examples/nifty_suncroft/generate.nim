@@ -40,7 +40,7 @@ proc nearGround() =
 
 proc farFields() =
   ## Field colour over 2.8 km. Alpha drops where there is water.
-  let tints = [vec3(238, 204, 74), vec3(150, 196, 62), vec3(104, 170, 66), vec3(222, 214, 92), vec3(74, 146, 82), vec3(184, 210, 84), vec3(120, 182, 88), vec3(240, 214, 104)]
+  let tints = [vec3(216, 178, 50), vec3(122, 152, 56), vec3(74, 126, 58), vec3(208, 180, 56), vec3(40, 100, 80), vec3(140, 160, 60), vec3(88, 136, 64), vec3(222, 186, 62)]
   var far = newSeq[array[4, uint8]](Side * Side)
   for y in 0 ..< Side:
     for x in 0 ..< Side:
@@ -48,14 +48,14 @@ proc farFields() =
       let f = field(p)
       let r = length(p)
       let home = ease(74, 52, r)
-      var c = mix(tints[f.id mod tints.len], vec3(128, 188, 74), home)
-      c = mix(c, vec3(70, 128, 64), ease(4, 1.4, f.edge) * (1 - home) * 0.8)
+      var c = mix(tints[f.id mod tints.len], vec3(104, 142, 56), home)
+      c = mix(c, vec3(38, 78, 46), ease(4, 1.4, f.edge) * (1 - home) * 0.8)
       c = c * (0.88'f32 + 0.24 * fbm(p.x / 30, p.y / 30))
-      c = mix(c, vec3(236, 214, 170), ease(3.6, 1.6, pathGap(p)) * ease(100, 130, r))
+      c = mix(c, vec3(196, 176, 140), ease(3.6, 1.6, pathGap(p)) * ease(100, 130, r))
       let town = ease(150, 40, abs(-p.y - 760) - 200 + 60 * noise(p.x / 60, p.y / 60)) * ease(560, 440, abs(p.x - 40))
       let lots = noise(p.x / 14, p.y / 14)
-      c = mix(c, if lots > 0.62: vec3(226, 220, 204) elif lots > 0.44: vec3(126, 176, 92) else: vec3(88, 148, 86), town * 0.85)
-      c = mix(c, vec3(96, 142, 112), ease(1000, 1250, r))
+      c = mix(c, if lots > 0.62: vec3(206, 208, 204) elif lots > 0.44: vec3(96, 146, 84) else: vec3(60, 120, 92), town * 0.85)
+      c = mix(c, vec3(74, 116, 100), ease(1000, 1250, r))
       let canal = if noise(p.x / 90 + 4, p.y / 26) > 0.86: town else: 0
       let water = max(ease(6.5, 4.2, stream.gap(p)), canal)
       far[y * Side + x] = [byte255(c.x / 255), byte255(c.y / 255), byte255(c.z / 255), byte255(1 - water)]

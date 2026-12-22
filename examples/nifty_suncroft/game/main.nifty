@@ -64,6 +64,7 @@ const CityArt = staticText("city.png")
 const WheatArt = staticText("wheat.png")
 
 const Sheets = 7
+const Tiles = 13
 const EyeHeight = 1620
 const Span = 176000
 
@@ -88,7 +89,10 @@ var camera: PerspectiveCamera
 var player: View
 var flying: bool
 var brush: bool
+var evening: bool
+var dusk: 0 .. 1000
 var ground: ShaderMaterial[GroundUniforms]
+var painted: array[Tiles, ShaderMaterial[PaintUniforms]]
 var foliage: array[Sheets, ShaderMaterial[FoliageUniforms]]
 var glow: ShaderMaterial[GlowUniforms]
 var heavens: ShaderMaterial[HeavensUniforms]
@@ -140,20 +144,24 @@ proc start(view: View) =
   step = floorAt(view.x, view.z)
   if not flying: player.y = height(step + EyeHeight)
 
-proc tile(mesh: int, art: int, shadows: Texture, tone: UniformVec3, cream: float64, gloss: float64) =
-  let ink = newPaintMaterial()
-  ink.uniforms.tile = loadTiledTexture(art)
-  ink.uniforms.shadows = shadows
-  ink.uniforms.tone = tone
-  ink.uniforms.cream = cream
-  ink.uniforms.gloss = gloss
-  scene.root.add(newMesh(loadGeometry(World, mesh), ink))
+proc tile(i: 0 .. Tiles-1, ink: bool, mesh: int, art: int, shadows: Texture, tone: UniformVec3, cream: float64, gloss: float64) =
+  let paint = newPaintMaterial()
+  paint.uniforms.tile = loadTiledTexture(art)
+  paint.uniforms.shadows = shadows
+  paint.uniforms.tone = tone
+  paint.uniforms.cream = cream
+  paint.uniforms.gloss = gloss
+  if ink: paint.uniforms.ink = 1.0
+  painted[i] = paint
+  scene.root.add(newMesh(loadGeometry(World, mesh), paint))
 
-proc cards(i: 0 .. Sheets-1, mesh: int, art: int, shadows: Texture, tone: UniformVec3) =
+proc cards(i: 0 .. Sheets-1, mesh: int, art: int, shadows: Texture, tone: UniformVec3, wild: float64, ink: float64) =
   let leaf = newFoliageMaterial()
   leaf.uniforms.sheet = loadTiledTexture(art)
   leaf.uniforms.shadows = shadows
   leaf.uniforms.tone = tone
+  leaf.uniforms.wild = wild
+  leaf.uniforms.ink = ink
   foliage[i] = leaf
   scene.root.add(newMesh(loadGeometry(World, mesh), leaf))
 
@@ -167,34 +175,37 @@ proc screen(material: ShaderMaterial[HeavensUniforms]): Node =
 proc build() =
   let shadows = loadTexture(ShadowMap)
   let plain = vec3(1.0, 1.0, 1.0)
-  tile(BrickMesh, BrickArt, shadows, vec3(0.96, 0.98, 1.0), 0.0, 0.0)
-  tile(PlasterMesh, PlasterArt, shadows, vec3(1.08, 1.0, 1.05), 0.86, 0.0)
-  tile(WoodMesh, WoodArt, shadows, vec3(0.98, 1.12, 1.15), 0.12, 0.0)
-  tile(PlanksMesh, PlanksArt, shadows, vec3(0.92, 0.92, 0.98), 0.1, 0.08)
-  tile(FloorMesh, FloorArt, shadows, vec3(0.94, 0.94, 0.98), 0.1, 0.12)
-  tile(RoofMesh, RoofArt, shadows, plain, 0.0, 0.0)
-  tile(SolarMesh, SolarArt, shadows, vec3(1.1, 1.15, 1.05), 0.0, 1.0)
-  tile(StoneMesh, StoneArt, shadows, plain, 0.15, 0.0)
-  tile(BarkMesh, BarkArt, shadows, vec3(1.15, 1.12, 1.12), 0.1, 0.0)
-  tile(SoilMesh, SoilArt, shadows, vec3(1.6, 1.5, 1.4), 0.0, 0.0)
-  tile(RunnerMesh, RunnerArt, shadows, plain, 0.0, 0.0)
-  tile(RugMesh, RugArt, shadows, plain, 0.0, 0.0)
+  tile(0, false, BrickMesh, BrickArt, shadows, vec3(0.90, 0.92, 0.84), 0.30, 0.0)
+  tile(1, false, PlasterMesh, PlasterArt, shadows, vec3(0.92, 0.84, 0.86), 0.88, 0.0)
+  tile(2, true, WoodMesh, WoodArt, shadows, vec3(0.74, 0.92, 1.0), 0.22, 0.0)
+  tile(3, true, PlanksMesh, PlanksArt, shadows, vec3(0.60, 0.53, 0.50), 0.12, 0.0)
+  tile(4, false, FloorMesh, FloorArt, shadows, vec3(0.70, 0.66, 0.64), 0.22, 0.0)
+  tile(5, false, RoofMesh, RoofArt, shadows, vec3(0.62, 0.70, 0.70), 0.16, 0.0)
+  tile(6, true, SolarMesh, SolarArt, shadows, vec3(0.62, 0.72, 0.78), 0.0, 0.12)
+  tile(7, false, StoneMesh, StoneArt, shadows, vec3(0.74, 0.74, 0.70), 0.25, 0.0)
+  tile(8, false, BarkMesh, BarkArt, shadows, vec3(1.02, 0.90, 0.78), 0.12, 0.0)
+  tile(9, true, SoilMesh, SoilArt, shadows, vec3(1.2, 1.1, 1.0), 0.0, 0.0)
+  tile(10, true, RunnerMesh, RunnerArt, shadows, vec3(0.82, 0.76, 0.66), 0.1, 0.0)
+  tile(11, true, RugMesh, RugArt, shadows, vec3(0.80, 0.80, 0.80), 0.12, 0.0)
 
   # The paint chart colours food, crockery, metal and every machine.
   let chart = newPaintMaterial()
   chart.uniforms.tile = loadTexture(SwatchesArt)
   chart.uniforms.shadows = shadows
-  chart.uniforms.tone = plain
+  chart.uniforms.tone = vec3(0.96, 0.92, 0.90)
+  chart.uniforms.cel = 1.0
+  chart.uniforms.ink = 1.0
+  painted[12] = chart
   chart.uniforms.gloss = 0.7
   scene.root.add(newMesh(loadGeometry(World, PaintMesh), chart))
 
-  cards(0, LeavesMesh, FoliageArt, shadows, vec3(0.93, 1.0, 1.0))
-  cards(1, MeadowMesh, MeadowArt, shadows, vec3(0.94, 1.04, 1.0))
-  cards(2, CropsMesh, CropsArt, shadows, plain)
-  cards(3, HangingMesh, HangingArt, shadows, vec3(1.05, 1.05, 1.05))
-  cards(4, IndoorMesh, IndoorArt, shadows, vec3(1.03, 1.03, 1.03))
-  cards(5, GreensMesh, GreensArt, shadows, plain)
-  cards(6, CityMesh, CityArt, shadows, vec3(1.0, 0.98, 0.95))
+  cards(0, LeavesMesh, FoliageArt, shadows, vec3(0.72, 0.80, 0.72), 1.0, 0.0)
+  cards(1, MeadowMesh, MeadowArt, shadows, vec3(0.80, 0.84, 0.76), 0.45, 0.0)
+  cards(2, CropsMesh, CropsArt, shadows, vec3(0.80, 0.84, 0.80), 0.5, 0.11)
+  cards(3, HangingMesh, HangingArt, shadows, vec3(0.60, 0.58, 0.62), 0.0, 0.11)
+  cards(4, IndoorMesh, IndoorArt, shadows, vec3(0.84, 0.84, 0.82), 0.0, 0.11)
+  cards(5, GreensMesh, GreensArt, shadows, vec3(0.84, 0.88, 0.80), 0.0, 0.11)
+  cards(6, CityMesh, CityArt, shadows, vec3(0.92, 0.92, 0.98), 0.0, 0.0)
 
   ground = newGroundMaterial()
   ground.uniforms.grass = loadTiledTexture(GrassTile)
@@ -288,6 +299,7 @@ proc shortcuts(pad: int) =
     flying = not flying
     step = height(player.y - EyeHeight)
   if buttonPressed(KeyB) or gamepadPressed(pad, GamepadX): brush = not brush
+  if buttonPressed(KeyT) or gamepadPressed(pad, GamepadB): evening = not evening
   # A height of zero keeps a viewpoint on foot.
   if buttonPressed(Key1): start(View(4300, 0, 20500, -300, 60))
   if buttonPressed(Key2): start(View(11600, 0, -400, -190, -330))
@@ -320,7 +332,17 @@ thread main() =
     let flat = unit(cosMilli(player.pitch))
     camera.lookAt(player.x + unit(sinMilli(player.yaw)) * flat / 100, player.y + unit(sinMilli(player.pitch)) * 10, player.z - unit(cosMilli(player.yaw)) * flat / 100)
     let time = float64(timeMilli) / 1000.0
-    for i in 0 ..< Sheets: foliage[i].uniforms.time = time
+    if evening and dusk + dt < 1000: dusk = dusk + dt
+    elif evening: dusk = 1000
+    elif dusk > dt: dusk = dusk - dt
+    else: dusk = 0
+    let late = float64(dusk) / 1000.0
+    for i in 0 ..< Tiles: painted[i].uniforms.dusk = late
+    for i in 0 ..< Sheets:
+      foliage[i].uniforms.time = time
+      foliage[i].uniforms.dusk = late
+    ground.uniforms.dusk = late
+    heavens.uniforms.dusk = late
     ground.uniforms.time = time
     ground.uniforms.botA = pickerShadow(0)
     ground.uniforms.botB = pickerShadow(1)

@@ -183,6 +183,49 @@ proc basket(x, z, r, h: float32) =
   at(place(x, 0, z)):
     hue(Bread).lathe([vec2(0.001, 0), vec2(r * 0.8, 0), vec2(r, h), vec2(r * 1.05, h * 1.04), vec2(r * 0.94, h * 1.02), vec2(r * 0.9, h * 0.75), vec2(0.001, h * 0.7)], 20, 20, 0.06)
 
+proc crowd(first: array[3, int], wide, deep: float32) =
+  ## Fill whatever table is still bare. Note the vertices of everything laid
+  ## since `first`, then drop in dishes from large to small where they fit.
+  var taken: seq[Vec2]
+  let back = pose.inverse
+  for i, m in [paint, greens, indoor]:
+    for k in first[i] ..< m.points.len:
+      let p = back * m.points[k]
+      if p.y in -0.02'f32 .. 0.3'f32 and abs(p.x) < wide and abs(p.z) < deep: taken.add vec2(p.x, p.z)
+  proc free(p: Vec2, r: float32): bool =
+    for q in taken:
+      if abs(q.x - p.x) < r and abs(q.y - p.y) < r and length(q - p) < r: return false
+    abs(p.x) < wide - r * 0.7 and abs(p.y) < deep - r * 0.7
+  var index = 0
+  for r in [0.17'f32, 0.135, 0.1, 0.07, 0.05]:
+    for attempt in 0 ..< 900:
+      let p = vec2(rand(-wide .. wide), rand(-deep .. deep))
+      if not free(p, r): continue
+      for k in 0 .. 40:
+        let a = k.float32 * 2.4
+        taken.add p + vec2(cos(a), sin(a)) * r * sqrt(k.float32 / 40) * 0.96
+      let kind = index mod 6
+      inc index
+      if r > 0.15:
+        case kind
+        of 0, 3: bowl(p.x, p.y, r * 0.95, [Teal, Cream, Coral][index mod 3]); heap(p.x, p.y, r * 0.8, 0.045, r * 0.2, [[Tomato, Peach], [Lemon, Leaf], [Peach, Pumpkin]][index mod 3], 3)
+        of 1, 4: salad(0, p.x, p.y, r * 1.7, 0, 4)
+        of 2: plate(p.x, p.y, r); wedge(p.x - 0.07, p.y, rand(6'f32), 0.15, 0.09, Chocolate, Coral)
+        else: globe(Tomato, p.x, p.y, r * 0.62); globe(Tomato, p.x + r * 0.7, p.y + r * 0.6, r * 0.36)
+      elif r > 0.12:
+        case kind
+        of 0, 4: bowl(p.x, p.y, r * 0.92, [Teal, Linen, Copper][index mod 3]); salad([5, 6, 7][index mod 3], p.x, p.y, r * 1.35, 0.03)
+        of 1: pumpkin(p.x, p.y, r * 0.9)
+        of 2: plate(p.x, p.y, r); heap(p.x, p.y, r * 0.75, 0.034, 0.014, [Pumpkin, Melon, Lemon], 2)
+        of 3: salad(1, p.x, p.y, r * 2.2)
+        else: heap(p.x, p.y, r * 0.8, 0.052, 0, [Leaf, Tomato, Leaf, Lemon], 2)
+      elif r > 0.08:
+        case kind
+        of 0, 3: bowl(p.x, p.y, r * 0.9, [Teal, Cream, Coral, Indigo][index mod 4]); pour(p.x, p.y, r * 0.76, r * 0.4, [Lemon, Tomato, Linen][index mod 3])
+        of 1, 4: glass(p.x, p.y, r * 0.48, 0.13, [Pumpkin, Lemon, Coral][index mod 3])
+        else: salad([3, 5, 6][index mod 3], p.x, p.y, r * 1.9)
+      else: globe([Tomato, Peach, Lemon, Pumpkin, Tomato, Leaf][kind], p.x, p.y, r * 0.8)
+
 proc feast() =
   ## The garden table, five metres of it, set but with nobody seated yet.
   at(place(Feast.x - 9.4, 0, Feast.y - 2.4)):
@@ -192,6 +235,7 @@ proc feast() =
       for s in [-1'f32, 1]:
         at(place(-0.55, 0, s * 1.34)): bench(3.4)
       at(place(0, 0.803, 0) * scale(vec3(1.15))):
+        let first = [paint.points.len, greens.points.len, indoor.points.len]
         # Cloth over the west end, its hem hanging down.
         runner.box(vec3(-2.0, 0.002, 0), vec3(0.85, 0.006, 1.56))
         for s in [-1'f32, 1]: runner.box(vec3(-2.0, -0.16, s * 0.78), vec3(0.85, 0.33, 0.012))
@@ -249,6 +293,7 @@ proc feast() =
           globe(s, x, z, r)
         for (sprite, x, z, h) in [(7, 0.75'f32, -0.12'f32, 0.17'f32), (5, -0.2'f32, 0.36'f32, 0.1'f32), (8, 1.62'f32, 0.16'f32, 0.14'f32), (6, 2.35'f32, 0.34'f32, 0.12'f32), (0, -0.85'f32, -0.62'f32, 0.22'f32), (3, -2.05'f32, -0.62'f32, 0.26'f32), (7, 2.38'f32, -0.5'f32, 0.2'f32), (8, -1.15'f32, 0.36'f32, 0.13'f32)]:
           salad(sprite, x, z, h)
+        crowd(first, 2.45, 0.71)
         indoor.plant(0, vec3(-1.55, 0, -0.22), 0.27, 0.0, 3)
     solid(9.4, 2.4, 5.8, 1.8, 0.09)
     solid(8.85, 3.74, 3.4, 0.4, 0.09); solid(8.85, 1.06, 3.4, 0.4, 0.09)

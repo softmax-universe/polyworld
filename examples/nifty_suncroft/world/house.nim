@@ -49,18 +49,6 @@ proc pitch(m, under: Mesh, x0, x1, z0, z1, y0, y1, sag: float32) =
       let (s, t) = (mix(a, b, i.float32 / 6), mix(a, b, (i.float32 + 1) / 6))
       wood.beam(spot(s.x, s.y) + up * 0.02, spot(t.x, t.y) + up * 0.02, 0.1, 0.24)
 
-proc pane(a, b, c, d: Vec3) =
-  ## Three painted glints suggest glass without hiding the view.
-  let n = normalize(cross(b - a, d - a))
-  for i in 0 .. 2:
-    let p = a + (b - a) * (0.16 + 0.17 * i.float32) + (d - a) * (0.12 + 0.1 * i.float32) + n * 0.02
-    let q = p + (b - a) * 0.3 + (d - a) * 0.4
-    let side = (b - a) * (0.035 / (1 + i.float32))
-    let base = hue(Linen).points.len.uint32
-    for v in [p, p + side, q + side, q]: discard paint.vertex(v, n, vec2(0.5))
-    paint.face(base, base + 1, base + 2); paint.face(base, base + 2, base + 3)
-    paint.face(base, base + 2, base + 1); paint.face(base, base + 3, base + 2)
-
 proc house() =
   # Foundation, floors and front steps
   stone.box(vec3((X0 + X1) / 2, Top - 0.35, (Z0 + Z1) / 2), vec3(X1 - X0 + 0.5, 1.3, Z1 - Z0 + 0.5))
@@ -154,15 +142,12 @@ proc sunroom() =
         if not open or y > 2: wood.box(vec3((p + x) / 2, Floor + y, z), vec3(x - p, t, 0.1))
       if open: continue
       if x - p > 1: wood.box(vec3((p + x) / 2, (Floor + Eave) / 2, z), vec3(0.05, Eave - Floor, 0.05))
-      let (l, r) = if z == Z1: (p, x) else: (x, p)
-      pane(vec3(l, Floor + 0.9, z), vec3(r, Floor + 0.9, z), vec3(r, Floor + 2.1, z), vec3(l, Floor + 2.1, z))
   for i in 0 .. 5:
     let z = mix(Z0, Z1, i.float32 / 5)
     let top = mix(Eave, Ridge, 1 - abs(z - Mid) / 4)
     wood.box(vec3(X1, (Floor + top) / 2, z), vec3(0.13, top - Floor, 0.13))
     if i < 5:
       for (y, t) in Rails: wood.box(vec3(X1, Floor + y, z + 0.8), vec3(0.1, t, 1.6))
-      pane(vec3(X1, Floor + 0.9, z + 1.6), vec3(X1, Floor + 0.9, z), vec3(X1, Floor + 2.1, z), vec3(X1, Floor + 2.1, z + 1.6))
     let x = mix(XD, X1, i.float32 / 5)
     for s in [-1'f32, 1]: wood.beam(vec3(x, Eave - 0.15, Mid + s * 4.35), vec3(x, Ridge, Mid), 0.09, 0.14)
   for k in 0 .. 3:
@@ -215,7 +200,7 @@ proc kitchen() =
   # Counters along the north and west walls
   for (x, z, w, d) in [(-10.9'f32, -5.4'f32, 3.4'f32, 0.75'f32), (-14.35'f32, -0.4'f32, 0.75'f32, 3.2'f32)]:
     planks.box(vec3(x, Floor + 0.9, z), vec3(w + 0.1, 0.07, d + 0.08))
-    hue(Teal).box(vec3(x, Floor + 0.45, z), if w > d: vec3(w, 0.84, d - 0.06) else: vec3(w - 0.06, 0.84, d))
+    hue(if w > d: Teal else: Leaf).box(vec3(x, Floor + 0.45, z), if w > d: vec3(w, 0.84, d - 0.06) else: vec3(w - 0.06, 0.84, d))
     let drawers = (max(w, d) / 0.8).int
     for i in 0 ..< drawers:
       let s = (i.float32 + 0.5) / drawers.float32 - 0.5
@@ -255,8 +240,12 @@ proc kitchen() =
     indoor.card([3, 9, 3, 6, 3, 1][i], vec3(-12.3 + i.float32 * 0.56, Floor + 2.525, -5.6), [0.24'f32, 0.36, 0.26, 0.5, 0.25, 0.4][i], 0, front)
   for (s, x, h) in [(0, -9.8'f32, 0.36'f32), (1, -10.7'f32, 0.5'f32), (6, -12.2'f32, 0.7'f32), (3, -11.4'f32, 0.27'f32)]:
     indoor.plant(s, vec3(x, Floor + 0.94, -5.35), h, 0.2, 2, front)
-  for (s, z, h) in [(4, 0.9'f32, 0.75'f32), (0, 0.1'f32, 0.36'f32), (3, -0.6'f32, 0.28'f32), (9, -1.5'f32, 0.45'f32)]:
+  for (s, z, h) in [(3, 0.52'f32, 0.25'f32), (0, -1.15'f32, 0.34'f32), (9, -1.6'f32, 0.45'f32)]:
     indoor.plant(s, vec3(-14.4, Floor + 0.94, z), h, PI / 2 + 0.2, 2, vec3(0.6, 0.8, 0))
+  # A dark induction top on the west counter, its rings drawn in light
+  hue(Chocolate).box(vec3(-14.33, Floor + 0.945, -0.05), vec3(0.72, 0.02, 1.5))
+  for (dx, dz) in [(-0.14'f32, -0.2'f32), (0.14'f32, -0.2'f32), (-0.14'f32, 0.12'f32), (0.14'f32, 0.12'f32)]:
+    for k in 0 .. 1: lit(Hologram).ring(vec3(-14.33 + dx, Floor + 0.962 + k.float32 * 0.035, dz - 0.2), 0.1, 0.0025)
   hydroponics(-8.75, -5.2)
   algae([vec3(-8.75, Floor + 2.5, -5.2), vec3(-8.75, Floor + 2.95, -5.2), vec3(-8.95, Floor + 3.12, -5.4), vec3(-9.6, Floor + 3.15, -5.55), vec3(-10.6, Floor + 3.15, -5.55), vec3(-11.8, Floor + 3.15, -5.55), vec3(-13.0, Floor + 3.15, -5.5), vec3(-13.3, Floor + 3.0, -5.45), vec3(-13.35, Floor + 2.7, -5.4)])
   algae([vec3(-14.6, Floor + 2.75, -2.7), vec3(-14.6, Floor + 2.75, -1.8), vec3(-14.6, Floor + 2.7, -0.4), vec3(-14.6, Floor + 2.7, 0.8), vec3(-14.6, Floor + 2.5, 1.2), vec3(-14.6, Floor + 1.8, 1.3), vec3(-14.6, Floor + 0.95, 1.3)])

@@ -6,10 +6,10 @@ proc tree() =
   # Buttress roots flow into the trunk.
   for i in 0 .. 7:
     let a = i.float32 * 0.785 + 0.3
-    let r = 2.3 + 0.7 * sin(i.float32 * 2.3)
-    bark.tube([base + vec3(cos(a) * r, -0.35, sin(a) * r), base + vec3(cos(a) * r * 0.62, 0.12, sin(a) * r * 0.62), base + vec3(cos(a) * 0.75, 0.9, sin(a) * 0.75), base + vec3(cos(a) * 0.45, 2.4, sin(a) * 0.45)],
-      [0.14'f32, 0.27, 0.5, 0.6], 9)
-  bark.tube([base + vec3(0, -0.4, 0), base + vec3(0, 0.8, 0), base + vec3(-0.1, 2.2, 0.1), base + vec3(0, 3.5, 0.2), base + vec3(0.1, 4.6, 0.2)], [1.25'f32, 1.05, 0.88, 0.9, 0.6], 18)
+    let r = 3.0 + 0.8 * sin(i.float32 * 2.3)
+    bark.tube([base + vec3(cos(a) * r, -0.35, sin(a) * r), base + vec3(cos(a) * r * 0.62, 0.12, sin(a) * r * 0.62), base + vec3(cos(a) * 1.4, 1.2, sin(a) * 1.4), base + vec3(cos(a) * 1.2, 3.2, sin(a) * 1.2)],
+      [0.16'f32, 0.34, 0.62, 0.2], 10)
+  bark.tube([base + vec3(0, -0.4, 0), base + vec3(0, 0.5, 0), base + vec3(-0.05, 1.3, 0.05), base + vec3(-0.1, 2.3, 0.1), base + vec3(0, 3.5, 0.2), base + vec3(0.1, 4.6, 0.2)], [2.3'f32, 1.95, 1.65, 1.5, 1.4, 0.8], 26)
   var tips: seq[Vec3]
   proc grow(p, dir: Vec3, size, long: float32, depth: int) =
     var line = @[p]
@@ -35,15 +35,21 @@ proc tree() =
     for k in 0 .. 3:
       let q = p + vec3(rand(-0.9'f32 .. 0.9'f32), rand(-0.3'f32 .. 0.9'f32), rand(-0.9'f32 .. 0.9'f32))
       if q.y < base.y + 3.9 or (q.x < 0.4 and q.y < Eave + 4): continue
-      let size = rand(1.3'f32 .. 2.3'f32)
+      let size = rand(1.1'f32 .. 1.9'f32)
       let n = normalize(normalize((q - crown) * vec3(1, 1.5, 1)) + vec3(0, 0.35, 0))
       let shade = if q.y < crown.y - 1.5: 1 elif rand(1.0) < 0.35: 2 else: 0
       leaves.card(shade, q - vec3(0, size / 2, 0), size, rand(3.14'f32), n, 0.05, false, rand(-0.5'f32 .. 0.5'f32))
       inc count
   echo "tree leaves ", count
-  solid(base.x, base.z, 2.4, 2.4, 0.4)
+  solid(base.x, base.z, 3.4, 3.4, 0.4)
+  # A dark hedge closes the garden behind the oak.
+  for i in 0 ..< 46:
+    let t = i.float32 / 45
+    let (x, z) = (mix(5.4'f32, 18.6, t) + rand(0.4'f32), mix(10.2'f32, 5.6, t * t) + rand(1.1'f32))
+    leaves.plant(4, vec3(x, land(x, z) - 0.15, z), rand(1.7'f32 .. 2.4'f32), rand(3'f32), 3, normalize(vec3(rand(-0.4'f32 .. 0.4'f32), 0.8, -0.3)), 0.02)
+    if i mod 2 == 0: solid(x, z, 1.2, 1.2)
   # A plank swing on the far side
-  let (sx, sz) = (Oak.x + 4.6'f32, Oak.y + 2.4'f32)
+  let (sx, sz) = (Oak.x - 2.6'f32, Oak.y + 4.6'f32)
   let gy = land(sx, sz)
   for s in [-1'f32, 1]: hue(Bread).beam(vec3(sx + s * 0.32, gy + 0.55, sz), vec3(sx + s * 0.32, gy + 5.4, sz), 0.025)
   planks.box(vec3(sx, gy + 0.53, sz), vec3(0.8, 0.05, 0.26))
@@ -204,6 +210,32 @@ proc farms() =
         solar.quad(vec3(-3.1, -2, 0.1), vec3(3.1, -2, 0.1), vec3(3.1, 2, 0.1), vec3(-3.1, 2, 0.1))
         hue(Linen).box(vec3(0), vec3(6.3, 4.1, 0.14))
       solid(x, z, 0.6, 0.6)
+  for row in 0 .. 1:
+    for i in 0 .. 5:
+      let (x, z) = (-86'f32 + i.float32 * 6.2 + row.float32 * 2.4, -36'f32 + row.float32 * 8)
+      let y = land(x, z)
+      hue(Steel).beam(vec3(x, y - 0.3, z), vec3(x, y + 1.8, z), 0.2)
+      at(translate(vec3(x, y + 2.0, z)) * rotateY(-0.5'f32) * rotateX(-0.95'f32)):
+        solar.quad(vec3(-2.5, -2.4, 0.1), vec3(2.5, -2.4, 0.1), vec3(2.5, 2.4, 0.1), vec3(-2.5, 2.4, 0.1))
+        hue(Linen).box(vec3(0), vec3(5.2, 5.0, 0.14))
+  # Hedges, a rail fence and one broad tree around the oranges
+  for i in 0 ..< 70:
+    let t = i.float32 / 69
+    let p = if t < 0.6: vec2(mix(-95'f32, -47, t / 0.6), 40.5) else: vec2(-94.5, mix(-12'f32, 40, (t - 0.6) / 0.4))
+    leaves.plant(4, vec3(p.x + rand(1'f32), land(p.x, p.y) - 0.3, p.y + rand(1'f32)), rand(2.2'f32 .. 3.6'f32), rand(3'f32), 2, vec3(0, 1, 0), 0.02)
+  for i in 0 ..< 14:
+    let (a, b) = (vec2(-95'f32 + i.float32 * 3.3, -19.4), vec2(-95'f32 + (i.float32 + 1) * 3.3, -19.4))
+    let (p, q) = (vec3(a.x, land(a.x, a.y), a.y), vec3(b.x, land(b.x, b.y), b.y))
+    planks.beam(p - vec3(0, 0.2, 0), p + vec3(0, 1.1, 0), 0.14)
+    for h in [0.5'f32, 0.95]: planks.beam(p + vec3(0, h, 0), q + vec3(0, h, 0), 0.06, 0.12)
+  let shade = vec3(-48.5, land(-48.5, 6), 6)
+  bark.tube([shade - vec3(0, 0.3, 0), shade + vec3(0, 2, 0), shade + vec3(0.2, 5, 0)], [0.9'f32, 0.6, 0.4], 10)
+  for i in 0 ..< 90:
+    let a = rand(TAU.float32)
+    let (r, h) = (5.4'f32 * sqrt(rand(1'f32)), rand(1'f32))
+    let q = vec3(cos(a) * r * (1.1 - h * 0.7), 2.4 + h * 7, sin(a) * r * (1.1 - h * 0.7))
+    leaves.card(rand(1), shade + q - vec3(0, 1.4, 0), rand(2.4'f32 .. 3.6'f32), rand(3'f32), normalize(vec3(q.x, (q.y - 4) * 1.2, q.z) + vec3(0, 1, 0)), 0.04, false, rand(-0.4'f32 .. 0.4'f32))
+  solid(shade.x, shade.z, 2, 2)
   # The nearest wheat stands up from the ground.
   for i in 0 ..< 5200:
     let p = vec2(rand(50'f32 .. 84'f32), rand(-52'f32 .. 30'f32))

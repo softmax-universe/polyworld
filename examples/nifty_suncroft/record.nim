@@ -63,6 +63,7 @@ proc main() =
   gpu.linkMaterials(vm.bundle.shaders)
   let target = newRenderTarget(size.x, size.y)
   var clock = 0'i64
+  let evening = getEnv("SUNCROFT_DUSK") == "1"
   proc draw(shot: Shot, dt: int64): Image =
     clock += dt
     vm.step(FrameInput(dtMilli: dt, timeMilli: clock))
@@ -86,7 +87,8 @@ proc main() =
   if still:
     proc f(i: int): float32 = args[i].parseFloat.float32
     let shot = Shot(at: vec3(f(2), f(3), f(4)), yaw: f(5), pitch: f(6))
-    for i in 0 ..< 60: vm.step(FrameInput(dtMilli: 50, timeMilli: i * 50))
+    for i in 0 ..< 60:
+      vm.step(FrameInput(dtMilli: 50, timeMilli: i * 50, pressed: if evening and i == 1: {KeyT} else: {}))
     clock = 3000
     draw(shot, 16).writeFile(args[1])
   else:

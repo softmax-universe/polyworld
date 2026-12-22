@@ -21,7 +21,7 @@ type
     casts*: bool
     step*: float32
     points*, normals*: seq[Vec3]
-    uvs*, light*: seq[Vec2] ## light holds sky visibility and wind weight.
+    uvs*, light*: seq[Vec2] ## Sky visibility, then wind on cards or a piece number.
     indices*: seq[uint32]
   Tri = object
     a, e, f: Vec3
@@ -33,6 +33,7 @@ type
     nodes: seq[Box]
 
 var
+  piece = 0                 ## Ink lines fall where neighbouring pieces differ.
   pose* = mat4()
   meshes*: seq[Mesh]
 
@@ -83,13 +84,14 @@ proc vertex*(m: Mesh, p, n: Vec3, uv: Vec2, sway = 0'f32): uint32 =
     let q = vec2(clamp(uv.x, 0, 1), clamp(uv.y, 0, 1)) * 0.76 + vec2(0.12)
     st = (vec2((m.cell mod 4).float32, (m.cell div 4).float32) + q) / 4
   m.uvs.add st
-  m.light.add vec2(1, sway)
+  m.light.add vec2(1, if m.sheet == nil: 0.14 + 0.84 * (piece.float32 * 0.61803 mod 1'f32) else: sway)
   (m.points.len - 1).uint32
 
 proc face*(m: Mesh, a, b, c: uint32) = m.indices.add [a, b, c]
 
 proc patch*(m: Mesh, nu, nv: int, flip: bool, f: proc(u, v: float32): tuple[p, n: Vec3, uv: Vec2]) =
   ## Sample a surface on a grid. Set flip when u cross v points away from n.
+  inc piece
   let base = m.points.len.uint32
   for j in 0 .. nv:
     for i in 0 .. nu:

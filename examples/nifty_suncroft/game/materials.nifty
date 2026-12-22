@@ -51,62 +51,95 @@ shaderlib daylight:
     let under = world-vec3(6.9,18.2,4.4)
     let across = vec2(dot(under,ax),dot(under,ay))
     let deep = dot(under,toSun())
-    if deep < -3.5 and length(across) < 9.5:
+    if deep < -0.5 and length(across) < 9.5:
       let gaps = ripple(across*2.1)*0.62+ripple(across*4.7+vec2(3.0,8.0))*0.38
-      light = max(light,smoothstep(0.55,0.66,gaps)*smoothstep(-3.5,-6.0,deep)*0.95)
+      light = max(light,smoothstep(0.52,0.60,gaps)*smoothstep(-0.5,-2.5,deep)*0.95)
     return light
 
-  # Warm sun, cool sky and a little candle-coloured bounce where the sky is shut out.
-  func illuminate(albedo: Vec3, n: Vec3, world: Vec3, open: float32, sun: float32): Vec3 =
-    let sky = mix(vec3(0.53,0.52,0.63),vec3(0.60,0.71,0.92),0.5+0.5*n.y)
-    var light = vec3(0.71,0.59,0.36)*sun+sky*mix(0.52,0.86,open)
-    light = light+vec3(0.42,0.29,0.17)*(1.0-open)
+  # A strong key and deep, cool shade. Dusk turns the key gold.
+  func illuminate(albedo: Vec3, n: Vec3, world: Vec3, open: float32, sun: float32, dusk: float32): Vec3 =
+    let key = mix(vec3(0.80,0.70,0.46),vec3(0.90,0.68,0.34),dusk)
+    let sky = mix(mix(vec3(0.30,0.31,0.33),vec3(0.34,0.43,0.46),0.5+0.5*n.y),vec3(0.43,0.39,0.36),dusk)
+    var light = key*sun+sky*mix(0.45,1.0,open)
+    light = light+vec3(0.33,0.25,0.18)*(1.0-open)
     # The floating lamp and the hearth
     let a = world-vec3(-11.3,11.5,-1.9)
     let b = world-vec3(-13.2,9.9,-4.0)
     if world.x > -15.2 and world.x < -2.8 and world.z > -6.2 and world.z < 2.2 and world.y < 16.0:
-      light = light+vec3(0.62,0.45,0.23)/(1.0+0.22*dot(a,a))+vec3(0.75,0.30,0.08)/(1.0+1.8*dot(b,b))
+      light = light+vec3(0.34,0.24,0.12)/(1.0+0.40*dot(a,a))+vec3(0.55,0.22,0.06)/(1.0+1.8*dot(b,b))
     return albedo*light
 
-  func haze(rgb: Vec3, seen: Vec3): Vec3 =
+  func haze(rgb: Vec3, seen: Vec3, dusk: float32): Vec3 =
     let d = length(seen)
-    let f = 1.0-exp(-max(d-45.0,0.0)/950.0)
-    return mix(rgb,mix(vec3(0.60,0.76,0.86),vec3(0.93,0.90,0.80),smoothstep(0.15,0.8,f)),f*0.70)
+    let f = 1.0-exp(-max(d-60.0,0.0)/1150.0)
+    let air = mix(mix(vec3(0.42,0.62,0.66),vec3(0.78,0.85,0.80),smoothstep(0.1,0.7,f)),
+                  mix(vec3(0.66,0.60,0.46),vec3(0.97,0.83,0.56),smoothstep(0.1,0.7,f)),dusk)
+    return mix(rgb,air,f*0.72)
+
+  func indoors(p: Vec3): float32 =
+    return step(-15.0,p.x)*step(p.x,-3.0)*step(-6.0,p.z)*step(p.z,2.0)*step(p.y,15.5)*step(9.0,p.y)
+
+  # From inside, daylight beyond the glass is brighter than the eye can hold.
+  func glare(rgb: Vec3, world: Vec3, inside: float32): Vec3 =
+    let adapted = rgb*(1.0+0.50*inside)
+    return mix(adapted,rgb*0.42+vec3(0.68,0.71,0.47),inside*(1.0-indoors(world))*0.84)
 
 shader paint:
   include daylight
   proc vertex(position: Vec3, normal: Vec3, uv: Vec2, uv1: Vec2, modelMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4],
-              projectionMatrix: Uniform[Mat4], world: var Vec3, seen: var Vec3, n: var Vec3, st: var Vec2, open: var float32) =
+              projectionMatrix: Uniform[Mat4], world: var Vec3, seen: var Vec3, n: var Vec3, st: var Vec2, open: var float32, id: var float32, inside: var float32) =
     let p = modelMatrix*vec4(position,1.0)
     world = p.xyz
     seen = (viewMatrix*p).xyz
     n = mat3(modelMatrix)*normal
     st = uv
     open = uv1.x
+    id = uv1.y
+    inside = indoors((inverse(viewMatrix)*vec4(0.0,0.0,0.0,1.0)).xyz)
     gl_Position = projectionMatrix*viewMatrix*p
 
-  proc fragment(world: Vec3, seen: Vec3, n: Vec3, st: Vec2, open: float32, tile: Uniform[Sampler2D],
+  # Alpha carries the piece number to the ink pass. Scenery stays below 0.1.
+  proc fragment(world: Vec3, seen: Vec3, n: Vec3, st: Vec2, open: float32, id: float32, inside: float32, tile: Uniform[Sampler2D],
                 shadows: Uniform[Sampler2D], viewMatrix: Uniform[Mat4], tone: Uniform[Vec3], cream: Uniform[float32],
-                gloss: Uniform[float32], color: var Vec4) =
+                gloss: Uniform[float32], cel: Uniform[float32], ink: Uniform[float32], dusk: Uniform[float32], color: var Vec4) =
     let normal = normalize(n)
-    var albedo = texture(tile,st).rgb*tone
+    var albedo = texture(tile,st).rgb
+    # Props take one flat colour from the middle of their swatch, with a
+    # trace of its brushwork left in.
+    if cel > 0.5:
+      let cell = (floor(st*4.0)+vec2(0.5))/4.0
+      var flat = vec3(0.0)
+      for i in 0 ..< 8:
+        let a = float32(i)*0.785
+        flat = flat+texture(tile,cell+vec2(cos(a),sin(a))*0.062).rgb*0.125
+      albedo = mix(flat,albedo,0.30)
+      albedo = max(mix(vec3(dot(albedo,vec3(0.3,0.59,0.11))),albedo,1.12),vec3(0.0))
+    albedo = albedo*tone
     let value = dot(albedo,vec3(0.3,0.59,0.11))
-    albedo = mix(albedo,value*vec3(1.13,1.03,0.87),cream)
-    albedo = albedo*(0.93+0.14*ripple(world.xz*0.7+vec2(world.y*0.9,world.y*0.4)))
-    let facing = smoothstep(-0.04,0.42,dot(normal,toSun()))
-    let sun = facing*sunlit(shadows,world+normal*0.03,normal)
-    var rgb = illuminate(albedo,normal,world,open,sun)
+    albedo = mix(albedo,value*vec3(1.10,1.02,0.86),cream)
+    albedo = albedo*(0.91+0.18*ripple(world.xz*0.7+vec2(world.y*0.9,world.y*0.4)))
+    let lean = dot(normal,toSun())
+    let facing = mix(smoothstep(-0.02,0.34,lean),smoothstep(0.13,0.19,lean),cel)
+    var sun = facing*sunlit(shadows,world+normal*0.03,normal)
+    if cel > 0.5: sun = smoothstep(0.30,0.62,sun)
+    # Kite fabric is thin enough to glow from behind.
+    sun = max(sun,cel*0.55*smoothstep(22.0,30.0,world.y))
+    var rgb = illuminate(albedo,normal,world,open,sun,dusk)
+    let turned = normalize(mat3(viewMatrix)*normal)
     let view = normalize(-seen)
-    let bright = max(dot(reflect(-view,normalize(mat3(viewMatrix)*normal)),mat3(viewMatrix)*toSun()),0.0)
-    let edge = pow(1.0-clamp(dot(view,normalize(mat3(viewMatrix)*normal)),0.0,1.0),3.0)
-    rgb = rgb+gloss*(vec3(1.0,0.93,0.76)*(smoothstep(0.90,0.96,bright)*0.5*sun+0.10*smoothstep(0.7,0.95,bright))+vec3(0.34,0.42,0.5)*edge*open*0.5)
-    color = vec4(haze(rgb,seen),1.0)
+    if cel > 0.5:
+      # In shade a second tone keeps round things round.
+      let form = dot(turned,normalize(vec3(-0.35,0.8,0.5)))
+      rgb = rgb*1.45*mix(0.70,1.0,smoothstep(0.16,0.24,form))*mix(1.0,1.18,smoothstep(0.74,0.80,form))
+    let bright = max(dot(reflect(-view,turned),normalize(mat3(viewMatrix)*toSun()+vec3(0.0,0.3,0.25))),0.0)
+    rgb = rgb+gloss*vec3(1.0,0.95,0.82)*smoothstep(0.93,0.95,bright)*(0.12+0.42*sun)
+    color = vec4(glare(haze(rgb,seen,dusk),world,inside),mix(0.05,id,step(0.5,ink))*(1.0-inside*(1.0-indoors(world))))
 
 shader foliage:
   include daylight
   proc vertex(position: Vec3, normal: Vec3, uv: Vec2, uv1: Vec2, time: Uniform[float32], modelMatrix: Uniform[Mat4],
               viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4], world: var Vec3, seen: var Vec3,
-              n: var Vec3, st: var Vec2, open: var float32) =
+              n: var Vec3, st: var Vec2, open: var float32, inside: var float32) =
     var p = modelMatrix*vec4(position,1.0)
     let gust = 0.65+0.35*sin(p.x*0.11+p.z*0.07-time*0.8)
     let sway = uv1.y*gust
@@ -116,27 +149,40 @@ shader foliage:
     n = normal
     st = uv
     open = uv1.x
+    inside = indoors((inverse(viewMatrix)*vec4(0.0,0.0,0.0,1.0)).xyz)
     gl_Position = projectionMatrix*viewMatrix*p
 
-  proc fragment(world: Vec3, seen: Vec3, n: Vec3, st: Vec2, open: float32, sheet: Uniform[Sampler2D],
-                shadows: Uniform[Sampler2D], tone: Uniform[Vec3], color: var Vec4) =
+  proc fragment(world: Vec3, seen: Vec3, n: Vec3, st: Vec2, open: float32, inside: float32, sheet: Uniform[Sampler2D],
+                shadows: Uniform[Sampler2D], tone: Uniform[Vec3], wild: Uniform[float32], ink: Uniform[float32],
+                dusk: Uniform[float32], color: var Vec4) =
     let texel = texture(sheet,st)
     if texel.a < 0.42: discardFragment()
     # A card seen along its edge is a sliver. Drop it and let its neighbours show.
     let plane = normalize(cross(dFdx(seen),dFdy(seen)))
     if abs(dot(plane,normalize(seen))) < 0.16: discardFragment()
     let normal = normalize(n)
-    let facing = 0.42+0.58*smoothstep(-0.35,0.6,dot(normal,toSun()))
+    # Leaf masses read as two tones: a dark body and a lit crown.
+    let lean = dot(normal,toSun())
+    let grain = dot(texel.rgb,vec3(0.3,0.59,0.11))
+    var facing = mix(0.35+0.65*smoothstep(-0.2,0.5,lean),smoothstep(0.30,0.52,lean*0.75+grain*0.62),wild)
+    # Bright leaves let some sun through from the far side.
+    facing = max(facing,wild*0.60*smoothstep(0.34,0.50,grain))
     let sun = facing*sunlit(shadows,world+toSun()*0.12,normal)
-    # Shaded leaves lean blue green, as in the paintings.
-    let albedo = mix(texel.rgb*vec3(0.86,0.98,1.04),texel.rgb,sun)*tone
-    color = vec4(haze(illuminate(albedo,normal,world,open,sun),seen),1.0)
+    # Pull generated cobalt and lime toward viridian and olive. Petals keep
+    # their own colour.
+    var leaf = texel.rgb
+    let green = wild*smoothstep(-0.02,0.07,leaf.y-leaf.x)*(1.0-smoothstep(0.02,0.12,leaf.z-leaf.y))
+    leaf.z = mix(leaf.z,min(leaf.z,leaf.y*0.68),green)
+    leaf = mix(leaf,mix(vec3(grain),leaf,0.84)*vec3(0.78,0.98,0.90),green)
+    let albedo = mix(leaf*vec3(0.78,0.98,1.02),leaf,sun)*tone
+    color = vec4(glare(haze(illuminate(albedo,normal,world,open,sun,dusk),seen,dusk),world,inside),ink*(1.0-inside*(1.0-indoors(world))))
 
 shader ground:
   include daylight
   proc vertex(position: Vec3, normal: Vec3, uv1: Vec2, viewMatrix: Uniform[Mat4], projectionMatrix: Uniform[Mat4],
-              world: var Vec3, seen: var Vec3, n: var Vec3, open: var float32) =
+              world: var Vec3, seen: var Vec3, n: var Vec3, open: var float32, inside: var float32) =
     world = position
+    inside = indoors((inverse(viewMatrix)*vec4(0.0,0.0,0.0,1.0)).xyz)
     seen = (viewMatrix*vec4(position,1.0)).xyz
     n = normal
     open = uv1.x
@@ -146,10 +192,10 @@ shader ground:
     let d = (p-blob.xy-vec2(0.22,-0.2))/max(blob.z,0.01)
     return 1.0-0.55*smoothstep(1.0,0.35,length(d))*step(0.02,blob.z)
 
-  proc fragment(world: Vec3, seen: Vec3, n: Vec3, open: float32, grass: Uniform[Sampler2D], path: Uniform[Sampler2D],
+  proc fragment(world: Vec3, seen: Vec3, n: Vec3, open: float32, inside: float32, grass: Uniform[Sampler2D], path: Uniform[Sampler2D],
                 soil: Uniform[Sampler2D], wheat: Uniform[Sampler2D], near: Uniform[Sampler2D], fields: Uniform[Sampler2D],
                 shadows: Uniform[Sampler2D], botA: Uniform[Vec3], botB: Uniform[Vec3], botC: Uniform[Vec3],
-                time: Uniform[float32], color: var Vec4) =
+                time: Uniform[float32], dusk: Uniform[float32], color: var Vec4) =
     let p = world.xz
     let d = length(seen)
     let normal = normalize(n)
@@ -159,7 +205,7 @@ shader ground:
     # Close by the lawn keeps its painted colours. Further out it takes the field's.
     let home = 1.0-smoothstep(52.0,74.0,length(p))
     var albedo = field.rgb*mix(texturing,1.0,smoothstep(60.0,260.0,d)*0.7)
-    let lawn = turf*vec3(1.16,1.08,0.74)*(0.9+0.25*ripple(p*0.23))
+    let lawn = mix(vec3(dot(turf,vec3(0.3,0.59,0.11))),turf,0.90)*vec3(0.90,1.0,0.66)*(0.84+0.28*ripple(p*0.23))
     albedo = mix(albedo,lawn,home*0.9)
     # Long furrows follow the slope of each strip.
     let row = p.y*0.93-p.x*0.36+3.0*ripple(p*0.03)
@@ -168,21 +214,21 @@ shader ground:
     albedo = albedo*(1.0-0.16*furrow*yellow*(1.0-smoothstep(120.0,420.0,d)))
     if max(abs(p.x),abs(p.y)) < 127.5:
       let kind = texture(near,p/256.0+vec2(0.5))
-      albedo = mix(albedo,texture(wheat,p.yx/5.0).rgb*vec3(1.1,1.02,0.76),kind.b)
-      albedo = mix(albedo,texture(soil,p/2.3).rgb*1.55,kind.g)
-      albedo = mix(albedo,texture(path,p/2.9).rgb*vec3(0.97,0.90,0.80),smoothstep(0.25,0.7,kind.r+(texturing-1.0)*0.5))
-    var sun = smoothstep(0.0,0.55,dot(normal,toSun()))*sunlit(shadows,world+vec3(0.0,0.03,0.0),normal)
+      albedo = mix(albedo,texture(wheat,p.yx/5.0).rgb*vec3(0.98,0.86,0.52),kind.b)
+      albedo = mix(albedo,texture(soil,p/2.3).rgb*1.35,kind.g)
+      albedo = mix(albedo,texture(path,p/2.9).rgb*vec3(0.80,0.74,0.68),smoothstep(0.25,0.7,kind.r+(texturing-1.0)*0.5))
+    var sun = smoothstep(0.15,0.62,dot(normal,toSun()))*sunlit(shadows,world+vec3(0.0,0.03,0.0),normal)
     # Slow cloud shadows cross the valley.
-    let cloud = smoothstep(0.53,0.68,ripple(p*0.0052+vec2(time*0.006,0.0))*0.7+ripple(p*0.013+vec2(time*0.011,0.0))*0.3)
-    sun = sun*(1.0-0.62*cloud*smoothstep(70.0,170.0,length(p)))
-    var rgb = illuminate(albedo,normal,world,open,sun)
+    let cloud = smoothstep(0.50,0.60,ripple(p*0.0052+vec2(time*0.006,0.0))*0.7+ripple(p*0.013+vec2(time*0.011,0.0))*0.3)
+    sun = sun*(1.0-0.88*cloud*smoothstep(50.0,120.0,length(p)))
+    var rgb = illuminate(albedo,normal,world,open,sun,dusk)
     rgb = rgb*cast(p,botA)*cast(p,botB)*cast(p,botC)
     let wet = 1.0-field.a
     if wet > 0.3:
       let glint = ripple(p*vec2(0.6,1.7)+vec2(time*0.5,time*0.2))
       let water = mix(vec3(0.33,0.62,0.73),vec3(0.80,0.92,0.93),smoothstep(0.45,0.8,glint))
       rgb = mix(rgb,water+vec3(0.3,0.24,0.12)*smoothstep(0.82,0.9,glint),smoothstep(0.3,0.7,wet))
-    color = vec4(haze(rgb,seen),1.0)
+    color = vec4(glare(haze(rgb,seen,dusk),world,inside),0.0)
 
 shader glow:
   include daylight
@@ -207,25 +253,33 @@ shader glow:
     else:
       let flame = ripple(vec2(world.z*7.0,world.y*5.0-time*2.2))
       rgb = mix(vec3(0.95,0.25,0.05),vec3(1.5,1.05,0.35),smoothstep(0.3,0.75,flame-(world.y-9.7)*0.6))
-    color = vec4(rgb,1.0)
+    color = vec4(rgb,0.0)
 
 shader heavens:
   include daylight
-  proc vertex(position: Vec3, projectionMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4], ray: var Vec3) =
+  proc vertex(position: Vec3, projectionMatrix: Uniform[Mat4], viewMatrix: Uniform[Mat4], ray: var Vec3, inside: var float32) =
     let eye = inverse(projectionMatrix)*vec4(position.xy,1.0,1.0)
+    inside = indoors((inverse(viewMatrix)*vec4(0.0,0.0,0.0,1.0)).xyz)
     ray = transpose(mat3(viewMatrix))*(eye.xyz/eye.w)
     gl_Position = vec4(position.xy,0.99999,1.0)
-  proc fragment(ray: Vec3, art: Uniform[Sampler2D], time: Uniform[float32], color: var Vec4) =
+  proc fragment(ray: Vec3, inside: float32, art: Uniform[Sampler2D], time: Uniform[float32], dusk: Uniform[float32], color: var Vec4) =
     let dir = normalize(ray)
     let turn = atan2(dir.x,-dir.z)/6.28318
     let rise = asin(clamp(dir.y,-1.0,1.0))
     let v = 1.0-clamp(rise*1.05+0.17,0.0,0.995)
     var rgb = textureLod(art,vec2(fract(turn*2.0+0.62+time*0.0005),v),0.0).rgb
-    rgb = mix(rgb,vec3(0.40,0.68,0.80),smoothstep(0.55,0.95,rise))
-    rgb = mix(rgb,vec3(0.93,0.91,0.80),smoothstep(0.10,-0.02,rise)*0.75)
+    let cloud = smoothstep(-0.10,0.10,rgb.x-rgb.z)
+    let value = dot(rgb,vec3(0.3,0.59,0.11))
+    # Day: cream clouds in clear blue. Dusk: rose clouds in a yellow wash.
+    var day = mix(rgb*vec3(0.80,1.00,1.12),mix(vec3(value),rgb,0.55)*vec3(1.05,1.07,1.05),cloud)
+    day = mix(day,vec3(0.36,0.62,0.76),smoothstep(0.55,0.95,rise))
+    day = mix(day,vec3(0.74,0.86,0.85),smoothstep(0.13,-0.02,rise)*0.85)
+    let wash = mix(mix(vec3(0.98,0.80,0.52),vec3(1.0,0.94,0.70),smoothstep(0.0,0.12,rise)),vec3(0.70,0.72,0.84),smoothstep(0.30,0.80,rise))
+    let low = mix(wash,mix(vec3(0.80,0.62,0.63),vec3(0.99,0.79,0.62),smoothstep(0.62,0.90,value)),cloud*smoothstep(0.08,0.30,rise)*0.75)
+    rgb = mix(day,low,dusk)
     let sun = max(dot(dir,toSun()),0.0)
-    rgb = rgb+vec3(0.45,0.32,0.14)*pow(sun,9.0)*0.5+vec3(1.0,0.9,0.6)*smoothstep(0.9985,0.9993,sun)
-    color = vec4(rgb,1.0)
+    rgb = rgb+vec3(0.30,0.22,0.10)*pow(sun,9.0)*0.5+vec3(1.0,0.9,0.6)*smoothstep(0.9985,0.9993,sun)
+    color = vec4(mix(rgb,vec3(0.95,0.96,0.76),inside*0.85),0.0)
 
 shader finish:
   proc vertex(position: Vec3, uv: Vec2, st: var Vec2) =
@@ -234,7 +288,8 @@ shader finish:
 
   # A Kuwahara brush: each pixel takes the mean of its calmest sectors, so
   # flat strokes pool together while edges stay where they were drawn.
-  proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], brush: Uniform[float32], color: var Vec4) =
+  proc fragment(st: Vec2, sceneColor: Uniform[Sampler2D], sceneDepth: Uniform[Sampler2D],
+                brush: Uniform[float32], color: var Vec4) =
     let size = vec2(textureSize(sceneColor,0))
     let at = st*size
     let source = texture(sceneColor,st).rgb
@@ -269,12 +324,38 @@ shader finish:
       let a = float32(i)*2.4
       let r = 5.0+float32(i)*2.6
       let c = texture(sceneColor,(at+vec2(cos(a),sin(a))*r*size.y/900.0)/size).rgb
-      spill = spill+max(c-vec3(0.93),vec3(0.0))
-    rgb = rgb+spill/12.0*0.55
-    # Soft shoulder, richer midtones and a trace of paper grain
+      spill = spill+max(c-vec3(0.90),vec3(0.0))
+    rgb = rgb+spill/12.0*0.6
+    # Ink. A ring of samples asks how many neighbours belong to another piece.
+    # Only modelled things are drawn in line. Fields, leaves and sky are not.
+    if brush > 0.5:
+      let here = ivec2(at)
+      let mine = texelFetch(sceneColor,here,0).a
+      let far = 2600.0
+      let depth = 0.08*far/(far-texelFetch(sceneDepth,here,0).x*(far-0.08))
+      var closest = depth
+      var inked = mine
+      var count = 0.0
+      let unit = size.y/1080.0
+      let reach = unit*(0.75+1.05*(1.0-smoothstep(1.0,7.0,depth)))
+      for i in 0 ..< 12:
+        let a = float32(i)*0.5236
+        var r = reach
+        if mod(float32(i),2.0) > 0.5: r = reach*0.55
+        let q = ivec2(clamp(at+vec2(cos(a),sin(a))*max(r,0.75),vec2(0.0),size-vec2(1.0)))
+        let other = texelFetch(sceneColor,q,0).a
+        let d = 0.08*far/(far-texelFetch(sceneDepth,q,0).x*(far-0.08))
+        if abs(other-mine) > 0.004 or abs(d-depth) > 0.10*min(d,depth)+0.02:
+          count = count+1.0
+          if d < closest:
+            closest = d
+            inked = other
+      let line = smoothstep(0.5,5.0,count)*step(0.1,inked)*(1.0-smoothstep(8.0,30.0,closest))
+      rgb = mix(rgb,rgb*vec3(0.26,0.20,0.22)+vec3(0.018,0.010,0.016),line*0.92)
+    # Hold saturation back and deepen the darks, as gouache does when it dries.
     let value = dot(rgb,vec3(0.3,0.59,0.11))
-    rgb = mix(vec3(value),rgb,1.10)
+    rgb = max(mix(vec3(value),rgb,0.94),vec3(0.0))
     rgb = mix(rgb,vec3(1.0)-exp(-rgb*1.9),smoothstep(0.72,1.5,value)*0.7)
     let grain = fract(sin(dot(floor(at/1.5),vec2(12.99,78.23)))*4375.85)-0.5
     let edge = st-vec2(0.5)
-    color = vec4(rgb*(1.0-0.28*dot(edge,edge))+grain*0.018,1.0)
+    color = vec4(rgb*(1.0-0.30*dot(edge,edge))+grain*0.016,1.0)

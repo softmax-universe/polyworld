@@ -33,9 +33,9 @@ proc number(t: Table, x, y: int): int =
   raiseAssert "No number at " & $x & "," & $y
 
 const Panels = [20, 1020]
-proc ready(t: Table, side: int): int = t.number(Panels[side]+14,622)
-proc flying(t: Table, side: int): int = t.number(Panels[side]+84,622)
-proc hits(t: Table, side: int): int = t.number(Panels[side]+158,622)
+proc ready(t: Table, side: int): int = t.number(Panels[side]+14,624)
+proc flying(t: Table, side: int): int = t.number(Panels[side]+94,624)
+proc hits(t: Table, side: int): int = t.number(Panels[side]+160,624)
 proc dead(t: Table, side: int): int = t.number(Panels[side]+14,652)
 
 type Result = object
@@ -54,7 +54,7 @@ proc play(t: Table): Result =
     doAssert t.ready(side) == 0 and t.flying(side) == 0
     result.hits[side] = t.hits(side)
     result.dead[side] = t.dead(side)
-  result.sorties = t.number(683,574)
+  result.sorties = t.number(683,576)
   doAssert result.work < 4_500_000, $result.work
 
 proc main(interpreted: bool) =
@@ -150,7 +150,7 @@ proc testSteps() =
       t.step(ms = ms)
       inc frames
       doAssert frames < 40000
-    (t.hits(0), t.hits(1), t.dead(0), t.dead(1), t.number(683,574))
+    (t.hits(0), t.hits(1), t.dead(0), t.dead(1), t.number(683,576))
   let a = run(50,2)
   doAssert a == run(16,2) and a == run(33,1) and a == run(90,1), $a
 

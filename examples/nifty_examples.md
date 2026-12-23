@@ -245,17 +245,6 @@ OpenGL player for the HDR post-process pass. No art pack is needed.
 ./tmp/polyworld_nifty examples/nifty_kosen/game
 ```
 
-## Tidefall
-
-[Settle an alien coast](tidefall/README.md) in a real-time colony builder.
-Place blueprints for causeways, farms, power and labs, then let the drones
-build them. Pause with **Space** to plan and use **[** and **]** to change
-between four speeds. No art pack is required.
-
-```sh
-./tmp/polyworld_nifty examples/tidefall/game
-```
-
 ## Tokyo Subway and Poseidon
 
 These examples use the same player and scene API with specialized desktop

@@ -114,8 +114,8 @@ proc checkOcclusion(samples: int) =
           stencil = true)
         pushTarget(scene)
         clear(color(0.06, 0.08, 0.1, 1))
-        fixture.quad(vec3(-4, 0, -4), vec3(-4, 0, 4),
-          vec3(4, 0, 4), vec3(4, 0, -4))
+        fixture.quad(vec3(-4, 0, -0.72), vec3(-4, 0, 4),
+          vec3(4, 0, 4), vec3(4, 0, -0.72))
         fixture.draw(vp, vec3(0.8))
         if captureBodies:
           occlusion.captureGround(size)
@@ -171,8 +171,8 @@ proc checkOcclusion(samples: int) =
           doAssert masked == pixel,
             "Zero body occlusion must preserve character colors"
         elif pixel.r < 25 and pixel.b < 30:
-          if shaded == pixel:
-            inc skyUnchanged
+          doAssert shaded == pixel, "AO leaked onto the clear background"
+          inc skyUnchanged
       doAssert groundDarkened > 200, "Contacts must visibly darken the floor"
       doAssert bodyDarkened > 100, "Body strength must control visible shading"
       doAssert groundUnchanged > 2000, "Distant floor must stay unchanged"

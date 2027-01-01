@@ -131,9 +131,12 @@ proc multiplyFragment*(uv: Vec2, gl_FragCoord: Vec4, fragColor: var Vec4) =
     discardFragment()
   # Without a ground copy both samplers read the same scene depth texture.
   let pixel = ivec2(gl_FragCoord.x.int32, gl_FragCoord.y.int32)
-  if texelFetch(depthTexture, pixel, 0).x <
-    texelFetch(groundTexture, pixel, 0).x:
-      ao = mix(1.0'f, ao, bodyOcclusion)
+  # Bilinear upsampling can carry a contact past a silhouette.
+  let depth = texelFetch(depthTexture, pixel, 0).x
+  if depth >= 1.0'f:
+    discardFragment()
+  if depth < texelFetch(groundTexture, pixel, 0).x:
+    ao = mix(1.0'f, ao, bodyOcclusion)
   fragColor = occlusionTint(tint, ao)
 
 proc defaultScreenOcclusionSettings*(): ScreenOcclusionSettings =
